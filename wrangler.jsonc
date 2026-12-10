@@ -1,0 +1,10 @@
+{
+  // Qal'a Defense on Cloudflare: the built game (dist/) plus the team-room server. Free plan is enough.
+  "name": "qala-defense",
+  "main": "src/server/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+  // Later phases add: "d1_databases" (accounts, saves), "r2_buckets" (art files).
+}

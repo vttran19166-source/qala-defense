@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Qal'a Defense</title>
+<meta name="claude:search" content="Qal'a Defense is a mobile tower defense game with eight desert levels that get harder wave by wave, including three doom maps. Players recruit random defenders who stand side by side on a stone grid, merge three of a kind, build Mythics from recipes, spin a roulette, and fight cute-to-bulky fruit and vegetable enemies, stone raiders and splitters with melee swings, arrows, boulders and special skills. An Armory between matches levels up defenders and unlocks a fort upgrade tree. It resembles random-summon merge defense games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, playful desert fortress; a game housing of sandstone and teal tiles.
+   IDEA: a carved stone game board set into a fort wall, with a garrison you train between battles.
+   PICTURE: the canvas board: sand road, defenders standing on stone tiles, fruit and vegetable raiders.
+   COLOUR and TYPE: deep teal #0f4c5c dominant, sand #f0d39b support, flame #e4572e accent; Lalezar + Rubik.
+   LAYOUT: HUD strip, board, control tray; overlays for menus, Armory and roulette. */
+:root{color-scheme:light dark;--bg:light-dark(#0f4c5c,#08262e);--panel:light-dark(#13606f,#0d3640);--deep:#0b3a45;--sand:#f0d39b;--ink:#fff8ea;--acc:#e4572e;--gold:#f2b705;--myth:#2fd6a6;--mut:light-dark(#bfe0e4,#9cc3c9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.coin::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--gold);box-shadow:inset -2px -2px 0 #b8860b;margin-right:5px;vertical-align:-1px}
+.gem::before{content:"";display:inline-block;width:11px;height:11px;background:#5ad1e6;transform:rotate(45deg);margin-right:6px;vertical-align:0}
+.star::before{content:"\2605";color:var(--gold);margin-right:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{height:100%;display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
+#hud{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 4px 6px}
+#hud .lv{font:22px/1 Lalezar,serif}
+#hud .wv{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+#hud .res{display:flex;gap:12px;font-weight:600;font-variant-numeric:tabular-nums}
+#hud .tm{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+#bar{grid-column:1/-1;height:10px;border-radius:6px;background:rgba(0,0,0,.3);overflow:hidden;position:relative}
+#bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#7cc576,#f2b705 60%,#e4572e);width:0}
+#bar.danger{animation:dng .5s infinite alternate;box-shadow:0 0 0 2px #ff3b3b}
+@keyframes dng{from{background:rgba(0,0,0,.3)}to{background:rgba(255,40,40,.55)}}
+#barT{grid-column:1/-1;font-size:12px;color:var(--mut);display:flex;justify-content:space-between}
+</style>
+<div id="app">
+<div id="hud">
+  <div class="lv" id="hLv">Qal'a Defense</div><div class="wv" id="hWv">Wave 0/20</div>
+  <div class="res"><span class="coin" id="hCoin">100</span><span class="gem" id="hGem">2</span></div><div class="tm" id="hTm">Next wave 20s</div>
+  <div id="bar"><i id="barI"></i></div>
+  <div id="barT"><span>Enemies on the road</span><span id="hEn">0 / 100</span></div>
+  <div id="teamBar" hidden></div>
+</div>
+
+<style>
+#stage{flex:1;position:relative;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;min-height:0;border-radius:18px;overflow:hidden;background:#c9773f url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20400%20700%27%20preserveAspectRatio%3D%27xMidYMid%20slice%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27s%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%231c2f55%27/%3E%3Cstop%20offset%3D%27.38%27%20stop-color%3D%27%236b4a7a%27/%3E%3Cstop%20offset%3D%27.58%27%20stop-color%3D%27%23e8875a%27/%3E%3Cstop%20offset%3D%27.72%27%20stop-color%3D%27%23f6c27a%27/%3E%3C/linearGradient%3E%3CradialGradient%20id%3D%27g%27%20cx%3D%27.5%27%20cy%3D%27.5%27%20r%3D%27.5%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23fff2c4%27/%3E%3Cstop%20offset%3D%27.45%27%20stop-color%3D%27%23ffd27a%27%20stop-opacity%3D%27.9%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23ffb35a%27%20stop-opacity%3D%270%27/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect%20width%3D%27400%27%20height%3D%27700%27%20fill%3D%27url%28%23s%29%27/%3E%3Cg%20fill%3D%27%23fff%27%20opacity%3D%27.7%27%3E%3Ccircle%20cx%3D%2740%27%20cy%3D%2740%27%20r%3D%271.2%27/%3E%3Ccircle%20cx%3D%27120%27%20cy%3D%2780%27%20r%3D%27.9%27/%3E%3Ccircle%20cx%3D%27210%27%20cy%3D%2730%27%20r%3D%271.1%27/%3E%3Ccircle%20cx%3D%27300%27%20cy%3D%2770%27%20r%3D%271%27/%3E%3Ccircle%20cx%3D%27360%27%20cy%3D%2725%27%20r%3D%271.3%27/%3E%3Ccircle%20cx%3D%2780%27%20cy%3D%27140%27%20r%3D%27.8%27/%3E%3Ccircle%20cx%3D%27260%27%20cy%3D%27130%27%20r%3D%27.8%27/%3E%3Ccircle%20cx%3D%27340%27%20cy%3D%27160%27%20r%3D%27.9%27/%3E%3C/g%3E%3Ccircle%20cx%3D%27300%27%20cy%3D%27405%27%20r%3D%2790%27%20fill%3D%27url%28%23g%29%27/%3E%3Ccircle%20cx%3D%27300%27%20cy%3D%27405%27%20r%3D%2734%27%20fill%3D%27%23ffe3a1%27/%3E%3Cpath%20d%3D%27M0%20430%20Q80%20395%20160%20425%20T320%20415%20T400%20420%20V700%20H0Z%27%20fill%3D%27%23d98d55%27/%3E%3Cg%20fill%3D%27%23a65a33%27%3E%3Crect%20x%3D%2760%27%20y%3D%27392%27%20width%3D%2710%27%20height%3D%2722%27/%3E%3Crect%20x%3D%2774%27%20y%3D%27384%27%20width%3D%2714%27%20height%3D%2730%27/%3E%3Cpath%20d%3D%27M74%20384%20Q81%20370%2088%20384Z%27/%3E%3Crect%20x%3D%2792%27%20y%3D%27396%27%20width%3D%2710%27%20height%3D%2718%27/%3E%3Crect%20x%3D%27118%27%20y%3D%27400%27%20width%3D%273%27%20height%3D%2712%27/%3E%3C/g%3E%3Cpath%20d%3D%27M0%20480%20Q100%20440%20200%20470%20T400%20455%20V700%20H0Z%27%20fill%3D%27%23c9773f%27/%3E%3Cpath%20d%3D%27M0%20540%20Q120%20500%20240%20530%20T400%20520%20V700%20H0Z%27%20fill%3D%27%23b0602f%27/%3E%3Cpath%20d%3D%27M0%20620%20Q150%20585%20280%20610%20T400%20600%20V700%20H0Z%27%20fill%3D%27%238f4c26%27/%3E%3Cg%20fill%3D%27%232d1f1a%27%20opacity%3D%27.85%27%3E%3Cpath%20d%3D%27M34%20700%20Q40%20610%2030%20540%27%20stroke%3D%27%232d1f1a%27%20stroke-width%3D%277%27%20fill%3D%27none%27/%3E%3Cpath%20d%3D%27M30%20540%20q-30%20-8%20-48%2010%20q24%20-4%2048%20-6z%20M30%20540%20q26%20-14%2050%20-2%20q-26%200%20-50%206z%20M30%20540%20q-10%20-26%20-34%20-30%20q18%2012%2030%2032z%20M30%20540%20q8%20-28%2034%20-34%20q-20%2014%20-30%2036z%20M30%20540%20q-26%206%20-36%2028%20q14%20-18%2036%20-24z%27/%3E%3Cpath%20d%3D%27M372%20700%20Q364%20640%20376%20590%27%20stroke%3D%27%232d1f1a%27%20stroke-width%3D%276%27%20fill%3D%27none%27/%3E%3Cpath%20d%3D%27M376%20590%20q-28%20-6%20-44%2010%20q22%20-4%2044%20-6z%20M376%20590%20q24%20-12%2044%200%20q-22%20-2%20-44%204z%20M376%20590%20q-8%20-24%20-30%20-28%20q16%2012%2026%2030z%20M376%20590%20q10%20-24%2030%20-28%20q-16%2012%20-26%2030z%27/%3E%3C/g%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%232d1f1a%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20opacity%3D%27.6%27%3E%3Cpath%20d%3D%27M150%20200%20q5%20-4%2010%200%20q5%20-4%2010%200%27/%3E%3Cpath%20d%3D%27M190%20230%20q4%20-3%208%200%20q4%20-3%208%200%27/%3E%3C/g%3E%3C/svg%3E") center/cover no-repeat}
+#cv{display:block;border-radius:18px;box-shadow:0 10px 0 rgba(0,0,0,.25),0 0 0 4px #c9a66b,0 0 0 8px #8a6a3b;touch-action:none}
+#toast{position:absolute;top:var(--toastY,8%);left:50%;transform:translateX(-50%);background:rgba(10,30,36,.9);padding:8px 16px;border-radius:999px;font-weight:800;pointer-events:none;opacity:0;transition:opacity .25s;white-space:nowrap;z-index:5}
+#toast.on{opacity:1}
+.sheet{position:absolute;left:6px;right:6px;top:6px;max-height:var(--shH,46%);overflow-y:auto;overscroll-behavior:contain;background:rgba(9,35,42,.96);border:2px solid var(--gold);border-radius:14px;padding:9px 10px;display:none;z-index:3;box-shadow:0 6px 14px rgba(0,0,0,.35)}
+.sheet::after{content:'';position:sticky;display:block;height:0}
+#sel .myi{font-size:12.5px;background:rgba(255,122,26,.16);border:1px solid #ff7a1a;border-radius:8px;padding:4px 8px}#sel .myi b{color:#ffb070}
+#sel.on,#forge.on{display:grid;gap:7px}
+.big.team{background:linear-gradient(180deg,#2fb5a5,#1f8a7a)}
+.plays{text-align:center;font-size:13px;color:var(--mut);margin:2px 0 6px}.plays b{color:var(--sand)}.plays.none{color:#ffb199}
+.tmc .tml{display:flex;gap:8px;align-items:center;font-weight:700;margin:6px 0}.tmc input,.tmc select{flex:1;min-height:40px;border-radius:10px;border:2px solid rgba(255,255,255,.18);background:rgba(0,0,0,.25);color:var(--ink);padding:0 10px;font:600 15px Rubik,sans-serif}
+.tmj{display:flex;gap:8px;margin-top:8px}.tmj input{text-transform:uppercase;letter-spacing:3px;text-align:center}.tmj .big{flex:none;width:110px}
+.tmcode{text-align:center;font-size:14px}.tmcode b{display:block;font:40px/1.1 Lalezar,serif;letter-spacing:6px;color:var(--sand)}
+#tmPeers{list-style:none;padding:0;display:grid;gap:6px}#tmPeers li{display:grid;grid-template-columns:14px 1fr;gap:2px 8px;align-items:center;background:rgba(255,255,255,.07);border-radius:10px;padding:7px 10px;font-weight:700}
+#tmPeers li i{width:12px;height:12px;border-radius:50%;background:var(--zc);grid-row:span 2}#tmPeers small{color:var(--mut);font-weight:600}
+.tmmsg{color:#ffd08a;font-weight:700;min-height:1em}.tmstat{font-size:13px;font-weight:700;border-radius:10px;padding:6px 10px;background:rgba(255,255,255,.08);margin:4px 0}.tmstat.ok{background:rgba(61,220,132,.16);color:#bff5d4}.tmstat.warn{background:rgba(242,183,5,.16);color:#ffe9a8}.tmstat.bad{background:rgba(228,87,46,.2);color:#ffd0c2}.tmopen{display:grid;gap:6px;margin:6px 0}.tmnote{font-size:12px;color:var(--mut)}
+#teamBar{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}#teamBar .tm{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);border-radius:8px;padding:1px 8px}
+#teamBar .tm i{width:10px;height:10px;border-radius:50%;background:var(--zc)}#teamBar .tm.me{outline:2px solid var(--zc)}
+.gifts{display:flex;gap:6px;flex-wrap:wrap}.gifts button{flex:1;min-height:38px;border-radius:10px;font-weight:800;background:linear-gradient(180deg,#2fb5a5,#1f8a7a)}.gifts button:disabled{opacity:.45}
+body.teamplay #bSpd,body.teamplay #bPause{opacity:.45}
+.xb{position:absolute;top:6px;right:6px;width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.12);font-weight:900;font-size:16px;z-index:2}
+.xb:active{background:rgba(255,255,255,.25)}
+.shx{padding-right:44px}.shx b{font:20px/1.1 Lalezar,serif;color:var(--sand);display:block}.shx small{color:var(--mut);font-size:12px}
+#sel .shd{padding-right:44px}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.dt{font-weight:800;border-radius:6px;padding:0 6px;font-size:.92em}.dt-p{background:#5a3412;color:#ffc28a}.dt-s{background:#1c3560;color:#b8d6ff}.dt-b{background:#3a2458;color:#e2c8ff}
+.foe{font-weight:700}.foe.f{color:#8fc3ff}.foe.v{color:#ffb070}.foe.r{color:#d9cbb4}.foe.d{color:#ff8a8a}
+.cc-stun{background:#5a4a08;color:#ffe066}.cc-slow{background:#123f5a;color:#bfe9ff}.cc-sup{background:#1f4a2a;color:#a8f0b8}
+#brk{position:absolute;left:8px;right:8px;top:6px;z-index:4;display:none;background:linear-gradient(180deg,#235a7a,#173a52);border:2px solid #9fdcff;border-radius:14px;padding:7px 9px;box-shadow:0 6px 14px rgba(0,0,0,.35);max-height:calc(var(--shH,220px) - 10px);overflow:auto}
+#brk.on{display:block}#brk .bh{display:flex;align-items:center;gap:8px}#brk .bh b{font:19px/1 Lalezar,serif;flex:1}
+#brk .bh span{font-weight:800;font-variant-numeric:tabular-nums;background:rgba(255,255,255,.12);border-radius:8px;padding:2px 8px}
+#brkGo{min-height:40px;padding:0 12px;border-radius:10px;background:var(--acc);font-weight:900}#brkGo:disabled{opacity:.6}
+#brk small{display:block;font-size:12px;color:#d9eefc;background:rgba(255,255,255,.07);border-radius:7px;padding:3px 7px;margin-top:5px}
+#brkPick b{display:block;margin-top:6px;font-size:13px}
+#brkPick .pk{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-top:4px}
+#brkPick .pk button{min-height:46px;border-radius:10px;font-weight:900;line-height:1.05;border:2px solid rgba(255,255,255,.35)}
+#brkPick .pk button span{display:block;font-size:12px;font-weight:700}
+#brkPick .pkl{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+#brkPick .pkl button{display:flex;flex-direction:column;align-items:center;width:74px;border-radius:10px;background:#5a4300;border:2px solid #f2b705;padding:3px 2px;font-size:11px;font-weight:800;line-height:1.1}
+#brkPick .pkl canvas{width:44px;height:48px}#brkPick button:disabled{opacity:.45}
+#brkPick .res{display:block;margin-top:6px;font-weight:800;color:#ffe9a8}
+.trec{display:grid;gap:4px;margin:8px 0}.trec h3{margin:4px 0;font:19px/1 Lalezar,serif}.trec div{background:rgba(255,255,255,.07);border-radius:8px;padding:5px 8px;font-size:13px}.trec b{color:var(--gold)}
+.ahead .gemc{font:800 20px Rubik,sans-serif;white-space:nowrap}.gemc::before{content:"\25CF";color:#c084ff;margin-right:4px}
+.gtrade{display:flex;align-items:center;gap:8px;justify-content:space-between;background:rgba(127,216,255,.1);border:1px solid rgba(127,216,255,.4);border-radius:10px;padding:6px 8px;margin:6px 0;font-size:13px}
+.gtrade button{min-height:34px;padding:0 10px;border-radius:8px;background:#1f6f9a;font-weight:800;white-space:nowrap}.gtrade button:disabled{opacity:.4}
+.lvl.doom{border:2px solid #ff4a4a;background:linear-gradient(180deg,#3a1418,#1e0d10)}.lvl.doom .n{background:#ff4a4a;color:#fff}
+.chip{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.08);border:2px solid transparent;border-radius:10px;padding:3px 8px 3px 3px;font-size:12px;font-weight:700;min-height:34px;position:relative;overflow:hidden}
+.chip img{width:26px;height:26px;border-radius:7px}.chip.on{border-color:var(--gold);background:rgba(242,183,5,.14)}
+.chip .gb{position:absolute;left:0;bottom:0;height:3px;background:#c084ff}.chip .gb.ac{background:#ffb347}
+.cdet{display:none;background:rgba(255,255,255,.09);border-left:4px solid var(--gold);border-radius:9px;padding:6px 9px;font-size:13px;line-height:1.4}.cdet.on{display:block}
+.sb.ac{background:linear-gradient(180deg,#ffb347,#e07a1a);color:#3a1600}.sb.ac.rdy{animation:gop .8s ease-in-out infinite alternate}
+@keyframes gop{from{transform:scale(1)}to{transform:scale(1.05)}}
+.fl{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin}
+.fc{position:relative;flex:none;width:50px;height:54px;border-radius:11px;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.12);padding:0}
+.fc canvas{width:46px;height:48px;display:block;margin:0 auto}.fc i{position:absolute;bottom:1px;left:50%;transform:translateX(-50%);font:800 10px Rubik,sans-serif;font-style:normal;background:#1d2a30;border-radius:6px;padding:0 4px;white-space:nowrap}
+.fc.sel{border-color:var(--gold);background:rgba(242,183,5,.15)}.fc.ready{border-color:#ff7a1a;animation:rcg 1s ease-in-out infinite alternate}.fc.locked{opacity:.45}
+.fc .ez{position:absolute;top:-1px;left:-1px;font:800 8.5px Rubik,sans-serif;background:#3fb46a;color:#06301a;border-radius:8px 0 8px 0;padding:0 4px}
+@keyframes rcg{from{box-shadow:0 0 4px rgba(255,122,26,.3)}to{box-shadow:0 0 14px rgba(255,160,60,.8)}}
+.fd{display:grid;gap:6px}
+.fdh{display:flex;gap:8px;align-items:center}.fdh canvas{width:56px;height:60px;flex:none;border-radius:10px;background:radial-gradient(circle,rgba(255,140,40,.35),rgba(0,0,0,.2) 70%)}
+.fdh b{font:18px/1.1 Lalezar,serif;color:#ffb070}.tag{font:800 9.5px Rubik,sans-serif;background:#a259e6;border-radius:6px;padding:1px 5px;vertical-align:3px}.tag.ez{background:#3fb46a;color:#06301a}.fdh small{display:block;font-size:12px;color:var(--mut)}
+.rec{display:flex;align-items:center;justify-content:center;gap:4px}.rec .pl{font:20px Lalezar,serif;color:var(--mut)}
+.ing{position:relative;display:grid;justify-items:center;width:60px;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.12);border-radius:10px;padding:2px 2px 3px}
+.ing canvas{width:38px;height:40px}.ing small{font-size:10px;line-height:1.1;text-align:center;color:var(--ink)}.ing i{font-style:normal;font-size:9.5px;font-weight:800;border-radius:6px;padding:0 4px;margin-top:2px}
+.ing.ok{border-color:#3ddc84;background:rgba(31,138,91,.32)}.ing.ok i{background:#1f8a5b;color:#dfffe9}.ing.miss i{background:#5a3b2a;color:#ffd9b8}.ing.nown{opacity:.55}.ing.nown i{background:#3a3a44}
+.ing.out{border-color:#ff7a1a;background:rgba(255,122,26,.18)}
+#fBuild{min-height:40px;border-radius:11px;font-weight:900;font-size:16px;background:linear-gradient(180deg,#ffb347,#ff7a1a);color:#3a1600}#fBuild:disabled{background:#4a5560;color:#aab;opacity:.7}
+.myr{display:grid;gap:5px}.myr:empty{display:none}
+.myline{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.myline>b{font:16px/1 Lalezar,serif;color:#ffb070;margin-right:2px}
+.mygrp{display:flex;align-items:center;gap:3px;background:rgba(255,122,26,.12);border:1px solid rgba(255,122,26,.55);border-radius:10px;padding:3px 5px}.mygrp .eq{font:15px Lalezar,serif;color:var(--mut)}
+.mygrp canvas.mp{width:34px;height:36px}
+.myrow canvas.mp{width:38px;height:40px;grid-row:span 2}.myrow b{font-size:12.5px;color:#ffb070}.myrow b small{color:var(--mut);font-weight:600}
+.myrow .mi{display:flex;gap:4px}.mini{position:relative;width:34px;height:36px;border-radius:8px;background:rgba(0,0,0,.3);border:2px solid rgba(255,255,255,.15)}
+.mini canvas{width:30px;height:32px}.mini.ok{border-color:#3ddc84;background:rgba(31,138,91,.35)}.mini.me{border-color:var(--gold)}
+.mini .ck{position:absolute;top:-6px;right:-6px;width:15px;height:15px;border-radius:50%;background:#3ddc84;color:#06301a;font-weight:900;font-size:10px;line-height:15px;text-align:center}
+.ico{width:22px;height:22px;vertical-align:-6px;margin-right:4px;border-radius:6px}
+/* text bars: every line of text sits on a band of the panel colour, one shade lighter */
+.sab p,.sst .sbon,.shd small,.ur small,.uc small,.node small,.card>p,.card li,.fdh small,.shx small{background:rgba(255,255,255,.07);border-radius:7px;padding:3px 7px}
+.sab p:nth-child(even),.card li:nth-child(even){background:rgba(255,255,255,.04)}
+.card li{list-style:none;margin:0 0 4px}.card ul{padding:0}
+#hud .wv,#hud .tm,#hud .lv,#barT span{background:rgba(255,255,255,.08);border-radius:8px;padding:1px 8px}
+#sel .shd b{font:20px/1.1 Lalezar,serif;display:block}
+#sel .shd small{color:var(--mut);display:block;font-size:12.5px}
+.sst{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.sst div{background:rgba(255,255,255,.07);border-radius:8px;padding:4px 6px}
+.sst small{display:block;font-size:10.5px;color:var(--mut)}.sst b{font:800 14px Rubik,sans-serif;white-space:nowrap}
+.sst .sbon{grid-column:1/-1;font-size:11.5px;color:#cfe8d0;background:none;padding:0}
+.sab{display:grid;gap:4px;font-size:12.5px;line-height:1.3}
+.sab p{margin:0}.sab i{font-style:normal;font-weight:800;font-size:10.5px;padding:1px 6px;border-radius:6px;margin-right:4px;background:#3a5560}
+.sab .ul i{background:#7a3fb0}.sab .ps i{background:#2f7a4a}
+.gbar{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:3px}.gbar span{display:block;height:100%;background:linear-gradient(90deg,#a259e6,#f2b705)}
+.sbt{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center}.sbt small{color:var(--mut);font-size:12px}
+.sb{min-height:44px;padding:0 14px;border-radius:10px;background:#2b8fd6;font-weight:800}
+.sb.m{background:var(--acc)}.sb:disabled{opacity:.4}
+#roul.on{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:center}
+#upg.on{display:grid;gap:9px}
+.ur{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
+.ur b{font-weight:800;display:block}.ur small{color:var(--mut);font-size:12.5px;display:block}
+.ur .sb{min-width:104px;line-height:1.1}.ur .sb small{color:#e6f2ff;font-weight:600}
+.odds{display:flex;height:9px;border-radius:5px;overflow:hidden;margin:5px 0 3px;background:rgba(0,0,0,.3)}
+.odds i{display:block;height:100%}
+#upg .x{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--mut)}
+#upg .x button{min-height:36px;padding:0 12px;border-radius:8px;background:var(--deep);font-weight:800}
+#wheel{width:96px;height:96px;border-radius:50%;background:conic-gradient(#2b8fd6 0 60%,#a259e6 60% 80%,#f2b705 80% 90%,#4a5a60 90% 100%);border:4px solid #f0d39b;position:relative;transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+#wheel::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#0f4c5c;border:3px solid #f0d39b}
+#rpin{position:absolute;left:52px;top:2px;width:0;height:0;border:8px solid transparent;border-top:14px solid #fff;transform:translateX(-50%)}
+#roul .opts{display:grid;gap:5px}
+#roul .opts button{min-height:40px;border-radius:10px;font-weight:800;display:flex;justify-content:space-between;align-items:center;padding:0 12px;gap:8px}
+#roul .opts button span{font-weight:600;font-size:13px;white-space:nowrap}
+#roul .opts button:disabled{opacity:.4}
+#roul.on{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center}#roul .shx{grid-column:1/-1}
+#roul .x button{min-height:36px;padding:0 12px;border-radius:8px;background:var(--deep);font-weight:800}
+</style>
+<div id="stage">
+  <canvas id="cv" width="512" height="308" aria-label="Game board"></canvas>
+  <div id="toast"></div>
+  <div id="brk"><div class="bh"><b>Strategy break</b><span id="brkT">4:00</span><button id="brkGo">Ready</button></div><div id="brkPick"></div><small id="brkGift"></small><small>Raiders are frozen. Tap a defender, then a tile to move it. Merge, sell, recruit, roulette and forge Mythics.</small></div>
+  <div class="sheet" id="sel">
+    <button class="xb" data-x aria-label="Close">✕</button>
+    <div class="shd"><b id="sN">Unit</b><small id="sI"></small></div>
+    <div class="sst" id="sSt"></div>
+    <div class="sbt"><small>Tap another tile to move it</small><button class="sb" id="sSell">Sell</button><button class="sb m" id="sMerge">Merge 3</button><button class="sb m" id="sInk">Merge</button><button class="sb ac" id="sAct">Skill</button></div>
+    <div class="gifts" id="sGift"></div>
+    <div class="myr" id="sMy"></div>
+    <div class="chips" id="sAb"></div>
+    <div class="cdet" id="sDet"></div>
+  </div>
+  <div class="sheet" id="upg">
+    <button class="xb" data-x aria-label="Close">✕</button>
+    <div class="shx"><b>Upgrades</b><small>The game keeps running.</small></div>
+    <div class="ur"><div><b>Recruit luck · Lv <span id="rlLv">0</span>/5</b><div class="odds" id="oddsBar"></div><small id="oddsTxt"></small></div><button class="sb" id="bRL">Upgrade<small id="rlCost">60 coins</small></button></div>
+    <div class="ur"><div><b>Train Commons</b><small>+20% damage per level · Lv <span id="u0lv">0</span></small></div><button class="sb" id="bUp0">Train<small id="u0">40 coins</small></button></div>
+    <div class="ur"><div><b>Train Rare, Epic, Legendary &amp; Mythic</b><small>+20% damage per level · Lv <span id="u1lv">0</span></small></div><button class="sb" id="bUp1">Train<small id="u1">2 gems</small></button></div>
+  </div>
+  <div class="sheet" id="roul">
+    <button class="xb" data-x aria-label="Close">✕</button>
+    <div class="shx"><b>Roulette</b><small id="rMsg">Spend gems for a chance at a strong defender.</small></div>
+    <div style="position:relative"><div id="wheel"></div><div id="rpin"></div></div>
+    <div class="opts">
+      <button id="r0" style="background:#2b8fd6">Rare <span id="r0t">60% · 1 gem</span></button>
+      <button id="r1" style="background:#8a44c9">Epic <span id="r1t">20% · 1 gem</span></button>
+      <button id="r2" style="background:#b88a00">Legendary <span id="r2t">10% · 2 gems</span></button>
+    </div>
+  </div>
+  <div class="sheet" id="forge">
+    <button class="xb" data-x aria-label="Close">✕</button>
+    <div class="shx"><b>Mythic forge</b><small id="fCount">0/3 built</small></div>
+    <div class="fl" id="fList"></div>
+    <div class="fd" id="fDet"></div>
+  </div>
+</div>
+
+<style>
+#hdcv{position:absolute;border-radius:18px;pointer-events:none;z-index:0}#cv{position:relative;z-index:1}
+#fxl{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}#fxl .spk{position:absolute;left:0;top:0;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:radial-gradient(circle,#fff 0 32%,var(--c) 52%,transparent 72%);box-shadow:0 0 14px 4px var(--c);will-change:transform,opacity}#fxl .flt{position:absolute;left:0;top:0;font:800 15px Rubik,sans-serif;color:var(--c);text-shadow:0 2px 0 rgba(0,0,0,.45);white-space:nowrap;will-change:transform,opacity}#fxl .flt.big{font-size:20px}.cb.squish{animation:sq .2s ease-out}@keyframes sq{40%{transform:scale(.92)}100%{transform:scale(1)}}.sfxb{min-height:40px;font-size:14px}
+#ctl{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:7px;padding:8px 0 10px}#bBoost{display:none!important}#bRec{grid-column:span 2}
+.cb{min-height:50px;border-radius:14px;background:var(--panel);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.3);position:relative;overflow:hidden;line-height:1.1;padding:4px 6px}
+.cb:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.cb:disabled{opacity:.45}
+.cb small{display:block;font-weight:600;font-size:12px;color:var(--mut);margin-top:2px}
+#bRec{grid-row:span 2;font:26px/1 Lalezar,serif;min-height:106px;color:#fff8ea;text-shadow:0 2px 0 rgba(110,30,8,.65);background:linear-gradient(180deg,#ffa15c 0%,#f26a2e 46%,#d4441a 100%);border:2px solid #ffcf94;box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -7px 0 rgba(120,30,10,.32),0 6px 0 #8a2c10,0 10px 18px rgba(0,0,0,.35);transition:transform .08s,box-shadow .08s}
+#bRec::before{content:'';position:absolute;left:7%;right:7%;top:5px;height:36%;border-radius:12px 12px 40% 40%;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0));pointer-events:none}
+#bRec::after{content:'';position:absolute;top:0;bottom:0;width:38%;left:-45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.35),transparent);animation:shine 3.6s ease-in-out infinite;pointer-events:none}
+@keyframes shine{0%,70%{left:-45%}100%{left:115%}}
+#bRec:active{transform:translateY(5px);box-shadow:inset 0 2px 0 rgba(255,255,255,.45),inset 0 -4px 0 rgba(120,30,10,.32),0 1px 0 #8a2c10,0 3px 8px rgba(0,0,0,.3)}
+#bRec small::before{content:'';display:inline-block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff1b0,#f2b705 55%,#b8860b);box-shadow:0 1px 0 rgba(0,0,0,.35);margin-right:5px;vertical-align:-2px}
+#bRec small{color:#fff1e6;font:700 14px Rubik,sans-serif;background:rgba(110,30,8,.28);border-radius:999px;padding:2px 10px;display:inline-block;margin-top:6px;text-shadow:none}
+#bBoost{background:#7a3b0a}
+#bBoost.live{background:var(--gold);color:#3a2500}
+#bBoost.live small{color:#3a2500}
+#bBoost i{position:absolute;inset:auto 0 0 0;height:0;background:rgba(0,0,0,.35)}
+#bSpd.x2{background:#1f8a5b}#bSpd.x3{background:#d9601f}
+#ups{display:grid;grid-template-columns:1fr 1fr 52px;gap:7px;grid-column:1/-1}
+#bUpg{background:#1f6f8a}#bUpg.rdy{background:#2b8fd6}
+#ups .cb{font-size:14px}
+#bRoul{background:#6b2fa0}
+#bMyth{background:#7a5a06}#bMyth.rdy{background:linear-gradient(180deg,#ffb347,#ff7a1a);color:#3a1600;animation:myr .7s ease-in-out infinite alternate}#bMyth.rdy small{color:#3a1600;font-weight:800}
+@keyframes myr{from{box-shadow:0 4px 0 rgba(0,0,0,.3),0 0 0 rgba(255,122,26,0)}to{box-shadow:0 4px 0 rgba(0,0,0,.3),0 0 16px rgba(255,150,50,.9)}}
+</style>
+<div id="ctl">
+  <button class="cb" id="bRec">Recruit<small id="rCost">cost 20</small></button>
+  <button class="cb" id="bBoost">2× Power<small id="boTxt">double damage</small><i id="boCd"></i></button>
+  <button class="cb" id="bSpd">Speed 1×<small>tap for 2×</small></button>
+  <button class="cb" id="bUpg">Upgrade<small id="upTxt">luck & training</small></button>
+  <button class="cb" id="bMergeAll">Merge all<small>full stacks</small></button>
+  <div id="ups">
+    <button class="cb" id="bRoul">Roulette<small>gems</small></button>
+    <button class="cb" id="bMyth">Mythic<small id="mTxt">0 ready</small></button>
+    <button class="cb" id="bPause" aria-label="Pause">II</button>
+  </div>
+</div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(6,28,34,.92);display:none;align-items:flex-start;justify-content:center;padding:18px 12px;z-index:5;overflow:auto}
+.ov.on{display:flex}
+.card{width:min(460px,100%);margin:auto 0;background:var(--panel);border-radius:20px;padding:20px 16px;box-shadow:0 0 0 4px #c9a66b,0 14px 0 rgba(0,0,0,.35)}
+.card h1{font:44px/1 Lalezar,serif;margin:0 0 4px;color:var(--sand);text-wrap:balance}
+.card h2{font:30px/1.05 Lalezar,serif;margin:0 0 6px;text-wrap:balance}
+.card p{margin:6px 0 12px;color:var(--mut)}
+#hero{width:100%;height:120px;display:block;margin:6px 0 4px}
+.lvl{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;background:var(--deep);border-radius:14px;padding:10px 12px;margin:8px 0;min-height:60px}
+.lvl .n{font:26px/1 Lalezar,serif;width:38px;height:38px;border-radius:10px;background:var(--sand);color:#5b3a12;display:grid;place-items:center}
+.lvl b{display:block;font-weight:800}.lvl small{color:var(--mut)}
+.lvl .st{font-weight:800;color:var(--gold);white-space:nowrap}
+.lvl:disabled{opacity:.45}
+.big{width:100%;min-height:52px;border-radius:14px;background:var(--acc);font:22px Lalezar,serif;margin-top:8px}
+.big.alt{background:var(--deep)}
+.big.arm{background:#6b2fa0;display:flex;justify-content:center;align-items:center;gap:10px}
+details{margin-top:12px;background:var(--deep);border-radius:14px;padding:10px 12px}
+summary{font-weight:800;cursor:pointer;min-height:28px}
+details ul{margin:8px 0 0;padding-left:18px;color:var(--mut)}
+details li{margin:4px 0}
+.rc{display:grid;gap:8px;background:var(--deep);border-radius:14px;padding:10px 12px;margin:10px 0;border:2px solid transparent}
+.rc.ready{border-color:#ff7a1a;box-shadow:0 0 18px rgba(255,122,26,.45);animation:rcg 1.2s ease-in-out infinite alternate}
+@keyframes rcg{from{box-shadow:0 0 8px rgba(255,122,26,.3)}to{box-shadow:0 0 22px rgba(255,160,60,.7)}}
+.rc.locked{opacity:.6}
+.rc .mh{display:flex;gap:10px;align-items:center}.rc .mh canvas{width:60px;height:64px;flex:none;border-radius:12px;background:radial-gradient(circle,rgba(255,140,40,.35),rgba(0,0,0,.2) 70%)}
+.rc .cnt{color:#ffb070!important;font-weight:700}
+.rc .need{display:flex;align-items:center;justify-content:center;gap:4px}
+.rc .pl{font:22px Lalezar,serif;color:var(--mut)}
+.ing{position:relative;display:grid;justify-items:center;width:60px;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.12);border-radius:10px;padding:2px 2px 4px}
+.ing canvas{width:44px;height:48px}.ing small{font-size:10.5px!important;line-height:1.1;text-align:center;color:var(--ink)!important}.ing i{font-style:normal;font-size:9.5px;font-weight:800;color:var(--tc)}
+.ing.ok{border-color:#3ddc84;background:rgba(31,138,91,.35)}.ing .ck{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;background:#3ddc84;color:#06301a;font-weight:900;font-size:13px;line-height:20px;text-align:center}.ing .ck:empty{display:none}
+.ing.out{border-color:#ff7a1a;background:rgba(255,122,26,.18)}
+.mfull{color:#ffb199;font-weight:700}
+.rc button.go{font-size:18px;min-height:52px;background:linear-gradient(180deg,#ffb347,#ff7a1a);color:#3a1600;animation:gop .9s ease-in-out infinite alternate}
+@keyframes gop{from{transform:scale(1)}to{transform:scale(1.03)}}
+.rc b{font:20px/1.1 Lalezar,serif;color:var(--gold)}.rc small{display:block;color:var(--mut);font-size:13px}
+.rc button{min-height:44px;padding:0 14px;border-radius:10px;background:var(--gold);color:#3a2500;font-weight:800}
+.rc button:disabled{opacity:.35}
+</style>
+<div class="ov on" id="menu"><div class="card">
+  <h1>Qal'a Defense</h1>
+  <canvas id="hero" width="400" height="120" aria-hidden="true"></canvas>
+  <p>The fruit and vegetable raiders are marching on the fort. Recruit defenders, merge three of a kind, build Mythics, and hold every gate.</p>
+  <button class="big arm" id="openArm">Armory · upgrades <span class="star" id="mStars">0</span></button>
+  <button class="big team" id="openTeam">Team play · up to 3</button>
+  <button class="big alt sfxb" id="sfxM">Sound effects: Off</button>
+  <button class="big alt sfxb" id="gfxM">Graphics: HD</button>
+  <p class="plays" id="plays"></p>
+  <div id="lvls"></div>
+  <details><summary>How to play</summary><ul>
+    <li>Raiders loop around the road. If the road holds too many at once, you lose.</li>
+    <li><b>Recruit</b> places a random defender. Each recruit costs 1 coin more.</li>
+    <li>Up to three of the same defender stand side by side on one tile. Tap the tile and press <b>Merge 3</b> for a random defender of the next tier.</li>
+    <li>Range matters. Melee fighters only reach the road right next to their tile, so put them on the outer tiles. Long-range shooters and Tech gadgets can work from the middle. Tap a defender to see the stretch of road it covers, then tap another tile to move it.</li>
+    <li><b>Upgrade</b> in battle: spend coins on Recruit luck for better odds of Rare, Epic and Legendary recruits, and train your defenders.</li>
+    <li>Every 10th wave and the final wave bring a boss with a time limit.</li>
+    <li><b>Speed</b> switches between 1×, 2× and 3× game speed.</li>
+    <li>When the road gets close to full, the board flashes red with a warning sign. Kill raiders fast before it overflows.</li>
+    <li>Every defender has a <b>special skill</b> that can trigger on any attack. Many also have a <b>passive</b>, like Rally (+10% damage to neighbours), burning hits or critical strikes.</li>
+    <li>Epic and Mythic defenders fill a <b>power gauge</b> as they attack. When it is full they unleash their <b>ultimate</b> by themselves.</li>
+    <li>Tap any defender to see its damage, attack speed, damage per second, reach, boosts and abilities.</li>
+    <li><b>Roulette</b> spends gems for a good chance at a Rare, Epic or Legendary defender.</li>
+    <li><b>Physical and Special:</b> every defender deals Physical damage (blades, arrows, bullets, claws, fists), Special damage (sound, static, fire, water, light), or both. Fruits resist Special (blue shield), vegetables resist Physical (orange shield), so build a mix that fits the level.</li>
+    <li>Rarities: Common (grey), Rare (blue), Epic (purple), Legendary (gold) and Mythic (orange). Five families (Blade, Ranged, Beast, Tech, Creature) each have one defender of every rarity from Common to Legendary. Tech defenders (radio, speaker, TV, computer), the Crystal Golem and the Fire Dragon are <b>stunners</b>: stunned raiders stop, shake and get yellow lightning with circling stars. Pebble Golem, War Camel, Desert Lion, Sky Roc, Rain Cloud and the Ink are <b>slowers</b>: slowed raiders turn icy blue with frozen feet. Control defenders deal less damage than pure fighters. <b>Melee</b> defenders deal +20% damage to make up for their short reach.</li>
+    <li><b>Support Mythics</b> (Sky Roc, Elephant Clock, Rain Cloud, Fortress Tortoise, Storm Archer, Star Astronomer, Orbital Tower) hit harder than Legendaries and buff the whole team or weaken the raiders. Orbital Tower gives <b>armor penetration</b>: every defender ignores 30% of the raiders' resistances. Rain Cloud soaks raiders so they lose 25% of theirs.</li>
+    <li><b>Stone raiders</b> (half orange, half blue shield) resist both Physical and Special, but walk slowly. Every 5th wave from wave 4 is a stone wave, and the wave 30, 60 and 90 bosses are stone.</li>
+    <li><b>Splitter raiders</b> (a glowing crack and a purple ×2 badge) show up from wave 11. When beaten they break into two small halves that run faster, so keep some splash or chain damage.</li>
+    <li><b>Strategy break</b> every 20 waves: 4 minutes with frozen raiders to move, merge and sell. After wave 20 pick a rarity (Rare 80%, Epic 60% or Legendary 30%), after wave 40 Epic 80% or Legendary 50%, and after wave 60 choose any Legendary you own. Tap Ready to go on early.</li>
+    <li><b>Orbs unlock Mythics</b> in the Armory (easy Mythics 30, the Ink 45, grand Mythics 60), so choose wisely. You can refund one bought Mythic every 3 days. Earn orbs from wave goals (the first time you reach waves 10 to 80 on each level), first clears, a small daily bonus and achievements: see the Orbs tab.</li>
+    <li><b>Doom maps</b> (levels 6 to 8) are nearly impossible for now. Their bosses mark a tile red with a beam: after 3 seconds whatever stands there is destroyed, so keep an empty tile to dodge to.</li>
+    <li>Merge three of the same Common, Rare or Epic for a random defender of the next rarity. Recruit luck and the roulette can roll Legendaries.</li>
+    <li>Build <b>Mythics</b> from three defenders of different families, and every recipe needs at least one Epic. <b>Easy Mythics</b> (Common + Rare + Epic) are weaker but give the whole team a bonus. <b>Grand Mythics</b> (Rare + Epic + Legendary) hit much harder. Tap any defender to see its Mythics. You start with Flame Sword Master and one random easy Mythic unlocked.</li>
+    <li>You start with a small roster. Recruit, merge and roulette only give defenders you own. Each family unlocks in order: you need its Rare before you can buy its Epic, and its Epic before its Legendary.</li>
+    <li>Every battle earns stars. In the <b>Armory</b>, buy new defenders, level them up (+25% damage per level), and grow the fort tree. Tree rows open as you clear levels.</li>
+    <li>Harder levels cannot be won with a starter garrison: each one needs stronger levels and better defenders.</li>
+  </ul></details>
+</div></div>
+
+<style>
+#armory .card{width:min(520px,100%)}
+.ahead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ahead .star{font:800 20px Rubik,sans-serif;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0}
+.uc button.rf{background:#3d2a63;min-height:32px;font-size:12.5px}
+.gemtab{display:grid;gap:6px}.gemtab h3{font:20px/1 Lalezar,serif;color:#c084ff;margin:8px 0 0}.gemtab p{margin:0;font-size:13px;background:rgba(255,255,255,.07);border-radius:8px;padding:5px 8px}
+.gemtab .gr{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px;background:rgba(255,255,255,.07);border-radius:8px;padding:5px 8px}.gemtab .gr b{white-space:nowrap;color:#c084ff}.gemtab .gr.done{opacity:.55}.gemtab .gr.done b{color:#3ddc84}
+.gtrade:empty{display:none}
+.tabs button{min-height:44px;border-radius:12px;background:var(--deep);font-weight:800}
+.tabs button[aria-selected=true]{background:var(--sand);color:#5b3a12}
+#ulist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.uc{background:var(--deep);border-radius:14px;padding:10px;display:grid;grid-template-columns:64px 1fr;gap:4px 10px;align-items:start;border-left:5px solid var(--tc);cursor:pointer}
+.uc .more{color:var(--sand);font-size:11.5px;font-weight:700;background:none;padding:0}
+.uc .ics{display:flex;gap:4px;flex-wrap:wrap}.uc .ics img{width:24px;height:24px;border-radius:6px}
+.udet{position:fixed;inset:0;background:rgba(5,15,20,.55);display:none;z-index:30;align-items:flex-start;justify-content:center;padding:12px}
+.udet.on{display:flex}
+.udc{position:relative;width:min(520px,100%);max-height:calc(100% - 24px);overflow-y:auto;background:#0f2c33;border:2px solid var(--gold);border-radius:16px;padding:12px}
+.udh{display:flex;gap:10px;align-items:center;padding-right:40px}.udh canvas{width:84px;height:92px;flex:none;border-radius:12px;background:radial-gradient(circle at 50% 70%,#f0d39b55,transparent 70%)}
+.udh b{font:22px/1.1 Lalezar,serif;color:var(--tc)}.udh small{display:block;color:var(--mut);font-size:12.5px}
+.udc .row{display:flex;gap:8px;align-items:flex-start;background:rgba(255,255,255,.07);border-radius:10px;padding:7px 9px;margin:6px 0;font-size:13.5px;line-height:1.4}
+.udc .row:nth-of-type(even){background:rgba(255,255,255,.04)}
+.udc .row img{width:32px;height:32px;border-radius:8px;flex:none}
+.udc .row i{font-style:normal;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 6px;margin-right:5px;background:#2b8fd6}
+.udc .row i.ps{background:#2f9a5a}.udc .row i.ul{background:#8a44c9}.udc .row i.ac{background:#e07a1a}
+.udc .stt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.udc .stt div{background:rgba(255,255,255,.07);border-radius:9px;padding:5px 8px}.udc .stt small{display:block;color:var(--mut);font-size:11px}.udc .stt b{font-size:15px}
+.swl{display:grid;gap:4px;margin-top:4px}.swl span{display:flex;gap:6px;align-items:center;font-size:12.5px}.swl span em{width:22px;height:6px;border-radius:3px;display:inline-block}
+.grw{display:flex;gap:6px;margin-top:4px}.grw div{display:grid;justify-items:center;font-size:11px;background:rgba(0,0,0,.25);border-radius:9px;padding:3px 6px}.grw canvas{width:40px;height:44px}
+.uc canvas{width:64px;height:72px;grid-row:span 3;background:radial-gradient(circle at 50% 70%,#f0d39b55,transparent 70%);border-radius:10px}
+.uc b{font:18px/1.1 Lalezar,serif;display:block;color:var(--tc)}
+.uc small{color:var(--mut);font-size:12.5px;display:block;line-height:1.35}
+.uc .lvb{display:flex;gap:3px;margin:3px 0}
+.uc .lvb i{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.15)}
+.uc .lvb i.on{background:var(--gold)}
+.uc button{grid-column:1/-1;min-height:40px;border-radius:10px;background:var(--acc);font-weight:800;margin-top:4px}
+.uc button:disabled{opacity:.4}
+.uc.locked canvas{filter:grayscale(.85) brightness(.7)}
+.uc.locked{border-left-style:dashed}
+.uc button[data-buy]{background:#6b2fa0}
+.rmini{display:inline-flex;gap:2px;vertical-align:middle;margin:0 3px}.rmini img{width:26px;height:28px;background:rgba(0,0,0,.3);border-radius:6px}
+.myh{color:#ffb070!important}.myp{grid-column:1/-1;margin:-4px 0 6px;font-size:13px;color:var(--mut)}
+.tierh{grid-column:1/-1;font:20px/1 Lalezar,serif;color:var(--sand);margin:8px 0 0}
+.tree{display:grid;gap:10px}
+.br{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;background:rgba(0,0,0,.18);border-radius:14px;padding:8px}
+.br h3{grid-column:1/-1;text-align:left!important}
+.br h3{font:20px/1 Lalezar,serif;margin:0 0 6px;text-align:center;color:var(--sand)}
+.node{position:relative;background:var(--deep);border-radius:12px;padding:6px;text-align:center;border:2px solid transparent;display:flex;flex-direction:column;justify-content:space-between}
+.node:not(:last-child)::after{content:"";position:absolute;right:-9px;top:50%;width:9px;height:4px;background:#c9a66b;transform:translateY(-50%)}
+.node.lock{opacity:.5}.node.max{border-color:var(--gold)}
+.node b{display:block;font-size:12.5px;line-height:1.15}
+.node small{display:block;color:var(--mut);font-size:11px;line-height:1.25;margin:3px 0}
+.node .pips{display:flex;justify-content:center;gap:3px;margin:4px 0}
+.node .pips i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.18)}
+.node .pips i.on{background:var(--gold)}
+.node button{width:100%;min-height:36px;border-radius:9px;background:var(--acc);font-weight:800;font-size:11.5px}
+.node button:disabled{opacity:.4}
+.node button{white-space:normal;line-height:1.15;padding:4px}
+@media(max-width:380px){.node small{font-size:11px}.br h3{font-size:17px}}
+</style>
+<div class="ov" id="team"><div class="card tmc">
+  <button class="xb" id="tmX" aria-label="Close">✕</button>
+  <h2>Team play</h2>
+  <p>Defend one field together with up to 2 friends. You all fight the same raiders on the same road, but each of you can only place units in your own 3×3 zone: left, middle or right (two players split the field in half). The middle zone touches less road, so its units get a centre bonus of +30% reach and +10% damage. Every 20 waves there is a 4-minute strategy break to re-organize together, and in every stretch of 20 waves each of you may gift one defender (not a Mythic) to a teammate for their Mythics. Your best team result on every level is kept as a team record.</p>
+  <label class="tml">Your name <input id="tmName" maxlength="12" autocomplete="off" placeholder="Name"></label>
+  <p class="tmstat" id="tmStat">Connecting to team play…</p>
+  <div id="tmOpen" class="tmopen" hidden></div>
+  <div id="tmStartBox">
+    <button class="big" id="tmCreate">Create a team</button>
+    <div class="tmj"><input id="tmCode" maxlength="6" autocomplete="off" placeholder="Code"><button class="big alt" id="tmJoin">Join</button></div>
+  </div>
+  <div id="tmLobby" hidden>
+    <p class="tmcode">Team code <b id="tmCodeShow"></b></p>
+    <ul id="tmPeers"></ul>
+    <div id="tmHostCtl"><label class="tml">Level <select id="tmLvl"></select></label><button class="big" id="tmGo">Start</button></div>
+    <p id="tmWait">Waiting for the host to start the battle…</p>
+    <button class="big alt" id="tmLeave">Leave team</button>
+  </div>
+  <p class="tmmsg" id="tmMsg"></p>
+  <div class="trec" id="tmRec"></div>
+  <p class="tmnote">Team play works on claude.ai for signed-in players. Invite each friend to this game by name from the Share menu: the public link lets them play alone, but not join a team. Everyone needs the game open at the same time. The host's screen runs the battle, so the host should keep the game open.</p>
+</div></div>
+
+<div class="ov" id="armory"><div class="card">
+  <div class="ahead"><h2>Armory</h2><span><span class="star" id="aStars">0</span> <span class="gemc" id="aGems">0</span></span></div>
+  <div class="gtrade" id="gTrade"></div>
+  <p>Stars come from every battle: more for higher waves and harder levels, plus a big bonus for a win. Buy new defenders, level them up, and grow the fort tree.</p>
+  <div class="tabs" role="tablist"><button role="tab" id="tU" aria-selected="true">Defenders</button><button role="tab" id="tT" aria-selected="false">Fort tree</button><button role="tab" id="tG" aria-selected="false">Orbs</button></div>
+  <div id="gems" class="gemtab" hidden></div>
+  <div id="ulist"></div>
+  <div id="udet" class="udet"><div class="udc"><button class="xb" id="udX" aria-label="Close">✕</button><div id="udB"></div></div></div>
+  <div id="tree" class="tree" hidden></div>
+  <button class="big alt" id="aBack">Back</button>
+</div></div>
+
+<div class="ov" id="end"><div class="card">
+  <h2 id="eT">Victory</h2><p id="eP"></p>
+  <p class="star" id="eS" style="color:var(--ink);font-weight:800"></p>
+  <p id="eX" style="font-weight:700"></p>
+  <button class="big" id="eNext">Next level</button>
+  <button class="big alt" id="eRetry">Play again</button>
+  <button class="big arm" id="eArm">Armory · spend stars</button>
+  <button class="big alt" id="eMenu">Level select</button>
+</div></div>
+<div class="ov" id="pause"><div class="card">
+  <h2>Paused</h2><p>Take a breath. The fort waits for you.</p>
+  <button class="big" id="pGo">Continue</button>
+  <button class="big alt" id="pQuit">Quit to levels</button>
+  <button class="big alt" id="sfxP">Sound effects: Off</button>
+  <button class="big alt" id="gfxP">Graphics: HD</button>
+</div></div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

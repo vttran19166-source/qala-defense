@@ -1,0 +1,114 @@
+/* Data model for the game rules. Everything the UI, renderer, network code and tests
+   read from the simulation is described here, so a typo in a field name is a compile error. */
+
+export type FamilyId = 'blade' | 'shot' | 'beast' | 'elem' | 'tech' | 'myth' | string;
+export type DamageType = 'p' | 's' | 'b';
+
+/** Special attack that can trigger on a hit (chance c). */
+export interface UnitSpecial { n: string; c?: number; k: string; d?: string; r?: number; m?: number; [extra: string]: any }
+/** Ultimate: fills a gauge (g hits), then fires. */
+export interface UnitUlt { n: string; d: string; g: number; k: string; [extra: string]: any }
+/** Tap skill. free: no cost, cd: cooldown in seconds. */
+export interface UnitAct { n: string; d: string; k: string; free?: number; cd?: number; cost?: number; [extra: string]: any }
+/** Crystal Dragon style gem levelling: success chance per step, damage multiplier per level, looks per stage. */
+export interface GemLevels { max: number; cost: number; rate: number[]; mul: number[]; stages: Partial<Unit>[] }
+/** Kill stacking that ends in a transformation (Sand Wanderer -> Sand King). */
+export interface KillStack { per?: number; max?: number; range?: number; splash?: number; name?: string; [extra: string]: any }
+
+export interface Unit {
+  id: string; name: string; fam: FamilyId; tier: number;
+  dmg: number; rate: number; range: number;
+  melee?: boolean | number; proj?: string; splash?: number; chain?: number;
+  stun?: number[]; slow?: number[]; burn?: number[]; brk?: number[];
+  boss?: number; soak?: number[]; coin?: number | number[]; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
+  sp?: UnitSpecial; pas?: { k?: string; d?: string; [extra: string]: any }; ult?: UnitUlt; act?: UnitAct;
+  orbs?: number; lvId?: string; info?: string;
+  gl?: GemLevels; glU?: Unit[];
+  stack?: KillStack; tfU?: Unit;
+  [extra: string]: any;
+}
+
+export interface Recipe { m: string; need: string[]; easy?: number; grow?: number }
+
+export interface Level {
+  name: string; waves: number; hp: number; spd: number; cap: number;
+  bossX?: number; doom?: number; ft?: unknown;
+  [extra: string]: any;
+}
+
+export interface Enemy {
+  id: number; d: number; hp: number; max: number; spd: number;
+  boss: boolean; kind: number; v: number; cls?: string;
+  slowT: number; slowF: number; stunT: number; hitT: number;
+  burnT?: number; brkT?: number; split?: number; mini?: number;
+  [extra: string]: any;
+}
+
+/** A defender stack standing on one board tile. u = index into UNITS, n = how many. */
+export interface Cell {
+  u: number; n: number; cd: number; atkT: number; ang: number; sp: number;
+  mana: number; hits: number; ultT: number;
+  actCd?: number; sword?: number; pw?: number; st?: number; tf?: number;
+  [extra: string]: any;
+}
+
+/** Per-player battle economy. */
+export interface PlayerState {
+  coins: number; gems: number; cost: number; up: number[];
+  boostT: number; boostCd: number; boostDur: number; luck: number; rl: number;
+}
+
+/** Visual effect descriptor: the simulation says what happened, renderers decide how it looks. */
+export interface Fx { k: string; t?: number; [extra: string]: any }
+
+export interface Aura {
+  fam: Record<string, number>; famSpd: Record<string, number>;
+  all: number; slowAll: number; coin: number; pen: number; crit: number; brk: number; gauge: number; allSpd: number;
+}
+
+export interface Meta { lv?: Record<string, number>; pk?: Record<string, number>; own?: string[]; name?: string }
+export interface GameOptions { metas?: Meta[]; teamHp?: number; [extra: string]: any }
+
+export type Rnd = () => number;
+
+export interface Game extends PlayerState {
+  li: number; L: Level; NP: number; team: boolean; me: number; mirror?: boolean;
+  wave: number; t: number; waveT: number; cap: number;
+  enemies: Enemy[]; cells: (Cell | null)[]; fx: Fx[]; events: string[];
+  spawnLeft: number; spawnT: number; bossT: number; breakT: number; breakAt: number; nBrk: number;
+  giftUsed: number[]; picked: unknown[]; ready: unknown[]; marks: any[]; markT: number; names: string[];
+  over: boolean; won: boolean; reason: string; kills: number;
+  buffs: any[]; casts: any[]; shake: number; flash: number; tstopT: number;
+  aura: Aura; pl: PlayerState[]; eidN?: number; splitSeen?: boolean | number; src?: Cell | null;
+
+  update(dt: number): void;
+  setMe(p: number): void; setReady(p: number): void;
+  zone(p?: number): number[];
+  ulv(u: Unit, p?: number): number;
+  // board actions
+  canRecruit(p?: number): boolean; recruit(p?: number): unknown;
+  canMerge(i: number): boolean; merge(i: number): unknown;
+  sell(i: number): unknown; swap(i: number, j: number): unknown;
+  canGift(i: number, to: number): boolean; gift(i: number, to: number): unknown; giftLeft(p?: number): boolean;
+  canCraft(r: Recipe, p?: number): boolean; craft(r: Recipe, p?: number): unknown;
+  canAct(i: number): boolean; act(i: number): unknown;
+  canUp(k: number, p?: number): boolean; upgrade(k: number, p?: number): unknown; upCost(k: number, p?: number): { coins?: number; gems?: number };
+  canRL(p?: number): boolean; upRL(p?: number): unknown; rlCost(p?: number): number;
+  canRoulette(k: number, p?: number): boolean; roulette(k: number, p?: number): unknown; rouletteP(k: number, p?: number): number;
+  canPick(k: number, p?: number): boolean; pick(k: number, p?: number, uid?: number): unknown; pickOpts(): any; pickPool(t: number): any;
+  canBoost(): boolean; boost(p?: number): unknown;
+  // read-outs for the UI
+  count(id: string, p?: number): number; mythics(p?: number): any; odds(p?: number): number[];
+  cellInfo(i: number): any; cellInfo0(i: number): any;
+  cellMult(c: Cell, u: Unit): number; cellRate(c: Cell, u: Unit): number; unitMult(u: Unit): number;
+  spChance(u: Unit): number; spPower(u: Unit): number; glChance(c: Cell): number;
+  empCost(c: Cell, A?: any): number; buffV(): number; richB(): number; standB(): number;
+  inkMerge(i: number): any; inkPartner(i: number): any;
+}
+
+/** Context handed to custom ultimates / tap skills registered in EXT. */
+export interface ExtContext {
+  g: Game; u: Unit; c: Cell; U: UnitUlt | UnitAct; dmg: number; cx: number; cy: number; tx?: number; ty?: number;
+  best?: any; near(x: number, y: number, r: number): Enemy[]; hit(e: Enemy, d: number, u: Unit, ...rest: any[]): unknown;
+  area?: any; live(): Enemy[]; pathPos(d: number): number[]; rnd: Rnd; [extra: string]: any;
+}

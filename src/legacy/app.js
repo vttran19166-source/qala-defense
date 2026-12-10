@@ -1,0 +1,868 @@
+// Game screens, input, HUD and the frame loop: the original UI code, not yet split into modules.
+// The ART, HD, ANIM and TEAM placeholders below are filled in from the files next to this one by the
+// legacy plugin in vite.config.ts, in the same order as the original page.
+{
+// (core rules are imported at the top of this module)
+/*ART*/
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const BASE_SPEED = 1.5, SIM_STEP = 1 / 60;   // the game's '1×' runs 50% faster than real time
+let simAcc = 0;   // real time not yet simulated
+let G = null, speed = 1, paused = true, sel = -1, last = 0, dpr = 1, armFrom = 'menu';
+const KEY = 'qala.progress.v2';   // v2: everybody started fresh when gems, breaks and doom maps arrived
+const EASY_M = ['roc', 'clock', 'spirit', 'tortoise'];
+// a new player starts with the starter roster plus one random easy Mythic (a gift: it cannot be refunded)
+function freshProg() { const p = { unlocked: 1, best: {}, stars: 0, lv: {}, pk: {}, own: STARTER.slice() }; p.giftM = EASY_M[Math.floor(Math.random() * EASY_M.length)]; p.own.push(p.giftM); return p; }
+function normProg(p) {
+  p.lv = p.lv || {}; p.pk = p.pk || {}; p.best = p.best || {}; p.stars = p.stars || 0; p.gems = p.gems || 0; p.ms = p.ms || {}; p.trec = p.trec || {}; p.ach = p.ach || {}; p.paid = p.paid || {}; p.daily = p.daily || {}; p.dodges = p.dodges || 0; p.fc = p.fc || {};
+  p.own = Array.from(new Set(STARTER.concat((p.own || []).filter(id => UIDX(id) >= 0)))); return p;
+}
+let prog = null, isNew = false;
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.unlocked) prog = s; } catch (e) {}
+if (!prog) { prog = freshProg(); isNew = true; try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {} }
+normProg(prog);
+const loadUpd = prog.upd || 0;
+function save() { prog.upd = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {} CLOUD.push(); }
+// cloud save: every signed-in player's progress lives in their own private folder, so it follows them to any device
+const CLOUD = {
+  doc: null, ready: false, dirty: false, busy: false, tm: 0, tries: 0,
+  async link() {
+    try {
+      if (!window.claude || !window.claude.use) return;
+      const user = await window.claude.use('user'), db = await window.claude.use('db'); if (!user || !db) return;
+      const id = await user.id(); if (!id) return;
+      const doc = db.collection('data/users/' + id).doc('progress');
+      const snap = await Promise.race([doc.get(), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 10000))]);
+      let cloudUpd = 0;
+      if (snap && snap.exists) {
+        const d = snap.data(), c = d && d.p ? JSON.parse(d.p) : null; cloudUpd = (c && c.upd) || 0;
+        if (c && c.unlocked && cloudUpd > loadUpd) {   // the cloud has newer progress than this device had when it opened
+          prog = normProg(c); try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {}
+          this.doc = doc; this.ready = true; this.dirty = false;
+          if ($('menu').classList.contains('on')) menu(); else if ($('armory').classList.contains('on')) renderArmory();
+          return;
+        }
+      } else if (!snap || (snap.metadata && snap.metadata.fromCache)) { if (++this.tries < 3) setTimeout(() => this.link(), 20000); return; }
+      this.doc = doc; this.ready = true;
+      if (this.dirty || (prog.upd || 0) > cloudUpd) this.push();
+    } catch (e) { if (++this.tries < 3) setTimeout(() => this.link(), 20000); }
+  },
+  push() { if (!this.ready) { this.dirty = true; return; } clearTimeout(this.tm); this.tm = setTimeout(() => this.write(), 1500); },
+  async write() {
+    if (this.busy) { this.push(); return; }
+    this.busy = true; this.dirty = false;
+    try { await this.doc.set({ p: JSON.stringify(prog), upd: prog.upd || 0 }); } catch (e) { this.dirty = true; }
+    this.busy = false;
+  }
+};
+CLOUD.link();
+if (isNew) setTimeout(() => { if (prog.giftM && isNew) toast('Welcome! Your free Mythic: ' + UNITS[UIDX(prog.giftM)].name); }, 1200);
+
+// fort tree: row k unlocks after clearing ROWGATE[k]; each node also needs the one above it
+const TREE = [
+  { n: 'Economy', nodes: [
+    { k: 'coins', name: 'War chest', d: '+20 starting coins', max: 3, c: 40 },
+    { k: 'bounty', name: 'Bounty', d: '+1 coin per raider', max: 2, c: 90 },
+    { k: 'odds', name: 'Talent scouts', d: 'Better recruit odds', max: 3, c: 140 },
+    { k: 'rich', name: 'Treasury might', d: '+1% damage per 100 coins you hold (max +10% a level)', max: 3, c: 200 }] },
+  { n: 'War', nodes: [
+    { k: 'train', name: 'Drill yard', d: '+5% damage for all', max: 5, c: 40 },
+    { k: 'boost', name: 'Battle cry', d: 'All defenders deal +4.5% damage per level', max: 3, c: 90 },
+    { k: 'boss', name: 'Watchtower', d: '+5s boss timer', max: 2, c: 160 },
+    { k: 'stand', name: 'Last stand', d: '+10% damage while 50+ raiders are on the road', max: 3, c: 200 }] },
+  { n: 'Fortune', nodes: [
+    { k: 'gems', name: 'Treasure vault', d: '+1 starting gem', max: 3, c: 40 },
+    { k: 'luck', name: 'Lucky wheel', d: '+5% roulette chance', max: 3, c: 90 },
+    { k: 'myth', name: 'Mythic forge', d: '+15% Mythic damage', max: 3, c: 160 }] },
+  { n: 'Arsenal', nodes: [
+    { k: 'melee', name: 'Blade hall', d: '+8% melee damage', max: 5, c: 50 },
+    { k: 'ranged', name: 'Firing range', d: '+8% ranged damage', max: 5, c: 50 },
+    { k: 'stunx', name: 'Shock drills', d: 'Stuns and freezes last 15% longer', max: 3, c: 140 },
+    { k: 'spdmg', name: 'Secret techniques', d: 'Special skills deal +15% damage', max: 3, c: 200 }] },
+  { n: 'Command', nodes: [
+    { k: 'gauge', name: 'War banners', d: 'Ultimates charge 10% faster', max: 3, c: 60 },
+    { k: 'crit', name: 'Sharp eyes', d: '+3% chance for any hit to deal 2×', max: 3, c: 100 },
+    { k: 'slow', name: 'Caltrops', d: 'Raiders walk 4% slower', max: 3, c: 150 },
+    { k: 'bossdmg', name: 'Giant hunters', d: '+10% damage to bosses', max: 3, c: 200 }] }
+];
+const ROWGATE = [-1, 0, 1, 2];               // fort tree row 2 opens after Oasis Gate, row 3 after Dune Road, row 4 after Rock Canyon
+const BUYGATE = [-1, -1, -1, 0, 0, 1];        // Rares any time, Epics and Legendaries after Oasis Gate, most grand Mythics after Dune Road
+const L1_MYTH = ['astro', 'chef'];            // these two grand Mythics open after Oasis Gate too
+const gateOf = u => { const rc = RECIPES.find(r => r.m === u.id); return rc && (rc.easy || rc.grow) ? EASYGATE : L1_MYTH.includes(u.id) ? 0 : BUYGATE[u.tier]; };
+const EASYGATE = 0;   // easy Mythics and the Ink open after Oasis Gate
+// Mythics are bought with gems, not stars. Choose wisely: one bought Mythic can be refunded every 3 days.
+const GPRICE = { roc: 30, clock: 30, spirit: 30, tortoise: 30, ink1: 45, keeper: 60, astro: 60, colossus: 60, sundragon: 60, sat: 60, chef: 60, storm: 30, sunarch: 60, jewel: 60, wanderer: 60, breaker: 60 };
+UNITS.forEach(u => { if (u.orbs && !GPRICE[u.id]) GPRICE[u.id] = u.orbs; });   // orb prices of characters added with defineUnit
+const REFUND_MS = 3 * 24 * 3600 * 1000;
+const isGemBuy = u => GPRICE[u.id] != null;
+const refundLeft = () => Math.max(0, (prog.refundAt || 0) + REFUND_MS - Date.now());
+const fmtLeft = ms => { const h = Math.ceil(ms / 3600000); return h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h + 'h'; };
+// gem sources: wave goals (once per level), first clears, a small daily bonus and achievements
+const FCG = [10, 15, 20, 30, 40, 60, 80, 100];
+const DAILY_G = 2, DAILY_WAVE = 15;
+const ACH = [
+  { k: 'smith', n: 'Mythic Smith', d: 'Forge a Mythic in battle', g: 5 },
+  { k: 'rock', n: 'Rock Breaker', d: 'Defeat a stone boss', g: 5 },
+  { k: 'gold', n: 'Golden Pick', d: 'Win a Legendary from a break pick', g: 5 },
+  { k: 'gift', n: 'Good Friend', d: 'Send a gift in team play', g: 3 },
+  { k: 'full', n: 'Full House', d: 'Have 3 Mythics on the field at once', g: 10 },
+  { k: 'team', n: 'Team Victory', d: 'Clear any level in team play', g: 10 },
+  { k: 'dodge', n: 'Untouchable', d: 'Dodge 10 red doom tiles', g: 10, need: 10 },
+  { k: 'w100', n: 'Century', d: 'Reach wave 100 on any level', g: 25 }
+];
+// a defender can only be bought once the one below it in its family is owned
+const prevInFam = u => { const f = FAMILIES.find(f => f.k === u.fam); if (!f) return null; const k = f.ids.indexOf(u.id); return k > 0 ? f.ids[k - 1] : null; };     // by tier: Rares after Oasis Gate, Epics after Dune Road, Legendaries after Rock Canyon, Mythics after Storm Plains
+const UCOST = [20, 0, 35, 60, 100, 150];   // star cost to level up grows steeply: base × level^1.5
+const upCostStars = (u, lv) => Math.round(UCOST[u.tier] * Math.pow(lv, 1.5) / 5) * 5;
+function foeMix(li) { const all = FOE_CLASS[li].flat(), f = all.filter(x => x === 'f').length; return (f === all.length ? '<span class="foe f">fruits, resist Special</span>, bring Physical' : f === 0 ? '<span class="foe v">vegetables, resist Physical</span>, bring Special' : '<span class="foe f">fruits</span> and <span class="foe v">vegetables</span>, bring both') + ', plus slow <span class="foe r">stones</span>'; }
+const REC = ['Starters around Lv 4', 'Bought Rares and Epics, Lv 5', 'Legendaries and Mythics, Lv 7', 'Everything at Lv 10', 'Everything maxed, plus luck', 'Nearly impossible for now', 'Nearly impossible for now', 'Nearly impossible for now'];
+const MS = [10, 20, 30, 40, 50, 60, 80], MSG = { 10: 2, 20: 3, 30: 4, 40: 5, 50: 8, 60: 12, 80: 20 };
+const msGems = (li, m) => Math.round(MSG[m] * (1 + 0.4 * li));
+const msLeft = li => MS.filter(m => m <= LEVELS[li].waves && !prog.ms[li + ':' + m]).reduce((a, m) => a + msGems(li, m), 0) + (prog.fc[li] ? 0 : FCG[li]);
+const msLine = li => { const n = msLeft(li); return n ? n + ' orbs still to earn here' : 'all orbs earned ✓'; };
+const cleared = li => li < 0 || prog.best[li] === 'W';
+const owned = id => prog.own.includes(id);
+const ulvl = u => prog.lv[u.lvId || u.id] || 1;
+// gems for goals already reached before gems existed
+(function retroGems() { let n = 0; LEVELS.forEach((L, i) => { const b = prog.best[i], w = b === 'W' ? L.waves : (b | 0); MS.forEach(m => { if (m <= L.waves && w >= m && !prog.ms[i + ':' + m]) { prog.ms[i + ':' + m] = 1; n += msGems(i, m); } }); if (b === 'W' && !prog.fc[i]) { prog.fc[i] = 1; n += FCG[i]; } }); if (n) { prog.gems += n; save(); setTimeout(() => toast('+' + n + ' orbs from your past battles'), 900); } })();
+
+function fit() {
+  const st = $('stage'), aw = st.clientWidth - 16, ah = st.clientHeight - 16;
+  // keep room above the board for the info sheets so the field always stays visible
+  const s = Math.max(TEAMN > 1 ? 0.3 : 0.5, Math.max(Math.min(aw / W, (ah - 150) / H), Math.min(aw / W, ah / H) * 0.72));
+  const free = st.clientHeight - H * s - 18;
+  st.style.setProperty('--shH', Math.max(120, free) + 'px'); st.style.setProperty('--toastY', Math.max(8, free - 44) + 'px');
+  dpr = Math.min(window.devicePixelRatio || 1, 2);   // above 2× the extra pixels cost a lot of battery and look the same on a phone
+  cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
+  cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr);
+  cv._s = s; st.style.setProperty('--boardH', H * s + 'px'); boardCv = null;
+  if (typeof HD !== 'undefined') requestAnimationFrame(() => HD.fit());
+}
+window.addEventListener('resize', () => { fit(); boardCv = null; });
+let rfArm = null;
+function confirmRefund(u, back) {
+  if (rfArm && rfArm.id === u.id && Date.now() - rfArm.t < 4000) { rfArm = null; return true; }
+  rfArm = { id: u.id, t: Date.now() }; toast('Tap Refund again to give back ' + u.name);
+  return false;
+}
+function gainGems(n, why) { if (!n) return; prog.gems += n; if (G) G._msG = (G._msG || 0) + n; save(); toast(why + ' · +' + n + ' orbs'); }
+function award(k) { const a = ACH.find(x => x.k === k); if (!a || prog.ach[k]) return; prog.ach[k] = 1; gainGems(a.g, 'Achievement: ' + a.n); }
+function renderGems() {
+  const row = (txt, g, done) => `<div class="gr ${done ? 'done' : ''}"><span>${txt}</span><b>${done ? '✓' : '+' + g + ' ●'}</b></div>`;
+  const dl = prog.daily.day === PLAYS.today() ? prog.daily : {};
+  let h = `<p>● <b>${prog.gems}</b> orbs. Orbs unlock Mythics in the Defenders tab: easy Mythics 30, the Ink 45, grand Mythics and the Sword Keeper 60. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ' (a refund is ready)'}.</p>`;
+  h += '<h3>Daily bonus</h3>' + row('First battle today that reaches wave ' + DAILY_WAVE, DAILY_G, dl.solo) + row('First team battle today that reaches wave ' + DAILY_WAVE, DAILY_G, dl.team);
+  h += '<h3>Achievements</h3>' + ACH.map(a => row(`<b style="color:var(--ink)">${a.n}</b> · ${a.d}${a.need && !prog.ach[a.k] ? ' (' + Math.min(prog.dodges, a.need) + '/' + a.need + ')' : ''}`, a.g, prog.ach[a.k])).join('');
+  h += '<h3>Wave goals and first clears</h3><p>Once per level: the first time you reach each wave, and the first time you clear it.</p>' + LEVELS.map((L, i) => i >= prog.unlocked ? '' : `<p><b>${esc(L.name)}</b>: ` + MS.filter(m => m <= L.waves).map(m => prog.ms[i + ':' + m] ? 'wave ' + m + ' ✓' : 'wave ' + m + ' +' + msGems(i, m)).join(' · ') + ' · clear ' + (prog.fc[i] ? '✓' : '+' + FCG[i]) + '</p>').join('');
+  $('gems').innerHTML = h;
+}
+function renderTeamRec() {
+  const rows = LEVELS.map((L, i) => { const r = prog.trec[i]; return r ? `<div><b>${esc(L.name)}</b> · ${r.won ? 'Cleared!' : 'Wave ' + r.w} · ${esc(r.names.join(', '))} · ${esc(r.d)}</div>` : ''; }).join('');
+  $('tmRec').innerHTML = '<h3>Team records</h3>' + (rows || '<div>No team battles yet. Your best team result on each level shows here.</div>');
+}
+function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team']) $(o).classList.toggle('on', o === id); }
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 1600); }
+
+/* ---------- menu ---------- */
+function menu() {
+  setTheme(0);
+  $('lvls').innerHTML = LEVELS.map((L, i) => {
+    const lock = i + 1 > prog.unlocked, b = prog.best[i];
+    const st = b === 'W' ? 'Cleared' : b ? 'Best wave ' + b : lock ? 'Locked' : 'New';
+    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><small>${L.waves} waves · max ${L.cap} on road<br>Raiders: ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
+  }).join('');
+  $('mStars').textContent = prog.stars; renderPlays();
+  if (TEAMN !== 1) { setLayout(1); fit(); } document.body.classList.remove('teamplay'); if ($('teamBar')) $('teamBar').hidden = true;
+  closeSheets(); show('menu');
+}
+$('lvls').addEventListener('click', e => { const b = e.target.closest('.lvl'); if (b && !b.disabled) start(+b.dataset.i); });
+const hero = $('hero'), hctx = hero.getContext('2d');
+function drawMenuArt(t) {
+  const w = hero.clientWidth || 400, h = 120, r = Math.min(2, window.devicePixelRatio || 1);
+  if (hero.width !== Math.round(w * r)) { hero.width = Math.round(w * r); hero.height = h * r; }
+  hctx.setTransform(r, 0, 0, r, 0, 0); hctx.clearRect(0, 0, w, h);
+  hctx.fillStyle = '#d9b77a'; hctx.fillRect(0, 92, w, 28);
+  const cast = ['sword', 'musket', 'dragon', 'blaze', 'golem'];
+  cast.forEach((id, k) => drawUnit(hctx, UNITS[UIDX(id)], 22 + k * 31, 100, 0.9, { t: t + k, ang: 0, a: (Math.sin(t * 2 + k) > 0.92) ? 0.6 : 0, melee: UNITS[UIDX(id)].melee }));
+  const foes = [[0, 0], [0, 1], [1, 0], [3, 1]];
+  foes.forEach(([kind, v], k) => {
+    const r = [8.5, 9.5, 11, 12][kind], wx = w - 20 - k * 31, wy = 100 - r * 0.95;
+    hctx.save(); hctx.translate(wx - P0, wy - P0);
+    drawEnemy(hctx, { d: 0, hp: 1, max: 1, kind, v, boss: false, stunT: 0, slowT: 0, hitT: 0 }, t + k * 0.3);
+    hctx.restore();
+  });
+}
+
+/* ---------- armory ---------- */
+let tab = 'u';
+function openArmory(from) { armFrom = from; renderArmory(); show('armory'); }
+$('openArm').onclick = () => openArmory('menu');
+$('eArm').onclick = () => openArmory('end');
+$('aBack').onclick = () => armFrom === 'end' ? show('end') : menu();
+$('tU').onclick = () => { tab = 'u'; renderArmory(); };
+$('tT').onclick = () => { tab = 't'; renderArmory(); };
+$('tG').onclick = () => { tab = 'g'; renderArmory(); };
+function renderArmory() {
+  $('aStars').textContent = prog.stars; $('aGems').textContent = prog.gems;
+  $('gTrade').innerHTML = `<span>● Orbs unlock Mythics. Choose wisely: you can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ''}.</span>`;
+  $('tU').setAttribute('aria-selected', tab === 'u'); $('tT').setAttribute('aria-selected', tab === 't'); $('tG').setAttribute('aria-selected', tab === 'g');
+  $('ulist').hidden = tab !== 'u'; $('tree').hidden = tab !== 't'; $('gems').hidden = tab !== 'g';
+  if (tab === 'g') renderGems();
+  if (tab === 'u') {
+    const sections = FAMILIES.map(f => ({ h: `<h3 class="tierh">${f.name} family</h3>`, ids: f.ids }))
+      .concat([{ h: `<h3 class="tierh myh">Easy Mythics</h3><p class="myp">No Legendary needed. Supports: stronger than Legendaries, and each buffs the whole team or weakens the raiders.</p>`, ids: RECIPES.filter(r => r.easy).map(r => r.m) },
+        { h: `<h3 class="tierh myh">Grand Mythics</h3><p class="myp">Need a Legendary. Every recipe mixes three different families. Star Astronomer and Grand Chef open after Oasis Gate.</p>`, ids: RECIPES.filter(r => !r.easy && !r.grow && r.m !== 'keeper').map(r => r.m) },
+        { h: `<h3 class="tierh myh">Special Mythics</h3><p class="myp">Their own rules: the living ink grows when you merge it, the Sword Keeper draws random swords.</p>`, ids: ['ink1', 'keeper'] }]);
+    const card = id => { const i = UIDX(id), u = UNITS[i];
+      const T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
+      const pips = Array.from({ length: 10 }, (_, k) => `<i class="${has && k < lv ? 'on' : ''}"></i>`).join('');
+      const rec = recOf(u.id), slots = ['sp'].concat(u.pas && u.pas.k ? ['pas'] : [], u.ult ? ['ult'] : [], u.act ? ['act'] : []);
+      let btn;
+      if (!has) {
+        const g = gateOf(u), pv = prevInFam(u);
+        btn = !cleared(g) ? `<button disabled>Clear ${LEVELS[g].name} to unlock</button>` : pv && !owned(pv) ? `<button disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars</button>`;
+      } else { btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'Max level' : 'Level up · ' + cost + ' stars'}</button>`;
+        if (isGemBuy(u) && !STARTER.includes(u.id) && prog.giftM !== u.id) { const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id], wait = refundLeft(); btn += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + back + (gem ? ' orbs' : ' stars') + ' back'}</button>`; } }
+      return `<div class="uc ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}"><canvas width="128" height="144" data-u="${i}"></canvas><div><b>${u.name}</b><small>${T.name} · ${dtTag(u)}${ccTag(u)} · ${has ? 'Lv ' + lv + '/10' : 'Not owned'}</small></div><div class="lvb">${pips}</div><div class="ics">${slots.map(s => `<img src="${iconURL(u.id, s)}" alt="">`).join('')}<button class="more" data-det="${i}">Details ›</button></div>${btn}</div>`; };
+    $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
+    for (const c of $('ulist').querySelectorAll('canvas')) {
+      const g2 = c.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0);
+      drawUnit(g2, UNITS[+c.dataset.u], 32, 66, UNITS[+c.dataset.u].tier === MYTH ? 0.95 : UNITS[+c.dataset.u].tier >= 4 ? 1.15 : 1.35, { t: 0, ang: 0, a: 0 });
+    }
+  } else {
+    $('tree').innerHTML = TREE.map((br, bi) => `<div class="br"><h3>${br.n}</h3>${br.nodes.map((n, k) => {
+      const lv = prog.pk[n.k] || 0, gate = !cleared(ROWGATE[k]), lock = gate || (k > 0 && !(prog.pk[br.nodes[k - 1].k] > 0)), cost = n.c * (lv + 1);
+      const pips = Array.from({ length: n.max }, (_, j) => `<i class="${j < lv ? 'on' : ''}"></i>`).join('');
+      const btn = lv >= n.max ? 'Maxed' : gate ? 'Clear ' + LEVELS[ROWGATE[k]].name : lock ? 'Needs node above' : cost + ' ★';
+      return `<div class="node ${lock ? 'lock' : ''} ${lv >= n.max ? 'max' : ''}"><b>${n.name}</b><small>${n.d}</small><div class="pips">${pips}</div><button data-pk="${bi}.${k}" ${lv >= n.max || lock || prog.stars < cost ? 'disabled' : ''}>${btn}</button></div>`;
+    }).join('')}</div>`).join('');
+  }
+}
+function unitDetail(i) {
+  const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = RECIPES.filter(r => r.need.includes(u.id));
+  const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
+  const dmg = u.dmg * (1 + CFG.lvPct * (lv - 1));
+  let h = `<div class="udh" style="--tc:${T.color}"><canvas width="168" height="184" id="udP"></canvas><div><b>${u.name}</b><small>${T.name} · ${u.melee ? 'Melee' : 'Ranged'} · ${rangeName(u)}</small><small>${dtTag(u)}${ccTag(u)} ${dtHint(u.dt)}.${ccHint(u)}</small><small>${has ? 'Level ' + lv + '/10' : 'Not owned yet'}</small></div></div>
+    <div class="stt"><div><small>Damage / hit</small><b>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div></div>
+    <div class="row">${u.info}.${u.splash ? ' Hits a small area.' : ''}${u.stun && !u.cc ? ' Can stun.' : ''}${u.slow && !u.cc ? ' Slows raiders.' : ''}</div>
+    <div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>`;
+  if (u.pas) h += `<div class="row"><img src="${iconURL(u.id, 'pas')}"><div><i class="ps">Passive</i><b>${u.pas.n}</b>: ${u.pas.d}.</div></div>`;
+  if (u.ult) h += `<div class="row"><img src="${iconURL(u.id, 'ult')}"><div><i class="ul">Ultimate</i><b>${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.</div></div>`;
+  if (u.act) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.act.n}</b>: ${u.act.d}.</div></div>`;
+  if (u.quick) h += `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i class="ps">Auto</i><b>${u.quick.n}</b>: ${u.quick.d}.</div></div>`;
+  if (u.swords) h += `<div class="row"><div><b>The four swords</b><div class="swl">${SWORDS.map(S => `<span><em style="background:${S.col}"></em><b style="color:${S.col}">${S.n}</b> ${Math.round(S.p * 100)}%: ${S.d}</span>`).join('')}</div></div></div>`;
+  if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * (1 + CFG.lvPct * (lv - 1)))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
+  if (rec) h += `<div class="row"><div><b style="color:#ffb070">Recipe</b> ${mini(rec.need)}</div></div>`;
+  if (uses.length) h += `<div class="row"><div><b style="color:#ffb070">Mythics</b> ${mini(uses.map(r => r.m))}</div></div>`;
+  $('udB').innerHTML = h; $('udet').classList.add('on');
+  const g2 = $('udP').getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); drawUnit(g2, u, 42, 84, u.tier === MYTH ? 1.25 : 1.6, { t: 0, ang: 0, a: 0 });
+  for (const c of $('udB').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], 0.85);
+}
+$('udX').onclick = () => $('udet').classList.remove('on');
+$('udet').addEventListener('click', e => { if (e.target === $('udet')) $('udet').classList.remove('on'); });
+$('ulist').addEventListener('click', e => {
+  if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) { const d = e.target.closest('[data-det]'); if (d) { unitDetail(+d.dataset.det); return; } }
+  const rb = e.target.closest('button[data-rf]');
+  if (rb) { const u = UNITS[+rb.dataset.rf]; if (!owned(u.id) || !isGemBuy(u) || STARTER.includes(u.id) || prog.giftM === u.id || refundLeft()) return; const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id];
+    if (!confirmRefund(u, back)) return; prog.own = prog.own.filter(x => x !== u.id); delete prog.paid[u.id]; if (gem) prog.gems += back; else prog.stars += back; prog.refundAt = Date.now(); save(); renderArmory(); toast(u.name + ' refunded · +' + back + (gem ? ' orbs' : ' stars')); return; }
+  const bb = e.target.closest('button[data-buy]');
+  if (bb) { const u = UNITS[+bb.dataset.buy], rc = recOf(u.id), gem = isGemBuy(u), price = gem ? GPRICE[u.id] : PRICE[u.id];
+    if (!owned(u.id) && cleared(gateOf(u)) && !(prevInFam(u) && !owned(prevInFam(u))) && (gem ? prog.gems : prog.stars) >= price) { if (gem) { prog.gems -= price; prog.paid[u.id] = price; } else prog.stars -= price; prog.own.push(u.id); save(); renderArmory(); } return; }
+  const b = e.target.closest('button[data-up]'); if (!b) return;
+  const u = UNITS[+b.dataset.up], lv = ulvl(u), cost = upCostStars(u, lv);
+  if (!owned(u.id) || lv >= 10 || prog.stars < cost) return;
+  prog.stars -= cost; prog.lv[u.id] = lv + 1; save(); renderArmory();
+});
+$('tree').addEventListener('click', e => {
+  const b = e.target.closest('button[data-pk]'); if (!b) return;
+  const [bi, k] = b.dataset.pk.split('.').map(Number), n = TREE[bi].nodes[k], lv = prog.pk[n.k] || 0, cost = n.c * (lv + 1);
+  if (lv >= n.max || prog.stars < cost || !cleared(ROWGATE[k]) || (k > 0 && !(prog.pk[TREE[bi].nodes[k - 1].k] > 0))) return;
+  prog.stars -= cost; prog.pk[n.k] = lv + 1; save(); renderArmory();
+});
+
+/* ---------- game flow ---------- */
+const SKY = [null,
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#4fa8e0'/><stop offset='.45' stop-color='#a9dcf2'/><stop offset='.62' stop-color='#fbe7b5'/></linearGradient><radialGradient id='g'><stop offset='0' stop-color='#fffbe6'/><stop offset='.4' stop-color='#fff0b0' stop-opacity='.8'/><stop offset='1' stop-color='#fff0b0' stop-opacity='0'/></radialGradient></defs><rect width='400' height='700' fill='url(#s)'/><circle cx='300' cy='130' r='90' fill='url(#g)'/><circle cx='300' cy='130' r='30' fill='#fffbe6'/><g fill='#fff' opacity='.85'><ellipse cx='80' cy='120' rx='40' ry='10'/><ellipse cx='110' cy='112' rx='26' ry='10'/><ellipse cx='200' cy='200' rx='34' ry='8'/></g><path d='M0 400 Q90 340 190 380 T400 360 V700 H0Z' fill='#f0c27a'/><path d='M0 450 Q120 400 250 440 T400 420 V700 H0Z' fill='#e2a95e'/><path d='M0 520 Q150 470 290 505 T400 495 V700 H0Z' fill='#d4934a'/><path d='M0 600 Q140 565 270 590 T400 585 V700 H0Z' fill='#bf7c3a'/><g fill='#8a5a2b' opacity='.7'><path d='M60 392 q6 -14 12 0 q4 -8 8 0 l2 10 h-24z'/><rect x='300' y='372' width='3' height='16'/><path d='M296 372 q5 -8 10 0z'/></g></svg>`,
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#7a3a5a'/><stop offset='.35' stop-color='#e0704f'/><stop offset='.6' stop-color='#ffc583'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><circle cx='120' cy='330' r='46' fill='#ffd9a0' opacity='.9'/><path d='M0 380 L30 380 L40 300 L120 300 L130 380 L210 380 L220 330 L260 330 L270 380 L400 380 V700 H0Z' fill='#b5533c'/><path d='M0 450 L60 450 L75 360 L170 360 L180 450 L260 450 L270 390 L360 390 L372 450 L400 450 V700 H0Z' fill='#8f3f2e'/><path d='M0 540 Q120 500 220 530 T400 520 V700 H0Z' fill='#6e2e22'/><g stroke='#5e2418' stroke-width='2' opacity='.5'><path d='M50 320 v50 M90 315 v60 M230 345 v30 M100 380 v60 M300 400 v40'/></g><g fill='#2d1f1a' opacity='.7'><path d='M150 150 q8 -5 16 0 q8 -5 16 0'/><path d='M220 120 q6 -4 12 0 q6 -4 12 0'/></g></svg>`,
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#1f2a38'/><stop offset='.4' stop-color='#3e4c5c'/><stop offset='.62' stop-color='#6b7a80'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><g fill='#2a3542'><ellipse cx='80' cy='120' rx='110' ry='40'/><ellipse cx='300' cy='90' rx='130' ry='46'/><ellipse cx='200' cy='170' rx='150' ry='38'/></g><g fill='#38475a'><ellipse cx='60' cy='200' rx='90' ry='26'/><ellipse cx='330' cy='210' rx='100' ry='28'/></g><path d='M250 175 L232 240 L250 240 L226 320 L268 228 L248 228 L262 175Z' fill='#fff6c4'/><g stroke='#a9c0d0' stroke-width='1.4' opacity='.45'><path d='M40 240 l-8 30 M90 260 l-8 30 M140 230 l-8 30 M300 250 l-8 30 M350 240 l-8 30 M190 270 l-8 30 M70 320 l-8 30 M330 330 l-8 30'/></g><path d='M0 400 Q100 360 220 390 T400 380 V700 H0Z' fill='#4f6b45'/><path d='M0 470 Q140 430 270 460 T400 450 V700 H0Z' fill='#3e573a'/><path d='M0 560 Q150 525 290 550 T400 545 V700 H0Z' fill='#2f4530'/></svg>`,
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#070b22'/><stop offset='.45' stop-color='#1b2250'/><stop offset='.62' stop-color='#3a3060'/></linearGradient><radialGradient id='t'><stop offset='0' stop-color='#ffb347'/><stop offset='1' stop-color='#ffb347' stop-opacity='0'/></radialGradient></defs><rect width='400' height='700' fill='url(#s)'/><g fill='#fff'><circle cx='30' cy='50' r='1.2'/><circle cx='90' cy='120' r='.9'/><circle cx='160' cy='40' r='1.1'/><circle cx='230' cy='90' r='1'/><circle cx='370' cy='60' r='1.3'/><circle cx='60' cy='200' r='.8'/><circle cx='200' cy='180' r='.8'/><circle cx='340' cy='170' r='.9'/><circle cx='120' cy='260' r='.7'/></g><path d='M330 120 a34 34 0 1 0 22 60 a28 28 0 1 1 -22 -60z' fill='#f4ecd0'/><path d='M0 420 V330 h20 v-14 h10 v14 h14 v-14 h10 v14 h20 V300 h-8 v-16 h10 v10 h10 v-10 h10 v10 h10 v-10 h10 v16 h-8 v30 h60 v-14 h10 v14 h14 v-14 h10 v14 h30 V280 h-8 v-16 h10 v10 h10 v-10 h10 v10 h10 v-10 h10 v16 h-8 v50 h40 v-14 h10 v14 h14 v-14 h10 v14 h30 V420Z' fill='#151823'/><g fill='#ffb347'><rect x='75' y='315' width='5' height='8'/><rect x='275' y='300' width='5' height='8'/><rect x='285' y='320' width='5' height='8'/><rect x='150' y='360' width='4' height='7'/></g><circle cx='40' cy='326' r='14' fill='url(#t)'/><circle cx='200' cy='330' r='14' fill='url(#t)'/><circle cx='360' cy='330' r='14' fill='url(#t)'/><path d='M0 420 H400 V700 H0Z' fill='#22252f'/><path d='M0 500 Q140 470 270 495 T400 490 V700 H0Z' fill='#1a1c24'/></svg>`
+  ,`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#1a0606'/><stop offset='.4' stop-color='#6a1a0e'/><stop offset='.62' stop-color='#d4521e'/></linearGradient><radialGradient id='e'><stop offset='0' stop-color='#ffb347'/><stop offset='1' stop-color='#ff5a1a' stop-opacity='0'/></radialGradient></defs><rect width='400' height='700' fill='url(#s)'/><circle cx='280' cy='300' r='120' fill='url(#e)' opacity='.6'/><path d='M0 390 L40 330 L90 360 L150 280 L210 350 L260 300 L320 360 L400 310 V700 H0Z' fill='#2a0c08'/><path d='M0 450 L70 400 L130 430 L200 380 L280 440 L340 400 L400 430 V700 H0Z' fill='#3e140c'/><g fill='#ffb347'><circle cx='60' cy='200' r='1.6'/><circle cx='140' cy='120' r='1.2'/><circle cx='230' cy='180' r='1.8'/><circle cx='330' cy='90' r='1.3'/><circle cx='370' cy='220' r='1.5'/><circle cx='100' cy='260' r='1.1'/></g></svg>`
+  ,`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#05030a'/><stop offset='.45' stop-color='#1c1028'/><stop offset='.62' stop-color='#3a1a2e'/></linearGradient><radialGradient id='m'><stop offset='0' stop-color='#ff6a5a'/><stop offset='.6' stop-color='#c0392b'/><stop offset='1' stop-color='#c0392b' stop-opacity='0'/></radialGradient></defs><rect width='400' height='700' fill='url(#s)'/><circle cx='110' cy='150' r='70' fill='url(#m)' opacity='.75'/><circle cx='110' cy='150' r='34' fill='#d9443a'/><g fill='#fff' opacity='.7'><circle cx='250' cy='60' r='1'/><circle cx='320' cy='130' r='1.2'/><circle cx='200' cy='210' r='.9'/><circle cx='360' cy='40' r='1.1'/></g><path d='M0 400 Q100 340 200 390 T400 370 V700 H0Z' fill='#140a18'/><path d='M0 460 Q120 410 240 450 T400 440 V700 H0Z' fill='#21122a'/></svg>`
+  ,`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#0c0204'/><stop offset='.4' stop-color='#4a0a12'/><stop offset='.62' stop-color='#9a1a1a'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><path d='M40 0 L60 90 L45 150 L70 230' stroke='#ffd0c0' stroke-width='3' fill='none' opacity='.55'/><path d='M330 0 L310 70 L335 120' stroke='#ffd0c0' stroke-width='2' fill='none' opacity='.45'/><path d='M60 400 V300 H80 V285 H95 V300 H115 V285 H130 V300 H150 V250 H170 V235 H185 V250 H215 V235 H230 V250 H250 V300 H270 V285 H285 V300 H305 V285 H320 V300 H340 V400Z' fill='#160406'/><path d='M0 420 L400 410 V700 H0Z' fill='#260808'/></svg>`
+];
+function setTheme(li) { if (typeof HD !== 'undefined' && HD.ready) HD.level(); THEME = li; FTH = LEVELS[li] ? LEVELS[li].ft : 0; DOOM = LEVELS[li] && LEVELS[li].doom ? 1 : 0; const st = $('stage'); st.style.backgroundImage = SKY[li] ? 'url("data:image/svg+xml,' + encodeURIComponent(SKY[li]) + '")' : ''; boardCv = null; }
+function start(i) {
+  if (PLAYS.left() <= 0) { toast('No battles left today. New battles in ' + untilReset()); return; }
+  if (TEAMN !== 1) { setLayout(1); fit(); }
+  setTheme(i);
+  G = makeGame(i, null, { lv: prog.lv, pk: prog.pk, own: prog.own }); sel = -1; paused = false; show(null);
+  PLAYS.use(); document.body.classList.remove('teamplay'); renderTeamBar();
+  $('hLv').textContent = (i + 1) + '. ' + G.L.name;
+  closeSheets(); toast('Wave 1 is coming');
+}
+function finish() {
+  paused = true; closeSheets();
+  $('brk').classList.remove('on');
+  if (G.team) { setTimeout(() => NET.leave(), 1500); }
+  const i = G.li;
+  const stars = G.wave * (i + 1) * 3 + (G.won ? 100 * (i + 1) : 0);
+  prog.stars += stars;
+  if (G.won && !prog.fc[i]) { prog.fc[i] = 1; gainGems(FCG[i], 'First clear of ' + G.L.name); }
+  if (G.won && G.team) award('team');
+  const ex = [];
+  if (G._msG) ex.push('+' + G._msG + ' orbs this battle');
+  if (G.team) {
+    const r = prog.trec[i], now = { w: G.wave, won: G.won ? 1 : 0, names: G.names.slice(), d: new Date().toLocaleDateString() };
+    if (!r || (now.won && !r.won) || (now.won === r.won && now.w > r.w)) { prog.trec[i] = now; ex.push('New team record on ' + G.L.name + '!'); }
+    else ex.push('Team record: ' + (r.won ? 'cleared' : 'wave ' + r.w) + ' with ' + r.names.join(', '));
+  }
+  if (G.won) {
+    prog.best[i] = 'W';
+    prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, i + 2));
+    $('eT').textContent = 'Victory!';
+    $('eP').textContent = i + 1 < LEVELS.length ? `${G.L.name} is safe. ${LEVELS[i + 1].name} is now open, and it is harder.` : 'You held every gate. The whole desert is safe.';
+  } else {
+    if (prog.best[i] !== 'W') prog.best[i] = Math.max(prog.best[i] || 0, G.wave);
+    $('eT').textContent = 'The fort fell';
+    $('eP').textContent = `${G.reason} on wave ${G.wave} of ${G.L.waves}. Spend your stars in the Armory: level up defenders and buy new ones. Harder levels need a stronger garrison.`;
+  }
+  $('eS').textContent = '+' + stars + ' stars · ' + prog.stars + ' total'; $('eX').textContent = ex.join(' · ');
+  save();
+  $('eNext').style.display = G.won && i + 1 < LEVELS.length ? '' : 'none';
+  show('end');
+}
+$('eNext').onclick = () => start(G.li + 1);
+$('eRetry').onclick = () => start(G.li);
+$('eMenu').onclick = menu;
+$('bPause').onclick = () => { if (!G || G.over) return; if (G.team) return toast('Team battles cannot be paused'); paused = true; show('pause'); };
+$('pGo').onclick = () => { paused = false; show(null); last = performance.now(); };
+$('pQuit').onclick = menu;
+$('sfxP').onclick = () => SFX.set(!SFX.on); $('sfxM').onclick = () => SFX.set(!SFX.on);
+$('gfxP').onclick = $('gfxM').onclick = () => { if (HD.failed) return toast('HD graphics are not supported on this device'); HD.setOn(!HD.want); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && !G.team && !G.over && !paused) { paused = true; show('pause'); } });
+
+const pulses = [];
+let mythReady = new Set();
+function pulse(i) { pulses.push({ i, t: 0.4 }); }
+let brkRes = '', brkKey = '';
+const PKC = { 2: '#2b8fd6', 3: '#8a44c9', 4: '#b88a00' };
+function breakBar() {
+  const el = $('brk'), on = !!(G && G.breakT > 0 && !G.over);
+  el.classList.toggle('on', on); if (!on) { brkKey = ''; return; }
+  const sec = Math.ceil(G.breakT); $('brkT').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  const me = G.me || 0, o = G.pickOpts(), rd = G.ready || [], nr = rd.filter(Boolean).length, np = G.names.length;
+  const key = [G.breakAt, G.picked[me] ? 1 : 0, rd[me] ? 1 : 0, nr, brkRes, G.team ? (G.giftLeft(me) ? 1 : 0) : 0, o ? o.map((_, k) => G.canPick(k) ? 1 : 0).join('') : ''].join('|');
+  if (key === brkKey) return; brkKey = key;
+  $('brkGo').textContent = G.team ? (rd[me] ? 'Ready ✓ ' + nr + '/' + np : 'Ready ' + nr + '/' + np) : 'Start wave ' + (G.wave + 1) + ' ▶';
+  $('brkGo').disabled = !!rd[me];
+  let h = '';
+  if (o && !G.picked[me]) {
+    if (o[0][1] >= 1) h = `<b>Wave ${G.breakAt} reward · choose your Legendary</b><div class="pkl">` + G.pickPool(o[0][0]).map(ui => `<button data-pu="${ui}" ${G.canPick(0) ? '' : 'disabled'}><canvas width="88" height="96" data-pp="${ui}"></canvas>${esc(UNITS[ui].name)}</button>`).join('') + '</div>';
+    else h = `<b>Wave ${G.breakAt} reward · choose a rarity</b><div class="pk">` + o.map(([t, ch], k) => `<button data-pk="${k}" style="background:${PKC[t]}" ${G.canPick(k) ? '' : 'disabled'}>${TIERS[t].name}<span>${Math.round(ch * 100)}% chance</span></button>`).join('') + '</div>';
+    if (!G.zone(me).some(i => !G.cells[i])) h += '<small>Free a tile first (sell or merge) to take your reward</small>';
+  } else if (brkRes) h = `<span class="res">${esc(brkRes)}</span>`;
+  $('brkPick').innerHTML = h;
+  for (const c of $('brkPick').querySelectorAll('canvas[data-pp]')) portrait(c, UNITS[+c.dataset.pp], 1);
+  $('brkGift').style.display = G.team ? '' : 'none';
+  $('brkGift').textContent = G.team ? (G.giftLeft(me) ? 'Gift: send one defender (not a Mythic) to a teammate in these 20 waves. Tap it, then Gift.' : 'Gift used for these 20 waves.') : '';
+}
+function pickResult(id) {
+  if (id === '-' || id == null) { brkRes = 'No luck this time. Next break brings a new pick.'; toast('No luck this time'); return; }
+  const u = UNITS[UIDX(id)]; if (!u) return;
+  brkRes = TIERS[u.tier].name + ': ' + u.name + ' joined your team!'; toast(brkRes); if (u.tier === 4) award('gold');
+}
+$('brkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled || !G) return; const pu = b.dataset.pu; const r = doAct('h', pu != null ? 0 : +b.dataset.pk, pu != null ? +pu : null); if (r === RES_PENDING) { brkRes = 'Rolling…'; brkKey = ''; } else if (r === -1) toast('Free a tile first'); });
+$('brkGo').onclick = () => { if (!G || !(G.breakT > 0)) return; doAct('y'); brkKey = ''; };
+function onEvent(ev) {
+  if (ev === 'boss') toast(G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time');
+  else if (ev === 'bossdown') toast('Boss down! Gems earned');
+  else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
+  else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
+  else if (ev === 'transform') toast('The Sand Wanderer became the Sand King! All allies +5% damage');
+  else if (ev === 'split') toast('New raider! Cracked ×2 raiders split in two when beaten');
+  else if (ev === 'break') { brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
+  else if (ev.startsWith('pick:')) { const a = ev.split(':'); if (+a[1] === G.me) pickResult(a[2]); }
+  else if (ev.startsWith('doom:')) { const a = ev.split(':'); if (+a[1] === G.me) toast(UNITS[UIDX(a[2])].name + ' was destroyed on a red tile!'); }
+  else if (ev === 'stoneboss') award('rock');
+  else if (ev.startsWith('dodge:')) { if (+ev.split(':')[1] === G.me) { prog.dodges++; save(); if (prog.dodges >= 10) award('dodge'); } }
+  else if (ev.startsWith('mark:')) { const a = ev.split(':'); if (+a[1] === G.me && !G._markTip) { G._markTip = 1; toast('Red tile! Move that defender to an empty tile'); } }
+}
+// one-time wave goals: first time a level reaches wave 50, 60 and 80, orbs go to your account
+function checkMS() {
+  if (!G || G.over || !G.wave) return;
+  for (const m of MS) { const k = G.li + ':' + m; if (m > G.L.waves || G.wave < m || prog.ms[k]) continue; prog.ms[k] = 1; gainGems(msGems(G.li, m), 'Wave ' + m + ' goal'); }
+  if (G.wave >= DAILY_WAVE) { const d = PLAYS.today(), md = G.team ? 'team' : 'solo'; if (prog.daily.day !== d) prog.daily = { day: d }; if (!prog.daily[md]) { prog.daily[md] = 1; gainGems(DAILY_G, G.team ? 'Daily team bonus' : 'Daily bonus'); } }
+  if (G.wave >= 100) award('w100');
+  const my = G.mythics(G.me); if (my >= 1) award('smith'); if (my >= 3) award('full');
+}
+function drawMarks(t) {
+  for (const m of G.marks) {
+    if (m.t <= 0) continue;
+    const [x, y] = cellCenter(m.i), p = 0.5 + 0.5 * Math.sin(t * 14), q = Math.max(0, m.t / (m.d || 4.5));
+    ctx.save();
+    const gb = ctx.createLinearGradient(0, 0, 0, y); gb.addColorStop(0, 'rgba(255,40,40,0)'); gb.addColorStop(1, 'rgba(255,60,50,' + (0.45 + 0.25 * p) + ')');
+    ctx.fillStyle = gb; ctx.fillRect(x - 10 - p * 3, 0, 20 + p * 6, y);
+    ctx.fillStyle = 'rgba(255,230,220,' + (0.45 + 0.3 * p) + ')'; ctx.fillRect(x - 2.5, 0, 5, y);
+    ctx.fillStyle = 'rgba(230,30,30,' + (0.3 + 0.25 * p) + ')'; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 9); ctx.fill();
+    ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -t * 30; ctx.stroke(); ctx.setLineDash([]);
+    const cx = x + CW / 2 - 12, cy = y - CH / 2 + 12;
+    ctx.fillStyle = 'rgba(40,0,0,.8)'; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ff4a4a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, 10, -Math.PI / 2, -Math.PI / 2 + q * 6.283); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = '900 12px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(Math.ceil(m.t), cx, cy + 0.5);
+    ctx.restore();
+  }
+}
+function closeSheets() { sel = -1; for (const s of ['sel', 'roul', 'upg', 'forge']) $(s).classList.remove('on'); }
+function newUnitToast(j, quiet) { const u = UNITS[G.cells[j].u]; if (u.tier > 0) toast(TIERS[u.tier].name + ': ' + u.name + '!'); if (!quiet) pulse(j); }
+const cellsSnap = () => G.cells.map(c => c ? { u: c.u, n: c.n } : null);
+
+$('bRec').onclick = () => {
+  if (!G || G.over) return;
+  if (G.coins < G.cost) return toast('Not enough coins');
+  const cost = G.cost, prev = cellsSnap();
+  const i = doAct('r');
+  if (i === RES_PENDING) { pendRec = performance.now(); squish($('bRec')); floatAt(elMid($('hCoin')), '−' + cost, '#ffd36b'); return; }
+  if (i < 0) return toast('No free spot. Merge or sell first');
+  animRecruit(i, prev[i], cost); newUnitToast(i, 1);
+};
+$('bBoost').onclick = () => { if (G && G.canBoost() && doAct('b')) toast('2× Power! Your damage is doubled'); };
+$('bSpd').onclick = () => { if (G && G.team) return toast('Team battles run at normal speed'); speed = speed % 3 + 1; const b = $('bSpd'); b.classList.toggle('x2', speed === 2); b.classList.toggle('x3', speed === 3); b.firstChild.textContent = 'Speed ' + speed + '×'; b.querySelector('small').textContent = 'tap for ' + (speed % 3 + 1) + '×'; };
+$('bUp0').onclick = () => { if (G && G.canUp(0) && doAct('u', 0)) toast('Commons trained'); };
+$('bUp1').onclick = () => { if (G && G.canUp(1) && doAct('u', 1)) toast('Rare, Epic, Legendary & Mythic trained'); };
+$('bMergeAll').onclick = () => {
+  if (!G || G.over) return; let n = 0;
+  const zc = G.zone(G.me);
+  if (G.mirror) { for (const i of zc) if (G.canMerge(i)) { doAct('m', i); n++; } }
+  else for (let k = 0; k < 6; k++) for (const i of zc) if (G.canMerge(i)) { const u0 = UNITS[G.cells[i].u], prev = cellsSnap(), j = doAct('m', i); if (j >= 0) animMerge(i, u0, j, prev); n++; }
+  toast(n ? n + ' merge' + (n > 1 ? 's' : '') + ' done' : 'No full stacks yet'); closeSheets();
+};
+// roulette
+let spin = 0, spinning = false;
+$('bRoul').onclick = () => { if (!G || G.over) return; const on = !$('roul').classList.contains('on'); closeSheets(); $('roul').classList.toggle('on', on); hud(); };
+$('bUpg').onclick = () => { if (!G || G.over) return; const on = !$('upg').classList.contains('on'); closeSheets(); $('upg').classList.toggle('on', on); };
+$('bRL').onclick = () => { if (G && G.canRL() && doAct('l')) toast('Recruit luck Lv ' + (G.rl + (G.mirror ? 1 : 0)) + '!'); };
+document.querySelectorAll('[data-x]').forEach(b => b.onclick = closeSheets);
+[0, 1, 2].forEach(k => $('r' + k).onclick = () => {
+  if (spinning) return;
+  if (!G.canRoulette(k)) return toast(!G.cells.some((c, j) => !c && modOf(j) === G.me) ? 'Need an empty tile' : !UNITS.some(u => u.tier === CFG.roulette[k].t && owned(u.id)) ? 'Own a ' + TIERS[CFG.roulette[k].t].name + ' first (Armory)' : 'Not enough gems');
+  NET.pendingK = k; roulPrev = cellsSnap(); const res = doAct('o', k);
+  if (res === RES_PENDING) { toast('Spinning…'); return; }
+  roulResult(res, k);
+});
+let roulPrev = null;
+function roulResult(res, k) {
+  if (k == null) k = NET.pendingK || 0;
+  if (res >= 0 && G.cells[res] && !(roulPrev && roulPrev[res] && roulPrev[res].u === G.cells[res].u)) { const c = G.cells[res]; c._hide = 1; setTimeout(() => { if (c._hide) c._hide = 0; }, 2600); }
+  spinning = true;
+  const target = res >= 0 ? [108, 252, 306][k] : 340;   // degrees inside each colour slice
+  spin += 1080 + ((360 - target) - (spin % 360) + 360) % 360;
+  $('wheel').style.transform = 'rotate(' + spin + 'deg)';
+  setTimeout(() => {
+    spinning = false;
+    if (res >= 0 && G.cells[res]) { const u = UNITS[G.cells[res].u]; $('rMsg').textContent = 'Won ' + u.name + '!'; animRoulette(res); newUnitToast(res, 1); }
+    else $('rMsg').textContent = 'No luck this time.';
+  }, 950);
+}
+// mythic
+const PURL = {};
+function portraitURL(id) { if (PURL[id]) return PURL[id]; const c = document.createElement('canvas'); c.width = 60; c.height = 64; portrait(c, UNITS[UIDX(id)], UNITS[UIDX(id)].tier === MYTH ? 0.75 : 0.95); return PURL[id] = c.toDataURL(); }
+function portrait(cv, u, sc) { const g2 = cv.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); drawUnit(g2, u, cv.width / 4, cv.height / 2 - 4, sc, { t: 0, ang: 0, a: 0 }); }
+let fSel = null;
+const recOf = id => RECIPES.find(r => r.m === id);
+const lvKey = u => u.lvId || u.id;
+function ingState(id) { return G.count(id) > 0 ? 'ok' : owned(id) ? 'miss' : 'nown'; }
+function renderForge() {
+  const full = G.mythics() >= MAX_MYTHIC;
+  const info = RECIPES.map(r => ({ r, have: r.need.filter(id => G.count(id) > 0).length, own: owned(r.m), ok: G.canCraft(r) }));
+  if (!fSel || !recOf(fSel)) { const best = info.slice().sort((a, b) => (b.ok - a.ok) || (b.own - a.own) || (b.have - a.have))[0]; fSel = best.r.m; }
+  $('fCount').textContent = G.mythics() + '/3 Mythics built' + (full ? ' · limit reached' : '');
+  $('fList').innerHTML = info.map(({ r, have, own, ok }) => `<button class="fc ${ok ? 'ready' : ''} ${own ? '' : 'locked'} ${r.m === fSel ? 'sel' : ''}" data-m="${r.m}">${r.easy ? '<span class="ez">EASY</span>' : ''}<canvas width="104" height="108" data-p="${UIDX(r.m)}"></canvas><i>${own ? have + '/3' : 'locked'}</i></button>`).join('');
+  const r = recOf(fSel), m = UNITS[UIDX(fSel)], own = owned(fSel), ok = G.canCraft(r);
+  const tiles = r.need.map(id => { const q = UNITS[UIDX(id)], s = ingState(id); return `<div class="ing ${s}"><canvas width="88" height="92" data-p="${UIDX(id)}"></canvas><small>${q.name}</small><i>${s === 'ok' ? 'On field' : s === 'miss' ? 'Missing' : 'Not owned'}</i></div>`; }).join('<b class="pl">+</b>');
+  $('fDet').innerHTML = `<div class="fdh"><div><b>${m.name}</b> <span class="tag ${r.easy ? 'ez' : ''}">${r.easy ? 'EASY' : 'GRAND'}</span><small><img class="ico" src="${iconURL(m.id, 'pas')}">${m.pas.n}: ${m.pas.d}</small></div></div>
+    <div class="rec">${tiles}<b class="pl">=</b><div class="ing out"><canvas width="88" height="92" data-p="${UIDX(fSel)}"></canvas><small>${m.name}</small><i style="background:#ff7a1a;color:#3a1600">Mythic</i></div></div>
+    <button id="fBuild" ${ok ? '' : 'disabled'}>${!own ? 'Locked: unlock it with orbs in the Armory' : ok ? 'Build ' + m.name + '!' : full ? 'Mythic limit reached' : 'Put all 3 on the field'}</button>`;
+  for (const c of document.querySelectorAll('#forge canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], c.dataset.big ? 1.15 : UNITS[+c.dataset.p].tier === MYTH ? 0.85 : 1.05);
+  renderForge.key = forgeKey();
+}
+const forgeKey = () => fSel + '|' + G.mythics() + '|' + RECIPES.map(r => r.need.map(id => G.count(id) > 0 ? 1 : 0).join('')).join(',');
+$('fList').addEventListener('click', e => { const b = e.target.closest('.fc'); if (!b) return; fSel = b.dataset.m; renderForge(); });
+$('fDet').addEventListener('click', e => { if (!e.target.closest('#fBuild')) return; const rec = recOf(fSel), src = forgeFrom(rec); const j = doAct('c', RECIPES.indexOf(rec)); if (j === RES_PENDING) { toast('Forging…'); closeSheets(); return; } if (j >= 0) { animForge(src, j); toast('Mythic: ' + UNITS[G.cells[j].u].name + '!'); closeSheets(); } });
+$('bMyth').onclick = () => { if (!G || G.over) return; const on = !$('forge').classList.contains('on'); closeSheets(); if (on) { renderForge(); $('forge').classList.add('on'); } };
+function mythRows(u) {
+  const list = RECIPES.filter(r => r.need.includes(u.id));
+  if (!list.length) return '';
+  return `<div class="myline"><b>Mythics</b>${list.map(r => `<button class="mygrp" data-fm="${r.m}"><canvas class="mp" width="64" height="68" data-p="${UIDX(r.m)}"></canvas><span class="eq">=</span>${r.need.map(id => `<div class="mini ${G.count(id) > 0 ? 'ok' : ''} ${id === u.id ? 'me' : ''}"><canvas width="60" height="64" data-p="${UIDX(id)}"></canvas>${G.count(id) > 0 ? '<span class="ck">✓</span>' : ''}</div>`).join('')}</button>`).join('')}</div>`;
+}
+$('sMy').addEventListener('click', e => { const b = e.target.closest('[data-fm]'); if (!b) return; fSel = b.dataset.fm; closeSheets(); renderForge(); $('forge').classList.add('on'); });
+// selecting tiles
+function openSel(i) {
+  $('roul').classList.remove('on'); $('upg').classList.remove('on');
+  sel = i; const c = G.cells[i], u = UNITS[c.u], T = TIERS[u.tier];
+  $('sN').textContent = u.name + ' ×' + c.n + ' · Lv ' + ulvl(u);
+  $('sN').style.color = T.color;
+  $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged') + ' · ') + dtTag(u) + ccTag(u);
+  const pct = Math.round(G.spChance(u) * 100);
+  const chips = [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]];
+  if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
+  if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.`]);
+  if (u.act) chips.push(['act', u.act.n, `<b>Tap skill · ${u.act.n}</b>: ${u.act.d}.`]);
+  if (u.quick) chips.push(['sp', u.quick.n, `<b>Auto · ${u.quick.n}</b>: ${u.quick.d}.`]);
+  if (u.swords) chips.push(['sw', SWORDS[c.sword || 0].n, '']);
+  chips.push(['info', 'Info', u.info + '. ' + DT_NAME[u.dt] + ' attack: ' + dtHint(u.dt) + '.' + ccHint(u)]);
+  openSel.chips = chips;
+  $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? 'ac' : ''}" id="sG"></span>` : ''}</button>`).join('');
+  const dk = openSel.open && openSel.open.u === c.u ? openSel.open.k : -1; showChip(dk);
+  $('sMy').innerHTML = mythRows(u); for (const c of $('sMy').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], UNITS[+c.dataset.p].tier === MYTH ? 0.8 : 1);
+  $('sMerge').disabled = !G.canMerge(i);
+  $('sMerge').style.display = u.tier < 4 ? '' : 'none'; openSel.key = forgeKey();
+  $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? 'Merge ink → grow' : u.grow === 2 ? 'Merge → Large' : 'Max size';
+  $('sAct').style.display = u.act ? '' : 'none';
+  const mineCell = !G.team || modOf(i) === G.me;
+  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + G.names[modOf(i)] + "'s zone"); }
+  $('sGift').innerHTML = G.team && mineCell && G.giftLeft(G.me) && u.tier < MYTH ? G.names.map((n, p) => p === G.me ? '' : `<button data-to="${p}" ${G.canGift(i, p) ? '' : 'disabled'}>Gift to ${esc(n)} · 1 per 20 waves</button>`).join('') : '';
+  $('sSell').style.display = T.sell ? '' : 'none';
+  $('sel').classList.add('on');
+  selLive();
+}
+const DT_COL = { p: '#ff9a3a', s: '#7fb8ff', b: '#d6a8ff' };
+const dtTag = u => `<span class="dt dt-${u.dt}">${DT_NAME[u.dt]}</span>`;
+const ccTag = u => (u.sup ? ' <span class="dt cc-sup">Support</span>' : '') + (u.cc === 'stun' ? ' <span class="dt cc-stun">Stun</span>' : u.cc === 'slow' ? ' <span class="dt cc-slow">Slow</span>' : '');
+const ccHint = u => (u.cc === 'stun' ? ' Stunner: stunned raiders stop in place.' : u.cc === 'slow' ? ' Slower: slowed raiders walk much slower.' : '') + (u.sup ? ' Support: buffs the team or weakens the raiders (see its passive).' : '') + (u.melee ? ' Close combat: +20% damage for its short reach.' : '');
+const dtHint = dt => dt === 'p' ? 'Strong against fruits, weaker against vegetables' : dt === 's' ? 'Strong against vegetables, weaker against fruits' : 'Even against fruits and vegetables';
+function showChip(k) {
+  const c = G.cells[sel]; if (!c) return; const u = UNITS[c.u];
+  openSel.open = k >= 0 ? { u: c.u, k } : null;
+  document.querySelectorAll('#sAb .chip').forEach((b, j) => b.classList.toggle('on', j === k));
+  const ch = openSel.chips[k];
+  let txt = ch ? ch[2] : '';
+  if (ch && ch[0] === 'sw') txt = SWORDS.map((S, j) => `<span style="color:${S.col};font-weight:${j === (c.sword || 0) ? 900 : 600}">${j === (c.sword || 0) ? '▶ ' : ''}${S.n} (${Math.round(S.p * 100)}%)</span>: ${S.d}`).join('<br>');
+  $('sDet').innerHTML = txt; $('sDet').classList.toggle('on', !!txt);
+}
+$('sAb').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (!b) return; const k = +b.dataset.ch; showChip(openSel.open && openSel.open.k === k ? -1 : k); });
+$('sInk').onclick = () => { if (sel < 0) return; const j = doAct('k', sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); toast(UNITS[G.cells[j].u].name + '!'); openSel(j); } };
+$('sAct').onclick = () => { if (sel < 0) return; const j = doAct('a', sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(sel); } };
+function actLabel(c, u) { if (!u.act) return ''; const A = u.act; if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; } if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')'; if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%'; if (u.act.k === 'spawn' && !G.cells.some(d => !d)) return 'Needs an empty tile'; return u.act.n + '!'; }
+function fmtN(n) { return n < 1000 ? (n < 10 ? n.toFixed(1) : Math.round(n) + '') : n < 1e6 ? (n / 1e3).toFixed(1) + 'K' : (n / 1e6).toFixed(2) + 'M'; }
+function selLive() {
+  const c = G.cells[sel]; if (!c) return; const u = UNITS[c.u], f = G.cellInfo(sel);
+  const bon = [];
+  if (ulvl(u) > 1) bon.push('Level +' + Math.round((ulvl(u) - 1) * CFG.lvPct * 100) + '%');
+  const tr = G.up[u.tier < 2 ? 0 : 1]; if (tr) bon.push('Training +' + tr * 20 + '%');
+  if (f.rally) bon.push('Neighbour aura +' + Math.round(f.rally * 100) + '%'); if (f.fam) bon.push('Family banner +' + Math.round(f.fam * 100) + '%'); if (f.all) bon.push("Sun's Blessing +10%");
+  if (f.buff) bon.push("King's Roar +" + Math.round(f.buff * 100) + '%'); if (G.boostT > 0) bon.push('2× Power'); if (f.spd) bon.push('Speed +' + Math.round(f.spd * 100) + '%'); if (G.richB()) bon.push('Treasury +' + Math.round(G.richB() * 100) + '%'); if (G.standB()) bon.push('Last Stand +' + Math.round(G.standB() * 100) + '%'); if (prog.pk[u.melee ? 'melee' : 'ranged']) bon.push((u.melee ? 'Melee' : 'Ranged') + ' hall +' + prog.pk[u.melee ? 'melee' : 'ranged'] * 8 + '%');
+  $('sSt').innerHTML = `<div><small>Damage / hit</small><b>${fmtN(f.dmg)}</b></div><div><small>Attacks / s</small><b>${f.rate.toFixed(2)}</b></div><div><small>Damage / s</small><b>${fmtN(f.dps)}${f.area ? '+' : ''}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div>` +
+    `<div class="sbon">${bon.length ? 'Boosts ×' + f.mult.toFixed(2) + ': ' + bon.join(' · ') : 'No boosts yet'}</div>`;
+  if ($('sG')) $('sG').style.width = Math.min(100, c.mana) + '%';
+  if (u.act) { const ok = G.canAct(sel); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = actLabel(c, u); }
+  if (u.grow) $('sInk').disabled = G.inkPartner(sel) < 0;
+}
+$('sSell').onclick = () => { if (sel < 0) return; const i0 = sel, u0 = G.cells[i0] && UNITS[G.cells[i0].u], coins0 = G.coins; const r = doAct('s', sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : G.coins - coins0); if (r === RES_PENDING) return closeSheets(); G.cells[sel] ? openSel(sel) : closeSheets(); };
+$('sMerge').onclick = () => { if (sel < 0) return; const i0 = sel, u0 = G.cells[i0] && UNITS[G.cells[i0].u], prev = cellsSnap(), j = doAct('m', sel); closeSheets(); if (j >= 0) { if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
+$('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || sel < 0) return; const r = doAct('g', sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });
+cv.addEventListener('pointerdown', e => {
+  if (!G || G.over) return;
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) / cv._s, y = (e.clientY - r.top) / cv._s;
+  const i = cellAt(x, y);
+  if (i < 0) return closeSheets();
+  if (G.team && modOf(i) !== G.me) { if (G.cells[i]) { openSel(i); } else { closeSheets(); toast('That zone belongs to ' + G.names[modOf(i)]); } return; }
+  if (sel >= 0 && sel !== i && modOf(sel) === modOf(i)) { const a = G.cells[sel], b = G.cells[i], from = sel; doAct('w', sel, i); if (a && G.cells.indexOf(a) >= 0 && G.cells.indexOf(a) !== from) animMove(a, b, from, i); closeSheets(); return; }
+  if (sel === i) return closeSheets();
+  if (G.cells[i]) openSel(i);
+});
+
+/* ---------- board drawing ---------- */
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+// board art is drawn once into an offscreen canvas and reused every frame
+let boardCv = null;
+function srand(seed) { let v = seed >>> 0; return () => { v = (v * 1664525 + 1013904223) >>> 0; return v / 4294967296; }; }
+const BOARDS = [
+  { ground: ['#f3d9a0', '#e3b874'], road: ['#a77d4c', '#c99a5c'], cob: ['#d8ad6e', '#cfa263', '#c4955a', '#ddb679', '#bf8f55'], edge: ['#9a7146', '#8a633c'], wall: '#a8814e', wallD: '#6e4f2a', tower: '#b8915c', field: ['#a5d06c', '#7fb24a'], deco: 'grass', flag: ['#e4572e', '#0f8a7a'], tuft: '#6f9a3a' },
+  { ground: ['#f7e0a8', '#eccb85'], road: ['#b08a5a', '#d1aa72'], cob: ['#e3bd82', '#d9b177', '#cfa66c', '#e8c68d', '#c99d63'], edge: ['#a07a4c', '#8f6a40'], wall: '#c9a06a', wallD: '#8a6a3b', tower: '#d6b07a', field: ['#f4d897', '#e3bd72'], deco: 'ripple', flag: ['#c0392b', '#3a4f9e'], tuft: '#a8a040' },
+  { ground: ['#d98d5f', '#c0703f'], road: ['#7a4a36', '#94604a'], cob: ['#a8735a', '#9c6a52', '#b07c62', '#8f5e48', '#a06e56'], edge: ['#5e3a2a', '#6e4432'], wall: '#9a5a3e', wallD: '#5e3424', tower: '#b06a48', field: ['#dc9a6e', '#c27850'], deco: 'cracks', flag: ['#f2c14e', '#0f8a7a'], tuft: '#8a7a3a' },
+  { ground: ['#7d9a6a', '#5f7d52'], road: ['#5d636c', '#767d87'], cob: ['#8a929c', '#7f8791', '#959da7', '#737b85', '#868e98'], edge: ['#4a5058', '#3e444c'], wall: '#6a717b', wallD: '#3a3f46', tower: '#7d848e', field: ['#74a05e', '#567f45'], deco: 'puddles', flag: ['#2b8fd6', '#f2c14e'], tuft: '#3f6a32' },
+  { ground: ['#4a4f5c', '#363a45'], road: ['#2e3038', '#43464f'], cob: ['#5a5d66', '#52555e', '#62656e', '#4a4d56', '#585b64'], edge: ['#25272e', '#1e2026'], wall: '#3a3f4a', wallD: '#1d2026', tower: '#4a505c', field: ['#5d6273', '#474c5b'], deco: 'inlay', flag: ['#c0392b', '#d9a63a'], tuft: '#5a6a4a' },
+  { ground: ['#5a2a1e', '#3a1812'], road: ['#2a1410', '#40201a'], cob: ['#5e2c20', '#56281c', '#663226', '#4e2418', '#5a2a1e'], edge: ['#1e0c08', '#2a120c'], wall: '#4a2018', wallD: '#220c08', tower: '#5a2a20', field: ['#6a3022', '#4a2018'], deco: 'cracks', flag: ['#ff4a1a', '#2a0a0a'], tuft: '#7a3a1a' },
+  { ground: ['#2c2430', '#1c1620'], road: ['#141018', '#262030'], cob: ['#3a3242', '#342c3c', '#40384a', '#2e2836', '#38303f'], edge: ['#0e0a12', '#16101a'], wall: '#2a2232', wallD: '#0e0a12', tower: '#3a3044', field: ['#3a2c3e', '#2a2030'], deco: 'ripple', flag: ['#c0392b', '#1a1020'], tuft: '#4a3a50' },
+  { ground: ['#3a1a1a', '#220e0e'], road: ['#1a0c0c', '#2e1616'], cob: ['#4a2a2a', '#422424', '#52302e', '#3a2020', '#48282a'], edge: ['#140606', '#1e0a0a'], wall: '#3a1c1c', wallD: '#120606', tower: '#4a2424', field: ['#4a2020', '#321414'], deco: 'inlay', flag: ['#ff2a2a', '#d9a63a'], tuft: '#5a2a2a' }
+];
+function buildBoard() {
+  const B = BOARDS[THEME] || BOARDS[0];
+  const sc = cv._s * dpr;
+  boardCv = document.createElement('canvas'); boardCv.width = cv.width; boardCv.height = cv.height;
+  const c = boardCv.getContext('2d'); c.setTransform(sc, 0, 0, sc, 0, 0);
+  const R = srand(7 + THEME), RR = (a, b) => a + R() * (b - a);
+  const rrc = (x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
+  const ringH = H;
+  for (let m = 0; m < 1; m++) {
+  c.save(); c.translate(0, m * ringH); c.beginPath(); c.rect(0, 0, W, ringH); c.clip();
+  { const H = ringH;
+  const g1 = c.createLinearGradient(0, 0, W, H); g1.addColorStop(0, B.ground[0]); g1.addColorStop(1, B.ground[1]);
+  c.fillStyle = g1; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(0,0,0,.08)'; c.lineWidth = 1.2;
+  for (let k = 0; k < 26; k++) { const y0 = RR(-10, H + 10), x0 = RR(-40, W); c.beginPath(); c.moveTo(x0, y0); c.bezierCurveTo(x0 + 30, y0 - 6, x0 + 60, y0 + 6, x0 + 95, y0); c.stroke(); }
+  for (let k = 0; k < 260; k++) { c.fillStyle = R() < 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.25)'; c.fillRect(RR(0, W), RR(0, H), 1.1, 1.1); }
+  c.lineJoin = 'round';
+  c.strokeStyle = B.road[0]; c.lineWidth = 42; c.strokeRect(P0, P0, P1x - P0, P1y - P0);
+  c.strokeStyle = B.road[1]; c.lineWidth = 36; c.strokeRect(P0, P0, P1x - P0, P1y - P0);
+  const cobbleCols = B.cob;
+  for (let d = 0; d < PERIM; d += 8.5) {
+    const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 1), ang = Math.atan2(y2 - y, x2 - x);
+    for (let lane = -1; lane <= 1; lane++) {
+      const off = lane * 11 + (Math.floor(d / 8.5) % 2 ? 2.5 : -2.5) * (lane === 0 ? 1 : 0);
+      const px = x - Math.sin(ang) * off, py = y + Math.cos(ang) * off;
+      c.save(); c.translate(px, py); c.rotate(ang + RR(-0.15, 0.15));
+      c.fillStyle = cobbleCols[Math.floor(R() * cobbleCols.length)]; rrc(-3.6, -4.4, 7.2, 8.8, 2.4); c.fill();
+      c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 0.7; c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(-2.6, -3.6, 2.4, 1.2);
+      c.restore();
+    }
+  }
+  for (const off of [-20.5, 20.5]) for (let d = 0; d < PERIM; d += 6.5) {
+    const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 1), ang = Math.atan2(y2 - y, x2 - x);
+    const px = x - Math.sin(ang) * off, py = y + Math.cos(ang) * off;
+    c.save(); c.translate(px, py); c.rotate(ang); c.fillStyle = R() < 0.5 ? B.edge[0] : B.edge[1]; rrc(-3, -1.6, 6, 3.2, 1.2); c.fill(); c.restore();
+  }
+  const tuft = (x, y, s) => { c.strokeStyle = B.tuft; c.lineWidth = 1.1; c.lineCap = 'round'; for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + k * 1.2 * s, y - 3 * s, x + k * 2 * s, y - 5 * s); c.stroke(); } };
+  const pebble = (x, y, s) => { c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(x, y, 2.2 * s, 1.5 * s, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(x - s, y - s * 0.8, s, 0.6); };
+  for (let k = 0; k < 18; k++) { const side = k % 4, t = RR(0.08, 0.92); let x, y;
+    if (side === 0) { x = GX + t * COLS * CW; y = GY - 13; } else if (side === 1) { x = GX + t * COLS * CW; y = GY + ROWS * CH + 14; } else if (side === 2) { x = GX - 14; y = GY + t * ROWS * CH; } else { x = GX + COLS * CW + 14; y = GY + t * ROWS * CH; }
+    R() < 0.55 ? tuft(x, y + 2, RR(0.7, 1.1)) : pebble(x, y, RR(0.8, 1.2)); }
+  // fort wall around the grid: bricks, corner towers with flags
+  const fx = GX - 9, fy = GY - 9, fw = CW * COLS + 18, fh = CH * ROWS + 18;
+  c.fillStyle = 'rgba(60,35,10,.35)'; rrc(fx + 2, fy + 5, fw, fh, 12); c.fill();
+  c.fillStyle = B.wall; rrc(fx, fy, fw, fh, 12); c.fill();
+  c.save(); rrc(fx, fy, fw, fh, 12); c.clip();
+  c.strokeStyle = 'rgba(90,58,26,.45)'; c.lineWidth = 0.8;
+  for (let y = fy + 4.5, r = 0; y < fy + fh; y += 4.5, r++) { c.beginPath(); c.moveTo(fx, y); c.lineTo(fx + fw, y); c.stroke(); for (let x = fx + (r % 2 ? 4 : 0); x < fx + fw; x += 8) { c.beginPath(); c.moveTo(x, y - 4.5); c.lineTo(x, y); c.stroke(); } }
+  c.restore();
+  c.strokeStyle = B.wallD; c.lineWidth = 1.4; rrc(fx, fy, fw, fh, 12); c.stroke();
+  for (const [tx, ty, k] of [[fx + 4, fy + 4, 0], [fx + fw - 4, fy + 4, 1], [fx + 4, fy + fh - 4, 2], [fx + fw - 4, fy + fh - 4, 3]]) {
+    c.fillStyle = 'rgba(60,35,10,.35)'; c.beginPath(); c.arc(tx + 1.5, ty + 3, 9, 0, 7); c.fill();
+    c.fillStyle = B.tower; c.beginPath(); c.arc(tx, ty, 9, 0, 7); c.fill(); c.strokeStyle = B.wallD; c.lineWidth = 1.3; c.stroke();
+    c.fillStyle = '#946d3e'; for (let j = 0; j < 8; j++) { c.save(); c.translate(tx, ty); c.rotate(j * 0.785); c.fillRect(-1.6, -9.6, 3.2, 3); c.restore(); }
+    c.fillStyle = '#7a5530'; c.beginPath(); c.arc(tx, ty, 4.5, 0, 7); c.fill();
+    c.strokeStyle = '#4a3420'; c.lineWidth = 1; c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx, ty - 15); c.stroke();
+    c.fillStyle = B.flag[k % 2]; c.beginPath(); c.moveTo(tx, ty - 15); c.lineTo(tx + 9, ty - 12.5); c.lineTo(tx, ty - 10); c.closePath(); c.fill();
+    c.fillStyle = '#f2c14e'; c.beginPath(); c.arc(tx + 3.6, ty - 12.5, 1.1, 0, 7); c.fill();
+  }
+  // the field: one continuous area with faint slot marks, like a battlefield
+  const fx2 = GX - 2, fy2 = GY - 2, fw2 = CW * COLS + 4, fh2 = CH * ROWS + 4;
+  const gf = c.createLinearGradient(0, fy2, 0, fy2 + fh2); gf.addColorStop(0, B.field[0]); gf.addColorStop(1, B.field[1]);
+  c.fillStyle = gf; rrc(fx2, fy2, fw2, fh2, 10); c.fill();
+  c.save(); rrc(fx2, fy2, fw2, fh2, 10); c.clip();
+  if (B.deco === 'grass') { for (let k = 0; k < 220; k++) { const x = RR(fx2, fx2 + fw2), y = RR(fy2, fy2 + fh2); c.strokeStyle = R() < 0.5 ? 'rgba(60,110,30,.35)' : 'rgba(200,240,140,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + RR(-1.5, 1.5), y - RR(2, 4)); c.stroke(); }
+    for (let k = 0; k < 26; k++) { c.fillStyle = ['#fff6d8', '#ffd166', '#f7a8c8'][k % 3]; c.beginPath(); c.arc(RR(fx2, fx2 + fw2), RR(fy2, fy2 + fh2), 1.3, 0, 7); c.fill(); } }
+  if (B.deco === 'ripple') { c.strokeStyle = 'rgba(160,110,50,.22)'; c.lineWidth = 1.2; for (let k = 0; k < 30; k++) { const y0 = RR(fy2, fy2 + fh2), x0 = RR(fx2 - 30, fx2 + fw2); c.beginPath(); c.moveTo(x0, y0); c.bezierCurveTo(x0 + 20, y0 - 4, x0 + 40, y0 + 4, x0 + 64, y0); c.stroke(); } }
+  if (B.deco === 'cracks') { c.strokeStyle = 'rgba(90,40,20,.35)'; c.lineWidth = 0.9; for (let k = 0; k < 18; k++) { let x = RR(fx2, fx2 + fw2), y = RR(fy2, fy2 + fh2); c.beginPath(); c.moveTo(x, y); for (let j = 0; j < 4; j++) { x += RR(-9, 9); y += RR(-7, 7); c.lineTo(x, y); } c.stroke(); } }
+  if (B.deco === 'puddles') { for (let k = 0; k < 7; k++) { c.fillStyle = 'rgba(150,175,195,.35)'; c.beginPath(); c.ellipse(RR(fx2, fx2 + fw2), RR(fy2, fy2 + fh2), RR(8, 16), RR(3, 5), 0, 0, 7); c.fill(); }
+    for (let k = 0; k < 160; k++) { c.strokeStyle = 'rgba(30,60,25,.35)'; c.lineWidth = 1; const x = RR(fx2, fx2 + fw2), y = RR(fy2, fy2 + fh2); c.beginPath(); c.moveTo(x, y); c.lineTo(x + 1, y - 3); c.stroke(); } }
+  if (B.deco === 'inlay') { c.strokeStyle = 'rgba(217,166,58,.28)'; c.lineWidth = 1; for (let x = GX; x <= GX + CW * COLS; x += CW / 2) { c.beginPath(); c.moveTo(x, fy2); c.lineTo(x, fy2 + fh2); c.stroke(); } for (let y = GY; y <= GY + CH * ROWS; y += CH / 2) { c.beginPath(); c.moveTo(fx2, y); c.lineTo(fx2 + fw2, y); c.stroke(); } }
+  const sh = c.createLinearGradient(0, fy2, 0, fy2 + fh2); sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(1, 'rgba(0,0,0,.14)'); c.fillStyle = sh; c.fillRect(fx2, fy2, fw2, fh2);
+  c.restore();
+  c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 2; rrc(fx2, fy2, fw2, fh2, 10); c.stroke();
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const x = GX + (i % COLS) * CW, y = GY + Math.floor(i / COLS) * CH;
+    c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = 1; c.setLineDash([3, 4]); rrc(x + 4, y + 4, CW - 8, CH - 8, 9); c.stroke(); c.setLineDash([]);
+    c.fillStyle = 'rgba(0,0,0,.08)'; c.beginPath(); c.ellipse(x + CW / 2, y + CH / 2 + 18, CW * 0.32, CH * 0.1, 0, 0, 7); c.fill();
+  }
+  // gatehouse where raiders enter
+  c.fillStyle = 'rgba(40,25,10,.35)'; rrc(P0 - 19, P0 - 17, 38, 38, 8); c.fill();
+  c.fillStyle = '#b8915c'; rrc(P0 - 19, P0 - 20, 38, 38, 8); c.fill(); c.strokeStyle = '#6e4f2a'; c.lineWidth = 1.3; c.stroke();
+  c.fillStyle = '#946d3e'; for (let j = 0; j < 4; j++) c.fillRect(P0 - 17 + j * 10, P0 - 24, 6, 5);
+  c.fillStyle = '#2a1d16'; c.beginPath(); c.moveTo(P0 - 9, P0 + 14); c.lineTo(P0 - 9, P0 - 2); c.arc(P0, P0 - 2, 9, Math.PI, 0); c.lineTo(P0 + 9, P0 + 14); c.closePath(); c.fill();
+  c.strokeStyle = '#d9b06a'; c.lineWidth = 1.4; c.beginPath(); c.arc(P0, P0 - 2, 10.5, Math.PI, 0); c.stroke();
+  c.fillStyle = '#0f4c5c'; c.beginPath(); c.moveTo(P0 - 3, P0 - 24); c.lineTo(P0 + 3, P0 - 24); c.lineTo(P0 + 3, P0 - 15); c.lineTo(P0, P0 - 17); c.lineTo(P0 - 3, P0 - 15); c.closePath(); c.fill();
+  }
+  c.restore();
+  }
+  if (TEAMN > 1) teamOverlay(c);
+}
+// team map: one field split into 3x3 zones, each with its owner's colour and name
+function teamOverlay(c) {
+  for (let m = 0; m < TEAMN; m++) {
+    const x0 = GX + m * 3 * CW, col = ZONECOL[m], mine = G && m === G.me, name = G && G.names ? G.names[m] : 'Player ' + (m + 1);
+    c.save();
+    c.fillStyle = col; c.globalAlpha = mine ? 0.12 : 0.06; c.fillRect(x0, GY, 3 * CW, ROWS * CH); c.globalAlpha = 1;
+    c.strokeStyle = col; c.globalAlpha = mine ? 0.95 : 0.6; c.lineWidth = mine ? 3.5 : 2; c.setLineDash(mine ? [] : [7, 5]);
+    c.beginPath(); c.roundRect ? c.roundRect(x0 + 2, GY + 2, 3 * CW - 4, ROWS * CH - 4, 10) : c.rect(x0 + 2, GY + 2, 3 * CW - 4, ROWS * CH - 4); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+    c.font = '800 11px Rubik,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const label = (mine ? 'You · ' : '') + String(name).slice(0, 12) + (TEAMN === 3 && m === 1 ? ' · centre bonus' : ''), tw = c.measureText(label).width + 16, lx = x0 + 1.5 * CW, ly = GY + ROWS * CH + 9;
+    c.fillStyle = shade(col, 0.35); c.beginPath(); c.roundRect ? c.roundRect(lx - tw / 2, ly - 8, tw, 16, 8) : c.rect(lx - tw / 2, ly - 8, tw, 16); c.fill(); c.fillStyle = '#fff'; c.fillText(label, lx, ly + 0.5);
+    c.restore();
+  }
+}
+function board() {
+  if (!boardCv || boardCv.width !== cv.width) buildBoard();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(boardCv, 0, 0); ctx.restore();
+}
+function dangerFx(t) {
+  const lim = G.team ? G.cap * 0.75 : Math.min(75, G.L.cap - 10);
+  if (G.enemies.length < lim) return false;
+  const p = 0.5 + 0.5 * Math.sin(t * 9);
+  ctx.save();
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.62);
+  g.addColorStop(0, 'rgba(220,30,30,0)'); g.addColorStop(1, 'rgba(220,30,30,' + (0.35 + 0.3 * p) + ')');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,60,60,' + (0.6 + 0.4 * p) + ')'; ctx.lineWidth = 5; rr(3, 3, W - 6, H - 6, 14); ctx.stroke();
+  const sx = W / 2, sy = GY + CH * 1.5, k = 1 + 0.06 * p;
+  ctx.translate(sx, sy); ctx.scale(k, k);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(27, 22); ctx.lineTo(-27, 22); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.moveTo(0, -27); ctx.lineTo(26, 18); ctx.lineTo(-26, 18); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = '900 26px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', 0, 3);
+  ctx.font = '800 12px Rubik,sans-serif'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#7a0d0d';
+  const txt = 'DANGER · ' + G.enemies.length + ' / ' + G.L.cap;
+  ctx.strokeText(txt, 0, 33); ctx.fillText(txt, 0, 33);
+  ctx.restore();
+  return true;
+}
+function units(t) {
+  if (!HD.on) G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
+  G.cells.forEach((c, i) => {
+    if (!c) return;
+    if (c._seen == null) { c._seen = 1; if (!c._hide && !c._pop && G.t > 0.5) c._pop = nowS(); }
+    if (c._hide) return;
+    const u = UNITS[c.u];
+    const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0), x = A.x, y = A.y;
+    const p = pulses.find(p => p.i === i);
+    ctx.save();
+    if (p) { ctx.translate(x, y); ctx.scale(1 + p.t * 0.5, 1 + p.t * 0.5); ctx.translate(-x, -y); }
+    if (A.sc !== 1) { ctx.translate(x, y + 18); ctx.scale(A.sc, A.sc); ctx.translate(-x, -(y + 18)); }
+    if (c.ultT > 0) { const q = c.ultT; ctx.save(); ctx.strokeStyle = 'rgba(' + RGB[u.tier] + ',' + Math.min(1, q) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y + 10, CW * (0.3 + (1.2 - q) * 0.5), CH * (0.2 + (1.2 - q) * 0.35), 0, 0, 7); ctx.stroke(); ctx.restore(); }
+    if (!HD.on) drawGroup(ctx, u, c.n, x, y - 4, { tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
+    if (u.stack) pillText(ctx, c.tf ? 'SAND KING' : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
+    if (u.act && u.act.k === 'empower' && c.pw) pillText(ctx, 'Lv ' + c.pw, x + CW / 2 - 14, y - CH / 2 + 10, '#c084ff', 7.5, null, true);
+    if (u.gl) pillText(ctx, 'Lv ' + ((c.pw || 0) + 1), x + CW / 2 - 14, y - CH / 2 + 10, (c.pw || 0) >= 9 ? '#7fd0ff' : '#bfe9ff', 7.5, null, true);
+    if (u.act) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, cd = (c.actCd || 0) > 0; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); ctx.fillStyle = cd ? '#8a7a6a' : u.act.k === 'levelup' ? '#4fa8ff' : u.act.k === 'empower' ? '#c084ff' : '#ffb347'; rr(bx, by, bw * Math.min(1, u.act.k === 'levelup' ? ((c.pw || 0) + 1) / u.gl.max : u.act.k === 'empower' ? (c.pw || 0) / u.act.max : cd ? 1 - c.actCd / u.act.cd : u.act.free ? 1 : c.mana / 100), 3, 1.5); ctx.fill();
+      if (G.canAct(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7), ic = iconCanvas(u.id, 'act'); ctx.save(); ctx.translate(x, y - CH / 2 - 6 - q * 3); ctx.fillStyle = 'rgba(255,170,60,' + (0.35 + 0.3 * q) + ')'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.fill(); ctx.drawImage(ic, -10, -10, 20, 20); ctx.restore(); pillText(ctx, 'TAP', x, y - CH / 2 + 12, '#ffb347', 8, null, true);
+        if (!c._rt) { c._rt = 1; toast(UNITS[c.u].name + ': ' + u.act.n + ' is ready! Tap it.'); } } else c._rt = 0; }
+    if (u.ult) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, full = c.mana >= 90; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); const gg = ctx.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, '#a259e6'); gg.addColorStop(1, '#f2b705'); ctx.fillStyle = gg; rr(bx, by, bw * Math.min(1, c.mana / 100), 3, 1.5); ctx.fill(); if (full) { ctx.strokeStyle = 'rgba(255,240,180,' + (0.5 + 0.5 * Math.sin(t * 12)) + ')'; ctx.lineWidth = 1.2; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.stroke(); } }
+    ctx.restore();
+    if (mythReady.has(u.id)) { const q = 0.5 + 0.5 * Math.sin(t * 6); ctx.save(); ctx.strokeStyle = 'rgba(255,140,40,' + (0.55 + 0.45 * q) + ')'; ctx.lineWidth = 3; ctx.setLineDash([6, 4]); ctx.lineDashOffset = -t * 20; rr(x - CW / 2 + 1, y - CH / 2 + 1, CW - 2, CH - 2, 10); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(x + CW / 2 - 8, y - CH / 2 + 8, 7, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 9px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('M', x + CW / 2 - 8, y - CH / 2 + 8.5); ctx.textBaseline = 'alphabetic'; ctx.restore(); }
+    drawNewTag(c, x, y, t, u.tier);
+    const mg = c.n === 3 && u.tier < 4 && G.canMerge(i);
+    if (mg && !c._mbS) { c._mbS = 1; c._mb = nowS(); } else if (!mg) c._mbS = 0;
+    if (mg) { const k = c._mb ? (nowS() - c._mb) / 0.7 : 1, b = k < 1 && !RM ? Math.abs(Math.sin(k * Math.PI * 3)) * 8 * (1 - k) : 0; pillText(ctx, 'MERGE', x, y + 24 - b, '#7cff9b', 8.5); }
+    if (i === sel) { coverage(u, x, y); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, u.range, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 3; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 8); ctx.stroke(); }
+  });
+}
+const RGB = TIERS.map(T => { const n = parseInt(T.color.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].join(','); });
+function rarityGlow(tier, x, y, t, i) {
+  const p = 0.8 + 0.2 * Math.sin(t * 3 + i), rgb = RGB[tier], myth = tier === MYTH, fy = y + 20;
+  const rx = CW * (myth ? 0.5 : 0.4), ry = rx * 0.34;
+  ctx.save();
+  const g = ctx.createRadialGradient(x, fy, 2, x, fy, rx * 1.4); g.addColorStop(0, 'rgba(' + rgb + ',' + (0.42 + tier * 0.07) * p + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, fy, rx * 1.4, ry * 1.6, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(' + rgb + ',.28)'; ctx.beginPath(); ctx.ellipse(x, fy, rx, ry, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.75 + 0.25 * p) + ')'; ctx.lineWidth = tier >= 3 ? 2.6 : 2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,' + (0.25 + tier * 0.05) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, fy, rx * 0.72, ry * 0.72, 0, 0, 7); ctx.stroke();
+  if (tier >= 3) { ctx.setLineDash([5, 5]); ctx.lineDashOffset = -t * 14; ctx.strokeStyle = 'rgba(' + rgb + ',.9)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(x, fy, rx * 1.18, ry * 1.25, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  if (tier >= 4) for (let k = 0; k < 6; k++) { const a = t * 0.8 + k * 1.047; ctx.fillStyle = 'rgba(' + rgb + ',' + (0.35 + 0.3 * Math.sin(t * 4 + k)) + ')'; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * rx * 0.9, fy + Math.sin(a) * ry * 0.9); ctx.lineTo(x + Math.cos(a) * rx * 0.9, fy + Math.sin(a) * ry * 0.9 - (myth ? 34 : 22)); ctx.lineTo(x + Math.cos(a + 0.12) * rx * 0.9, fy + Math.sin(a + 0.12) * ry * 0.9); ctx.fill(); }
+  if (myth) for (let k = 0; k < 12; k++) { const a = k * 0.5236 + t * 0.6, q = (t * 1.6 + k * 0.37) % 1, fx = x + Math.cos(a) * rx, fyy = fy + Math.sin(a) * ry - q * 10; ctx.fillStyle = 'rgba(255,' + (150 + q * 80) + ',60,' + (1 - q) + ')'; ctx.beginPath(); ctx.moveTo(fx - 2.4, fyy); ctx.quadraticCurveTo(fx, fyy - 7 * (1 - q), fx + 2.4, fyy); ctx.fill(); }
+  if (tier >= 2) for (let k = 0; k < tier; k++) { const q = (t * 0.6 + k / tier + i * 0.13) % 1; ctx.fillStyle = 'rgba(' + rgb + ',' + (1 - q) * 0.9 + ')'; ctx.beginPath(); ctx.arc(x - CW * 0.34 + ((k * 37 + i * 11) % 100) / 100 * CW * 0.68, fy - q * (myth ? 60 : 40), 1.4 + (tier >= 4 ? 0.6 : 0), 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function coverage(u, cx, cy) {
+  ctx.save(); ctx.strokeStyle = 'rgba(' + RGB[u.tier] + ',.75)'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  let on = false; ctx.beginPath();
+  const d0 = 0;
+  for (let d = d0; d <= d0 + PERIM; d += 5) { const [x, y] = pathPos(d), inR = (x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range; if (inR) { on ? ctx.lineTo(x, y) : ctx.moveTo(x, y); on = true; } else on = false; }
+  ctx.stroke(); ctx.restore();
+}
+const reachW = u => u.range < 100 ? 'Short' : u.range < 140 ? 'Medium' : u.range < 180 ? 'Long' : 'Very long';
+const rangeName = u => reachW(u) + ' reach';
+function boostGlow(t) {
+  if (G.boostT <= 0) return;
+  ctx.strokeStyle = 'rgba(242,183,5,' + (0.45 + 0.25 * Math.sin(t * 8)) + ')';
+  ctx.lineWidth = 6; rr(3, 3, W - 6, H - 6, 16); ctx.stroke();
+}
+function hud() {
+  const L = G.L, boss = G.enemies.find(e => e.boss);
+  $('hWv').textContent = 'Wave ' + G.wave + '/' + L.waves;
+  $('hCoin').textContent = G.coins; $('hGem').textContent = G.gems;
+  $('hTm').textContent = G.breakT > 0 ? 'Strategy break' : boss ? 'Boss ' + fmtHp(boss.hp) + ' HP · ' + Math.max(0, Math.ceil(G.bossT)) + 's' : isBoss(L, G.wave + 1) ? 'Boss in ' + Math.max(0, Math.ceil(CFG.waveTime - G.waveT)) + 's' : 'Next wave ' + Math.max(0, Math.ceil(CFG.waveTime - G.waveT)) + 's';
+  $('hTm').style.color = boss ? '#ffb199' : '';
+  $('barI').style.width = Math.min(100, G.enemies.length / L.cap * 100) + '%';
+  $('hEn').textContent = G.enemies.length + ' / ' + L.cap;
+  $('rCost').textContent = 'cost ' + G.cost;
+  $('bRec').disabled = !G.canRecruit();
+  const bo = $('bBoost');
+  bo.classList.toggle('live', G.boostT > 0);
+  $('boTxt').textContent = G.boostT > 0 ? 'active ' + Math.ceil(G.boostT) + 's' : G.boostCd > 0 ? 'ready in ' + Math.ceil(G.boostCd) + 's' : 'double damage ' + G.boostDur + 's';
+  $('boCd').style.height = (G.boostT > 0 ? 0 : Math.max(0, G.boostCd / CFG.boostCd) * 100) + '%';
+  bo.disabled = !G.canBoost() && G.boostT <= 0;
+  const c0 = G.upCost(0), c1 = G.upCost(1);
+  const anyUp = G.canRL() || G.canUp(0) || G.canUp(1);
+  $('bUpg').classList.toggle('rdy', anyUp); $('upTxt').textContent = 'luck Lv ' + G.rl + (anyUp ? ' · ready' : '');
+  if ($('upg').classList.contains('on')) {
+    $('u0').textContent = c0.coins + ' coins'; $('bUp0').disabled = !G.canUp(0); $('u0lv').textContent = G.up[0];
+    $('u1').textContent = c1.gems + ' gems'; $('bUp1').disabled = !G.canUp(1); $('u1lv').textContent = G.up[1];
+    const o = G.odds(), names = ['Common', '', 'Rare', 'Epic', 'Legendary'];
+    $('oddsBar').innerHTML = o.map((p, k) => `<i style="width:${p * 100}%;background:${TIERS[k].color}"></i>`).join('');
+    $('oddsTxt').textContent = o.map((p, k) => names[k] ? names[k] + ' ' + (Math.round(p * 1000) / 10) + '%' : '').filter(Boolean).join(' · ');
+    $('rlLv').textContent = G.rl;
+    const maxed = G.rl >= CFG.luckCost.length;
+    $('bRL').firstChild.textContent = maxed ? 'Maxed' : 'Upgrade'; $('rlCost').textContent = maxed ? '' : G.rlCost() + ' coins'; $('bRL').disabled = !G.canRL();
+  }
+  if (sel >= 0 && G.cells[sel]) { $('sMerge').disabled = !G.canMerge(sel); if (!hud.lt || performance.now() - hud.lt > 250) { hud.lt = performance.now(); selLive(); } }
+  const rdyL = RECIPES.filter(r => G.canCraft(r)), rdy = rdyL.length;
+  $('mTxt').textContent = rdy ? 'READY! tap to build' : G.mythics() + '/3 built';
+  if ($('forge').classList.contains('on') && renderForge.key !== forgeKey()) renderForge();
+  if (sel >= 0 && G.cells[sel] && openSel.key !== forgeKey()) openSel(sel); $('bMyth').classList.toggle('rdy', rdy > 0);
+  const key = rdyL.map(r => r.m).join();
+  if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) toast('Mythic ready: ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); hud.mk = key; }
+  mythReady = new Set(rdyL.flatMap(r => r.need));
+  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 't').textContent = Math.round(G.rouletteP(k) * 100) + '% · ' + CFG.roulette[k].cost + ' gem' + (CFG.roulette[k].cost > 1 ? 's' : ''); $('r' + k).disabled = G.gems < CFG.roulette[k].cost; }
+}
+/*HD*/
+/*ANIM*/
+function loop(now) {
+  const raw = Math.min(0.25, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now;
+  const t = now / 1000;
+  if (G && !paused) {
+    // fixed simulation ticks (1/60 s): the same battle plays out the same way at 30, 60 or 120 fps, and slow frames catch up
+    simAcc = Math.min(simAcc + raw, 0.25);
+    let ticks = 0;
+    while (simAcc >= SIM_STEP && ticks < 15) { for (let k = 0; k < (G.team ? 1 : speed); k++) G.update(SIM_STEP * BASE_SPEED); simAcc -= SIM_STEP; ticks++; }
+    trackDeaths(); trackWave();
+    if (G.team && NET.role === 'host') NET.hostTick(now);
+    while (G.events.length) onEvent(G.events.shift());
+    checkMS();
+    for (const p of pulses) p.t -= dt;
+    while (pulses.length && pulses[0].t <= 0) pulses.shift();
+    if (G.over) finish();
+  }
+  if (G) {
+    const s = cv._s * dpr; ctx.setTransform(s, 0, 0, s, 0, 0);
+    uiShake = Math.max(0, uiShake - dt);
+    const sh = (G.shake > 0 && !paused ? G.shake * 7 : 0) + (RM ? 0 : uiShake * 9);
+    const shx = sh ? (Math.random() - 0.5) * sh : 0, shy = sh ? (Math.random() - 0.5) * sh : 0;
+    if (sh) ctx.translate(shx, shy);
+    const es = G.enemies.filter(e => !e.dead).sort((a, b) => pathPos(a.d)[1] - pathPos(b.d)[1]);
+    if (HD.on) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); HD.render(t, dt, shx * cv._s, shy * cv._s); for (const e of es) drawEnemyOverlay(ctx, e, t); }
+    else { board(); for (const e of es) drawEnemy(ctx, e, t); }
+    units(t);
+    if (G.marks && G.marks.length) drawMarks(t);
+    for (const f of G.fx) if (!(HD.on && f.k === 'proj' && f.p === 'bolt')) drawFx(ctx, f, t);
+    drawCasts(ctx, G, t);
+    drawVFX(dt);
+    if (G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
+    boostGlow(t);
+    const danger = dangerFx(t);
+    $('bar').classList.toggle('danger', danger);
+    if (danger && !G._warned) { G._warned = true; toast('Warning! The road is almost full'); } else if (!danger && G.enemies.length < (G.team ? G.cap * 0.75 : Math.min(75, G.L.cap - 10)) - 8) G._warned = false;
+    breakBar();
+    hud();
+  }
+  if ($('menu').classList.contains('on')) drawMenuArt(t);
+  requestAnimationFrame(loop);
+}
+/*TEAM*/
+fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
+G = makeGame(0); G.over = true; paused = true;
+window.__qala = { get G() { return G; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; } };
+requestAnimationFrame(loop);
+}

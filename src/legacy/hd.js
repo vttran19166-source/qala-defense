@@ -1,0 +1,307 @@
+/* ==HD== PixiJS 8 battlefield renderer (prototype).
+   The game logic (core) is untouched: this file only READS the game state G every frame and draws it.
+   Layers: environment -> ground (platform glow, shadows) -> entities (units + raiders, sorted by feet y) -> projectiles -> particles -> light.
+   The 2D canvas stays on top for interface overlays (pills, bars of abilities, boss bars, ultimates, banners), so every existing effect keeps working.
+   Art: every visual has a key in HD_MANIFEST. When a finished asset file (e.g. from Scenario) is marked ready, it is loaded;
+   until then a stand-in texture is baked once from the current drawings. */
+const HD = {
+  on: false, ready: false, failed: false, app: null, el: null, L: {}, uv: [], ev: new Map(), pool: { e: [], b: [], p: [] },
+  want: (() => { try { return localStorage.getItem('qala.gfx') !== 'classic'; } catch (e) { return true; } })()
+};
+const BK = 3;   // bake resolution (texture pixels per board unit) for stand-ins made from the current drawings
+
+// ---------- asset manifest: one key per visual; naming: <category>/<name>[_<variant>][_<anim>].webp|png (+ .json for spritesheets) ----------
+const HD_MANIFEST = {
+  basePath: 'assets/',
+  entries: {
+    'env.ground': { file: 'env/level{L}_ground.{webp,png}', ready: false, bake: 'ground' },
+    'unit.{id}': { file: 'units/{id}/{id}.json', ready: false, bake: 'unit', anchor: [0.5, 0.82], anims: { idle: { fps: 6, loop: true, frames: 4 }, attack: { fps: 18, loop: false, frames: 3, hitFrame: 2 } } },
+    'enemy.{theme}.{kind}.{v}': { file: 'enemies/t{theme}_k{kind}_v{v}.json', ready: false, bake: 'enemy', anchor: [0.5, 0.56], anims: { walk: { fps: 8, loop: true, frames: 2 } } },
+    'proj.bolt': { file: 'fx/proj_bolt.{webp,png}', ready: false, bake: 'bolt' },
+    'fx.spark': { file: 'fx/spark.{webp,png}', ready: false, bake: 'spark' },
+    'fx.shadow': { file: 'fx/shadow.{webp,png}', ready: false, bake: 'shadow' },
+    'fx.glow.{tier}': { file: 'fx/tile_glow_{tier}.{webp,png}', ready: false, bake: 'glow' },
+    'ui.hpbar': { file: 'ui/hpbar.{webp,png}', ready: false, bake: 'bar' }
+  }
+};
+
+// ---------- asset manager: preload real files when they exist, otherwise bake once; reuse; free per level ----------
+const HDA = {
+  tex: new Map(),
+  async preload(onProgress) {
+    const files = Object.values(HD_MANIFEST.entries).filter(e => e.ready).map(e => HD_MANIFEST.basePath + e.file);
+    if (files.length) try { await PIXI.Assets.load(files, onProgress); } catch (e) {}
+  },
+  get(key, make) { let t = this.tex.get(key); if (!t) { t = make(); this.tex.set(key, t); } return t; },
+  bake(w, h, draw, res) { const r = res || BK, cnv = document.createElement('canvas'); cnv.width = Math.ceil(w * r); cnv.height = Math.ceil(h * r); const c = cnv.getContext('2d'); c.scale(r, r); draw(c); const t = PIXI.Texture.from(cnv); t._r = r; return t; },
+  clear(prefix) { for (const [k, t] of this.tex) if (!prefix || k.startsWith(prefix)) { try { t.destroy(true); } catch (e) {} this.tex.delete(k); } }
+};
+
+// ---------- stand-in textures baked from the current drawings ----------
+const UB = { w: 170, h: 170, ox: 85, oy: 140 };      // unit bake box, feet at (ox, oy)
+const EB = { w: 72, h: 72, ox: 36, oy: 40 };          // raider bake box, body centre at (ox, oy)
+function texUnit(c, frame) {
+  const u = UNITS[c.u], lv = (c.pw || 0) + 1, stg = u.gl ? CD_STAGE(lv) : 0;
+  const key = 'unit.' + u.id + '|' + c.n + '|' + stg + '|' + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + frame;
+  return HDA.get(key, () => HDA.bake(UB.w, UB.h, g => {
+    const atk = frame >= 4 ? [0.92, 0.6, 0.25][frame - 4] : 0;
+    drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
+  }));
+}
+function enemyR(e) { const stone = e.kind === 4; return (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1); }
+function texEnemy(e, frame) {
+  const key = 'enemy.' + FTH + '.' + e.kind + '.' + (e.v || 0) + '|' + (e.boss ? 1 : 0) + (e.mini ? 'm' : '') + (e.split ? 's' : '') + '|' + (e.cls || '') + '|' + frame;
+  const big = e.boss ? 1.9 : 1;
+  return HDA.get(key, () => HDA.bake(EB.w * big, EB.h * big, g => {
+    const r = enemyR(e), stone = e.kind === 4, x = EB.ox * big, y = EB.oy * big;
+    g.save(); g.translate(x, y);
+    const foot = stone ? shade(STONE_COL[FTH] || STONE_COL[0], 0.55) : '#4a3520';
+    OUT = false; ell(g, -r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot); ell(g, r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot);
+    OUT = true; OUTW = e.boss ? 1.6 : 1.2;
+    const t = frame * 0.18;
+    if (stone) drawStone(g, e.v, r, e.boss, t, FTH); else if (FTH > 0) drawFoe(g, e.kind, e.v, r, e.boss, t, FTH); else fruit(g, e.kind, e.v, r, e.boss, t);
+    OUT = false;
+    if (e.split) splitMark(g, r, 0.4, e);
+    else if (e.mini) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1; g.beginPath(); g.moveTo(r * 0.15, -r * 0.95); g.lineTo(-r * 0.1, -r * 0.45); g.lineTo(r * 0.12, -r * 0.1); g.stroke(); }
+    g.restore();
+    if (e.cls === 'r') stoneShield(g, x + r * 0.85, y - r * 0.75, e.boss ? 1.6 : 1); else if (e.cls) defShield(g, x + r * 0.85, y - r * 0.75, e.cls, e.boss ? 1.6 : 1);
+  }));
+}
+function texSimple(key) {
+  return HDA.get(key, () => {
+    if (key === 'fx.shadow') return HDA.bake(64, 24, g => { const gr = g.createRadialGradient(32, 12, 2, 32, 12, 32); gr.addColorStop(0, 'rgba(30,18,8,.55)'); gr.addColorStop(0.6, 'rgba(30,18,8,.22)'); gr.addColorStop(1, 'rgba(30,18,8,0)'); g.fillStyle = gr; g.save(); g.scale(1, 0.375); g.beginPath(); g.arc(32, 32, 32, 0, 7); g.fill(); g.restore(); }, 2);
+    if (key === 'fx.spark') return HDA.bake(16, 16, g => { const gr = g.createRadialGradient(8, 8, 0, 8, 8, 8); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 16, 16); }, 4);
+    if (key === 'ui.hpbar') return HDA.bake(20, 6, g => { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(0, 0, 20, 6, 3); g.fill(); }, 4);
+    if (key === 'proj.bolt') return HDA.bake(30, 10, g => {
+      g.lineCap = 'round'; g.strokeStyle = '#5a3a1e'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(3, 5); g.lineTo(24, 5); g.stroke();
+      g.strokeStyle = '#a7774a'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(4, 4.4); g.lineTo(23, 4.4); g.stroke();
+      g.fillStyle = '#dfe6ee'; g.beginPath(); g.moveTo(29.5, 5); g.lineTo(23, 1.6); g.lineTo(24.6, 5); g.lineTo(23, 8.4); g.closePath(); g.fill(); g.strokeStyle = '#59636e'; g.lineWidth = 0.7; g.stroke();
+      g.fillStyle = '#e4572e'; g.beginPath(); g.moveTo(2, 5); g.lineTo(7.5, 1.2); g.lineTo(9, 5); g.lineTo(7.5, 8.8); g.closePath(); g.fill();
+    }, 4);
+    if (key.startsWith('fx.glow.')) { const tier = +key.slice(8), rgb = RGB[tier], myth = tier === MYTH; return HDA.bake(84, 34, g => {
+      const rx = CW * (myth ? 0.5 : 0.4), ry = rx * 0.34, gr = g.createRadialGradient(42, 17, 2, 42, 17, rx * 1.4); gr.addColorStop(0, 'rgba(' + rgb + ',.6)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+      g.fillStyle = gr; g.beginPath(); g.ellipse(42, 17, rx * 1.4, ry * 1.6, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(' + rgb + ',.3)'; g.beginPath(); g.ellipse(42, 17, rx, ry, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(' + rgb + ',.95)'; g.lineWidth = tier >= 3 ? 2.6 : 2; g.stroke(); }, 3); }
+    return PIXI.Texture.WHITE;
+  });
+}
+
+// ---------- the battlefield: painted once per level and size, in three-quarter style (raised platforms, curbs, soft light) ----------
+function paintGround(g) {
+  const B = BOARDS[THEME] || BOARDS[0], R = srand(11 + THEME), RR = (a, b) => a + R() * (b - a);
+  const gr = g.createLinearGradient(0, 0, W * 0.4, H); gr.addColorStop(0, B.ground[0]); gr.addColorStop(1, B.ground[1]); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  for (let k = 0; k < 900; k++) { g.fillStyle = R() < 0.5 ? 'rgba(80,50,20,.10)' : 'rgba(255,255,255,.16)'; const s = RR(0.6, 1.6); g.fillRect(RR(0, W), RR(0, H), s, s); }
+  // inner field: grass/sand with soft blades and an ambient-occlusion edge next to the road
+  const fx0 = P0 + 21, fy0 = P0 + 21, fw = P1x - P0 - 42, fh = P1y - P0 - 42;
+  const fg = g.createLinearGradient(0, fy0, 0, fy0 + fh); fg.addColorStop(0, shade(B.field[0], 1.06)); fg.addColorStop(1, B.field[1]);
+  g.fillStyle = fg; g.fillRect(fx0, fy0, fw, fh);
+  g.lineCap = 'round';
+  for (let k = 0; k < 1400; k++) { const x = RR(fx0, fx0 + fw), y = RR(fy0, fy0 + fh), h = RR(1.5, 3.4); g.strokeStyle = R() < 0.5 ? 'rgba(40,80,20,.20)' : 'rgba(255,255,220,.22)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + RR(-0.8, 0.8), y - h); g.stroke(); }
+  const ao = (x, y, w, h, dir) => { const a = dir === 'v' ? g.createLinearGradient(x, 0, x + w, 0) : g.createLinearGradient(0, y, 0, y + h); a.addColorStop(0, 'rgba(20,10,0,.30)'); a.addColorStop(1, 'rgba(20,10,0,0)'); g.fillStyle = a; g.fillRect(x, y, w, h); };
+  ao(fx0, fy0, fw, 10, 'h'); ao(fx0, fy0, 8, fh, 'v');
+  // road: cobbles with a lit top edge and a dark lower lip (three-quarter look), curbs with a visible front face
+  g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(30,18,6,.35)'; g.lineWidth = 46; g.strokeRect(P0, P0 + 3, P1x - P0, P1y - P0);
+  g.strokeStyle = B.road[0]; g.lineWidth = 42; g.strokeRect(P0, P0, P1x - P0, P1y - P0);
+  g.strokeStyle = B.road[1]; g.lineWidth = 34; g.strokeRect(P0, P0, P1x - P0, P1y - P0);
+  for (let d = 0; d < PERIM; d += 7) {
+    const [x, y] = pathPos(d);
+    for (const off of [-10, 0, 10]) {
+      const horiz = d < SIDES[0] || (d >= SIDES[0] + SIDES[1] && d < SIDES[0] + SIDES[1] + SIDES[2]);
+      const cx = x + (horiz ? RR(-1.5, 1.5) : off + RR(-1, 1)), cy = y + (horiz ? off + RR(-1, 1) : RR(-1.5, 1.5)), w = RR(5.2, 7.2), h = RR(4.2, 6);
+      g.fillStyle = 'rgba(40,24,10,.35)'; g.beginPath(); g.roundRect(cx - w / 2, cy - h / 2 + 1.2, w, h, 2); g.fill();
+      g.fillStyle = B.cob[Math.floor(R() * B.cob.length)]; g.beginPath(); g.roundRect(cx - w / 2, cy - h / 2, w, h, 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(cx - w / 2 + 1, cy - h / 2 + 0.6, w - 2, 1);
+    }
+  }
+  const curb = (x, y, w, h) => { g.fillStyle = shade(B.edge[0], 1.1); g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x, y, w, 0.8); };
+  curb(P0 - 21, P0 - 21, P1x - P0 + 42, 2.4); curb(fx0, fy0 - 2.4, fw, 2.4);
+  g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(P0 - 21, P1y + 21, P1x - P0 + 42, 3.2); g.fillRect(fx0, fy0 + fh, fw, 3);   // front faces facing the camera
+  // raised stone platforms for every tile: lit top, darker front face, soft shadow on the ground
+  const mix = (a, b, k) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = sh => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k); return 'rgb(' + ch(16) + ',' + ch(8) + ',' + ch(0) + ')'; };
+  const top0 = mix(B.edge[0], '#efe4cc', 0.62), top1 = mix(B.edge[0], '#cdbb98', 0.55), face = mix(B.edge[1], '#7c6a55', 0.45), rim = mix(B.edge[1], '#5a4a3a', 0.5);
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const [cx, cy] = cellCenter(i), x = cx - CW / 2 + 6, y = cy - CH / 2 + 7, w = CW - 12, h = CH - 18;
+    const sg = g.createRadialGradient(cx, y + h + 7, 2, cx, y + h + 7, w * 0.62); sg.addColorStop(0, 'rgba(20,12,4,.38)'); sg.addColorStop(1, 'rgba(20,12,4,0)'); g.fillStyle = sg; g.fillRect(x - 12, y + h - 6, w + 24, 24);
+    g.fillStyle = rim; g.beginPath(); g.roundRect(x - 0.8, y - 0.8, w + 1.6, h + 7.6, 10); g.fill();                 // dark outline
+    g.fillStyle = face; g.beginPath(); g.roundRect(x, y + 3, w, h + 4, 9); g.fill();                                   // front face toward the camera
+    g.fillStyle = 'rgba(0,0,0,.18)'; for (let k = 1; k < 4; k++) g.fillRect(x + (w / 4) * k, y + h + 1, 0.8, 5);      // block seams on the face
+    const tg = g.createLinearGradient(x, y, x + w * 0.4, y + h); tg.addColorStop(0, top0); tg.addColorStop(1, top1);
+    g.fillStyle = tg; g.beginPath(); g.roundRect(x, y, w, h, 9); g.fill();
+    g.strokeStyle = 'rgba(90,70,45,.35)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x + 4, y + 4, w - 8, h - 8, 6); g.stroke();   // carved inner border
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + 8, y + 1.3); g.lineTo(x + w - 8, y + 1.3); g.stroke();
+    for (let k = 0; k < 26; k++) { g.fillStyle = R() < 0.5 ? 'rgba(90,70,45,.16)' : 'rgba(255,255,255,.28)'; g.fillRect(x + 3 + R() * (w - 6), y + 3 + R() * (h - 6), 1, 1); }
+    g.strokeStyle = 'rgba(80,60,40,.28)'; g.lineWidth = 0.7; g.beginPath(); const cx0 = x + w * (0.2 + R() * 0.5), cy0 = y + h * 0.25; g.moveTo(cx0, cy0); g.lineTo(cx0 + 4, cy0 + 6); g.lineTo(cx0 + 1, cy0 + 11); g.stroke();
+  }
+  // the raiders' gate where the road starts
+  g.fillStyle = 'rgba(20,10,4,.35)'; g.beginPath(); g.ellipse(P0, P0 + 10, 16, 6, 0, 0, 7); g.fill();
+  g.fillStyle = shade(B.wallD, 1.0); g.beginPath(); g.roundRect(P0 - 13, P0 - 20, 26, 26, [12, 12, 2, 2]); g.fill();
+  g.fillStyle = '#20140c'; g.beginPath(); g.roundRect(P0 - 8, P0 - 13, 16, 19, [8, 8, 1, 1]); g.fill();
+  g.strokeStyle = shade(B.wall, 1.2); g.lineWidth = 1.4; g.beginPath(); g.roundRect(P0 - 13, P0 - 20, 26, 26, [12, 12, 2, 2]); g.stroke();
+  if (TEAMN > 1) teamOverlay(g);
+  // ambient light: warm from the top left, cooler and darker toward the bottom right, soft vignette
+  const lg = g.createLinearGradient(0, 0, W, H); lg.addColorStop(0, 'rgba(255,236,190,.20)'); lg.addColorStop(0.55, 'rgba(255,236,190,0)'); lg.addColorStop(1, 'rgba(40,30,70,.16)'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,10,0,.28)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+}
+
+// ---------- start-up ----------
+HD.boot = async function () {
+  if (HD.ready || HD.failed || HD.booting) return; HD.booting = true;
+  // PixiJS is bundled and loaded on demand (its own file), so the classic view starts without waiting for it
+  if (!window.PIXI) try { window.PIXI = await import('/src/render/pixi.ts'); } catch (e) { console.error('[HD] PixiJS failed to load', e); }
+  if (!window.PIXI) { HD.failed = true; gfxLabels(); return; }
+  try {
+    const el = document.createElement('canvas'); el.id = 'hdcv'; el.setAttribute('aria-hidden', 'true');
+    $('stage').insertBefore(el, cv);
+    const app = new PIXI.Application();
+    await app.init({ canvas: el, width: 300, height: 200, backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: Math.min(window.devicePixelRatio || 1, 2), preference: 'webgl', autoStart: false, sharedTicker: false });
+    HD.app = app; HD.el = el;
+    const L = HD.L, mk = (sort) => { const c = new PIXI.Container(); if (sort) c.sortableChildren = true; app.stage.addChild(c); return c; };
+    HD.root = app.stage;
+    L.env = mk(); L.ground = mk(); L.ent = mk(true); L.proj = mk(); L.fx = mk(); L.ui = mk();
+    L.envSprite = new PIXI.Sprite(); L.env.addChild(L.envSprite);
+    await HDA.preload();
+    HD.ready = true; HD.on = HD.want; HD.fit(); gfxLabels();
+  } catch (e) { HD.failed = true; HD.on = false; try { HD.el && HD.el.remove(); } catch (e2) {} gfxLabels(); }
+};
+HD.fit = function () {
+  if (!HD.ready) return;
+  const s = cv._s, w = W * s, h = H * s;
+  HD.el.style.width = w + 'px'; HD.el.style.height = h + 'px'; HD.el.style.left = cv.offsetLeft + 'px'; HD.el.style.top = cv.offsetTop + 'px';
+  HD.app.renderer.resize(w, h);
+  HD.app.stage.scale.set(s);
+  HD.envKey = '';
+  HD.el.style.display = HD.on ? '' : 'none';
+};
+HD.setOn = function (v) { HD.want = v; try { localStorage.setItem('qala.gfx', v ? 'hd' : 'classic'); } catch (e) {} HD.on = v && HD.ready; if (HD.el) HD.el.style.display = HD.on ? '' : 'none'; boardCv = null; gfxLabels(); };
+HD.level = function () { HDA.clear('enemy.'); HDA.clear('env.'); HD.envKey = ''; for (const v of HD.uv) if (v) v.free(); HD.uv = []; HD.ev.forEach(v => v.free()); HD.ev.clear(); };
+
+// ---------- entities ----------
+function mkSprite(layer, tex, ax, ay) { const s = new PIXI.Sprite(tex); s.anchor.set(ax == null ? 0.5 : ax, ay == null ? 0.5 : ay); layer.addChild(s); return s; }
+class UnitView {
+  constructor() { const L = HD.L; this.glow = mkSprite(L.ground, texSimple('fx.glow.0')); this.shadow = mkSprite(L.ground, texSimple('fx.shadow')); this.body = mkSprite(L.ent, PIXI.Texture.EMPTY, UB.ox / UB.w, UB.oy / UB.h); }
+  free() { this.glow.destroy(); this.shadow.destroy(); this.body.destroy(); }
+  hide() { this.glow.visible = this.shadow.visible = this.body.visible = false; }
+}
+class EnemyView {
+  constructor() { const L = HD.L; this.shadow = mkSprite(L.ground, texSimple('fx.shadow')); this.box = new PIXI.Container(); L.ent.addChild(this.box); this.body = mkSprite(this.box, PIXI.Texture.EMPTY); this.flash = mkSprite(this.box, PIXI.Texture.EMPTY); this.flash.blendMode = 'add';
+    const bt = texSimple('ui.hpbar'); this.barBg = mkSprite(L.ui, bt, 0, 0.5); this.barTrail = mkSprite(L.ui, bt, 0, 0.5); this.barFill = mkSprite(L.ui, bt, 0, 0.5); this.barBg.tint = 0x1b1016; this.barTrail.tint = 0xfff1d6; this.trail = 1; this.prevHit = 0; }
+  free() { for (const s of [this.shadow, this.barBg, this.barTrail, this.barFill]) s.destroy(); this.box.destroy({ children: true }); }
+  show(v) { this.shadow.visible = this.box.visible = v; if (!v) this.barBg.visible = this.barTrail.visible = this.barFill.visible = false; }
+}
+const PARTS = [];
+function spawnSparks(x, y, col, n) {
+  if (PARTS.length > 220) return;
+  for (let k = 0; k < n; k++) {
+    const p = HD.pool.p.pop() || mkSprite(HD.L.fx, texSimple('fx.spark'));
+    p.visible = true; p.blendMode = 'add'; p.tint = col; p.x = x; p.y = y; const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 90;
+    p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp * 0.7 - 30; p.life = p.max = 0.28 + Math.random() * 0.22; p.sz = 0.35 + Math.random() * 0.45; PARTS.push(p);
+  }
+}
+
+// ---------- per-frame sync from the game state ----------
+HD.render = function (t, dt, sx, sy) {
+  if (!HD.on || !G) return;
+  const L = HD.L;
+  // environment
+  const ek = THEME + '|' + W + '|' + H + '|' + TEAMN + '|' + cv._s;
+  if (HD.envKey !== ek) {
+    HD.envKey = ek; HDA.clear('env.');
+    const r = Math.min(3, cv._s * Math.min(window.devicePixelRatio || 1, 2));
+    L.envSprite.texture = HDA.get('env.ground|' + ek, () => HDA.bake(W, H, paintGround, r));
+    L.envSprite.scale.set(1 / r);
+  }
+  HD.root.x = sx || 0; HD.root.y = sy || 0;
+  // units
+  G.cells.forEach((c, i) => {
+    let v = HD.uv[i];
+    if (!c || c._hide) { if (v) v.hide(); return; }
+    if (!v) v = HD.uv[i] = new UnitView();
+    const u = UNITS[c.u], [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0), p = pulses.find(q => q.i === i);
+    const a = c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0;
+    const frame = a > 0 ? 4 + Math.min(2, Math.floor((1 - a) * 3)) : Math.floor(t * 6 + i * 1.3) % 4;
+    v.body.texture = texUnit(c, frame);
+    const sc = A.sc * (p ? 1 + p.t * 0.5 : 1) / BK, flip = Math.cos(c.ang || 0) < 0 ? -1 : 1, br = 1 + 0.018 * Math.sin(t * 3 + i);
+    v.body.visible = v.glow.visible = v.shadow.visible = true;
+    v.body.x = A.x; v.body.y = A.y + 18; v.body.zIndex = A.y + 18;
+    v.body.scale.set(sc * flip * (1 + 0.05 * a), sc * br * (1 - 0.04 * a));
+    v.glow.texture = texSimple('fx.glow.' + u.tier); v.glow.x = A.x; v.glow.y = A.y + 20; v.glow.alpha = 0.8 + 0.2 * Math.sin(t * 3 + i); v.glow.scale.set(A.sc / 3);
+    v.shadow.x = A.x; v.shadow.y = A.y + 19; v.shadow.scale.set(A.sc * (u.tier === MYTH ? 0.75 : 0.55) / 2, A.sc * 0.5 / 2);
+  });
+  for (let i = G.cells.length; i < HD.uv.length; i++) if (HD.uv[i]) HD.uv[i].hide();
+  // raiders
+  const seen = new Set();
+  for (const e of G.enemies) {
+    if (e.dead || e.hp <= 0) continue;
+    seen.add(e);
+    let v = HD.ev.get(e);
+    if (!v) { v = HD.pool.e.pop() || new EnemyView(); v.show(true); v.trail = e.hp / e.max; v.prevHit = 0; HD.ev.set(e, v); }
+    const [x, y] = pathPos(e.d), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e), big = e.boss ? 1.9 : 1;
+    const hop = stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
+    const tex = texEnemy(e, Math.floor(t * 8 + (e.id || 0)) % 2);
+    v.body.texture = v.flash.texture = tex; v.body.anchor.set(0.5, EB.oy / EB.h); v.flash.anchor.set(0.5, EB.oy / EB.h);
+    v.box.x = x + (stun ? Math.sin(t * 55 + (e.id || 0)) * 0.9 : 0); v.box.y = y - hop; v.box.zIndex = y + r;
+    v.box.rotation = stun ? Math.sin(t * 7 + (e.id || 0)) * 0.13 : 0;
+    const land = 1 - Math.min(1, hop / 2.5) * 0; v.box.scale.set(1 / BK, 1 / BK);
+    v.body.scale.set(1 + (hop < 0.4 && !stun ? 0.06 : 0), 1 - (hop < 0.4 && !stun ? 0.06 : 0) * land);
+    v.flash.scale.copyFrom(v.body.scale);
+    v.body.tint = slow ? 0xbfe4ff : e.burnT > 0 ? 0xffd2b0 : 0xffffff;
+    v.flash.alpha = e.hitT > 0 ? Math.min(0.85, e.hitT * 6) : 0;
+    v.shadow.x = x; v.shadow.y = y + r * 0.95; v.shadow.scale.set(r * 2.2 / 64 * big / big, r * 0.75 / 24);
+    if (e.hitT > v.prevHit + 0.02) spawnSparks(x, y - r * 0.4, 0xffe7a8, e.boss ? 6 : 4);
+    v.prevHit = e.hitT;
+    // polished health bar: dark frame, coloured fill, a pale trail that drains after each hit (bosses keep their big bar)
+    const f = Math.max(0, e.hp / e.max);
+    v.trail = Math.max(f, v.trail - dt * 0.9);
+    const showBar = !e.boss && f < 1;
+    v.barBg.visible = v.barTrail.visible = v.barFill.visible = showBar;
+    if (showBar) {
+      const w = 22, bx = x - w / 2, by = y - r - 13 - hop;
+      v.barBg.x = bx - 1; v.barBg.y = by; v.barBg.width = w + 2; v.barBg.height = 6;
+      v.barTrail.x = bx; v.barTrail.y = by; v.barTrail.width = w * v.trail; v.barTrail.height = 4;
+      v.barFill.x = bx; v.barFill.y = by; v.barFill.width = Math.max(0.5, w * f); v.barFill.height = 4;
+      v.barFill.tint = f > 0.6 ? 0x6fd36a : f > 0.3 ? 0xf2c14e : 0xe4572e;
+    }
+  }
+  for (const [e, v] of HD.ev) if (!seen.has(e)) { v.show(false); HD.ev.delete(e); HD.pool.e.push(v); }
+  // crossbow bolts: sprite + glowing streak (other projectiles stay on the canvas)
+  let nb = 0;
+  for (const f of G.fx) {
+    if (f.k !== 'proj' || f.p !== 'bolt') continue;
+    const k = 1 - f.t / f.d; let x2 = f.x2, y2 = f.y2; if (f.e && f.e.hp > 0) [x2, y2] = pathPos(f.e.d);
+    const x = f.x1 + (x2 - f.x1) * k, y = f.y1 + (y2 - f.y1) * k, ang = Math.atan2(y2 - f.y1, x2 - f.x1), sc = f.big ? 1.5 : 1;
+    let b = HD.pool.b[nb]; if (!b) { b = HD.pool.b[nb] = { trail: mkSprite(L.proj, texSimple('fx.spark'), 1, 0.5), bolt: mkSprite(L.proj, texSimple('proj.bolt'), 0.85, 0.5) }; b.trail.blendMode = 'add'; b.trail.tint = 0xfff0c0; }
+    b.bolt.visible = b.trail.visible = true; b.bolt.x = b.trail.x = x; b.bolt.y = b.trail.y = y; b.bolt.rotation = b.trail.rotation = ang;
+    b.bolt.scale.set(sc / 4 * 1.25); b.trail.scale.set(sc * 2.2, sc * 0.35); b.trail.alpha = 0.55;
+    nb++;
+  }
+  for (let k = nb; k < HD.pool.b.length; k++) { HD.pool.b[k].bolt.visible = HD.pool.b[k].trail.visible = false; }
+  // particles
+  for (let n = PARTS.length - 1; n >= 0; n--) { const p = PARTS[n]; p.life -= dt; if (p.life <= 0) { p.visible = false; PARTS.splice(n, 1); HD.pool.p.push(p); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; const q = p.life / p.max; p.alpha = q; p.scale.set(p.sz * (0.6 + 0.4 * q)); }
+  HD.app.render();
+};
+
+// canvas overlay for raiders in HD: the parts that are interface or status, drawn exactly as before
+function drawEnemyOverlay(c, e, t) {
+  const [x, y] = pathPos(e.d), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e);
+  const hop = stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
+  if (DOOM || slow || stun || e.brkT > 0) {
+    c.save(); c.translate(x, y);
+    if (DOOM) { const q = 0.5 + 0.5 * Math.sin(t * 4 + e.d * 0.1); ell(c, 0, r * 0.95, r * 1.25, r * 0.45, 'rgba(255,60,30,' + (0.18 + 0.14 * q) + ')'); }
+    if (slow) ell(c, 0, r * 0.98, r * 1.2, r * 0.4, 'rgba(170,225,255,.6)');
+    c.translate(0, -hop);
+    if (slow) slowOverlay(c, r, t, e);
+    if (stun) stunOverlay(c, r, t, e);
+    if (e.brkT > 0) { ln(c, -r * 0.5, -r * 0.2, r * 0.1, r * 0.3, '#3b2a1a', 1.2); ln(c, r * 0.1, r * 0.3, r * 0.4, -r * 0.1, '#3b2a1a', 1.2); }
+    c.restore();
+  }
+  if (e.boss) {
+    c.strokeStyle = '#e4572e'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y - 2, r + 8 + Math.sin(t * 6) * 1.5, 0, 7); c.stroke();
+    const w = 58, top = y - r - 34; c.fillStyle = 'rgba(0,0,0,.6)'; c.beginPath(); c.roundRect(x - w / 2 - 2, top - 2, w + 4, 9, 4); c.fill();
+    c.fillStyle = '#e4572e'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 5);
+    const txt = fmtHp(e.hp) + ' / ' + fmtHp(e.max); c.font = '800 9.5px Rubik,sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#1d1216'; c.strokeText(txt, x, top - 4); c.fillStyle = '#fff'; c.fillText(txt, x, top - 4);
+  }
+  if (e.burnT > 0) for (let k = 0; k < 2; k++) { const q = (t * 2 + k * 0.5) % 1; c.fillStyle = 'rgba(255,' + (120 + q * 80) + ',40,' + (1 - q) + ')'; c.beginPath(); c.arc(x + (k ? 3 : -3), y - r * 0.6 - q * 8, 2 * (1 - q) + 0.6, 0, 7); c.fill(); }
+}
+function gfxLabels() { for (const id of ['gfxM', 'gfxP']) { const b = $(id); if (b) b.textContent = 'Graphics: ' + (HD.failed ? 'Classic (HD not supported here)' : HD.want ? (HD.ready ? 'HD' : 'HD (loading…)') : 'Classic'); } }
+/* ==HD END== */
