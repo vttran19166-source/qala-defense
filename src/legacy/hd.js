@@ -28,9 +28,16 @@ const HD_MANIFEST = {
 // ---------- asset manager: preload real files when they exist, otherwise bake once; reuse; free per level ----------
 const HDA = {
   tex: new Map(),
+  files: new Map(),   // url -> Texture for real art files
   async preload(onProgress) {
     const files = Object.values(HD_MANIFEST.entries).filter(e => e.ready).map(e => HD_MANIFEST.basePath + e.file);
-    if (files.length) try { await PIXI.Assets.load(files, onProgress); } catch (e) {}
+    // plain image loading (PixiJS's Assets loader would add a web worker the artifact host can't review)
+    let done = 0;
+    await Promise.all(files.map(async url => {
+      try { const im = new Image(); im.src = url; await im.decode(); this.files.set(url, PIXI.Texture.from(im)); }
+      catch (e) { console.error('[HD] could not load', url, e); }
+      if (onProgress) onProgress(++done / files.length);
+    }));
   },
   get(key, make) { let t = this.tex.get(key); if (!t) { t = make(); this.tex.set(key, t); } return t; },
   bake(w, h, draw, res) { const r = res || BK, cnv = document.createElement('canvas'); cnv.width = Math.ceil(w * r); cnv.height = Math.ceil(h * r); const c = cnv.getContext('2d'); c.scale(r, r); draw(c); const t = PIXI.Texture.from(cnv); t._r = r; return t; },
