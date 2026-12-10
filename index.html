@@ -551,8 +551,28 @@ details li{margin:4px 0}
 #bMyth,#bRoul,#bMyth.rdy{background-repeat:no-repeat;background-position:50% 7px,0 0;background-size:36px 36px,auto}
 #roul .shx small{display:block;margin-right:64px}
 .uc button[data-buy]:disabled{background:#4a2f6b;color:#efe2ff}
+/* tiles: the same four slots in every tile (picture, name, level, button), so a row always lines up */
+.ut{display:grid!important;grid-template-rows:auto 28px 14px 1fr;justify-items:center;align-items:center;container-type:inline-size;padding:5px 4px 6px!important}
+.ut canvas{width:min(60px,80%)!important;height:auto!important;aspect-ratio:128/144}
+.ut b{align-self:center;line-height:1.02!important;font-size:12.5px!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-align:center;min-height:0!important;overflow:hidden}
+.ut b.ln{font-size:min(12.5px,15.5cqw)!important}
+.ut small{align-self:center;white-space:nowrap}
+.ut button{align-self:end;margin-top:4px}
+/* rarity colour fills the whole tile: grey Common, blue Rare, purple Epic, gold Legendary, orange Mythic */
+.ut{background:radial-gradient(120% 75% at 50% 28%,color-mix(in srgb,var(--tc) 72%,#fff 12%),color-mix(in srgb,var(--tc) 62%,#10202a) 70%,color-mix(in srgb,var(--tc) 40%,#0a141a))!important;border:2.5px solid var(--ol)!important;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--tc) 55%,#fff 30%),0 3px 0 var(--ol)!important}
+.ut.locked{background:radial-gradient(120% 75% at 50% 28%,color-mix(in srgb,var(--tc) 48%,#1a2a30),color-mix(in srgb,var(--tc) 34%,#0d1a20) 70%,color-mix(in srgb,var(--tc) 22%,#081015))!important;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--tc) 35%,transparent),0 3px 0 var(--ol)!important}
+.ut b{color:#fff!important;text-shadow:0 1.5px 0 var(--ol),1px 0 0 var(--ol),-1px 0 0 var(--ol),0 -1px 0 var(--ol)}
+.ut small{color:#fff!important;opacity:.92;font-weight:700;text-shadow:0 1px 0 rgba(0,0,0,.6)}
+.ut .lkb{position:absolute;left:4px;top:4px;width:18px;height:18px;border-radius:50%;background:var(--ol) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='11' width='12' height='9' rx='2' fill='%23f0d39b'/%3E%3Cpath d='M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11' fill='none' stroke='%23f0d39b' stroke-width='2.2'/%3E%3C/svg%3E") center/12px no-repeat;border:2px solid #f0d39b;z-index:1}
+.ut canvas{background:radial-gradient(circle at 50% 75%,rgba(255,255,255,.28),transparent 62%)!important}
+.ut .lbb{position:absolute;right:4px;top:4px;z-index:1;font:800 9.5px/1 Rubik,sans-serif;color:#fff;background:linear-gradient(180deg,#ff5a4a,#b3121b);border:1.5px solid var(--ol);border-radius:6px;padding:2px 4px;box-shadow:0 0 8px rgba(255,46,46,.8)}
+.lbrow{border:2px solid #d8402c;background:linear-gradient(180deg,rgba(216,64,44,.22),rgba(216,64,44,.06))!important}
+.lbrow .lbt{display:block;font:19px/1.1 Lalezar,serif;color:#ff8a6a;margin-bottom:2px}
+.lbrow canvas{display:block;width:220px;height:190px;margin:0 auto}
+.lbrow small{display:block;font-size:12.5px;margin-top:4px;color:var(--ink)}
+.lbrow .lbsoon{color:#ffd0c4;font-style:italic}
 /* compact Armory grid: small tiles, details on tap */
-#ulist{grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:5px}
+#ulist{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .tierh{font-size:17px;margin:6px 0 -2px}.myp{font-size:11.5px;margin:-2px 0 2px;line-height:1.3}
 #armory .card>p,#gTrade{font-size:12px;padding:4px 8px;margin:4px 0}
 .ut{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 22%,#0b3a45),#0b3a45 60%);border:2px solid var(--tc);border-radius:12px;padding:4px 3px 5px;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.35);text-align:center}

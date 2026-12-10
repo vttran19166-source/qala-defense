@@ -8,6 +8,7 @@ import { ACCT } from '../net/account';
 import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
+import { drawLBForm, hasLB, lbName, LB_FORMS } from '../render/classic/limitbreak.js';
 import { RM, SFX, animForge, animMerge, animMove, animRecruit, animRoulette, animSell, drawNewTag, drawVFX, elMid, floatAt, forgeFrom, glAnim, nowS, sfxLabels, squish, trackDeaths, trackWave, unitAnim } from './effects.js';
 
 const BASE_SPEED = 1.5, SIM_STEP = 1 / 60;   // the game's '1×' runs 50% faster than real time
@@ -313,7 +314,7 @@ function renderArmory() {
         const g = gateOf(u), pv = prevInFam(u);
         btn = !cleared(g) ? `<button class="gate" disabled title="Clear ${LEVELS[g].name} to unlock">${LEVELS[g].name}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>${GPRICE[u.id]} ●</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>${PRICE[u.id]} ★</button>`;
       } else btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : '▲ ' + cost + ' ★'}</button>`;
-      return `<div class="ut ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}" title="${u.name}">${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><b>${u.name}</b><small>${has ? 'Lv ' + lv : T.name}</small>${btn}</div>`; };
+      return `<div class="ut ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}" title="${u.name}">${hasLB(u.grow ? 'ink3' : u.id) ? '<span class="lbb" title="Has a Limit Break form">LB</span>' : ''}${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><b class="${/^\S{10,}$/.test(u.name) ? 'ln' : ''}">${u.name}</b><small>${has ? 'Lv ' + lv : T.name}</small>${btn}</div>`; };
 $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
     for (const c of $('ulist').querySelectorAll('canvas')) {
       const g2 = c.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0);
@@ -328,6 +329,13 @@ $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join(''
     }).join('')}</div>`).join('');
   }
 }
+const LB_WHEN = {
+  jewel: 'the Crystal Dragon reaches level 10 during the battle',
+  keeper: 'the Sword Keeper holds the Sun Sword',
+  ink3: 'the Ink Titan has reabsorbed at least 2 Inklings',
+  wanderer: 'the Sand King defeats 200 more raiders after transforming',
+  chef: 'its trigger is still to be decided'
+};
 // the full action buttons (level up / buy / refund / why it's locked), shown in the details panel
 function unitBtns(u, i) {
   const has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
@@ -355,8 +363,21 @@ function unitDetail(i) {
   if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * (1 + CFG.lvPct * (lv - 1)))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
   if (rec) h += `<div class="row"><div><b style="color:#ffb070">Recipe</b> ${mini(rec.need)}</div></div>`;
   if (uses.length) h += `<div class="row"><div><b style="color:#ffb070">Mythics</b> ${mini(uses.map(r => r.m))}</div></div>`;
+  // Limit Break preview: the form, how it unlocks and how it triggers (the system itself comes in a later update)
+  const lbId = u.grow ? 'ink3' : u.id;
+  if (hasLB(lbId)) h += `<div class="row lbrow"><div><b class="lbt">Limit Break · ${lbName(lbId)}</b><canvas id="udLB" width="440" height="380"></canvas>
+    <small><b>Unlock:</b> once, with 50 red orbs, after this Mythic reaches Armory level 10. Red orbs will come from the daily Red Sands map.</small>
+    <small><b>In battle:</b> ${LB_WHEN[lbId]}. Then a LIMIT BREAK button appears and the unit transforms, with a red glow.</small>
+    <small class="lbsoon">Coming soon: the new skills, ultimate, passive and stats are still being designed.</small></div></div>`;
   h += '<div class="uda">' + unitBtns(u, i) + '</div>';
   $('udB').innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
+  if ($('udLB')) {
+    const L = UNITS[UIDX(lbId)], F = LB_FORMS[lbId], c2 = $('udLB').getContext('2d'); c2.setTransform(2, 0, 0, 2, 0, 0);
+    const x = 110, y = 118, g = c2.createRadialGradient(x, y - 10, 8, x, y - 10, 90); g.addColorStop(0, 'rgba(255,46,46,.45)'); g.addColorStop(1, 'rgba(255,46,46,0)');
+    c2.fillStyle = g; c2.beginPath(); c2.ellipse(x, y - 10, 90, 84, 0, 0, 7); c2.fill();
+    c2.strokeStyle = 'rgba(255,46,46,.95)'; c2.lineWidth = 3; c2.beginPath(); c2.ellipse(x, y + 40, 48, 14, 0, 0, 7); c2.stroke();
+    c2.save(); c2.shadowColor = 'rgba(255,40,40,.9)'; c2.shadowBlur = 24; drawLBForm(c2, L, x, y, { t: 1.3, ang: 0, a: 0, melee: L.melee, sp: 0, ult: 0, ...F.base }); c2.restore();
+  }
   const g2 = $('udP').getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); drawUnit(g2, u, 42, 84, u.tier === MYTH ? 1.25 : 1.6, { t: 0, ang: 0, a: 0 });
   for (const c of $('udB').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], 0.85);
 }
