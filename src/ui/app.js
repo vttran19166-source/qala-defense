@@ -391,7 +391,7 @@ function unitDetail(i) {
   h += '<div class="uda">' + unitBtns(u, i) + '</div>';
   $('udB').innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
   if ($('udLB')) {
-    const L = UNITS[UIDX(lbId)], F = LB_FORMS[lbId], c2 = $('udLB').getContext('2d'); c2.setTransform(2, 0, 0, 2, 0, 0);
+    const L = UNITS[UIDX(lbId)], F = LB_FORMS[lbId], c2 = $('udLB').getContext('2d'); c2.setTransform(2, 0, 0, 2, 0, 0); c2.translate(110, 105); c2.scale(1.45, 1.45); c2.translate(-110, -105);   // forms are drawn board-sized: show them bigger here
     const x = 110, y = 118, g = c2.createRadialGradient(x, y - 10, 8, x, y - 10, 90); g.addColorStop(0, 'rgba(255,46,46,.45)'); g.addColorStop(1, 'rgba(255,46,46,0)');
     c2.fillStyle = g; c2.beginPath(); c2.ellipse(x, y - 10, 90, 84, 0, 0, 7); c2.fill();
     c2.strokeStyle = 'rgba(255,46,46,.95)'; c2.lineWidth = 3; c2.beginPath(); c2.ellipse(x, y + 40, 48, 14, 0, 0, 7); c2.stroke();
@@ -1041,7 +1041,7 @@ function lbRing(x, y, t, i) {
   ctx.restore();
 }
 function lbAura(x, y, t, i) {
-  const p = 0.7 + 0.3 * Math.sin(t * 4 + i), cy = y - 10, r = CW * 0.78;
+  const p = 0.7 + 0.3 * Math.sin(t * 4 + i), cy = y - 10, r = CW * 0.62;
   ctx.save();
   const g = ctx.createRadialGradient(x, cy, r * 0.15, x, cy, r); g.addColorStop(0, 'rgba(' + LB_RGB + ',' + 0.62 * p + ')'); g.addColorStop(0.55, 'rgba(' + LB_RGB + ',' + 0.34 * p + ')'); g.addColorStop(1, 'rgba(' + LB_RGB + ',0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, cy, r * 0.82, r, 0, 0, 7); ctx.fill();

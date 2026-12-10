@@ -204,7 +204,7 @@ const BODIES = {
 export const LB_FORMS = {
   jewel: { name: 'Prism Crystal Dragon', parts: 'prism', scale: 1.2, body: 'prismFront', base: { lv: 10 } },
   keeper: { name: 'Ronin of a Thousand Swords', parts: 'sovereign', scale: 1.18, hero: 'keeper_lb', base: { sword: 3, scar: 1 }, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
-  ink3: { name: 'Ink Kraken', parts: 'kraken', scale: 1.16, body: 'kraken', base: {} },
+  ink3: { name: 'Ink Kraken', parts: 'kraken', scale: 0.98, body: 'kraken', base: {} },
   wanderer: { name: 'Dune Emperor', parts: 'emperor', scale: 1.18, hero: 'wanderer_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
   chef: { name: 'Feast Master', parts: 'feast', scale: 1.16, hero: 'chef_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
 };
@@ -232,6 +232,8 @@ function recoloured(u, st, F, res) {
 
 /** size of the new parts (fire, wings, tentacles, sand ring) relative to their drawing */
 const PART_SCALE = 0.86;
+/** overall size of a form on the board (1 = the first, bigger version) */
+const FORM_SCALE = 0.64;
 
 /** true when this Mythic has a Limit Break form */
 export const hasLB = id => !!LB_FORMS[id];
@@ -244,7 +246,7 @@ export function drawLBForm(c, u, x, y, st) {
   const img = F.body ? null : recoloured(u, st, F, res);
   // the new parts stay within about one tile around the unit, so neighbours stay visible on the board
   const PS = PART_SCALE;
-  c.save(); c.translate(x, y);
+  c.save(); c.translate(x, y); c.scale(FORM_SCALE, FORM_SCALE);
   c.save(); c.scale(PS, PS); if (P.behindBack) P.behindBack(c, t); P.behind(c, t); c.restore();
   c.save(); c.scale(S, S); if (F.body) BODIES[F.body](c, t, st); else c.drawImage(img, -BOX.cx, -BOX.cy, BOX.w, BOX.h); c.restore();
   c.save(); c.scale(PS, PS); P.front(c, t); c.restore();
