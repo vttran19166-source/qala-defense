@@ -5,6 +5,7 @@ import { CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
 import { ACCT } from '../net/account';
+import { battleXp, levelInfo, rewardFor } from '../core/levels';
 import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
@@ -19,7 +20,7 @@ const EASY_M = ['roc', 'clock', 'spirit', 'tortoise'];
 // a new player starts with the starter roster plus one random easy Mythic (a gift: it cannot be refunded)
 function freshProg() { const p = { unlocked: 1, best: {}, stars: 0, lv: {}, pk: {}, own: STARTER.slice() }; p.giftM = EASY_M[Math.floor(Math.random() * EASY_M.length)]; p.own.push(p.giftM); return p; }
 function normProg(p) {
-  p.lv = p.lv || {}; p.pk = p.pk || {}; p.best = p.best || {}; p.stars = p.stars || 0; p.gems = p.gems || 0; p.ms = p.ms || {}; p.trec = p.trec || {}; p.ach = p.ach || {}; p.paid = p.paid || {}; p.daily = p.daily || {}; p.dodges = p.dodges || 0; p.fc = p.fc || {};
+  p.xp = p.xp || 0; p.lv = p.lv || {}; p.pk = p.pk || {}; p.best = p.best || {}; p.stars = p.stars || 0; p.gems = p.gems || 0; p.ms = p.ms || {}; p.trec = p.trec || {}; p.ach = p.ach || {}; p.paid = p.paid || {}; p.daily = p.daily || {}; p.dodges = p.dodges || 0; p.fc = p.fc || {};
   p.own = Array.from(new Set(STARTER.concat((p.own || []).filter(id => UIDX(id) >= 0)))); return p;
 }
 let prog = null, isNew = false;
@@ -94,6 +95,13 @@ CLOUD.link();
 // coming back to the game: pick up progress saved on another device, and today's battles
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CLOUD.srv && Date.now() - CLOUD.lastLink > 30000 && !(Shared.G && !Shared.G.over && !$('menu').classList.contains('on'))) CLOUD.link(); });
 
+/* ---------- account level bar on the main menu ---------- */
+function renderLevelBar() {
+  const el = $('aLvl'); if (!el) return;
+  const L = levelInfo(prog.xp), pct = L.max ? 100 : Math.round(L.into / L.need * 100), who = ACCT.signedIn() ? ACCT.name() : 'Your account';
+  el.classList.toggle('gold', L.lv >= 60);
+  el.innerHTML = `<span class="alv">${L.lv}</span><div><b>${esc(who)} <em>Level ${L.lv}</em></b><div class="alb"><i style="width:${pct}%"></i></div><small>${L.max ? 'Max level' : L.into.toLocaleString() + ' / ' + L.need.toLocaleString() + ' XP to level ' + (L.lv + 1)}</small></div>`;
+}
 /* ---------- account (only on the game's own server) ---------- */
 function acctUI() {
   const b = $('openAcct'); if (!b) return;
@@ -103,6 +111,7 @@ function acctUI() {
     b.innerHTML = inn ? 'Account · ' + esc(ACCT.name()) + ' <span class="acok">saved online</span>' : 'Save online · create account';
     b.classList.toggle('alt', inn); b.classList.toggle('acnew', !inn);
     $('acOut').hidden = inn; $('acOn').hidden = !inn;
+    renderLevelBar();
     if (inn) {
       $('acWho').textContent = ACCT.name();
       $('acSaved').textContent = ACCT.lastSaved ? 'Last saved online at ' + new Date(ACCT.lastSaved).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' : 'Your progress is kept on the server.';
@@ -262,7 +271,7 @@ function menu() {
     const st = b === 'W' ? 'Cleared' : b ? 'Best wave ' + b : lock ? 'Locked' : 'New';
     return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><small>${L.waves} waves · max ${L.cap} on road<br>Raiders: ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
   }).join('');
-  $('mStars').textContent = prog.stars; renderPlays(); acctUI();
+  $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
   rb.hidden = !sb; if (sb) rb.innerHTML = 'Continue battle · ' + esc(LEVELS[sb.li].name) + ' <small>wave ' + sb.w + '</small>';
   if (TEAMN !== 1) { setLayout(1); fit(); } document.body.classList.remove('teamplay'); if ($('teamBar')) $('teamBar').hidden = true;
@@ -464,10 +473,21 @@ function finish() {
   const i = Shared.G.li;
   const stars = Shared.G.wave * (i + 1) * 3 + (Shared.G.won ? 100 * (i + 1) : 0);
   prog.stars += stars;
+  const firstClear = Shared.G.won && !prog.fc[i];
   if (Shared.G.won && !prog.fc[i]) { prog.fc[i] = 1; gainGems(FCG[i], 'First clear of ' + Shared.G.L.name); }
   if (Shared.G.won && Shared.G.team) award('team');
   const ex = [];
   if (Shared.G._msG) ex.push('+' + Shared.G._msG + ' orbs this battle');
+  { // account XP and level-up rewards
+    const gx = battleXp({ wave: Shared.G.wave, won: Shared.G.won, firstClear, doom: !!LEVELS[i].doom });
+    const lv0 = levelInfo(prog.xp).lv; prog.xp += gx; const lv1 = levelInfo(prog.xp).lv;
+    ex.push('+' + gx + ' XP');
+    for (let L = lv0 + 1; L <= lv1; L++) {
+      const r = rewardFor(L); prog.stars += r.stars; if (r.orbs) prog.gems += r.orbs;
+      ex.push('Account level ' + L + '! +' + r.stars + ' stars' + (r.orbs ? ', +' + r.orbs + ' orbs' : '') + (r.notes.length ? ', ' + r.notes.join(', ') : ''));
+    }
+    if (lv1 > lv0) setTimeout(() => toast('Account level ' + lv1 + '!'), 400);
+  }
   if (Shared.G.team) {
     const r = prog.trec[i], now = { w: Shared.G.wave, won: Shared.G.won ? 1 : 0, names: Shared.G.names.slice(), d: new Date().toLocaleDateString() };
     if (!r || (now.won && !r.won) || (now.won === r.won && now.w > r.w)) { prog.trec[i] = now; ex.push('New team record on ' + Shared.G.L.name + '!'); }

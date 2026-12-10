@@ -1,6 +1,7 @@
 import { LEVELS, RECIPES, UIDX, UNITS, isBoss, makeGame, modOf, setLayout } from '../core/game';
 import { NETSRV } from './netroom';
 import { ACCT } from './account';
+import { levelInfo } from '../core/levels';
 import { Shared } from '../state/shared';
 import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show } from '../ui/app.js';
 import { $, srand, toast } from '../ui/dom.js';
@@ -135,7 +136,7 @@ ROOM.wait = new Promise(done => {
 function lobbyPresence() {
   if (!ROOM.R) return;
   const host = NET.role === 'host' && NET.room && !(Shared.G && Shared.G.team && !Shared.G.over);
-  ROOM.R.presence({ nm: NET.name(), team: host ? NET.code : null, pl: PLAYS.left() }).catch(() => {});
+  ROOM.R.presence({ nm: NET.name(), lv: levelInfo(prog.xp).lv, team: host ? NET.code : null, pl: PLAYS.left() }).catch(() => {});
 }
 // players with the game open right now (other tabs and devices), and the teams waiting for players
 const lobbyOthers = () => ROOM.peers.filter(p => !p.sameTab && p.kind === 'viewer');
@@ -170,7 +171,7 @@ const NET = {
     try { this.room = await R.join('qala-' + code); } catch (e) { const c = e && e.code; tmMsg(c === 'not_permitted' ? 'Your access to this game does not allow team rooms. Ask the owner to invite you by name in Share.' : 'Could not open the team room (' + (c || 'error') + '). Try again in a moment.'); return false; }
     this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.lastSeq = {}; this.res = {}; this.chunks = {};
     try { localStorage.setItem('qala.name', this.name()); } catch (e) {}
-    try { await this.room.presence({ nm: this.name(), host: host ? 1 : 0, mt: packMeta(), pl: PLAYS.left(), st: 'lobby', q: [] }); }
+    try { await this.room.presence({ nm: this.name(), lv: levelInfo(prog.xp).lv, host: host ? 1 : 0, mt: packMeta(), pl: PLAYS.left(), st: 'lobby', q: [] }); }
     catch (e) { tmMsg('Could not join the team room (' + (e && e.code || 'error') + ').'); try { await this.room.leave(); } catch (e2) {} this.room = null; this.role = null; return false; }
     this.unsub.push(this.room.onPeers(ch => { this.peers = ch.peers; this.onPeers(ch); }));
     this.unsub.push(this.room.on('start', m => this.onStart(m)));
@@ -321,8 +322,8 @@ function renderLobby() {
   $('tmStartBox').hidden = inRoom; $('tmLobby').hidden = !inRoom;
   if (!inRoom) return;
   $('tmCodeShow').textContent = NET.code.toUpperCase();
-  const others = NET.others(), list = [{ nm: NET.name() + ' (you)', pl: PLAYS.left(), host: NET.role === 'host' }].concat(others.map(p => ({ nm: String(p.presence.nm || 'Friend'), pl: p.presence.pl, host: !!p.presence.host })));
-  $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${ZONECOL[k] || '#888'}"><i></i>${esc(p.nm.slice(0, 20))}${p.host ? ' · host' : ''}<small>${k < 3 ? ZONENAME(k, Math.min(3, list.length)) : 'too many players'} · ${p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small></li>`).join('');
+  const others = NET.others(), list = [{ nm: NET.name() + ' (you)', pl: PLAYS.left(), host: NET.role === 'host', lv: levelInfo(prog.xp).lv }].concat(others.map(p => ({ nm: String(p.presence.nm || 'Friend'), pl: p.presence.pl, host: !!p.presence.host, lv: +p.presence.lv || 0 })));
+  $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${ZONECOL[k] || '#888'}"><i></i><span class="${p.lv >= 60 ? 'gname' : ''}">${esc(p.nm.slice(0, 20))}</span>${p.lv >= 10 ? ' <b class="lvb10">Lv ' + p.lv + '</b>' : ''}${p.host ? ' · host' : ''}<small>${k < 3 ? ZONENAME(k, Math.min(3, list.length)) : 'too many players'} · ${p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small></li>`).join('');
   $('tmHostCtl').hidden = NET.role !== 'host'; $('tmWait').hidden = NET.role === 'host';
   if (NET.role === 'host') { $('tmGo').disabled = !others.length; $('tmGo').textContent = others.length ? 'Start with ' + (others.length + 1) + ' players' : 'Waiting for friends…'; }
 }

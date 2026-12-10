@@ -281,6 +281,7 @@ details li{margin:4px 0}
 <div class="ov on" id="menu"><div class="card">
   <h1>Qal'a Defense</h1>
   <canvas id="hero" width="400" height="120" aria-hidden="true"></canvas>
+  <div class="albar" id="aLvl"></div>
   <p>The fruit and vegetable raiders are marching on the fort. Recruit defenders, merge three of a kind, build Mythics, and hold every gate.</p>
   <button class="big arm" id="openArm">Armory · upgrades <span class="star" id="mStars">0</span></button>
   <button class="big" id="resumeB" hidden>Continue battle</button>
@@ -565,6 +566,14 @@ details li{margin:4px 0}
 .ut small{color:#fff!important;opacity:.92;font-weight:700;text-shadow:0 1px 0 rgba(0,0,0,.6)}
 .ut .lkb{position:absolute;left:4px;top:4px;width:18px;height:18px;border-radius:50%;background:var(--ol) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='11' width='12' height='9' rx='2' fill='%23f0d39b'/%3E%3Cpath d='M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11' fill='none' stroke='%23f0d39b' stroke-width='2.2'/%3E%3C/svg%3E") center/12px no-repeat;border:2px solid #f0d39b;z-index:1}
 .ut canvas{background:radial-gradient(circle at 50% 75%,rgba(255,255,255,.28),transparent 62%)!important}
+.albar{display:flex;gap:10px;align-items:center;background:var(--deep);border:2px solid var(--ol);border-radius:14px;padding:7px 10px;margin:4px 0 8px;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+.albar .alv{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:20px/1 Lalezar,serif;color:#4a2a06;background:radial-gradient(circle at 50% 35%,#ffe98a,#efa800);border:3px solid var(--ol);box-shadow:inset 0 2px 0 rgba(255,255,255,.6)}
+.albar>div{flex:1}.albar b{display:block;font-weight:800;font-size:14px}.albar b em{font-style:normal;color:var(--gold);margin-left:4px}
+.albar .alb{height:10px;border-radius:999px;background:rgba(0,0,0,.4);border:2px solid var(--ol);overflow:hidden;margin:3px 0 2px}.albar .alb i{display:block;height:100%;background:linear-gradient(90deg,#4fc27e,#f2b705)}
+.albar small{font-size:11.5px;color:var(--mut)}
+.albar.gold b{color:var(--gold)}
+.lvb10{font-size:11px;background:#f2b705;color:#3a2500;border-radius:6px;padding:0 5px;margin-left:3px}
+.gname{color:var(--gold);font-weight:800}
 .ut .lbb{position:absolute;right:4px;top:4px;z-index:1;font:800 9.5px/1 Rubik,sans-serif;color:#fff;background:linear-gradient(180deg,#ff5a4a,#b3121b);border:1.5px solid var(--ol);border-radius:6px;padding:2px 4px;box-shadow:0 0 8px rgba(255,46,46,.8)}
 .lbrow{border:2px solid #d8402c;background:linear-gradient(180deg,rgba(216,64,44,.22),rgba(216,64,44,.06))!important}
 .lbrow .lbt{display:block;font:19px/1.1 Lalezar,serif;color:#ff8a6a;margin-bottom:2px}

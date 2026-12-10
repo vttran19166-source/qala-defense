@@ -32,7 +32,9 @@
 - [x] Daily battles counted by the server
 - [x] Solo battles survive a reload (kept on the device)
 - [ ] Server-checked rewards (battle results, orbs, red orbs) so progress can't be edited
-- [ ] Account levels (needed for Red Sands), profiles, statistics
+- [x] Account levels 1 to 60 (src/core/levels.ts): XP per battle, 50 stars per level, 10 orbs every 5 levels, menu bar, lobby badge from level 10
+- [ ] Red Sands (opens at account level 15 + first doom map), red orbs, Limit Break system, Falconer
+- [ ] Profiles, statistics
 - [ ] Password reset or recovery code
 - Leaderboard groundwork
 
