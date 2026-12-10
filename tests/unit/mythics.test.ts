@@ -54,6 +54,12 @@ describe('Mythic batch (Dec 2026)', () => {
     const solo = makeGame(0, rng(10)); solo.cells[3] = cell('inkling', 1);
     expect(solo.canAct(3)).toBe(false);   // no Titan, nothing to flow back into
   });
-  it('Mountain Breaker Landslide is 3x now', () => { expect(UNITS[idx('breaker')].ult!.m).toBe(3); });
+  it('Mountain Breaker: Landslide 3x, long shockwave reach, +100% vs bosses', () => { const u = UNITS[idx('breaker')]; expect(u.ult!.m).toBe(3); expect(u.range).toBe(210); /* 233 in the data, x0.9 for close fighters */ expect(u.boss).toBe(1); });
+  it('Elephant Clock counts the coins it earns (attack coins + per-kill bonus)', () => {
+    const g = makeGame(0, rng(7)); g.cells[8] = cell('clock', 1);
+    run(g, 60);
+    expect(g.kills).toBeGreaterThan(20);
+    expect(g.cells[8]!.earned).toBeGreaterThan(g.kills + 20);   // +1 per kill, plus about 1.5 coins per attack
+  });
   it('Sun Dragon passive is not called a blessing', () => { expect(JSON.stringify(UNITS[idx('sundragon')].pas)).not.toMatch(/bless/i); });
 });

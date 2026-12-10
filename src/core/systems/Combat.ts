@@ -192,7 +192,7 @@ export function createCombat(X: GameCtx) {
     if (P2 && ((P2.k === 'crit' && c.hits % P2.every === 0) || (P2.k === 'critc' && rnd() < P2.c))) { dmg *= P2.m; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: TIERS[u.tier].color }); }
     if (u.slam && c.hits % u.slam.every === 0) { area(tx, ty, u.slam.r, dmg * u.slam.m, u, u.slam.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: u.slam.r, t: 0.5, d: 0.5, c: '#5b3f8c' }); g.fx.push({ k: 'sptxt', n: 'Ink Slam', u: u.id, x: cx, y: cy - 30, t: 1, d: 1, c: '#c9a6ff' }); g.shake = Math.max(g.shake || 0, 0.25); }
     const coin = u.coin as number[] | undefined;   // [chance, coins]
-    if (coin && rnd() < coin[0]) { g.coins += coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); }
+    if (coin && rnd() < coin[0]) { g.coins += coin[1]; c.earned = (c.earned || 0) + coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); if (coin[1] >= 3) g.fx.push({ k: 'sptxt', n: '+' + coin[1], u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); }
     shot(u, cx, cy, best, false);
     if (u.splash) {
       area(tx, ty, u.splash, dmg * 0.6, u); hit(best, dmg * 0.4, u);

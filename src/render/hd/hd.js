@@ -52,9 +52,10 @@ const UB = { w: 170, h: 170, ox: 85, oy: 140 };      // unit bake box, feet at (
 const EB = { w: 72, h: 72, ox: 36, oy: 40 };          // raider bake box, body centre at (ox, oy)
 function texUnit(c, frame) {
   const u = UNITS[c.u], lv = (c.pw || 0) + 1, stg = u.gl ? CD_STAGE(lv) : 0;
-  const key = 'unit.' + u.id + '|' + c.n + '|' + stg + '|' + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + frame;
+  const key = 'unit.' + u.id + '|' + c.n + '|' + stg + '|' + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + frame + (c.lb ? '|lb' : '');
   return HDA.get(key, () => HDA.bake(UB.w, UB.h, g => {
     const atk = frame >= 4 ? [0.92, 0.6, 0.25][frame - 4] : 0;
+    if (c.lb) { g.shadowColor = 'rgba(255,40,40,.95)'; g.shadowBlur = 10 * BK; }   // Limit Break: red glow along the outline
     drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
   }, 0, true));
 }
@@ -88,6 +89,13 @@ function texSimple(key) {
       g.fillStyle = '#dfe6ee'; g.beginPath(); g.moveTo(29.5, 5); g.lineTo(23, 1.6); g.lineTo(24.6, 5); g.lineTo(23, 8.4); g.closePath(); g.fill(); g.strokeStyle = '#59636e'; g.lineWidth = 0.7; g.stroke();
       g.fillStyle = '#e4572e'; g.beginPath(); g.moveTo(2, 5); g.lineTo(7.5, 1.2); g.lineTo(9, 5); g.lineTo(7.5, 8.8); g.closePath(); g.fill();
     }, 4);
+    if (key === 'fx.glow.lb') return HDA.bake(84, 34, g => {   // Limit Break: red ring on the tile
+      const rx = CW * 0.52, ry = rx * 0.34, gr = g.createRadialGradient(42, 17, 2, 42, 17, rx * 1.5); gr.addColorStop(0, 'rgba(255,46,46,.65)'); gr.addColorStop(1, 'rgba(255,46,46,0)');
+      g.fillStyle = gr; g.beginPath(); g.ellipse(42, 17, rx * 1.5, ry * 1.7, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,46,46,.95)'; g.lineWidth = 2.8; g.beginPath(); g.ellipse(42, 17, rx, ry, 0, 0, 7); g.stroke();
+      g.strokeStyle = 'rgba(255,190,170,.55)'; g.lineWidth = 1; g.beginPath(); g.ellipse(42, 17, rx * 0.72, ry * 0.72, 0, 0, 7); g.stroke(); }, 3);
+    if (key === 'fx.aura.lb') return HDA.bake(96, 110, g => {   // Limit Break: red aura behind the body
+      const gr = g.createRadialGradient(48, 55, 6, 48, 55, 52); gr.addColorStop(0, 'rgba(255,46,46,.72)'); gr.addColorStop(0.55, 'rgba(255,46,46,.38)'); gr.addColorStop(1, 'rgba(255,46,46,0)');
+      g.fillStyle = gr; g.beginPath(); g.ellipse(48, 55, 44, 54, 0, 0, 7); g.fill(); }, 2);
     if (key.startsWith('fx.glow.')) { const tier = +key.slice(8), rgb = RGB[tier], myth = tier === MYTH; return HDA.bake(84, 34, g => {
       const rx = CW * (myth ? 0.5 : 0.4), ry = rx * 0.34, gr = g.createRadialGradient(42, 17, 2, 42, 17, rx * 1.4); gr.addColorStop(0, 'rgba(' + rgb + ',.6)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
       g.fillStyle = gr; g.beginPath(); g.ellipse(42, 17, rx * 1.4, ry * 1.6, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(' + rgb + ',.3)'; g.beginPath(); g.ellipse(42, 17, rx, ry, 0, 0, 7); g.fill();
@@ -219,11 +227,12 @@ function mkSprite(layer, tex, ax, ay) { const s = new PIXI.Sprite(tex); s.anchor
 class UnitView {
   constructor(i) {
     const L = HD.L; this.glow = mkSprite(L.ground, texSimple('fx.glow.0')); this.shadow = mkSprite(L.ground, texSimple('fx.shadow')); this.body = mkSprite(L.ent, PIXI.Texture.EMPTY, UB.ox / UB.w, UB.oy / UB.h);
+    this.aura = mkSprite(L.ent, texSimple('fx.aura.lb')); this.aura.visible = false;   // Limit Break aura, behind the body
     this.anim = new AnimationController(UNIT_ANIMS, i * 0.217);   // offset so neighbours don't bob in sync
     this.prevAtk = 0; this.prevUlt = 0; this.prevSp = 0; this.special = 0;
   }
-  free() { this.glow.destroy(); this.shadow.destroy(); this.body.destroy(); }
-  hide() { this.glow.visible = this.shadow.visible = this.body.visible = false; }
+  free() { this.glow.destroy(); this.shadow.destroy(); this.body.destroy(); this.aura.destroy(); }
+  hide() { this.glow.visible = this.shadow.visible = this.body.visible = this.aura.visible = false; }
   // read what the game just did and start the matching animation
   sense(c, u) {
     if ((c.ultT || 0) > this.prevUlt + 0.01 || (c.sp || 0) > this.prevSp + 0.01) { this.anim.play('special', { restart: true }); this.special = 1; }
@@ -286,7 +295,9 @@ HD.render = function (t, dt, sx, sy) {
     v.body.visible = v.glow.visible = v.shadow.visible = true;
     v.body.x = A.x; v.body.y = A.y + 18; v.body.zIndex = A.y + 18;
     v.body.scale.set(sc * flip * (1 + 0.05 * swing + 0.06 * v.special), sc * br * (1 - 0.04 * swing + 0.06 * v.special));
-    v.glow.texture = texSimple('fx.glow.' + u.tier); v.glow.x = A.x; v.glow.y = A.y + 20; v.glow.alpha = Math.min(1, 0.8 + 0.2 * Math.sin(t * 3 + i) + v.special * 0.6); v.glow.scale.set(A.sc / 3 * (1 + v.special * 0.35));
+    v.aura.visible = !!c.lb;
+    if (c.lb) { const p = 0.7 + 0.3 * Math.sin(t * 4 + i); v.aura.x = A.x; v.aura.y = A.y - 6; v.aura.zIndex = v.body.zIndex - 0.5; v.aura.alpha = p; v.aura.scale.set(A.sc / (v.aura.texture._r || 2) * (1.12 + 0.1 * p)); if (Math.random() < dt * 5) spawnSparks(A.x + (Math.random() - 0.5) * 30, A.y + 6, 0xff5a3a, 1); }
+    v.glow.texture = texSimple(c.lb ? 'fx.glow.lb' : 'fx.glow.' + u.tier); v.glow.x = A.x; v.glow.y = A.y + 20; v.glow.alpha = Math.min(1, 0.8 + 0.2 * Math.sin(t * 3 + i) + v.special * 0.6); v.glow.scale.set(A.sc / 3 * (1 + v.special * 0.35));
     v.shadow.x = A.x; v.shadow.y = A.y + 19; v.shadow.scale.set(A.sc * (u.tier === MYTH ? 0.75 : 0.55) / 2, A.sc * 0.5 / 2);
   });
   for (let i = Shared.G.cells.length; i < HD.uv.length; i++) if (HD.uv[i]) HD.uv[i].hide();

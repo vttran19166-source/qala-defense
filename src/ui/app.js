@@ -740,10 +740,11 @@ function boostBadges(c, u, x, y, t) {
   // running counters for the new Mythic mechanics
   if (u.frenzy && c.fz) pillText(ctx, '+' + Math.round(c.fz * u.frenzy.per * 100) + '% speed', x, y + CH / 2 - 4, '#c9a6ff', 7, null, true);
   if (c.absorb) pillText(ctx, '+' + c.absorb + ' dmg', x + CW / 2 - 16, y - CH / 2 + 10, '#c9a6ff', 7, null, true);
+  if (u.pas && u.pas.k === 'coin' && c.earned) pillText(ctx, '+' + c.earned + ' coins', x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
   if (u.pas && u.pas.k === 'trade' && c.tw) pillText(ctx, 'Route ' + c.tw + ' · +' + Math.min(40, 6 + 2 * c.tw), x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
 }
 function units(t) {
-  if (!HD.on) Shared.G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
+  if (!HD.on) Shared.G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); if (c.lb) lbRing(A.x, A.y, t, i); else rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
   Shared.G.cells.forEach((c, i) => {
     if (!c) return;
     if (c._seen == null) { c._seen = 1; if (!c._hide && !c._pop && Shared.G.t > 0.5) c._pop = nowS(); }
@@ -755,7 +756,12 @@ function units(t) {
     if (p) { ctx.translate(x, y); ctx.scale(1 + p.t * 0.5, 1 + p.t * 0.5); ctx.translate(-x, -y); }
     if (A.sc !== 1) { ctx.translate(x, y + 18); ctx.scale(A.sc, A.sc); ctx.translate(-x, -(y + 18)); }
     if (c.ultT > 0) { const q = c.ultT; ctx.save(); ctx.strokeStyle = 'rgba(' + RGB[u.tier] + ',' + Math.min(1, q) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y + 10, CW * (0.3 + (1.2 - q) * 0.5), CH * (0.2 + (1.2 - q) * 0.35), 0, 0, 7); ctx.stroke(); ctx.restore(); }
-    if (!HD.on) drawGroup(ctx, u, c.n, x, y - 4, { tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
+    if (!HD.on && c.lb) lbAura(x, y, t, i);
+    if (!HD.on) {   // Limit Break: a red glow traces the unit's own outline
+      if (c.lb) { ctx.save(); ctx.shadowColor = 'rgba(255,40,40,' + (0.8 + 0.2 * Math.sin(t * 4 + i)) + ')'; ctx.shadowBlur = (9 + 3 * Math.sin(t * 4 + i)) * cv._s * dpr; }
+      drawGroup(ctx, u, c.n, x, y - 4, { tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
+      if (c.lb) ctx.restore();
+    }
     if (u.stack) pillText(ctx, c.tf ? 'SAND KING' : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
     boostBadges(c, u, x, y, t);
     if (u.act && u.act.k === 'empower' && c.pw) pillText(ctx, 'Lv ' + c.pw, x + CW / 2 - 14, y - CH / 2 + 10, '#c084ff', 7.5, null, true);
@@ -775,6 +781,29 @@ function units(t) {
   });
 }
 const RGB = TIERS.map(T => { const n = parseInt(T.color.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].join(','); });
+// ---- Limit Break look: a red ring on the tile, a pulsing red aura behind the body, embers rising.
+// Red is used for nothing else on a defender, so a Limit Break form is recognisable at a glance.
+const LB_RGB = '255,46,46';
+function lbRing(x, y, t, i) {
+  const p = 0.75 + 0.25 * Math.sin(t * 4 + i), fy = y + 20, rx = CW * 0.52, ry = rx * 0.34;
+  ctx.save();
+  const g = ctx.createRadialGradient(x, fy, 2, x, fy, rx * 1.5); g.addColorStop(0, 'rgba(' + LB_RGB + ',' + 0.6 * p + ')'); g.addColorStop(1, 'rgba(' + LB_RGB + ',0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, fy, rx * 1.5, ry * 1.7, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(' + LB_RGB + ',' + (0.8 + 0.2 * p) + ')'; ctx.lineWidth = 2.8; ctx.beginPath(); ctx.ellipse(x, fy, rx, ry, 0, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,190,170,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, fy, rx * 0.72, ry * 0.72, 0, 0, 7); ctx.stroke();
+  ctx.restore();
+}
+function lbAura(x, y, t, i) {
+  const p = 0.7 + 0.3 * Math.sin(t * 4 + i), cy = y - 10, r = CW * 0.78;
+  ctx.save();
+  const g = ctx.createRadialGradient(x, cy, r * 0.15, x, cy, r); g.addColorStop(0, 'rgba(' + LB_RGB + ',' + 0.62 * p + ')'); g.addColorStop(0.55, 'rgba(' + LB_RGB + ',' + 0.34 * p + ')'); g.addColorStop(1, 'rgba(' + LB_RGB + ',0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, cy, r * 0.82, r, 0, 0, 7); ctx.fill();
+  for (let k = 0; k < 5; k++) {      // embers: same path every loop, offset per tile
+    const q = ((t * 0.55 + k / 5 + i * 0.13) % 1), ex = x + Math.sin(k * 2.4 + i) * CW * 0.32 + Math.sin(t * 2 + k) * 2, ey = y + 14 - q * 52;
+    ctx.fillStyle = 'rgba(255,' + (120 + 80 * (1 - q) | 0) + ',90,' + (1 - q) * 0.9 + ')'; ctx.beginPath(); ctx.arc(ex, ey, 1.6 * (1 - q) + 0.6, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
 function rarityGlow(tier, x, y, t, i) {
   const p = 0.8 + 0.2 * Math.sin(t * 3 + i), rgb = RGB[tier], myth = tier === MYTH, fy = y + 20;
   const rx = CW * (myth ? 0.5 : 0.4), ry = rx * 0.34;
