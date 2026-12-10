@@ -334,7 +334,7 @@ const LB_WHEN = {
   keeper: 'the Sword Keeper holds the Sun Sword',
   ink3: 'the Ink Titan has reabsorbed at least 2 Inklings',
   wanderer: 'the Sand King defeats 200 more raiders after transforming',
-  chef: 'the Chef has cooked all five starter Commons in his pot (Bandit, Stone Thrower, Fennec Fox, Old Radio and Pebble Golem), using a new tap skill, Into the Pot, on a neighbouring tile'
+  chef: 'all four Beast family defenders are in the Chef\'s pot (Fennec Fox, War Camel, Desert Lion and White Tiger), put in with a new tap skill, Into the Pot, from a neighbouring tile'
 };
 // the full action buttons (level up / buy / refund / why it's locked), shown in the details panel
 function unitBtns(u, i) {
