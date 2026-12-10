@@ -27,7 +27,7 @@ export function createMerging(X: GameCtx) {
     return X.placeUnit(UIDX(r.m));
   });
   g.sell = i => withP(modOf(i), () => {
-    const c = g.cells[i]; if (!c) return;
+    const c = g.cells[i]; if (!c || c.lb) return;   // a Limit Break form can't be sold
     const s = TIERS[UNITS[c.u].tier].sell;
     if (!s) return;
     g.coins += s.coins || 0; g.gems += s.gems || 0;

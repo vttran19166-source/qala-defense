@@ -18,7 +18,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const rnd: Rnd = rnd0 || Math.random;
   opts = opts || {};
   // one meta per player (levels, perks, owned units); solo has one
-  const metas = (opts.metas || [meta || {}]).map(m => ({ lv: m.lv || {}, pk: m.pk || {}, own: m.own ? new Set(m.own) : null, name: m.name || '' }));
+  const metas = (opts.metas || [meta || {}]).map(m => ({ lv: m.lv || {}, pk: m.pk || {}, own: m.own ? new Set(m.own) : null, name: m.name || '', lbu: new Set<string>(m.lbu || []) }));
   const NP = metas.length, TEAM = NP > 1;
   let cp = 0, curM = 0;                       // player whose turn it is inside the rules, and the ring being worked on
   const withP = <T>(p: number, f: () => T): T => { const o = cp, om = curM; cp = p; curM = p; try { return f(); } finally { cp = o; curM = om; } };
@@ -111,6 +111,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (uq) { c.qs = (c.qs == null ? uq.every : c.qs) - dt; if (c.qs <= 0) { c.qs += uq.every; c.qsT = uq.dur; const [qx, qy] = cellCenter(i); g.fx.push({ k: 'sptxt', n: uq.n, u: UNITS[c.u].id, x: qx, y: qy - 30, t: 1, d: 1, c: '#7cff9b' }); } if (c.qsT > 0) c.qsT -= dt; }
       if (c.atkT > 0) c.atkT -= dt;
       if (c.hasteT > 0) c.hasteT -= dt;
+      if (c.mirT > 0) c.mirT -= dt;   // Dune Emperor's Mirage Step
       if (c.fzT > 0) { c.fzT -= dt; if (c.fzT <= 0) c.fz = 0; }   // Ink Frenzy calms down
       if (c.sp > 0) c.sp -= dt;
       c.cd -= dt;

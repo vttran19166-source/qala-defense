@@ -89,7 +89,34 @@ const UNITS: Unit[] = [
   { id: 'wanderer', fam: 'myth', name: 'Sand Wanderer', tier: 5, dmg: 240, rate: 1.3, range: 140, melee: 1, stack: { n: 120, per: 0.005, tf: 3.5, range: 175, splash: 65 }, info: 'Weak at first. Every raider he finishes makes him stronger; at 120 he becomes the Sand King', sp: { n: 'Twin Cut', c: 0.14, k: 'flurry', cnt: 2, m: 1, d: '2 extra quick cuts' } },
   { id: 'breaker', fam: 'myth', name: 'Mountain Breaker', tier: 5, dmg: 6200, rate: 0.16, range: 233, melee: 1, splash: 70, boss: 1, info: 'Very slow: one blow every 6 seconds, but each one hits like a landslide', sp: { n: 'Aftershock', c: 0.25, k: 'area', r: 110, m: 1.2, d: '1.2× quake around the target' } },
   { id: 'caravan', fam: 'myth', name: 'Caravan Trader', tier: 5, easy: 1, sup: 1, dmg: 300, rate: 1.0, range: 190, proj: 'coin', orbs: 30, info: 'Support and economy: a desert trader whose caravan earns more coins every wave it stays on the board', sp: { n: 'Lucky Deal', c: 0.12, k: 'coins', v: 8, d: '+8 coins' } },
-  { id: 'sunarch', fam: 'myth', name: 'Sun Archer', tier: 5, dmg: 560, rate: 1.1, range: 240, proj: 'sunarrow', splash: 55, burn: [0.3, 2], info: 'Golden longbow: sun arrows splash and burn', sp: { n: 'Sunburst', c: 0.13, k: 'area', r: 85, m: 2.6, d: '2.6× burst of sunlight around the target' } }
+  { id: 'sunarch', fam: 'myth', name: 'Sun Archer', tier: 5, dmg: 560, rate: 1.1, range: 240, proj: 'sunarrow', splash: 55, burn: [0.3, 2], info: 'Golden longbow: sun arrows splash and burn', sp: { n: 'Sunburst', c: 0.13, k: 'area', r: 85, m: 2.6, d: '2.6× burst of sunlight around the target' } },
+  // Limit Break forms (design doc "Limit Break, Red Sands and account levels"): unlocked with red orbs, earned in battle.
+  // Damage per hit is the doc's number at level 1; each form levels with its base Mythic in the Armory.
+  { id: 'keeper_x', lbOf: 'keeper', fam: 'myth', name: 'Ronin of a Thousand Swords', tier: 5, dmg: 1000, rate: 1.5, range: 140, melee: 1, splash: 40, burn: [0.3, 2], swCrit: [0.3, 3], info: 'The Sword Keeper after years of wandering, the Sun Sword raised overhead',
+    sp: { n: 'Thousand Edges', c: 0.15, k: 'swords', cnt: 8, m: 2, d: '8 flying swords at 2×; each has a 30% chance to hit for 3× more' },
+    pas: { n: "Ronin's Guard", d: 'Allies on neighbouring tiles deal +20% damage. His sword stays the Sun Sword', k: 'aura', v: 0.2 },
+    ult: { n: 'Sunfall', d: 'A giant blade falls: 5× damage with burn to everything near the target', g: 10, k: 'inferno', m: 5, r: 130 },
+    act: { n: 'Rain of Blades', d: 'Tap: a sword falls on every raider on the road for 1.5×. 60s cooldown', free: 1, cd: 60, k: 'flare', m: 1.5 } },
+  { id: 'ink3_x', lbOf: 'ink3', fam: 'myth', name: 'Ink Kraken', tier: 5, dmg: 1050, rate: 1.3, range: 200, melee: 1, splash: 70, slow: [0.4, 2], info: 'The Ink Titan reshaped as a great ink kraken',
+    sp: { n: 'Ink Tide', c: 0.14, k: 'area', r: 90, m: 4, d: 'A 4× ink wave around the target' },
+    pas: { n: 'Deep Ink', d: 'Team: every raider takes +30% damage and moves 25% slower. Reabsorbed Inklings keep adding their damage', k: 'allbrk', v: 0.3, x: [{ k: 'slowall', v: 0.25 }] },
+    ult: { n: 'Abyssal Surge', d: 'Crashes every raider in reach: 6× damage and a 1.5s stun', g: 8, k: 'bluescreen', m: 6, s: 1.5 },
+    act: { n: 'Ink Twins', d: 'Tap: 2 Inklings appear on empty tiles next to it. 45s cooldown', free: 1, cd: 45, k: 'spawn', cnt: 2 } },
+  { id: 'wanderer_x', lbOf: 'wanderer', fam: 'myth', name: 'Dune Emperor', tier: 5, dmg: 2700, rate: 1.5, range: 175, melee: 1, splash: 40, stack: { n: 1e9, per: 0.003, tf: 1, range: 175, splash: 40 }, info: 'The Sand King risen to emperor',
+    sp: { n: 'Sand Blades', c: 0.14, k: 'multi', cnt: 6, m: 2, d: '6 sand cuts at 2× through the raiders closest to the gate' },
+    pas: { n: 'Endless Hunt', d: 'Each finishing blow: +0.3% damage, no cap. Team: all allies deal +10% damage', k: 'all', v: 0.1 },
+    ult: { n: 'Great Sandstorm', d: '2× damage to every raider on the board', g: 11, k: 'nova', m: 2 },
+    act: { n: 'Mirage Step', d: 'Tap: for 6s every blow hits every raider in reach. 45s cooldown', free: 1, cd: 45, k: 'mirage', t: 6 } },
+  { id: 'jewel_x', lbOf: 'jewel', fam: 'myth', name: 'Prism Crystal Dragon', tier: 5, dmg: 6500, rate: 1.3, range: 225, proj: 'bluefire', splash: 55, burn: [0.6, 3], info: 'The Crystal Dragon past Level 10, splitting light into every colour',
+    sp: { n: 'Prism Beam', c: 0.13, k: 'multi', cnt: 5, m: 3, d: '5 prism beams at 3×' },
+    pas: { n: 'Unbreakable', d: 'It can never fall back a level. 25% chance to deal 3× damage', k: 'critc', c: 0.25, m: 3 },
+    ult: { n: 'Blue Inferno', d: 'Blue fire rains on every raider on the board: 3× damage', g: 12, k: 'nova', m: 3 },
+    act: { n: 'Diamond Hide', d: 'Tap: all allies deal +30% damage for 8s. 60s cooldown', free: 1, cd: 60, k: 'rally', v: 0.3, t: 8 } },
+  { id: 'chef_x', lbOf: 'chef', fam: 'myth', name: 'Feast Master', tier: 5, dmg: 650, rate: 1.7, range: 130, melee: 1, splash: 50, tip: { every: 8, c: 0.5, gems: 1 }, info: 'The Grand Chef in royal dress, his pot full',
+    sp: { n: 'Grand Dice', c: 0.16, k: 'flurry', cnt: 8, m: 1.5, d: '8 lightning-fast chops at 1.5×' },
+    pas: { n: "Master's Tip", d: '30% chance to deal 3× damage. Every 8 raiders he defeats, 50% chance of +1 gem', k: 'critc', c: 0.3, m: 3 },
+    ult: { n: 'Royal Banquet', d: 'Chops through up to 15 raiders at 8× each, then every ally attacks 20% faster for 6s', g: 10, k: 'banquet', cnt: 15, m: 8, v: 0.2, t: 6 },
+    act: { n: 'Serve the Team', d: "Tap: spend 2 gems to fill every ally's ultimate gauge by 30%. 50s cooldown", free: 1, cd: 50, k: 'serve', gems: 2, v: 30 } }
 ];
 // every recipe mixes three different families
 const RECIPES: Recipe[] = [
@@ -160,7 +187,7 @@ const ABIL: Record<string, Partial<Unit>> = {
   caravan: { pas: { n: 'Trade Route', d: 'At the start of every wave it pays coins: 6, then 2 more for every wave it has stayed on the board (up to 40 a wave). Selling it ends the route', k: 'trade' }, ult: { n: 'Grand Bazaar', d: 'Every ally attacks 30% faster for 6s and the caravan pays 30 coins', g: 12, k: 'bazaar', v: 0.3, t: 6 } },
   inkling: { pas: { n: 'Little Ink', d: 'A loyal mini Titan that stays for the whole battle, or until it is reabsorbed' }, act: { n: 'Reabsorb', d: 'Tap: the Inkling flows back into the Ink Titan, which gets +100 damage per hit for the rest of the battle (stacks)', free: 1, cd: 0, k: 'reabsorb', v: 100 } },
   keeper: { pas: { n: 'Sword of Fate', d: 'The sword in his hand gives its power' }, act: { n: 'Draw Sword', d: 'When the gauge is full, tap to draw a random sword: Iron 50%, Frost 30%, Storm 15%, Sun 5%. 1 min cooldown', g: 8, cd: 60, k: 'draw' }, quick: { n: 'Quickstep', d: 'Every 30s: +60% attack speed for 8s', every: 30, dur: 8, v: 0.6 } },
-  chef: { pas: { n: 'Sharp Knives', d: '25% chance to deal 3× damage. Chef\'s Tip: every 10 raiders he defeats, 40% chance of +1 gem', k: 'critc', c: 0.25, m: 3 }, tip: { every: 10, c: 0.4, gems: 1 }, ult: { n: 'Fruit Salad', d: 'Chops through up to 10 raiders at 6× each', g: 9, k: 'chop', cnt: 10, m: 6 } },
+  chef: { pas: { n: 'Sharp Knives', d: '25% chance to deal 3× damage. Chef\'s Tip: every 10 raiders he defeats, 40% chance of +1 gem', k: 'critc', c: 0.25, m: 3 }, tip: { every: 10, c: 0.4, gems: 1 }, act: { n: 'Into the Pot', d: 'Limit Break only: tap to put a Beast family defender from a neighbouring tile into his pot. Once Fennec Fox, War Camel, Desert Lion and White Tiger are all in, the Feast Master can wake', free: 1, cd: 0, k: 'pot' }, ult: { n: 'Fruit Salad', d: 'Chops through up to 10 raiders at 6× each', g: 9, k: 'chop', cnt: 10, m: 6 } },
   storm: { act: { n: 'Lightning Strike', d: 'Tap: a bolt hits the toughest raider for 15× and stuns it 1.5s. 35s cooldown', free: 1, cd: 35, k: 'strike', m: 15, s: 1.5 }, pas: { n: 'Thunder Drum', d: 'Team: Blade and Beast allies deal +15% damage', k: 'fams', fams: ['blade', 'beast'], v: 0.15 }, ult: { n: 'Thunderstorm', d: 'Lightning leaps through up to 8 raiders: 5× damage and a 1s stun each', g: 10, k: 'bolts', cnt: 8, m: 5, s: 1 } },
   sunarch: { pas: { n: 'Golden Aim', d: '20% chance to deal 2.5× damage', k: 'critc', c: 0.2, m: 2.5 }, ult: { n: 'Rain of Light', d: '10 sun arrows fall along the road at 5× each, with splash', g: 10, k: 'stars', cnt: 10, m: 5 }, act: { n: 'Sunrise Call', d: 'Tap: it and allies on the 4 tiles touching it attack 50% faster for 8s. 40s cooldown', free: 1, cd: 40, k: 'haste', v: 0.5, t: 8 } },
   jewel: { pas: { n: 'Crystal Heart', d: 'Damage by level: Lv 2 ×1.3, Lv 3 ×1.7 (grows bigger), Lv 6 ×3.6 (bigger and stronger), Lv 9 ×8 (its biggest), Lv 10 ×13 with blue flames that burn' }, ult: { n: 'Prism Breath', d: 'Crystal breath cuts through up to 8 raiders at 5× each', g: 10, k: 'chop', cnt: 8, m: 5 }, act: { n: 'Level up', d: 'Tap to spend 1 battle gem on a level-up try. Success chance falls from 95% (Lv 1→2) to 30% (Lv 9→10). If a try fails, the dragon drops back to Lv 1', k: 'levelup' } },
@@ -168,6 +195,11 @@ const ABIL: Record<string, Partial<Unit>> = {
   breaker: { pas: { n: 'Crushing Weight', d: '+100% damage to bosses. Shockwave: each blow travels along the ground, so he reaches much further than other close fighters' }, ult: { n: 'Landslide', d: 'Every raider on the road takes 3×', g: 30, k: 'allhit', m: 3 }, act: { n: 'Earthquake', d: 'Tap: stuns every raider for 2s (bosses 1s). 60s cooldown', free: 1, cd: 60, k: 'freeze', s: 2 } }
 };
 UNITS.forEach(u => Object.assign(u, ABIL[u.id] || {}));
+/** Limit Break: base Mythic id -> its form, and what must be true in battle (see Upgrades: g.lbReady) */
+const LB_UNIT: Record<string, string> = { keeper: 'keeper_x', ink3: 'ink3_x', wanderer: 'wanderer_x', jewel: 'jewel_x', chef: 'chef_x' };
+const LB_BEASTS = ['fox', 'camel', 'lion', 'tiger'];
+// a form levels with its base Mythic (the Ink line levels as Ink Drop)
+UNITS.forEach(u => { if (u.lbOf) { const b = UNITS.find(x => x.id === u.lbOf); u.lvId = (b && b.lvId) || u.lbOf; } });
 /* ==EXTENSIONS== New play styles plug in here instead of editing the big switch statements:
    EXT.ults[kind](x)  an ultimate:   x = { g, u, c, U, dmg, cx, cy, tx, ty, best, near, hit, area, live, pathPos, rnd }
    EXT.acts[kind](x)  a tap skill:   x = { g, u, c, A, i, dmg, cx, cy, near, hit, live, pathPos, rnd }   (cooldown is handled for you when A.cd is set)
@@ -185,7 +217,7 @@ const glChance = (c: Cell) => UNITS[c.u].gl!.rate[Math.min(8, c.pw || 0)];
 UNITS.forEach(u => { u.range = Math.round(u.range * (u.melee ? 0.9 : 0.82)); });
 // damage types: p = Physical (blades, arrows, bullets, claws, fists), s = Special (sound, static, fire, water, light), b = both
 const DMGTYPE: Record<string, string> = { sword: 'p', stone: 'p', fox: 'p', golem: 'p', twin: 'p', xbow: 'p', master: 'p', musket: 'p', lion: 'p', lance: 'p', rifle: 'p', tiger: 'p', chef: 'p', colossus: 'p', tortoise: 'p',
-  radio: 's', speaker: 's', tv: 's', pc: 's', camel: 's', dragon: 's', roc: 's', clock: 's', spirit: 's', astro: 's', sundragon: 's', sat: 's', ink1: 's', ink2: 's', ink3: 's', inkling: 's',
+  radio: 's', speaker: 's', tv: 's', pc: 's', camel: 's', dragon: 's', roc: 's', clock: 's', spirit: 's', astro: 's', sundragon: 's', sat: 's', ink1: 's', ink2: 's', ink3: 's', inkling: 's', ink3_x: 's', keeper_x: 'b', wanderer_x: 'p', jewel_x: 'b', chef_x: 'p',
   lava: 'b', crystal: 'b', blaze: 'b', keeper: 'b', storm: 's', caravan: 's', sunarch: 'b', jewel: 'b', wanderer: 'p', breaker: 'p' };
 UNITS.forEach(u => { u.dt = DMGTYPE[u.id] || 'p'; });
 const DT_NAME = { p: 'Physical', s: 'Special', b: 'Physical + Special' };
@@ -290,4 +322,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { LB_UNIT, LB_BEASTS, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

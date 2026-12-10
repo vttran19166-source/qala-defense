@@ -5,7 +5,7 @@
    - the functions systems call across each other (targeting, combat, waves, ...) */
 import type { Game, Level, Rnd, Unit, Enemy, Cell, GameOptions, Fx } from './types';
 
-export interface MetaState { lv: Record<string, number>; pk: Record<string, number>; own: Set<string> | null; name: string }
+export interface MetaState { lv: Record<string, number>; pk: Record<string, number>; own: Set<string> | null; name: string; lbu: Set<string> }
 
 export interface GameCtx {
   g: Game; rnd: Rnd; li: number; L: Level; NP: number; TEAM: boolean; TH: number;

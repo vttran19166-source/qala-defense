@@ -74,6 +74,7 @@ function applyAct(g, p, type, a, b) {
     case 'w': if (mine(a) && mine(b)) g.swap(a, b); return 1;
     case 'k': return mine(a) ? g.inkMerge(a) : -1;
     case 'a': return mine(a) ? g.act(a) : -1;
+    case 'lb': return mine(a) ? g.limitBreak(a) : -1;
     case 'g': return mine(a) && Number.isInteger(b) ? g.gift(a, b) : -1;
     case 'h': return Number.isInteger(a) ? g.pick(a, p, Number.isInteger(b) ? b : undefined) : -1;
     case 'y': return g.setReady(p);
@@ -87,12 +88,12 @@ function doAct(type, a, b) {
 
 // ---------- compact encodings for the network (every message must stay under 4 KB) ----------
 const sig = x => +(+x).toPrecision(3);
-function packMeta() { return { o: prog.own.map(id => UIDX(id)).filter(i => i >= 0), l: UNITS.map(u => prog.lv[u.id] || 1), k: TREE.flatMap(b => b.nodes.map(n => prog.pk[n.k] || 0)) }; }
+function packMeta() { return { b: ACCT.lbu.slice(), o: prog.own.map(id => UIDX(id)).filter(i => i >= 0), l: UNITS.map(u => prog.lv[u.id] || 1), k: TREE.flatMap(b => b.nodes.map(n => prog.pk[n.k] || 0)) }; }
 function unpackMeta(m, name) {
   const keys = TREE.flatMap(b => b.nodes.map(n => n.k)), lv = {}, pk = {};
   (m.l || []).forEach((v, i) => { if (UNITS[i] && v > 1) lv[UNITS[i].id] = Math.min(10, v | 0); });
   (m.k || []).forEach((v, i) => { if (keys[i] && v) pk[keys[i]] = Math.min(5, v | 0); });
-  return { own: (m.o || []).filter(i => UNITS[i]).map(i => UNITS[i].id), lv, pk, name };
+  return { own: (m.o || []).filter(i => UNITS[i]).map(i => UNITS[i].id), lv, pk, name, lbu: (m.b || []).filter(x => typeof x === 'string').slice(0, 5) };
 }
 function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0] : 0); }
 function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max), (e.boss ? 1 : 0) | ((e.kind & 3) << 1) | (e.v << 3) | (e.kind === 4 ? 512 : 0) | (e.stunT > 0 ? 16 : 0) | (e.slowT > 0 ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.brkT > 0 ? 128 : 0) | (e.cls === 'v' ? 256 : 0) | (e.split ? 1024 : 0) | (e.mini ? 2048 : 0), Math.round(e.spd)]; }
@@ -275,6 +276,7 @@ function applySnap(h, E) {
     const [u, n, mana, cd, sw, pw, st, tf] = v, c = Shared.G.cells[i];
     if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.sword = sw; c.pw = pw || 0; c.st = st || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
     else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, sword: sw, pw: pw || 0, st: st || 0, tf: tf || 0 };
+    if (UNITS[u] && UNITS[u].lbOf) Shared.G.cells[i].lb = 1;   // a Limit Break form keeps its red glow on a teammate's screen
   });
   animDiff(prevC);
   const byId = new Map(Shared.G.enemies.map(e => [e.id, e]));

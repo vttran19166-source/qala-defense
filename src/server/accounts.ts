@@ -8,6 +8,10 @@ import { DurableObject } from 'cloudflare:workers';
 import { levelInfo, RED_SANDS_LEVEL } from '../core/levels';
 import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
 
+/** Limit Break: the five Mythics that have a form, and its price in red orbs (needs Armory Level 10) */
+export const LB_IDS = ['keeper', 'ink3', 'wanderer', 'jewel', 'chef'];
+export const LB_COST = 50;
+
 export const PLAYS_PER_DAY = 5;
 const ITER = 100_000;            // PBKDF2 rounds (the most Workers allow)
 const MAX_TOKENS = 8;            // devices signed in at once
@@ -90,7 +94,7 @@ export class Account extends DurableObject {
   }
   private async me(auth: Auth) {
     const save = (await this.get<Save>('save')) || null;
-    return { ok: true, name: auth.name, tz: auth.tz, save, plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, rs: await this.redSands(auth) };
+    return { ok: true, name: auth.name, tz: auth.tz, save, plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth) };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -161,6 +165,16 @@ export class Account extends DurableObject {
       await this.put('red', red);
       await this.put('rs', { ...r, done: true, wave, gained } satisfies RedSands);
       return json({ ok: true, wave, gained, red, rs: await this.redSands(auth) });
+    }
+    if (op === 'lb-unlock' && req.method === 'POST') {
+      const id = String(body.id || ''); if (!LB_IDS.includes(id)) return err('That Mythic has no Limit Break', 400);
+      const have = (await this.get<string[]>('lbu')) || []; if (have.includes(id)) return json({ ok: true, lbu: have, red: (await this.get<number>('red')) || 0 });
+      // the Ink line levels as Ink Drop in the Armory
+      let lv = 1; try { const s = await this.get<Save>('save'); const p = s ? JSON.parse(s.p) : null; lv = (p && p.lv && p.lv[id === 'ink3' ? 'ink1' : id]) || 1; } catch { /* no save */ }
+      if (lv < 10) return err('Level this Mythic to 10 in the Armory first', 403);
+      const red = (await this.get<number>('red')) || 0; if (red < LB_COST) return err('You need ' + LB_COST + ' red orbs (you have ' + red + ')', 403);
+      const lbu = have.concat(id); await this.put('red', red - LB_COST); await this.put('lbu', lbu);
+      return json({ ok: true, lbu, red: red - LB_COST });
     }
     if (op === 'logout' && req.method === 'POST') {
       const h = await sha(tok), list = ((await this.get<Tok[]>('tokens')) || []).filter(x => !same(x.h, h));

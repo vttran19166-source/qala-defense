@@ -66,7 +66,7 @@ export interface Aura {
   all: number; slowAll: number; coin: number; pen: number; crit: number; brk: number; gauge: number; allSpd: number;
 }
 
-export interface Meta { lv?: Record<string, number>; pk?: Record<string, number>; own?: string[]; name?: string }
+export interface Meta { lv?: Record<string, number>; pk?: Record<string, number>; own?: string[]; name?: string; lbu?: string[] }
 export interface GameOptions { metas?: Meta[]; teamHp?: number; [extra: string]: any }
 
 export type Rnd = () => number;
@@ -94,7 +94,7 @@ export interface Game extends PlayerState {
   canAct(i: number): boolean; act(i: number): unknown;
   canUp(k: number, p?: number): boolean; upgrade(k: number, p?: number): unknown; upCost(k: number, p?: number): { coins?: number; gems?: number };
   canRL(p?: number): boolean; upRL(p?: number): unknown; rlCost(p?: number): number;
-  canRoulette(k: number, p?: number): boolean; rouletteCost(k: number): number; rs?: number; roulette(k: number, p?: number): unknown; rouletteP(k: number, p?: number): number;
+  canRoulette(k: number, p?: number): boolean; rouletteCost(k: number): number; lbReady(i: number): boolean; canLB(i: number, p?: number): boolean; limitBreak(i: number, p?: number): number; rs?: number; roulette(k: number, p?: number): unknown; rouletteP(k: number, p?: number): number;
   canPick(k: number, p?: number): boolean; pick(k: number, p?: number, uid?: number): unknown; pickOpts(): any; pickPool(t: number): any;
   canBoost(): boolean; boost(p?: number): unknown;
   // read-outs for the UI

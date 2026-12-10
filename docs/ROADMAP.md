@@ -33,7 +33,9 @@
 - [x] Solo battles survive a reload (kept on the device)
 - [ ] Server-checked rewards (battle results, orbs, red orbs) so progress can't be edited
 - [x] Account levels 1 to 60 (src/core/levels.ts): XP per battle, 50 stars per level, 10 orbs every 5 levels, menu bar, lobby badge from level 10
-- [ ] Red Sands (opens at account level 15 + first doom map), red orbs, Limit Break system, Falconer
+- [x] Red Sands (src/core/redsands.ts): daily endless map, red orbs counted by the server
+- [x] Limit Break: 5 forms (data.ts, LB_UNIT), unlock with 50 red orbs on the server, battle conditions, LIMIT BREAK button; tuned with tools/lb-bench.test.ts
+- [ ] Falconer
 - [ ] Profiles, statistics
 - [ ] Password reset or recovery code
 - Leaderboard groundwork

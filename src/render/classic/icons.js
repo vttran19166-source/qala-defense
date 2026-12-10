@@ -84,7 +84,7 @@ function iconCanvas(id, slot) {
   const g = c.createLinearGradient(0, 0, 0, S); g.addColorStop(0, base[0]); g.addColorStop(1, base[1]);
   c.beginPath(); c.roundRect(2, 2, S - 4, S - 4, 14); c.fillStyle = g; c.fill(); c.lineWidth = 3; c.strokeStyle = slot === 'ult' ? '#f2c14e' : 'rgba(20,12,24,.8)'; c.stroke();
   c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.roundRect(6, 5, S - 12, S * 0.38, 10); c.fill();
-  c.save(); c.translate(S / 2 - 2, S / 2 - 2); c.scale(slot === 'pas' ? 0.92 : 1, slot === 'pas' ? 0.92 : 1); (MOTIF[id] || MOTIF.stone)(c); c.restore();
+  c.save(); c.translate(S / 2 - 2, S / 2 - 2); c.scale(slot === 'pas' ? 0.92 : 1, slot === 'pas' ? 0.92 : 1); (MOTIF[id] || (u.lbOf && MOTIF[u.lbOf]) || MOTIF.stone)(c); c.restore();
   c.save(); c.translate(S / 2, S / 2); glyph(c, slot === 'sp' ? u.sp.k : slot === 'pas' ? (u.pas && u.pas.k) || '' : slot === 'act' ? 'act' : 'ult'); c.restore();
   ICON_CACHE[key] = cv; return cv;
 }

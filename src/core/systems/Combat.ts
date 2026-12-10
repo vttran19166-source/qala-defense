@@ -8,7 +8,7 @@ import { rsMods } from '../redsands';
 export function createCombat(X: GameCtx) {
   const { P, g, rnd, ulv } = X;
   function stackKill(c: Cell, u: Unit) {
-    if (c.tf) return;
+    if (c.tf) { c.tfk = (c.tfk || 0) + 1; return; }   // Sand King: finishing blows after the change (Limit Break needs 200)
     c.st = (c.st || 0) + 1;
     if (c.st >= u.stack!.n) { c.tf = 1; const i = g.cells.indexOf(c), [x, y] = i >= 0 ? cellCenter(i) : [0, 0]; g.fx.push({ k: 'ulttxt', n: 'SAND KING!', u: u.id, x, y: y - 34, t: 2.2, d: 2.2, c: '#f2b705' }); g.shake = 0.6; g.flash = 0.45; g.events.push('transform'); X.refreshAuras(); }
   }
@@ -89,8 +89,8 @@ export function createCombat(X: GameCtx) {
       }
       case 'swords': {
         const list = X.near(cx, cy, u.range + 70).sort((a, b) => b.d - a.d).slice(0, s.cnt), col = SWORDS[c.sword || 0].col;
-        const SW = SWORDS[c.sword || 0];
-        for (const e of list) { const cr = SW.crit && rnd() < SW.crit[0]; hit(e, dmg * m * (cr ? SW.crit![1] : 1), u); const [x, y] = pathPos(e.d); if (cr) g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5, c: SW.col }); g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx, y1: cy - 14, x2: x, y2: y, e, t: 0.42, d: 0.42, big: true }); }
+        const SW = SWORDS[c.sword || 0], SC = SW.crit || (u.swCrit as number[] | undefined);
+        for (const e of list) { const cr = SC && rnd() < SC[0]; hit(e, dmg * m * (cr ? SC![1] : 1), u); const [x, y] = pathPos(e.d); if (cr) g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5, c: SW.col }); g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx, y1: cy - 14, x2: x, y2: y, e, t: 0.42, d: 0.42, big: true }); }
         break;
       }
       case 'big': hit(best, dmg * m, u, s.s); shot(u, cx, cy, best, true);
@@ -137,6 +137,8 @@ export function createCombat(X: GameCtx) {
       case 'flood': { const L = X.near(cx, cy, u.range + 40); for (const e of L) { hit(e, dmg * U.m, u); slowE(e, 0.5, 3); if (!e.boss) e.d = Math.max(0, e.d - U.push); } g.fx.push({ k: 'ult_flood', x: cx, y: cy, r: u.range + 40, pts: L.map(e => pathPos(e.d)), t: 1.3, d: 1.3 }); break; }
       case 'stomp': { const L = X.near(cx, cy, u.range + 30); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_stomp', x: cx, y: cy, r: u.range + 30, t: 1, d: 1 }); g.shake = 0.7; break; }
       case 'virus': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => q.d - p.d).slice(0, U.cnt); const pts = [[cx, cy - 10]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_virus', pts, t: 1, d: 1 }); break; }
+      case 'banquet': { const list = X.near(cx, cy, u.range + 30).sort((a, b) => b.d - a.d).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, t: 0.8, d: 0.8 });
+        g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.flash = Math.max(g.flash, 0.25); break; }
       case 'allhit': { for (const e of g.enemies) if (e.hp > 0) hit(e, dmg * U.m, u); g.shake = 0.6; g.flash = Math.max(g.flash, 0.3); break; }
       case 'bolts': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => q.d - p.d).slice(0, U.cnt); const pts = [[cx, cy - 14]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); g.flash = Math.max(g.flash, 0.2); break; }
       case 'chop': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => q.d - p.d).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_chop', pts, t: 1, d: 1 }); break; }
@@ -196,7 +198,9 @@ export function createCombat(X: GameCtx) {
     const coin = u.coin as number[] | undefined;   // [chance, coins]
     if (coin && rnd() < coin[0]) { g.coins += coin[1]; c.earned = (c.earned || 0) + coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); if (coin[1] >= 3) g.fx.push({ k: 'sptxt', n: '+' + coin[1], u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); }
     shot(u, cx, cy, best, false);
-    if (u.splash) {
+    if (c.mirT > 0) {   // Mirage Step: every blow reaches every raider in range
+      area(cx, cy, u.range, dmg * 0.6, u); hit(best, dmg * 0.4, u);
+    } else if (u.splash) {
       area(tx, ty, u.splash, dmg * 0.6, u); hit(best, dmg * 0.4, u);
     } else if (u.chain) {
       hit(best, dmg, u); chain(best, u.chain, dmg, 0.85, u, u.id === 'clock' || u.id === 'astro' ? '#f2b705' : '#bfe9ff');

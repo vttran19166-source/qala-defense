@@ -1,6 +1,6 @@
 import { drawLBForm, hasLB } from './limitbreak.js';
 import { drawD } from '../interp';
-import { H, MYTH, W, pathPos } from '../../core/game';
+import { H, MYTH, UIDX, UNITS, W, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { HEROES, drawHero } from './heroes.js';
 import { CD_STAGE, drawCreature, drawCrystalDragon, drawSunDragon } from './creatures.js';
@@ -466,6 +466,7 @@ function drawUnit(c, u, x, y, s, st) {
 }
 // group of 1-3 figures on a tile
 function drawGroup(c, u, n, cx, cy, st) {
+  if (u.lbOf) { st = { ...st, lb: 1 }; u = UNITS[UIDX(u.lbOf)]; }   // a Limit Break unit is drawn as its base Mythic's form
   if (st.lb && hasLB(u.id)) return drawLBForm(c, u, cx, cy, st);   // Limit Break: its new form
   if (st.tf && typeof HEROES !== 'undefined' && HEROES[u.id + '_tf']) u = { ...u, id: u.id + '_tf' };
   const myth = u.tier === MYTH;

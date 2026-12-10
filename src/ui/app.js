@@ -1,7 +1,7 @@
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
 import { ACCT } from '../net/account';
@@ -374,12 +374,20 @@ function unitDetail(i) {
   if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * (1 + CFG.lvPct * (lv - 1)))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
   if (rec) h += `<div class="row"><div><b style="color:#ffb070">Recipe</b> ${mini(rec.need)}</div></div>`;
   if (uses.length) h += `<div class="row"><div><b style="color:#ffb070">Mythics</b> ${mini(uses.map(r => r.m))}</div></div>`;
-  // Limit Break preview: the form, how it unlocks and how it triggers (the system itself comes in a later update)
+  // Limit Break: the form, its kit, how it triggers, and the unlock (red orbs, kept on the server)
   const lbId = u.grow ? 'ink3' : u.id;
-  if (hasLB(lbId)) h += `<div class="row lbrow"><div><b class="lbt">Limit Break · ${lbName(lbId)}</b><canvas id="udLB" width="440" height="380"></canvas>
-    <small><b>Unlock:</b> once, with 50 red orbs, after this Mythic reaches Armory level 10. Red orbs will come from the daily Red Sands map.</small>
-    <small><b>In battle:</b> ${LB_WHEN[lbId]}. Then a LIMIT BREAK button appears and the unit transforms, with a red glow.</small>
-    <small class="lbsoon">Coming soon: the new skills, ultimate, passive and stats are still being designed.</small></div></div>`;
+  if (hasLB(lbId)) {
+    const L = UNITS[UIDX(LB_UNIT[lbId])], have = ACCT.lbu.includes(lbId), lvNow = ulvl(u), red = ACCT.red;
+    const kit = [['sp', 'Skill', L.sp], ['pas', 'Passive', L.pas], ['ult', 'Ultimate', L.ult], ['act', 'Tap skill', L.act]].filter(r => r[2])
+      .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(L.id, sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
+    const lbBtn = have ? '<p class="lbok">Unlocked. In battle, tap this Mythic when its condition is met.</p>'
+      : !ACCT.signedIn() ? '<button class="lbu" disabled>Sign in to unlock (red orbs are kept on your account)</button>'
+      : lvNow < 10 ? `<button class="lbu" disabled>Reach Armory level 10 first (now ${lvNow})</button>`
+      : `<button class="lbu" data-lbu="${lbId}" ${red < 50 ? 'disabled' : ''}>Unlock · 50 red orbs${red < 50 ? ' (you have ' + red + ')' : ''}</button>`;
+    h += `<div class="row lbrow"><div><b class="lbt">Limit Break · ${esc(L.name)}</b><canvas id="udLB" width="440" height="380"></canvas>
+    <small><b>In battle:</b> ${LB_WHEN[lbId]}. Then a LIMIT BREAK button appears and it transforms for the rest of the battle (it can't be sold afterwards).</small>
+    <small><b>Stats at your level ${lvNow}:</b> ${fmtN(L.dmg * (1 + CFG.lvPct * (lvNow - 1)))} damage per hit, ${L.rate} attacks a second.</small>${kit}${lbBtn}</div></div>`;
+  }
   h += '<div class="uda">' + unitBtns(u, i) + '</div>';
   $('udB').innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
   if ($('udLB')) {
@@ -408,7 +416,10 @@ function armAct(e) {
   prog.stars -= cost; prog.lv[u.id] = lv + 1; save(); renderArmory();
 }
 $('ulist').addEventListener('click', armAct);
-$('udB').addEventListener('click', e => { if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) return; armAct(e); if ($('udet').classList.contains('on')) unitDetail(+$('udet').dataset.i); });
+$('udB').addEventListener('click', async e => {
+  const lb = e.target.closest('button[data-lbu]');
+  if (lb) { lb.disabled = true; try { const r = await ACCT.lbUnlock(lb.dataset.lbu); toast(r.ok ? 'Limit Break unlocked!' : (r.error || 'Could not unlock')); } catch (er) { console.warn(er); toast('No connection to the server'); } renderArmory(); unitDetail(+$('udet').dataset.i); return; }
+ if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) return; armAct(e); if ($('udet').classList.contains('on')) unitDetail(+$('udet').dataset.i); });
 $('tree').addEventListener('click', e => {
   const b = e.target.closest('button[data-pk]'); if (!b) return;
   const [bi, k] = b.dataset.pk.split('.').map(Number), n = TREE[bi].nodes[k], lv = prog.pk[n.k] || 0, cost = n.c * (lv + 1);
@@ -448,7 +459,7 @@ function resumeBattle() {
   const b = savedBattle(); if (!b) return menu();
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(b.rs ? RS_THEME : b.li);
-  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own }, b.rs ? { redSands: 1 } : undefined);
+  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu }, b.rs ? { redSands: 1 } : undefined);
   Object.assign(G, b.s); G.casts = []; G.fx = []; G.events = []; G.src = null;
   Shared.G = G; Shared.sel = -1; Shared.paused = true;
   document.body.classList.remove('teamplay'); renderTeamBar();
@@ -463,7 +474,7 @@ function start(i) {
   if (PLAYS.left() <= 0) { toast('No battles left today. New battles in ' + untilReset()); return; }
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(i);
-  Shared.G = makeGame(i, null, { lv: prog.lv, pk: prog.pk, own: prog.own }); Shared.sel = -1; Shared.paused = false; show(null);
+  Shared.G = makeGame(i, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu }); Shared.sel = -1; Shared.paused = false; show(null);
   clearBattle(); PLAYS.use(); document.body.classList.remove('teamplay'); renderTeamBar(); saveBattle();
   $('hLv').textContent = (i + 1) + '. ' + Shared.G.L.name;
   closeSheets(); toast('Wave 1 is coming');
@@ -482,7 +493,7 @@ function awardXp(gx, ex) {
 function launchRS() {
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(RS_THEME); clearBattle();
-  Shared.G = makeGame(RS_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own }, { redSands: 1 }); Shared.sel = -1; Shared.paused = false; show(null);
+  Shared.G = makeGame(RS_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu }, { redSands: 1 }); Shared.sel = -1; Shared.paused = false; show(null);
   document.body.classList.remove('teamplay'); renderTeamBar(); saveBattle();
   $('hLv').textContent = 'Red Sands';
   closeSheets(); toast('Red Sands: hold out as long as you can');
@@ -600,7 +611,10 @@ function pickResult(id) {
 }
 $('brkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled || !Shared.G) return; const pu = b.dataset.pu; const r = doAct('h', pu != null ? 0 : +b.dataset.pk, pu != null ? +pu : null); if (r === RES_PENDING) { Shared.brkRes = 'Rolling…'; Shared.brkKey = ''; } else if (r === -1) toast('Free a tile first'); });
 $('brkGo').onclick = () => { if (!Shared.G || !(Shared.G.breakT > 0)) return; doAct('y'); Shared.brkKey = ''; };
+// a red full-screen flash for a Limit Break transformation
+function flashLB() { const el = document.createElement('div'); el.className = 'lbflash'; el.innerHTML = '<b>LIMIT BREAK</b>'; document.body.appendChild(el); setTimeout(() => el.remove(), 1500); }
 function onEvent(ev) {
+  if (ev.startsWith('limitbreak:')) { const [, i] = ev.split(':'); const c = Shared.G.cells[+i]; if (c) toast('LIMIT BREAK: ' + UNITS[c.u].name + '!'); flashLB(); return; }
   if (ev === 'boss') toast(Shared.G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time');
   else if (ev === 'bossdown') toast('Boss down! Gems earned');
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
@@ -745,8 +759,9 @@ function openSel(i) {
   $('sMerge').style.display = u.tier < 4 ? '' : 'none'; openSel.key = forgeKey();
   $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = Shared.G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? 'Merge ink → grow' : u.grow === 2 ? 'Merge → Large' : 'Max size';
   $('sAct').style.display = u.act ? '' : 'none';
+  $('sLB').style.display = Shared.G.canLB(i) ? '' : 'none';
   const mineCell = !Shared.G.team || modOf(i) === Shared.G.me;
-  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
+  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
   $('sGift').innerHTML = Shared.G.team && mineCell && Shared.G.giftLeft(Shared.G.me) && u.tier < MYTH ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-to="${p}" ${Shared.G.canGift(i, p) ? '' : 'disabled'}>Gift to ${esc(n)} · 1 per 20 waves</button>`).join('') : '';
   $('sSell').style.display = T.sell ? '' : 'none';
   $('sel').classList.add('on');
@@ -768,6 +783,7 @@ function showChip(k) {
 }
 $('sAb').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (!b) return; const k = +b.dataset.ch; showChip(openSel.open && openSel.open.k === k ? -1 : k); });
 $('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); toast(UNITS[Shared.G.cells[j].u].name + '!'); openSel(j); } };
+$('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 function actLabel(c, u) { if (!u.act) return ''; const A = u.act; if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; } if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + Shared.G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')'; if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%'; if (u.act.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile'; return u.act.n + '!'; }
 function fmtN(n) { return n < 1000 ? (n < 10 ? n.toFixed(1) : Math.round(n) + '') : n < 1e6 ? (n / 1e3).toFixed(1) + 'K' : (n / 1e6).toFixed(2) + 'M'; }
@@ -781,6 +797,7 @@ function selLive() {
   $('sSt').innerHTML = `<div><small>Damage / hit</small><b>${fmtN(f.dmg)}</b></div><div><small>Attacks / s</small><b>${f.rate.toFixed(2)}</b></div><div><small>Damage / s</small><b>${fmtN(f.dps)}${f.area ? '+' : ''}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div>` +
     `<div class="sbon">${bon.length ? 'Boosts ×' + f.mult.toFixed(2) + ': ' + bon.join(' · ') : 'No boosts yet'}</div>`;
   if ($('sG')) $('sG').style.width = Math.min(100, c.mana) + '%';
+  { const lbb = $('sLB'), ok = Shared.G.canLB(Shared.sel); lbb.style.display = ok ? '' : 'none'; }
   if (u.act) { const ok = Shared.G.canAct(Shared.sel); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = actLabel(c, u); }
   if (u.grow) $('sInk').disabled = Shared.G.inkPartner(Shared.sel) < 0;
 }
@@ -967,6 +984,11 @@ function boostBadges(c, u, x, y, t) {
   if (c.absorb) pillText(ctx, '+' + c.absorb + ' dmg', x + CW / 2 - 16, y - CH / 2 + 10, '#c9a6ff', 7, null, true);
   if (u.pas && u.pas.k === 'coin' && c.earned) pillText(ctx, '+' + c.earned + ' coins', x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
   if (u.pas && u.pas.k === 'trade' && c.tw) pillText(ctx, 'Route ' + c.tw + ' · +' + Math.min(40, 6 + 2 * c.tw), x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
+  // Limit Break: progress toward the condition, and a pulsing button-badge when it is ready
+  const i = Shared.G.cells.indexOf(c), lbOn = !c.lb && ACCT.lbu.includes(u.id);
+  if (lbOn && u.id === 'chef') pillText(ctx, 'Pot ' + (c.pot || []).length + '/4', x, y + CH / 2 - 4, '#ffb070', 7, null, true);
+  if (lbOn && u.id === 'ink3' && !c.absorb) pillText(ctx, 'Absorbed ' + (c.absorbed || 0) + '/2', x, y + CH / 2 - 4, '#c9a6ff', 7, null, true);
+  if (i >= 0 && Shared.G.canLB(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7); ctx.save(); ctx.globalAlpha = 0.75 + 0.25 * q; pillText(ctx, 'LIMIT BREAK!', x, y - CH / 2 + 2, '#ff6a4a', 8, null, true); ctx.restore(); }
 }
 function units(t) {
   if (!HD.on) Shared.G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); if (c.lb) lbRing(A.x, A.y, t, i); else rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
@@ -987,7 +1009,7 @@ function units(t) {
       drawGroup(ctx, u, c.n, x, y - 4, { lb: c.lb, tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
       if (c.lb) ctx.restore();
     }
-    if (u.stack) pillText(ctx, c.tf ? 'SAND KING' : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
+    if (u.stack) pillText(ctx, u.lbOf ? 'Hunt +' + ((c.st || 0) * 0.3).toFixed(1) + '%' : c.tf ? (ACCT.lbu.includes('wanderer') ? 'SAND KING · ' + Math.min(200, c.tfk || 0) + '/200' : 'SAND KING') : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
     boostBadges(c, u, x, y, t);
     if (u.act && u.act.k === 'empower' && c.pw) pillText(ctx, 'Lv ' + c.pw, x + CW / 2 - 14, y - CH / 2 + 10, '#c084ff', 7.5, null, true);
     if (u.gl) pillText(ctx, 'Lv ' + ((c.pw || 0) + 1), x + CW / 2 - 14, y - CH / 2 + 10, (c.pw || 0) >= 9 ? '#7fd0ff' : '#bfe9ff', 7.5, null, true);
@@ -1144,7 +1166,7 @@ function loop(now) {
 }
 fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; } };
+window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
 requestAnimationFrame(loop);
 
 export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, roulPrev, roulResult, setTheme, show, teamOverlay };

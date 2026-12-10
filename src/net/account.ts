@@ -22,6 +22,7 @@ export const ACCT = {
   name(): string { return this.cur ? this.cur.name : ''; },
   plays: null as ServerPlays | null,
   red: 0,
+  lbu: [] as string[],
   rs: null as RedSandsState | null,
   rsAt: 0,
   playsAt: 0,
@@ -36,6 +37,7 @@ export const ACCT = {
     if (r.status === 401 && op !== 'login' && op !== 'register') this.forget();
     if (data && data.plays) this.setPlays(data.plays);
     if (data && typeof data.red === 'number') this.red = data.red;
+    if (data && Array.isArray(data.lbu)) this.lbu = data.lbu;
     if (data && data.rs) { this.rs = data.rs; this.rsAt = Date.now(); }
     return { status: r.status, data };
   },
@@ -47,7 +49,7 @@ export const ACCT = {
     return this.resetIn() <= 0 ? this.plays.max : this.plays.left;
   },
   remember(name: string, token: string) { this.cur = { name, token }; try { localStorage.setItem(KEY, JSON.stringify(this.cur)); } catch (e) {} },
-  forget() { this.cur = null; this.plays = null; this.rs = null; this.red = 0; try { localStorage.removeItem(KEY); } catch (e) {} },
+  forget() { this.cur = null; this.plays = null; this.rs = null; this.red = 0; this.lbu = []; try { localStorage.removeItem(KEY); } catch (e) {} },
 
   async register(name: string, pass: string, p: string, upd: number, plays: { day: string; n: number } | null): Promise<MeResult> {
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; } })();
@@ -86,6 +88,11 @@ export const ACCT = {
   async rsFinish(wave: number): Promise<{ ok: boolean; gained?: number; red?: number; wave?: number; error?: string }> {
     const { data } = await this.call('POST', 'rs-finish', { name: this.name(), wave });
     return data;
+  },
+  /** spends 50 red orbs on the server to unlock a Mythic's Limit Break for good */
+  async lbUnlock(id: string): Promise<{ ok: boolean; error?: string }> {
+    const { data } = await this.call('POST', 'lb-unlock', { name: this.name(), id });
+    return { ok: !!data.ok, error: data.error };
   },
   async logout() { try { await this.call('POST', 'logout', { name: this.name() }); } catch (e) {} this.forget(); }
 };

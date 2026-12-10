@@ -1,6 +1,6 @@
 /* Upgrades: in-battle upgrades (coins/gems), tap skills, Crystal Dragon gem levels, boost.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, EXT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, modOf, pathPos } from '../data';
+import { CFG, EXT, LB_BEASTS, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 
 export function createUpgrades(X: GameCtx) {
@@ -12,7 +12,9 @@ export function createUpgrades(X: GameCtx) {
     if (A.k === 'empower') return (c.pw || 0) < A.max && g.gems >= empCost(c, A);
     if (A.k === 'levelup') { const gl = UNITS[c.u].gl; return (c.pw || 0) < gl!.max - 1 && g.gems >= gl!.cost; }
     if ((c.actCd || 0) > 0 || (!A.free && c.mana < 100)) return false;
-    if (A.k === 'reabsorb') return g.cells.some((d, j) => d && inZone(j) && UNITS[d.u].id === 'ink3');
+    if (A.k === 'reabsorb') return g.cells.some((d, j) => d && inZone(j) && (UNITS[d.u].id === 'ink3' || UNITS[d.u].id === 'ink3_x'));
+    if (A.k === 'pot') return X.metas[X.cp].lbu.has('chef') && !c.lb && potPick(i) >= 0;
+    if (A.k === 'serve') return g.gems >= A.gems;
     return A.k !== 'spawn' || X.zoneHasEmpty(); });
   g.act = i => withP(modOf(i), () => {
     if (!g.canAct(i)) return -1;
@@ -38,14 +40,26 @@ export function createUpgrades(X: GameCtx) {
     }
     if (A!.k === 'reabsorb') {   // the Inkling flows back into the nearest Ink Titan: +v damage per hit for the battle
       let best = -1, bd = 1e9;
-      g.cells.forEach((d, j) => { if (d && inZone(j) && UNITS[d.u].id === 'ink3') { const [x, y] = cellCenter(j), dd = (x - cx) ** 2 + (y - cy) ** 2; if (dd < bd) { bd = dd; best = j; } } });
+      g.cells.forEach((d, j) => { if (d && inZone(j) && (UNITS[d.u].id === 'ink3' || UNITS[d.u].id === 'ink3_x')) { const [x, y] = cellCenter(j), dd = (x - cx) ** 2 + (y - cy) ** 2; if (dd < bd) { bd = dd; best = j; } } });
       const T = g.cells[best]!; T.absorb = (T.absorb || 0) + A!.v; T.absorbed = (T.absorbed || 0) + 1;
       g.cells[i] = null;
       const [x2, y2] = cellCenter(best); g.fx.push({ k: 'inkspawn', x1: cx, y1: cy, x2, y2, t: 0.8, d: 0.8 });
       g.fx.push({ k: 'ulttxt', n: '+' + A!.v + ' damage', u: 'ink3', x: x2, y: y2 - 34, t: 1.4, d: 1.4, c: '#c9a6ff' }); g.events.push('absorb:' + best);
       return best;
     }
-    if (A!.free) {
+    if (A!.k === 'pot') {   // Into the Pot: a neighbouring Beast family defender goes into the Grand Chef's pot
+      const j = potPick(i), d = g.cells[j]!, id = UNITS[d.u].id;
+      if (--d.n <= 0) g.cells[j] = null;
+      c!.pot = (c!.pot || []).concat(id);
+      const [x2, y2] = cellCenter(j); g.fx.push({ k: 'gift', x1: x2, y1: y2, x2: cx, y2: cy, u: id, t: 1, d: 1 });
+      g.fx.push({ k: 'ulttxt', n: 'Into the Pot ' + c!.pot.length + '/' + LB_BEASTS.length, u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#ffb070' });
+      g.events.push('pot:' + i);
+      return i;
+    }
+    if (A!.free && A!.k !== 'spawn') {
+      if (A!.k === 'mirage') { c!.mirT = A!.t; }
+      if (A!.k === 'rally') g.buffs.push({ v: A!.v, t: A!.t });
+      if (A!.k === 'serve') { g.gems -= A!.gems; g.cells.forEach((d, j) => { if (d && inZone(j)) d.mana = Math.min(100, d.mana + A!.v); }); }
       const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0);
       if (A!.k === 'dive') for (const e of live) { if (!e.boss) e.d = Math.max(0, e.d - A!.push); X.slowE(e, A!.f, A!.t); }
       if (A!.k === 'freeze') for (const e of live) e.stunT = Math.max(e.stunT || 0, e.boss ? A!.s / 2 : A!.s);
@@ -56,9 +70,14 @@ export function createUpgrades(X: GameCtx) {
       return i;
     }
     if (A!.k === 'spawn') {
-      const empty = g.cells.map((d, j) => d || !inZone(j) ? -1 : j).filter(j => j >= 0), nb = empty.filter(j => X.neigh(i).includes(j)), j = (nb.length ? nb : empty)[0];
-      g.cells[j] = { u: UIDX('inkling'), n: 1, cd: 0.3, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 };
-      const [x2, y2] = cellCenter(j); g.fx.push({ k: 'inkspawn', x1: cx, y1: cy, x2, y2, t: 1, d: 1 }); g.fx.push({ k: 'ulttxt', n: A!.n, u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color }); g.shake = 0.3;
+      let j = -1;
+      for (let k = 0; k < (A!.cnt || 1); k++) {
+        const empty = g.cells.map((d, q) => d || !inZone(q) ? -1 : q).filter(q => q >= 0), nb = empty.filter(q => X.neigh(i).includes(q)); if (!empty.length) break;
+        j = (nb.length ? nb : empty)[0];
+        g.cells[j] = { u: UIDX('inkling'), n: 1, cd: 0.3, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 };
+        const [x2, y2] = cellCenter(j); g.fx.push({ k: 'inkspawn', x1: cx, y1: cy, x2, y2, t: 1, d: 1 });
+      }
+      g.fx.push({ k: 'ulttxt', n: A!.n, u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color }); g.shake = 0.3;
       return j;
     }
     if (A!.k === 'draw') {
@@ -69,6 +88,29 @@ export function createUpgrades(X: GameCtx) {
       return i;
     }
     return -1;
+  });
+  // ---- Limit Break ----
+  // a neighbouring Beast family defender the Chef's pot still needs (-1 if none)
+  function potPick(i: number) { const have = new Set(g.cells[i]!.pot || []); return X.neigh(i).find(j => { const d = g.cells[j]; return !!d && inZone(j) && LB_BEASTS.includes(UNITS[d.u].id) && !have.has(UNITS[d.u].id); }) ?? -1; }
+  /** is this Mythic's battle condition met? */
+  g.lbReady = i => { const c = g.cells[i]; if (!c || c.lb) return false; const id = UNITS[c.u].id;
+    if (id === 'keeper') return c.sword === 3;                                   // holds the Sun Sword
+    if (id === 'ink3') return (c.absorbed || 0) >= 2;                             // reabsorbed 2 Inklings
+    if (id === 'wanderer') return !!c.tf && (c.tfk || 0) >= 200;                  // Sand King + 200 more finishing blows
+    if (id === 'jewel') return (c.pw || 0) >= 9;                                  // reached Level 10
+    if (id === 'chef') return LB_BEASTS.every(b => (c.pot || []).includes(b));   // all four Beasts in the pot
+    return false; };
+  g.canLB = (i, p) => withP(p == null ? modOf(i) : p, () => { const c = g.cells[i]; if (!c || g.over || !inZone(i)) return false; const id = UNITS[c.u].id; return !!LB_UNIT[id] && X.metas[X.cp].lbu.has(id) && g.lbReady(i); });
+  g.limitBreak = (i, p) => withP(p == null ? modOf(i) : p, () => {
+    if (!g.canLB(i)) return -1;
+    const c = g.cells[i]!, base = UNITS[c.u].id, [cx, cy] = cellCenter(i);
+    c.u = UIDX(LB_UNIT[base]); c.lb = 1; c.mana = 0; c.actCd = 0; c.cd = Math.min(c.cd, 0.2);
+    if (base === 'jewel') c.pw = 0;                       // its power is now built in
+    if (base === 'wanderer') { c.tf = 0; c.st = 0; }      // Endless Hunt starts counting again
+    g.fx.push({ k: 'ulttxt', n: 'LIMIT BREAK!', u: UNITS[c.u].id, x: cx, y: cy - 40, t: 2.4, d: 2.4, c: '#ff4a3a' });
+    g.fx.push({ k: 'burst', x: cx, y: cy, r: 160, t: 0.9, d: 0.9, c: '#ff4a3a' });
+    g.shake = 0.8; g.flash = 0.6; g.events.push('limitbreak:' + i + ':' + base); X.refreshAuras();
+    return i;
   });
   g.upCost = (k, p) => withP(p == null ? X.cp : p, () => k === 0 ? { coins: 40 + 30 * g.up[0] } : { gems: 2 + g.up[1] });
   g.canUp = (k, p) => withP(p == null ? X.cp : p, () => { const c = g.upCost(k); return k === 0 ? g.coins >= c.coins! : g.gems >= c.gems!; });
