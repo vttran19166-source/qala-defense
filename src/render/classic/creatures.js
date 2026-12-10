@@ -246,61 +246,66 @@ function drawCrystalDragon(c, u, x, y, s, st) {
 // ==CREATURES END==
 
 
-// Storm Dragon: a stocky slate-grey dragon with yellow lightning stripes and a little storm cloud overhead. No eyes, no horns.
+// Storm Dragon: unlike the others it has no legs. It rises upright out of its own thundercloud, wings spread wide in a V,
+// a crackling ball of lightning held in one claw, lightning fins down its neck. Indigo and slate with electric yellow. No eyes, no horns.
 function drawStormDragon(c, u, x, y, s, st) {
   const t = st.t || 0, a = st.a || 0, cast = st.ult || 0, open = a > 0.15 || cast > 0;
   c.save();
   pose(c, x, y, s, st, 14);
   mythAura(c, u, t);
-  c.translate(0, Math.sin(t * 2.2) * 1.2);
-  const flap = Math.sin(t * 5.5) * 0.14;
-  const bolt = (x0, y0, x1, y1, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'round'; c.beginPath(); c.moveTo(x0, y0); const n = 4; for (let k = 1; k <= n; k++) { const q = k / n; c.lineTo(x0 + (x1 - x0) * q + (k < n ? (k % 2 ? 3 : -3) : 0), y0 + (y1 - y0) * q); } c.stroke(); };
-  // wings: dark membranes with yellow veins
-  const wing = (front) => {
-    c.save(); c.translate(-2, -20); c.rotate(-flap * (front ? 1 : 0.8) + (front ? 0.05 : -0.25)); c.scale(front ? 1 : 0.9, front ? 1 : 0.9);
-    const P = [[0, 0], [-6, -15], [-16, -22], [-27, -18], [-22, -11], [-26, -4], [-16, -3], [-14, 2], [-5, 1]];
+  const bob = Math.sin(t * 2) * 1.6; c.translate(0, -4 + bob);
+  const zig = (x0, y0, x1, y1, w, col, seed) => { c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); const n = 5; for (let k = 1; k <= n; k++) { const q = k / n, j = k < n ? Math.sin(seed * 13.7 + k * 4.1) * 3.2 : 0; c.lineTo(x0 + (x1 - x0) * q - (y1 - y0) / 30 * j, y0 + (y1 - y0) * q + (x1 - x0) / 30 * j); } c.stroke(); };
+  const flick = Math.floor(t * 9);
+  // wings: wide V behind the body, indigo membranes with lightning veins
+  const flap = Math.sin(t * 3.2) * 0.1;
+  const wing = (dir) => {
+    c.save(); c.translate(dir * 3, -24); c.scale(dir, 1); c.rotate(-0.25 + flap);
+    const P = [[0, 0], [4, -12], [12, -24], [24, -30], [21, -21], [29, -19], [22, -12], [27, -7], [17, -4], [10, 2]];
     c.beginPath(); P.forEach(([px, py], k) => k ? c.lineTo(px, py) : c.moveTo(px, py)); c.closePath();
-    const g = c.createLinearGradient(0, -22, -24, 0); g.addColorStop(0, front ? '#5d6a7c' : '#3c4656'); g.addColorStop(1, front ? '#2e3644' : '#222833');
-    c.fillStyle = g; c.fill(); ink(c, 1.1);
-    c.strokeStyle = front ? 'rgba(255,225,77,.85)' : 'rgba(255,225,77,.4)'; c.lineWidth = 0.9;
-    for (const [px, py] of [[-27, -18], [-22, -11], [-16, -3]]) { c.beginPath(); c.moveTo(-4, -4); c.lineTo(px, py); c.stroke(); }
+    const g = c.createLinearGradient(0, 0, 26, -28); g.addColorStop(0, '#2c2f52'); g.addColorStop(1, '#4b4f86'); c.fillStyle = g; c.fill(); ink(c, 1.2);
+    c.strokeStyle = 'rgba(255,225,77,.9)'; c.lineWidth = 0.9;
+    for (const [px, py] of [[24, -30], [29, -19], [27, -7]]) { c.beginPath(); c.moveTo(3, -3); c.lineTo(px * 0.5 + 2, py * 0.5 - 1.5); c.lineTo(px * 0.55, py * 0.55 + 1); c.lineTo(px, py); c.stroke(); }
+    c.strokeStyle = '#7d82c4'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(0, 0); c.lineTo(4, -12); c.lineTo(12, -24); c.lineTo(24, -30); c.stroke();
     c.restore();
   };
-  wing(false);
-  // tail ending in a lightning bolt
-  c.save(); c.translate(-12, -5); c.rotate(0.25 + Math.sin(t * 3) * 0.08);
-  c.beginPath(); c.moveTo(0, -3); c.quadraticCurveTo(-10, -1, -18, -6); c.lineTo(-17, -3); c.quadraticCurveTo(-9, 3, 0, 3); c.closePath(); fi(c, '#4a5566', 1);
-  c.beginPath(); c.moveTo(-17, -6); c.lineTo(-24, -12); c.lineTo(-21, -7); c.lineTo(-27, -6); c.lineTo(-19, -3); c.closePath(); fi(c, '#ffe14d', 0.9);
+  wing(-1); wing(1);
+  // lightning arcing between the wing tips now and then
+  if (flick % 5 === 0 || cast > 0) zig(-25, -52, 25, -52, 1.2, 'rgba(255,240,150,.9)', flick);
+  // tail curling out of the cloud, ending in a bolt
+  c.save(); c.translate(-8, 2); c.rotate(Math.sin(t * 2.5) * 0.1);
+  c.beginPath(); c.moveTo(0, -2); c.quadraticCurveTo(-12, -2, -16, -10); c.lineTo(-13, -11); c.quadraticCurveTo(-10, -5, 0, 2); c.closePath(); fi(c, '#3c4070', 1);
+  c.beginPath(); c.moveTo(-15, -10); c.lineTo(-19, -18); c.lineTo(-16, -15); c.lineTo(-22, -16); c.lineTo(-14, -9); c.closePath(); fi(c, '#ffe14d', 0.9);
   c.restore();
-  // body: round and heavy, pale belly plates, yellow zigzag stripes
-  const body = () => { c.beginPath(); c.ellipse(-2, -9, 13, 9.5, -0.1, 0, 7); };
-  cel(c, body, '#6b778a', '#3e4757', [-15, -19, 26, 20], () => {
-    c.fillStyle = '#c9d2dc'; c.beginPath(); c.ellipse(1, -4.5, 8.5, 4.2, -0.1, 0, 7); c.fill();
-    c.strokeStyle = '#ffe14d'; c.lineWidth = 1.6; c.lineJoin = 'round';
-    for (const ox of [-9, -3, 3]) { c.beginPath(); c.moveTo(ox, -17); c.lineTo(ox + 2.4, -13.5); c.lineTo(ox - 0.4, -12.5); c.lineTo(ox + 2, -9); c.stroke(); }
+  // upright body: long chest rising from the cloud, pale ridged belly
+  const body = () => { c.beginPath(); c.moveTo(-8, 2); c.quadraticCurveTo(-11, -14, -4, -26); c.quadraticCurveTo(2, -32, 7, -27); c.quadraticCurveTo(10, -14, 7, 2); c.closePath(); };
+  cel(c, body, '#5a5f96', '#2f3360', [-11, -32, 21, 34], () => {
+    c.fillStyle = '#c9cfe6'; c.beginPath(); c.moveTo(-3, 0); c.quadraticCurveTo(-5, -12, -1, -24); c.quadraticCurveTo(3, -26, 4, -22); c.quadraticCurveTo(5, -10, 3, 0); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(60,64,112,.5)'; c.lineWidth = 0.7; for (let k = 0; k < 6; k++) { const yy = -3 - k * 3.6; c.beginPath(); c.moveTo(-3.6 + k * 0.2, yy); c.lineTo(3.6 - k * 0.1, yy); c.stroke(); }
   });
-  // legs
-  for (const [lx, k] of [[-8, 0], [4, 1]]) { c.save(); c.translate(lx, 0); c.beginPath(); c.moveTo(-3, -3); c.lineTo(3, -3); c.lineTo(3.4, 3); c.lineTo(-3.4, 3); c.closePath(); fi(c, k ? '#5b6678' : '#4a5566', 1); c.fillStyle = '#ffe14d'; for (const q of [-2.2, 0, 2.2]) { c.beginPath(); c.moveTo(q - 0.8, 3); c.lineTo(q, 5.2); c.lineTo(q + 0.8, 3); c.fill(); } c.restore(); }
-  wing(true);
-  // neck and head: blunt snout, jagged crest along the neck (no horns), sparks from the mouth
-  c.save(); c.translate(8, -15); c.rotate(-0.35 + (open ? -0.12 : 0));
-  c.beginPath(); c.moveTo(-4, 4); c.quadraticCurveTo(0, -6, 6, -10); c.lineTo(10, -6); c.quadraticCurveTo(4, -2, 3, 6); c.closePath(); fi(c, '#5b6678', 1);
-  for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(-2 + k * 3, 1 - k * 4); c.lineTo(-5 + k * 3, -3 - k * 4); c.lineTo(0 + k * 3, -1 - k * 4); c.closePath(); fi(c, '#ffe14d', 0.8); }
-  c.translate(8, -10);
-  const jaw = open ? 0.45 : 0.08;
-  c.save(); c.translate(0, 2); c.rotate(jaw); c.beginPath(); c.moveTo(0, 0); c.lineTo(11, 1.2); c.lineTo(10, 3.6); c.quadraticCurveTo(4, 4, 0, 3); c.closePath(); fi(c, '#4a5566', 1); c.restore();
-  const hd = () => { c.beginPath(); c.moveTo(-5, -1); c.quadraticCurveTo(-3, -7, 4, -6.4); c.lineTo(13, -2.4); c.quadraticCurveTo(14, -0.4, 12.6, 0.8); c.lineTo(1, 2.6); c.quadraticCurveTo(-5, 2.8, -5, -1); c.closePath(); };
-  cel(c, hd, '#7c889b', '#4a5566', [-5, -7, 19, 10], () => { c.strokeStyle = '#ffe14d'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -5); c.lineTo(3, -3.4); c.lineTo(1.4, -2.6); c.lineTo(5, -1); c.stroke(); });
-  c.fillStyle = '#2a303b'; c.beginPath(); c.ellipse(11.8, -1.6, 0.8, 0.5, 0, 0, 7); c.fill();
-  if (open) { for (let k = 0; k < 2; k++) bolt(12, 1.5, 22 + k * 3, -2 + k * 6 + Math.sin(t * 20 + k) * 2, 1.2, k ? '#fff7c2' : '#ffe14d'); }
+  // arms: the front claw holds a crackling ball of lightning
+  const orbX = 11, orbY = -16 + Math.sin(t * 3) * 0.8, pr = 4.6 + (open ? 1.4 : 0) + Math.sin(t * 12) * 0.4;
+  c.save(); c.strokeStyle = INK; c.lineWidth = 4.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(4, -20); c.quadraticCurveTo(9, -22, orbX - 3, orbY + 2); c.stroke(); c.strokeStyle = '#4b4f86'; c.lineWidth = 2.8; c.stroke(); c.restore();
+  const og = c.createRadialGradient(orbX, orbY, 0.5, orbX, orbY, pr * 1.9); og.addColorStop(0, 'rgba(255,255,230,1)'); og.addColorStop(0.45, 'rgba(255,225,77,.9)'); og.addColorStop(1, 'rgba(255,225,77,0)');
+  c.fillStyle = og; c.beginPath(); c.arc(orbX, orbY, pr * 1.9, 0, 7); c.fill();
+  for (let k = 0; k < 3; k++) { const an = flick * 1.3 + k * 2.1; zig(orbX, orbY, orbX + Math.cos(an) * pr * 1.8, orbY + Math.sin(an) * pr * 1.8, 0.8, '#fff7c2', flick + k); }
+  c.save(); c.strokeStyle = INK; c.lineWidth = 3.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-6, -19); c.quadraticCurveTo(-10, -14, -8, -9); c.stroke(); c.strokeStyle = '#3c4070'; c.lineWidth = 2.2; c.stroke(); c.restore();
+  // neck and head: head held high and forward; lightning-shaped fins down the back of the neck (no horns)
+  c.save(); c.translate(1, -29);
+  for (let k = 0; k < 4; k++) { c.save(); c.translate(-4 - k * 0.6, 2 + k * 4.4); c.rotate(-0.9); c.beginPath(); c.moveTo(0, 0); c.lineTo(-7, -1.5); c.lineTo(-4.5, 0.6); c.lineTo(-8.5, 2.6); c.lineTo(0, 3); c.closePath(); fi(c, '#ffe14d', 0.8); c.restore(); }
+  c.rotate(-0.12 + (open ? -0.12 : 0) + Math.sin(t * 1.7) * 0.04);
+  const jaw = open ? 0.5 : 0.08;
+  c.save(); c.translate(1, 1.5); c.rotate(jaw); c.beginPath(); c.moveTo(0, 0); c.lineTo(12, 1.4); c.lineTo(11, 3.6); c.quadraticCurveTo(4, 4.2, 0, 3); c.closePath(); fi(c, '#3c4070', 1); c.restore();
+  const hd = () => { c.beginPath(); c.moveTo(-6, -1.5); c.quadraticCurveTo(-4, -8, 3, -7); c.lineTo(15, -2.8); c.quadraticCurveTo(16.2, -0.6, 14.6, 0.6); c.lineTo(1, 2.6); c.quadraticCurveTo(-6, 3, -6, -1.5); c.closePath(); };
+  cel(c, hd, '#6c71ad', '#3c4070', [-6, -8, 22, 11], () => { c.strokeStyle = '#ffe14d'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-2, -5.6); c.lineTo(2.5, -4); c.lineTo(0.8, -3); c.lineTo(6, -1.4); c.stroke(); });
+  c.fillStyle = '#1e2140'; c.beginPath(); c.ellipse(13.6, -1.8, 0.8, 0.5, 0, 0, 7); c.fill();
+  if (open) for (let k = 0; k < 2; k++) zig(14, 2, 26 + k * 3, -3 + k * 7, 1.3, k ? '#fff7c2' : '#ffe14d', flick + k * 3);
   c.restore();
-  // the little storm cloud and its flicker
-  const fl = (Math.sin(t * 7) > 0.85 || cast > 0) ? 1 : 0;
-  c.save(); c.translate(-2, -38 + Math.sin(t * 1.6) * 1.2);
-  if (fl) bolt(-2, 3, -6, 18, 1.4, 'rgba(255,225,77,.95)');
-  for (const [cx, cy, r] of [[-8, 0, 4.4], [-2, -2.5, 5.4], [5, -0.5, 4.6], [0, 1.5, 4.8]]) { c.beginPath(); c.arc(cx, cy, r + 1, 0, 7); c.fillStyle = INK; c.fill(); }
-  for (const [cx, cy, r] of [[-8, 0, 4.4], [-2, -2.5, 5.4], [5, -0.5, 4.6], [0, 1.5, 4.8]]) { c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fillStyle = fl ? '#8a93a3' : '#5c6575'; c.fill(); }
-  c.restore();
+  // the thundercloud it rises out of (in front of the lower body), lit from inside when lightning flickers
+  const lit = flick % 7 === 0 || cast > 0;
+  const puffs = [[-14, 3, 6.5], [-6, 5, 7.5], [3, 5.5, 7.5], [12, 3.5, 6.5], [-9, -1, 6], [7, -1, 6], [-1, 0, 6.5]];
+  for (const [px, py, r] of puffs) { c.beginPath(); c.arc(px + Math.sin(t * 1.5 + px) * 0.6, py, r + 1.1, 0, 7); c.fillStyle = INK; c.fill(); }
+  for (const [px, py, r] of puffs) { const g = c.createRadialGradient(px, py - r * 0.5, 1, px, py, r); g.addColorStop(0, lit ? '#b9bedf' : '#7a7fa6'); g.addColorStop(1, lit ? '#6d72a0' : '#40446b'); c.fillStyle = g; c.beginPath(); c.arc(px + Math.sin(t * 1.5 + px) * 0.6, py, r, 0, 7); c.fill(); }
+  if (lit) zig(-3, 8, -7, 18, 1.4, 'rgba(255,225,77,.95)', flick);
   c.restore();
 }
 // Tri-Crown Dragon: Sun, Crystal and Storm Dragon fused. One heavy body, three necks: gold, ice-blue and slate with lightning.
@@ -355,7 +360,7 @@ function drawTriDragon(c, u, x, y, s, st) {
   head(-7, -18, -17, -33 + sw * 1.2, -1, 0.15, '#ffd86b', '#e8a32a',
     () => { for (let k = 0; k < 5; k++) { c.save(); c.rotate(-2.6 + k * 0.3 + Math.sin(t * 4 + k) * 0.08); c.beginPath(); c.moveTo(-1.4, -2); c.lineTo(0, -10 - (k % 2) * 2.5); c.lineTo(1.6, -2); c.closePath(); fi(c, k % 2 ? '#fff3d1' : '#ffb347', 0.8); c.restore(); } },
     () => { c.fillStyle = 'rgba(255,170,60,.85)'; c.beginPath(); c.moveTo(11, 1); c.lineTo(20, -2); c.lineTo(19, 5); c.closePath(); c.fill(); });
-  head(7, -18, 18, -32 + sw2 * 1.2, 1, 0.1, '#7c889b', '#4a5566',
+  head(7, -18, 18, -32 + sw2 * 1.2, 1, 0.1, '#6c71ad', '#3c4070',
     () => { c.strokeStyle = '#ffe14d'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -4.6); c.lineTo(3, -3); c.lineTo(1.4, -2.2); c.lineTo(5, -0.8); c.stroke(); for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(-3 + k * 2.6, -4.4); c.lineTo(-4 + k * 2.6, -8.5); c.lineTo(-1 + k * 2.6, -5); c.closePath(); fi(c, '#ffe14d', 0.7); } },
     () => { c.strokeStyle = '#ffe14d'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(11, 1); c.lineTo(15, -2); c.lineTo(17, 3); c.lineTo(22, 0); c.stroke(); });
   head(0, -20, 3, -42 + sw * 0.8, 1, -0.15, '#bfefff', '#3f8fdb',
