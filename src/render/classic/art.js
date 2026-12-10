@@ -1,3 +1,4 @@
+import { drawLBForm, hasLB } from './limitbreak.js';
 import { drawD } from '../interp';
 import { H, MYTH, W, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
@@ -465,6 +466,7 @@ function drawUnit(c, u, x, y, s, st) {
 }
 // group of 1-3 figures on a tile
 function drawGroup(c, u, n, cx, cy, st) {
+  if (st.lb && hasLB(u.id)) return drawLBForm(c, u, cx, cy, st);   // Limit Break: its new form
   if (st.tf && typeof HEROES !== 'undefined' && HEROES[u.id + '_tf']) u = { ...u, id: u.id + '_tf' };
   const myth = u.tier === MYTH;
   const pos = n === 1 ? [[0, 0]] : n === 2 ? [[-14, 1], [14, 1]] : [[0, -6], [-15, 4], [15, 4]];

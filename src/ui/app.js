@@ -759,7 +759,7 @@ function units(t) {
     if (!HD.on && c.lb) lbAura(x, y, t, i);
     if (!HD.on) {   // Limit Break: a red glow traces the unit's own outline
       if (c.lb) { ctx.save(); ctx.shadowColor = 'rgba(255,40,40,' + (0.8 + 0.2 * Math.sin(t * 4 + i)) + ')'; ctx.shadowBlur = (9 + 3 * Math.sin(t * 4 + i)) * cv._s * dpr; }
-      drawGroup(ctx, u, c.n, x, y - 4, { tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
+      drawGroup(ctx, u, c.n, x, y - 4, { lb: c.lb, tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
       if (c.lb) ctx.restore();
     }
     if (u.stack) pillText(ctx, c.tf ? 'SAND KING' : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);

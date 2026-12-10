@@ -268,7 +268,7 @@ function drawInk(c, u, x, y, s, st) {
   const cy0 = -H * 0.45; glowDot(c, 0, cy0, W * (0.7 + pul * 0.3), '255,205,90', 0.85); c.beginPath(); c.moveTo(0, cy0 - W * 0.3); c.lineTo(W * 0.22, cy0); c.lineTo(0, cy0 + W * 0.3); c.lineTo(-W * 0.22, cy0); c.closePath(); fi(c, '#ffd86b', 0.6);
   // front tendril arm reaches toward the target
   if (stg >= 1) { c.save(); c.translate(W * 0.85, -H * 0.62); c.rotate(-0.2 - pul * 0.9 + aimOf(ang) * 0.3); c.strokeStyle = top; c.lineWidth = W * 0.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(W * 0.6, H * 0.2, W * 0.3 + pul * W * 0.8, H * 0.45); c.stroke(); c.fillStyle = bot; c.beginPath(); c.arc(W * 0.3 + pul * W * 0.8, H * 0.45, W * 0.3, 0, 7); c.fill(); c.restore(); }
-  if (stg === 3) for (let k = 0; k < 4; k++) { const aa = t * 1.3 + k * 1.57; c.fillStyle = 'rgba(90,120,230,.85)'; c.beginPath(); c.arc(Math.cos(aa) * W * 1.5, -H * 0.5 + Math.sin(aa) * H * 0.2, 2, 0, 7); c.fill(); }
+  if (stg === 3 && !st.lbBase) for (let k = 0; k < 4; k++) { const aa = t * 1.3 + k * 1.57; c.fillStyle = 'rgba(90,120,230,.85)'; c.beginPath(); c.arc(Math.cos(aa) * W * 1.5, -H * 0.5 + Math.sin(aa) * H * 0.2, 2, 0, 7); c.fill(); }
   c.restore();
 }
 

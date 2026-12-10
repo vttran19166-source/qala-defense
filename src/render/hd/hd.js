@@ -56,7 +56,7 @@ function texUnit(c, frame) {
   return HDA.get(key, () => HDA.bake(UB.w, UB.h, g => {
     const atk = frame >= 4 ? [0.92, 0.6, 0.25][frame - 4] : 0;
     if (c.lb) { g.shadowColor = 'rgba(255,40,40,.95)'; g.shadowBlur = 10 * BK; }   // Limit Break: red glow along the outline
-    drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
+    drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { lb: c.lb, t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
   }, 0, true));
 }
 function enemyR(e) { const stone = e.kind === 4; return (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + Shared.FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1); }
