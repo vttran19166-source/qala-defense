@@ -76,7 +76,7 @@ tests/e2e                  Playwright: battle, timestep, HD, animations, every s
 ## Art Lab (Workers AI)
 `src/server/art.ts` makes character pictures with Cloudflare Workers AI (FLUX.2 klein 4B) from inside our own Worker.
 Reason for the new service: it needs no extra account or key (it is part of the Cloudflare account), and the free daily
-Workers AI allowance (10,000 neurons) covers about 90 pictures a day; generation is capped at 150/day (8/day for the
+Workers AI allowance (10,000 neurons) covers about 90 pictures a day; generation is capped at 150/day (16/day for the
 public samples page). Chosen pictures live in the `ArtStore` Durable Object (SQLite, migration v3). The Workers AI
 binding only works against Cloudflare, so local `wrangler dev` and the browser tests use `wrangler.local.jsonc`
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
