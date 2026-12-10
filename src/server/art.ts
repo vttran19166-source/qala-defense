@@ -75,10 +75,10 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
     try {
       const out = await env.AI.run(MODEL, { multipart: { body: ser.body, contentType: ser.headers.get('content-type') } });
       const image = out && (out.image || (out.result && out.result.image));
-      if (!image) return err('The picture model gave no picture', 502);
+      if (!image) return json({ ok: false, error: 'The picture model gave no picture', keys: out ? Object.keys(out).slice(0, 8) : [] });
       await store.fetch(new Request('https://art/sample-put/' + id + '/' + k, { method: 'POST', body: JSON.stringify({ image }) }));
       return new Response(b64ToBytes(image), { headers: { 'content-type': sniff(image), 'cache-control': 'public, max-age=3600' } });
-    } catch (e: any) { return err('Picture model error: ' + String(e && e.message || e).slice(0, 200), 502); }
+    } catch (e: any) { return json({ ok: false, error: 'Picture model error: ' + String(e && e.message || e).slice(0, 400) }); }   // 200 so the samples page shows the reason
   }
   // everything else needs a signed-in account
   const who = await whoIs(req, env);
