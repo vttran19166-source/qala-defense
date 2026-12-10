@@ -1,8 +1,9 @@
 import { storePrev, drawD } from '../render/interp';
+const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
 import { CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { Shared } from '../state/shared';
-import { HD, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
+import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
 import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
@@ -844,7 +845,7 @@ function loop(now) {
     else { board(); for (const e of es) drawEnemy(ctx, e, t); }
     units(t);
     if (Shared.G.marks && Shared.G.marks.length) drawMarks(t);
-    for (const f of Shared.G.fx) if (!(HD.on && f.k === 'proj' && f.p === 'bolt')) drawFx(ctx, f, t);
+    for (const f of Shared.G.fx) drawFx(ctx, f, t, HD.on && f.k === 'proj' && HD_PROJ.has(f.p) ? NO_HEAD : undefined);   // HD draws those projectiles itself; impact bursts stay here
     drawCasts(ctx, Shared.G, t);
     drawVFX(dt);
     if (Shared.G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, Shared.G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }

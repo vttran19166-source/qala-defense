@@ -17,7 +17,8 @@
 - [x] Object pools (raider views, sparks, bolts), texture atlas for baked frames, screen-sized baking
 - [x] Smooth movement between simulation steps
 - [ ] Split ui/app.js into HUD, menus, input and the frame loop
-- [ ] Projectiles and damage numbers drawn by PixiJS (now partly on the 2D canvas)
+- [x] Projectiles in HD: 24 types baked from the Classic drawings (same size), turned/spun as sprites
+- [ ] Coin, sand, zap and wave-family projectiles, impact bursts and damage numbers in PixiJS (still on the 2D canvas)
 
 ## Phase 3: Gameplay
 - Move combat into systems (targeting, combat, waves, summoning, merging) behind the same `Game` API

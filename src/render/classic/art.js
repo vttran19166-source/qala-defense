@@ -609,48 +609,56 @@ function drawCasts(c, G, t) {
     c.restore(); }
 }
 // ---------- attack effects ----------
-function drawFx(c, f, t) {
+/* Where a projectile is now: position (with the lob arc), heading and size. Shared by Classic and HD. */
+function projPose(f, k) {
+  let x2 = f.x2, y2 = f.y2;
+  if (f.e && f.e.hp > 0) [x2, y2] = pathPos(f.e.d);
+  const x = f.x1 + (x2 - f.x1) * k, yl = f.y1 + (y2 - f.y1) * k;
+  const lob = f.p === 'oil' || f.p === 'meteor' || f.p === 'stone' || f.p === 'pebble' || f.p === 'spit' || f.p === 'ball' ? Math.sin(k * Math.PI) * (f.p === 'meteor' ? 70 : f.p === 'oil' || f.p === 'ball' ? 38 : f.p === 'spit' ? 20 : 14) : 0;
+  const y = yl - lob, ang = Math.atan2(y2 - f.y1 - (lob ? (1 - 2 * k) * 60 : 0), x2 - f.x1);
+  const sc = f.big ? 1.5 : 1;
+  return { x, y, ang, sc, x2, y2 };
+}
+/* The projectile itself, drawn at (0,0) pointing along ang. Shared by Classic and HD (HD bakes it once). */
+function projHead(c, f, ang, t, k) {
+      switch (f.p) {
+    case 'arrow': c.rotate(ang); ln(c, -9, 0, 5, 0, '#6b4423', 1.6); pth(c, [8, 0, 4, -2.5, 4, 2.5]); c.fillStyle = '#d0d6da'; F(c); ln(c, -9, -2, -6, 0, '#e4572e', 1.2); ln(c, -9, 2, -6, 0, '#e4572e', 1.2); break;
+    case 'bolt': c.rotate(ang); ln(c, -7, 0, 6, 0, '#3b2a1a', 2.6); pth(c, [10, 0, 5, -3, 5, 3]); c.fillStyle = '#9aa3ab'; F(c); break;
+    case 'pebble': c.rotate(k * 12); c.fillStyle = '#8f8a84'; c.beginPath(); c.ellipse(0, 0, 2.6, 2.1, 0, 0, 7); F(c); c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.arc(-0.8, -0.8, 0.8, 0, 7); c.fill(); break;
+    case 'bullet': { c.rotate(ang); const tl = 26; const gb = c.createLinearGradient(-tl, 0, 0, 0); gb.addColorStop(0, 'rgba(255,230,150,0)'); gb.addColorStop(1, 'rgba(255,240,190,.95)'); c.strokeStyle = gb; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(-tl, 0); c.lineTo(0, 0); c.stroke(); circ(c, 0, 0, 1.8, '#fff6d8'); break; }
+    case 'heavy': { c.rotate(ang); const tl = 40; const gb = c.createLinearGradient(-tl, 0, 0, 0); gb.addColorStop(0, 'rgba(255,120,60,0)'); gb.addColorStop(0.7, 'rgba(255,170,80,.7)'); gb.addColorStop(1, 'rgba(255,240,200,1)'); c.strokeStyle = gb; c.lineWidth = 4.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-tl, 0); c.lineTo(0, 0); c.stroke(); c.fillStyle = 'rgba(255,160,80,.45)'; c.beginPath(); c.arc(0, 0, 5.5, 0, 7); c.fill(); circ(c, 0, 0, 2.6, '#fff3d0'); break; }
+    case 'wave': case 'sonic': case 'static': case 'glitch': case 'signal': case 'water': case 'flysword': proj2(c, f.p, ang, t, k, f); break;
+    case 'stone': circ(c, 0, 0, 3.2, '#8a8a8a'); circ(c, -1, -1, 1.2, '#b5b5b5'); break;
+    case 'coin': circ(c, 0, 0, 3.6 * Math.abs(Math.cos(t * 12)) + 0.8, '#f2b705'); break;
+    case 'ice': c.rotate(ang); ell(c, -6, 0, 6, 1.6, 'rgba(191,233,255,.5)'); pth(c, [6, 0, 0, -3, -4, 0, 0, 3]); c.fillStyle = '#d9f4ff'; F(c); break;
+    case 'oil': circ(c, 0, 0, 4, '#ff8a1f'); circ(c, -1, -1, 1.8, '#ffd166'); circ(c, -Math.cos(ang) * 5, -Math.sin(ang) * 5, 2.2, 'rgba(255,138,31,.6)'); break;
+    case 'spit': circ(c, 0, 0, 3.6, '#cfe8a9'); circ(c, -1, -1, 1.4, '#f4ffe6'); circ(c, -Math.cos(ang) * 4, -Math.sin(ang) * 4, 2, 'rgba(207,232,169,.6)'); break;
+    case 'ember': circ(c, -Math.cos(ang) * 4, -Math.sin(ang) * 4, 2.6, 'rgba(255,138,31,.55)'); circ(c, 0, 0, 4, '#ff8a1f'); circ(c, -0.8, -0.8, 2, '#ffd166'); break;
+    case 'icebreath': for (let i = 4; i >= 0; i--) { const d = i * 4.5, r = 6 - i * 0.8; c.fillStyle = i % 2 ? 'rgba(90,170,255,.75)' : 'rgba(200,240,255,.85)'; c.beginPath(); c.arc(-Math.cos(ang) * d, -Math.sin(ang) * d, r, 0, 7); c.fill(); } c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(0, -3); c.lineTo(2, 0); c.lineTo(0, 3); c.lineTo(-2, 0); c.closePath(); c.fill(); break;
+    case 'bluefire': for (let i = 6; i >= 0; i--) { const d = i * 5, r = 9 - i * 1.1; c.fillStyle = i % 2 ? 'rgba(50,110,255,.8)' : 'rgba(130,215,255,.9)'; c.beginPath(); c.arc(-Math.cos(ang) * d + Math.sin(i * 2.3) * 1.5, -Math.sin(ang) * d, r, 0, 7); c.fill(); } c.fillStyle = '#f2fbff'; c.beginPath(); c.arc(0, 0, 3.4, 0, 7); c.fill(); break;
+    case 'breath': for (let i = 4; i >= 0; i--) { const d = i * 4.5, r = 6 - i * 0.8; c.fillStyle = i % 2 ? 'rgba(255,120,40,.75)' : 'rgba(255,200,80,.85)'; c.beginPath(); c.arc(-Math.cos(ang) * d, -Math.sin(ang) * d, r, 0, 7); c.fill(); } c.fillStyle = '#fff3c4'; c.beginPath(); c.arc(0, 0, 2.4, 0, 7); c.fill(); break;
+    case 'sunfire': c.save(); c.rotate(t * 6); c.fillStyle = 'rgba(255,215,110,.5)'; for (let i = 0; i < 8; i++) { c.rotate(0.785); c.fillRect(-0.8, 4, 1.6, 4); } c.restore(); c.fillStyle = '#ffb347'; c.beginPath(); c.arc(0, 0, 5.2, 0, 7); c.fill(); c.fillStyle = '#fff3c4'; c.beginPath(); c.arc(0, 0, 2.6, 0, 7); c.fill(); break;
+    case 'sunarrow': c.rotate(ang); c.fillStyle = 'rgba(255,220,120,.5)'; c.beginPath(); c.ellipse(-8, 0, 10, 2.6, 0, 0, 7); c.fill(); ln(c, -9, 0, 6, 0, '#f2c14e', 1.8); pth(c, [10, 0, 5, -2.8, 5, 2.8]); c.fillStyle = '#fff3c4'; c.fill(); break;
+    case 'ball': circ(c, 0, 0, 4.4, '#2b2b30'); circ(c, -1.4, -1.4, 1.4, '#7a7a85'); circ(c, -Math.cos(ang) * 6, -Math.sin(ang) * 6 + 2, 3, 'rgba(180,180,180,.45)'); break;
+    case 'feather': c.rotate(ang); ell(c, 0, 0, 7, 2.2, '#a0703c'); ln(c, -7, 0, 6, 0, '#f3e3c3', 0.8); break;
+    case 'star': c.rotate(t * 10); c.fillStyle = 'rgba(255,229,138,.45)'; c.beginPath(); c.arc(0, 0, 7, 0, 7); c.fill(); c.fillStyle = '#ffe58a'; pth(c, [0, -5, 1.4, -1.4, 5, 0, 1.4, 1.4, 0, 5, -1.4, 1.4, -5, 0, -1.4, -1.4]); c.fill(); break;
+    case 'gust': c.rotate(t * 18); c.strokeStyle = 'rgba(120,230,210,.95)'; c.lineWidth = 2.4; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0, 0, 3 + i * 3, i, i + 3.6); c.stroke(); } break;
+    case 'gear': c.rotate(t * 12); c.fillStyle = '#f2b705'; for (let i = 0; i < 8; i++) { c.save(); c.rotate(i * 0.785); c.fillRect(-1.2, -6, 2.4, 3); c.restore(); } c.beginPath(); c.arc(0, 0, 4.4, 0, 7); c.fill(); c.fillStyle = '#b8860b'; c.beginPath(); c.arc(0, 0, 1.6, 0, 7); c.fill(); break;
+    case 'fire': for (let i = 1; i <= 4; i++) circ(c, -Math.cos(ang) * i * 3, -Math.sin(ang) * i * 3, 3.5 - i * 0.6, 'rgba(255,138,31,' + (0.7 - i * 0.15) + ')'); circ(c, 0, 0, 4, '#ff8a1f'); circ(c, 0, 0, 2, '#ffe08a'); break;
+    case 'spear': c.rotate(ang); ln(c, -12, 0, 8, 0, '#7a4a1e', 1.8); pth(c, [13, 0, 7, -2.6, 7, 2.6]); c.fillStyle = '#cfd6dc'; F(c); ln(c, -4, -4, 0, 0, '#bfe9ff', 1); break;
+    case 'meteor': for (let i = 1; i <= 5; i++) circ(c, -Math.cos(ang) * i * 4, -Math.sin(ang) * i * 4 + i, 6 - i, 'rgba(255,120,30,' + (0.6 - i * 0.1) + ')'); circ(c, 0, 0, 6, '#6e6259'); circ(c, -2, -2, 2.2, '#9c8f84'); break;
+    case 'wind': c.rotate(t * 20); c.strokeStyle = 'rgba(120,220,220,.9)'; c.lineWidth = 2; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0, 0, 3 + i * 2.5, i, i + 3.5); c.stroke(); } break;
+    case 'zap': break;
+    case 'sand': c.fillStyle = 'rgba(214,180,110,.85)'; for (let i = 0; i < 6; i++) circ(c, Math.cos(i + t * 10) * 5, Math.sin(i * 2 + t * 10) * 4, 2, 'rgba(214,180,110,.85)'); break;
+  }
+}
+function drawFx(c, f, t, opt) {
   const k = 1 - f.t / f.d; // progress 0..1
   c.save();
   switch (f.k) {
     case 'proj': {
-      let x2 = f.x2, y2 = f.y2;
-      if (f.e && f.e.hp > 0) [x2, y2] = pathPos(f.e.d);
-      const x = f.x1 + (x2 - f.x1) * k, yl = f.y1 + (y2 - f.y1) * k;
-      const lob = f.p === 'oil' || f.p === 'meteor' || f.p === 'stone' || f.p === 'pebble' || f.p === 'spit' || f.p === 'ball' ? Math.sin(k * Math.PI) * (f.p === 'meteor' ? 70 : f.p === 'oil' || f.p === 'ball' ? 38 : f.p === 'spit' ? 20 : 14) : 0;
-      const y = yl - lob, ang = Math.atan2(y2 - f.y1 - (lob ? (1 - 2 * k) * 60 : 0), x2 - f.x1);
-      const sc = f.big ? 1.5 : 1;
-      c.translate(x, y); c.scale(sc, sc);
-      switch (f.p) {
-        case 'arrow': c.rotate(ang); ln(c, -9, 0, 5, 0, '#6b4423', 1.6); pth(c, [8, 0, 4, -2.5, 4, 2.5]); c.fillStyle = '#d0d6da'; F(c); ln(c, -9, -2, -6, 0, '#e4572e', 1.2); ln(c, -9, 2, -6, 0, '#e4572e', 1.2); break;
-        case 'bolt': c.rotate(ang); ln(c, -7, 0, 6, 0, '#3b2a1a', 2.6); pth(c, [10, 0, 5, -3, 5, 3]); c.fillStyle = '#9aa3ab'; F(c); break;
-        case 'pebble': c.rotate(k * 12); c.fillStyle = '#8f8a84'; c.beginPath(); c.ellipse(0, 0, 2.6, 2.1, 0, 0, 7); F(c); c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.arc(-0.8, -0.8, 0.8, 0, 7); c.fill(); break;
-        case 'bullet': { c.rotate(ang); const tl = 26; const gb = c.createLinearGradient(-tl, 0, 0, 0); gb.addColorStop(0, 'rgba(255,230,150,0)'); gb.addColorStop(1, 'rgba(255,240,190,.95)'); c.strokeStyle = gb; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(-tl, 0); c.lineTo(0, 0); c.stroke(); circ(c, 0, 0, 1.8, '#fff6d8'); break; }
-        case 'heavy': { c.rotate(ang); const tl = 40; const gb = c.createLinearGradient(-tl, 0, 0, 0); gb.addColorStop(0, 'rgba(255,120,60,0)'); gb.addColorStop(0.7, 'rgba(255,170,80,.7)'); gb.addColorStop(1, 'rgba(255,240,200,1)'); c.strokeStyle = gb; c.lineWidth = 4.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-tl, 0); c.lineTo(0, 0); c.stroke(); c.fillStyle = 'rgba(255,160,80,.45)'; c.beginPath(); c.arc(0, 0, 5.5, 0, 7); c.fill(); circ(c, 0, 0, 2.6, '#fff3d0'); break; }
-        case 'wave': case 'sonic': case 'static': case 'glitch': case 'signal': case 'water': case 'flysword': proj2(c, f.p, ang, t, k, f); break;
-        case 'stone': circ(c, 0, 0, 3.2, '#8a8a8a'); circ(c, -1, -1, 1.2, '#b5b5b5'); break;
-        case 'coin': circ(c, 0, 0, 3.6 * Math.abs(Math.cos(t * 12)) + 0.8, '#f2b705'); break;
-        case 'ice': c.rotate(ang); ell(c, -6, 0, 6, 1.6, 'rgba(191,233,255,.5)'); pth(c, [6, 0, 0, -3, -4, 0, 0, 3]); c.fillStyle = '#d9f4ff'; F(c); break;
-        case 'oil': circ(c, 0, 0, 4, '#ff8a1f'); circ(c, -1, -1, 1.8, '#ffd166'); circ(c, -Math.cos(ang) * 5, -Math.sin(ang) * 5, 2.2, 'rgba(255,138,31,.6)'); break;
-        case 'spit': circ(c, 0, 0, 3.6, '#cfe8a9'); circ(c, -1, -1, 1.4, '#f4ffe6'); circ(c, -Math.cos(ang) * 4, -Math.sin(ang) * 4, 2, 'rgba(207,232,169,.6)'); break;
-        case 'ember': circ(c, -Math.cos(ang) * 4, -Math.sin(ang) * 4, 2.6, 'rgba(255,138,31,.55)'); circ(c, 0, 0, 4, '#ff8a1f'); circ(c, -0.8, -0.8, 2, '#ffd166'); break;
-        case 'icebreath': for (let i = 4; i >= 0; i--) { const d = i * 4.5, r = 6 - i * 0.8; c.fillStyle = i % 2 ? 'rgba(90,170,255,.75)' : 'rgba(200,240,255,.85)'; c.beginPath(); c.arc(-Math.cos(ang) * d, -Math.sin(ang) * d, r, 0, 7); c.fill(); } c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(0, -3); c.lineTo(2, 0); c.lineTo(0, 3); c.lineTo(-2, 0); c.closePath(); c.fill(); break;
-        case 'bluefire': for (let i = 6; i >= 0; i--) { const d = i * 5, r = 9 - i * 1.1; c.fillStyle = i % 2 ? 'rgba(50,110,255,.8)' : 'rgba(130,215,255,.9)'; c.beginPath(); c.arc(-Math.cos(ang) * d + Math.sin(i * 2.3) * 1.5, -Math.sin(ang) * d, r, 0, 7); c.fill(); } c.fillStyle = '#f2fbff'; c.beginPath(); c.arc(0, 0, 3.4, 0, 7); c.fill(); break;
-        case 'breath': for (let i = 4; i >= 0; i--) { const d = i * 4.5, r = 6 - i * 0.8; c.fillStyle = i % 2 ? 'rgba(255,120,40,.75)' : 'rgba(255,200,80,.85)'; c.beginPath(); c.arc(-Math.cos(ang) * d, -Math.sin(ang) * d, r, 0, 7); c.fill(); } c.fillStyle = '#fff3c4'; c.beginPath(); c.arc(0, 0, 2.4, 0, 7); c.fill(); break;
-        case 'sunfire': c.save(); c.rotate(t * 6); c.fillStyle = 'rgba(255,215,110,.5)'; for (let i = 0; i < 8; i++) { c.rotate(0.785); c.fillRect(-0.8, 4, 1.6, 4); } c.restore(); c.fillStyle = '#ffb347'; c.beginPath(); c.arc(0, 0, 5.2, 0, 7); c.fill(); c.fillStyle = '#fff3c4'; c.beginPath(); c.arc(0, 0, 2.6, 0, 7); c.fill(); break;
-        case 'sunarrow': c.rotate(ang); c.fillStyle = 'rgba(255,220,120,.5)'; c.beginPath(); c.ellipse(-8, 0, 10, 2.6, 0, 0, 7); c.fill(); ln(c, -9, 0, 6, 0, '#f2c14e', 1.8); pth(c, [10, 0, 5, -2.8, 5, 2.8]); c.fillStyle = '#fff3c4'; c.fill(); break;
-        case 'ball': circ(c, 0, 0, 4.4, '#2b2b30'); circ(c, -1.4, -1.4, 1.4, '#7a7a85'); circ(c, -Math.cos(ang) * 6, -Math.sin(ang) * 6 + 2, 3, 'rgba(180,180,180,.45)'); break;
-        case 'feather': c.rotate(ang); ell(c, 0, 0, 7, 2.2, '#a0703c'); ln(c, -7, 0, 6, 0, '#f3e3c3', 0.8); break;
-        case 'star': c.rotate(t * 10); c.fillStyle = 'rgba(255,229,138,.45)'; c.beginPath(); c.arc(0, 0, 7, 0, 7); c.fill(); c.fillStyle = '#ffe58a'; pth(c, [0, -5, 1.4, -1.4, 5, 0, 1.4, 1.4, 0, 5, -1.4, 1.4, -5, 0, -1.4, -1.4]); c.fill(); break;
-        case 'gust': c.rotate(t * 18); c.strokeStyle = 'rgba(120,230,210,.95)'; c.lineWidth = 2.4; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0, 0, 3 + i * 3, i, i + 3.6); c.stroke(); } break;
-        case 'gear': c.rotate(t * 12); c.fillStyle = '#f2b705'; for (let i = 0; i < 8; i++) { c.save(); c.rotate(i * 0.785); c.fillRect(-1.2, -6, 2.4, 3); c.restore(); } c.beginPath(); c.arc(0, 0, 4.4, 0, 7); c.fill(); c.fillStyle = '#b8860b'; c.beginPath(); c.arc(0, 0, 1.6, 0, 7); c.fill(); break;
-        case 'fire': for (let i = 1; i <= 4; i++) circ(c, -Math.cos(ang) * i * 3, -Math.sin(ang) * i * 3, 3.5 - i * 0.6, 'rgba(255,138,31,' + (0.7 - i * 0.15) + ')'); circ(c, 0, 0, 4, '#ff8a1f'); circ(c, 0, 0, 2, '#ffe08a'); break;
-        case 'spear': c.rotate(ang); ln(c, -12, 0, 8, 0, '#7a4a1e', 1.8); pth(c, [13, 0, 7, -2.6, 7, 2.6]); c.fillStyle = '#cfd6dc'; F(c); ln(c, -4, -4, 0, 0, '#bfe9ff', 1); break;
-        case 'meteor': for (let i = 1; i <= 5; i++) circ(c, -Math.cos(ang) * i * 4, -Math.sin(ang) * i * 4 + i, 6 - i, 'rgba(255,120,30,' + (0.6 - i * 0.1) + ')'); circ(c, 0, 0, 6, '#6e6259'); circ(c, -2, -2, 2.2, '#9c8f84'); break;
-        case 'wind': c.rotate(t * 20); c.strokeStyle = 'rgba(120,220,220,.9)'; c.lineWidth = 2; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0, 0, 3 + i * 2.5, i, i + 3.5); c.stroke(); } break;
-        case 'zap': break;
-        case 'sand': c.fillStyle = 'rgba(214,180,110,.85)'; for (let i = 0; i < 6; i++) circ(c, Math.cos(i + t * 10) * 5, Math.sin(i * 2 + t * 10) * 4, 2, 'rgba(214,180,110,.85)'); break;
-      }
+      const P = projPose(f, k), x2 = P.x2, y2 = P.y2;
+      if (!(opt && opt.noHead)) { c.translate(P.x, P.y); c.scale(P.sc, P.sc); projHead(c, f, P.ang, t, k); }
       c.restore(); c.save();
       if (f.p === 'zap' && k < 0.7) { c.strokeStyle = '#e8f8ff'; c.lineWidth = f.big ? 3 : 2; c.beginPath(); c.moveTo(f.x1, f.y1); for (let i = 1; i < 6; i++) c.lineTo(f.x1 + (x2 - f.x1) * i / 6 + (Math.random() - 0.5) * 10, f.y1 + (y2 - f.y1) * i / 6 + (Math.random() - 0.5) * 10); c.lineTo(x2, y2); c.stroke(); }
       if (k > 0.85 && (f.p === 'oil' || f.p === 'meteor' || f.p === 'fire' || f.p === 'spit' || f.p === 'gust' || f.p === 'star' || f.p === 'ember' || f.p === 'breath' || f.p === 'sunfire' || f.p === 'icebreath' || f.p === 'bluefire')) { const col = f.p === 'icebreath' || f.p === 'bluefire' ? '110,190,255' : f.p === 'spit' ? '207,232,169' : f.p === 'gust' ? '120,230,210' : f.p === 'star' || f.p === 'sunfire' ? '255,215,110' : '255,138,31'; c.fillStyle = 'rgba(' + col + ',.55)'; c.beginPath(); c.arc(x2, y2, (f.p === 'meteor' ? 26 : 16) * (k - 0.7) * 3, 0, 7); F(c); }
@@ -731,4 +739,4 @@ function drawFx(c, f, t) {
 }
 // ==ART END==
 
-export { F, aimOf, circ, defShield, drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, ell, fmtHp, fruit, ln, mythAura, pillText, pose, pth, rrp, shade, shadeGrad, shine, splitMark };
+export { projPose, projHead, F, aimOf, circ, defShield, drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, ell, fmtHp, fruit, ln, mythAura, pillText, pose, pth, rrp, shade, shadeGrad, shine, splitMark };

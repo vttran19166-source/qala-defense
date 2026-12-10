@@ -1,7 +1,7 @@
 import { CH, COLS, CW, H, MYTH, P0, P1x, P1y, PERIM, ROWS, SIDES, TEAMN, UNITS, W, cellCenter, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { CD_STAGE } from '../classic/creatures.js';
-import { defShield, drawGroup, ell, fmtHp, fruit, ln, shade, splitMark } from '../classic/art.js';
+import { defShield, drawGroup, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
 import { STONE_COL, drawStone, slowOverlay, stoneShield, stunOverlay } from '../classic/status.js';
 import { drawFoe } from '../classic/foes.js';
 import { BOARDS, RGB, pulses, teamOverlay } from '../../ui/app.js';
@@ -95,6 +95,19 @@ function texSimple(key) {
     return PIXI.Texture.WHITE;
   });
 }
+
+// ---------- projectiles ----------
+// static shapes (turned towards the target) and spinning ones; coin, sand, zap and the wave family change
+// shape every frame, so they stay on the canvas overlay
+const PROJ_SPIN = { pebble: (t, k) => k * 12, star: t => t * 10, gust: t => t * 18, gear: t => t * 12, wind: t => t * 20, sunfire: t => t * 6 };
+const HD_PROJ = new Set(['arrow', 'bolt', 'bullet', 'heavy', 'stone', 'ice', 'oil', 'spit', 'ember', 'icebreath', 'bluefire', 'breath', 'sunarrow', 'ball', 'feather', 'fire', 'spear', 'meteor', ...Object.keys(PROJ_SPIN)]);
+// bake box per type, as [half length, half height] in board units around the head (tracers and breath trail behind)
+const PROJ_BOX = { bullet: [30, 6], heavy: [44, 8], icebreath: [26, 9], breath: [26, 9], bluefire: [40, 14], meteor: [28, 12], fire: [18, 8], spear: [16, 6], sunarrow: [20, 6], star: [9, 9], gust: [11, 11], wind: [10, 10], gear: [8, 8], sunfire: [10, 10] };
+function texProj(p) {
+  const [hl, hh] = PROJ_BOX[p] || [14, 8];
+  return HDA.get('proj.' + p, () => HDA.bake(hl * 2, hh * 2, g => { g.translate(hl, hh); projHead(g, { p }, 0, 0, 0.5); }, Math.min(4, BK * 1.25)));
+}
+const projSprites = [];
 
 // ---------- the battlefield: painted once per level and size, in three-quarter style (raised platforms, curbs, soft light) ----------
 function paintGround(g) {
@@ -235,7 +248,7 @@ class EnemyView {
 }
 const enemyPool = new ObjectPool(() => new EnemyView(), v => { v.show(false); v.e = null; });
 const DYING = [];      // views playing their death animation
-HD.stats = () => ({ enemyViews: enemyPool.created, enemyActive: HD.ev.size, dying: DYING.length, enemyIdle: enemyPool.idle, sparksIdle: HD.pool.p.length, atlasPages: HDA.atlas ? HDA.atlas.pageCount : 0, atlasTextures: HDA.atlas ? HDA.atlas.baked : 0 });
+HD.stats = () => ({ enemyViews: enemyPool.created, enemyActive: HD.ev.size, dying: DYING.length, enemyIdle: enemyPool.idle, sparksIdle: HD.pool.p.length, atlasPages: HDA.atlas ? HDA.atlas.pageCount : 0, atlasTextures: HDA.atlas ? HDA.atlas.baked : 0, projectiles: projSprites.reduce((n, s) => n + (s.visible ? 1 : 0), 0) });
 const PARTS = [];
 function spawnSparks(x, y, col, n) {
   if (PARTS.length > 220) return;
@@ -328,18 +341,19 @@ HD.render = function (t, dt, sx, sy) {
     v.box.alpha = 1 - q; const er = v.body.texture._r || BK; v.box.scale.set((1 + q * 0.35) / er, (1 - q * 0.55) / er); v.flash.alpha = 0.9 * (1 - q); v.shadow.alpha = 1 - q;
     if (v.anim.finished) { v.shadow.alpha = 1; DYING.splice(n, 1); enemyPool.release(v); }
   }
-  // crossbow bolts: sprite + glowing streak (other projectiles stay on the canvas)
-  let nb = 0;
+  // projectiles: baked once per type from the Classic drawing (same size and look), then moved, turned and spun
+  let np = 0;
   for (const f of Shared.G.fx) {
-    if (f.k !== 'proj' || f.p !== 'bolt') continue;
-    const k = 1 - f.t / f.d; let x2 = f.x2, y2 = f.y2; if (f.e && f.e.hp > 0) [x2, y2] = pathPos(f.e.d);
-    const x = f.x1 + (x2 - f.x1) * k, y = f.y1 + (y2 - f.y1) * k, ang = Math.atan2(y2 - f.y1, x2 - f.x1), sc = f.big ? 1.5 : 1;
-    let b = HD.pool.b[nb]; if (!b) { b = HD.pool.b[nb] = { trail: mkSprite(L.proj, texSimple('fx.spark'), 1, 0.5), bolt: mkSprite(L.proj, texSimple('proj.bolt'), 0.85, 0.5) }; b.trail.blendMode = 'add'; b.trail.tint = 0xfff0c0; }
-    b.bolt.visible = b.trail.visible = true; b.bolt.x = b.trail.x = x; b.bolt.y = b.trail.y = y; b.bolt.rotation = b.trail.rotation = ang;
-    b.bolt.scale.set(sc / 4 * 1.25); b.trail.scale.set(sc * 2.2, sc * 0.35); b.trail.alpha = 0.55;
-    nb++;
+    if (f.k !== 'proj' || !HD_PROJ.has(f.p)) continue;
+    const k = 1 - f.t / f.d, P = projPose(f, k), tex = texProj(f.p);
+    const sp = projSprites[np] || (projSprites[np] = mkSprite(L.proj, tex));
+    sp.texture = tex; sp.visible = true; sp.x = P.x; sp.y = P.y;
+    const spin = PROJ_SPIN[f.p];
+    sp.rotation = spin ? spin(t, k) : P.ang;
+    sp.scale.set(P.sc / (tex._r || 4));
+    np++;
   }
-  for (let k = nb; k < HD.pool.b.length; k++) { HD.pool.b[k].bolt.visible = HD.pool.b[k].trail.visible = false; }
+  for (let n = np; n < projSprites.length; n++) projSprites[n].visible = false;
   // particles
   for (let n = PARTS.length - 1; n >= 0; n--) { const p = PARTS[n]; p.life -= dt; if (p.life <= 0) { p.visible = false; PARTS.splice(n, 1); HD.pool.p.push(p); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; const q = p.life / p.max; p.alpha = q; p.scale.set(p.sz * (0.6 + 0.4 * q)); }
   if (HDA.atlas) HDA.atlas.flush();
@@ -371,4 +385,4 @@ function drawEnemyOverlay(c, e, t) {
 function gfxLabels() { for (const id of ['gfxM', 'gfxP']) { const b = $(id); if (b) b.textContent = 'Graphics: ' + (HD.failed ? 'Classic (HD not supported here)' : HD.want ? (HD.ready ? 'HD' : 'HD (loading…)') : 'Classic'); } }
 /* ==HD END== */
 
-export { HD, drawEnemyOverlay, gfxLabels };
+export { HD, HD_PROJ, drawEnemyOverlay, gfxLabels };

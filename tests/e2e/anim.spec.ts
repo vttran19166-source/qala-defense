@@ -13,13 +13,13 @@ test('HD animations: attacks, hits, deaths, pooled views', async ({ page }) => {
   await page.click('#bSpd');
   // sample the renderer for a while
   const seen = await page.evaluate(async () => {
-    const Q = (window as any).__qala, out = { attack: 0, special: 0, hit: 0, dyingMax: 0, peak: 0, killed: 0, views: 0, atlas: 0 };
+    const Q = (window as any).__qala, out = { attack: 0, special: 0, hit: 0, dyingMax: 0, peak: 0, projMax: 0, killed: 0, views: 0, atlas: 0 };
     const k0 = Q.G.kills;
     for (let n = 0; n < 160; n++) {
       await new Promise(r => setTimeout(r, 60));
       for (const v of Q.HD.uv) if (v && v.body.visible) { if (v.anim.state === 'attack') out.attack++; if (v.anim.state === 'special') out.special++; }
       for (const v of Q.HD.ev.values()) if (v.anim.state === 'hit') out.hit++;
-      const st = Q.HD.stats(); out.dyingMax = Math.max(out.dyingMax, st.dying); out.peak = Math.max(out.peak, st.enemyActive + st.dying);
+      const st = Q.HD.stats(); out.dyingMax = Math.max(out.dyingMax, st.dying); out.peak = Math.max(out.peak, st.enemyActive + st.dying); out.projMax = Math.max(out.projMax, st.projectiles);
     }
     const s = Q.HD.stats(); out.killed = Q.G.kills - k0; out.views = s.enemyViews; out.atlas = s.atlasPages;
     return out;
@@ -27,6 +27,7 @@ test('HD animations: attacks, hits, deaths, pooled views', async ({ page }) => {
   console.log('animation sample', JSON.stringify(seen));
   expect(seen.attack).toBeGreaterThan(0);
   expect(seen.hit).toBeGreaterThan(0);
+  expect(seen.projMax).toBeGreaterThan(0);           // projectiles drawn as PixiJS sprites
   expect(seen.dyingMax).toBeGreaterThan(0);
   expect(seen.killed).toBeGreaterThan(10);
   expect(seen.views).toBeLessThanOrEqual(seen.peak + 4);   // never more views than raiders on screen at once: the rest are reused
