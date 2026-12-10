@@ -59,7 +59,7 @@ const PARTS = {
       for (let k = 0; k < 4; k++) { const a = t * 1.3 + k * TAU / 4; if (Math.sin(a) >= 0) continue; const x = Math.cos(a) * 46, y = -10 + Math.sin(a) * 15; c.save(); c.translate(x, y); c.rotate(a * 1.7); c.scale(0.7, 0.7); c.globalAlpha = 0.7; c.beginPath(); c.moveTo(0, -7); c.lineTo(5.5, 4); c.lineTo(-5.5, 4); c.closePath(); c.fillStyle = RAINBOW[(k * 2) % 7]; c.fill(); c.restore(); }
     },
   },
-  // Sunblade Sovereign: flame banners behind the shoulders, a giant sun blade in front
+  // Ronin of a Thousand Swords (Sword Keeper Limit Break): flame banners behind the shoulders, a giant sun blade in front
   sovereign: {
     behind(c, t) {   // sun fire fanning out behind him: flame tongues in three layers, flickering
       const tongue = (a, len, w, cols, ph) => {
@@ -74,17 +74,7 @@ const PARTS = {
       [[-62, 52, 48, -0.2, 1], [-40, 46, 58, -0.09, 2], [40, 46, 58, 0.09, 0], [62, 52, 48, 0.22, 3], [-21, 42, 50, -0.04, 0], [21, 42, 50, 0.05, 1]]
         .forEach(([x, y, l, r, k], j) => plantedSword(c, x, y, l, r, k, t + j));
     },
-    front(c, t) {
-      const glow = 0.6 + 0.4 * Math.sin(t * 4);
-      c.save(); c.translate(26, -6); c.rotate(-0.78);
-      c.shadowColor = `rgba(255,200,80,${glow})`; c.shadowBlur = 14;
-      c.beginPath(); c.moveTo(0, -3.4); c.lineTo(58, -2.2); c.lineTo(66, 0); c.lineTo(58, 2.2); c.lineTo(0, 3.4); c.closePath();
-      c.fillStyle = lg(c, 0, -3, 0, 3, ['#ffffff', '#ffe08a', '#f2a33a']); c.fill(); c.shadowBlur = 0; c.strokeStyle = '#b07a10'; c.lineWidth = 0.9; c.stroke();
-      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(4, -0.8); c.lineTo(56, -0.6); c.stroke();
-      c.fillStyle = '#f2c14e'; c.beginPath(); c.ellipse(0, 0, 2.6, 9, 0, 0, TAU); c.fill(); c.strokeStyle = '#8a5a10'; c.stroke();
-      c.fillStyle = '#7a3a1e'; c.fillRect(-12, -2, 12, 4); c.fillStyle = '#f2c14e'; c.beginPath(); c.arc(-13, 0, 2.6, 0, TAU); c.fill();
-      for (let k = 0; k < 6; k++) { const q = (t * 2 + k / 6) % 1, x = 8 + k * 9; c.fillStyle = `rgba(255,${150 + q * 80 | 0},60,${0.9 - q * 0.9})`; c.beginPath(); c.arc(x + q * 2, -4 - q * 8, 2.2 * (1 - q) + 0.5, 0, TAU); c.fill(); }
-      c.restore();
+    front(c, t) {   // (he holds the Sun Sword himself, overhead)
       // two more swords planted in front, at his feet
       plantedSword(c, -48, 64, 42, -0.24, 3, t + 7); plantedSword(c, 50, 66, 40, 0.26, 2, t + 9);
     },
@@ -213,7 +203,7 @@ const BODIES = {
 /** The five Limit Break forms. base = the Mythic it grows from; how to draw that base at full power; size; recolour. */
 export const LB_FORMS = {
   jewel: { name: 'Prism Crystal Dragon', parts: 'prism', scale: 1.2, body: 'prismFront', base: { lv: 10 } },
-  keeper: { name: 'Sunblade Sovereign', parts: 'sovereign', scale: 1.18, hero: 'keeper_lb', base: { sword: 3, scar: 1 }, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
+  keeper: { name: 'Ronin of a Thousand Swords', parts: 'sovereign', scale: 1.18, hero: 'keeper_lb', base: { sword: 3, scar: 1 }, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
   ink3: { name: 'Ink Kraken', parts: 'kraken', scale: 1.16, body: 'kraken', base: {} },
   wanderer: { name: 'Dune Emperor', parts: 'emperor', scale: 1.18, hero: 'wanderer_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
   chef: { name: 'Feast Master', parts: 'feast', scale: 1.16, hero: 'chef_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },

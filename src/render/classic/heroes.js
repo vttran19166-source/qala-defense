@@ -325,11 +325,11 @@ const HEROES = {
       belt(c, '#6b4a2a', '#f2c14e'); scarfWrap(c, '#e8dcc0', '#b8a67e');
       head(c, P); beard(c, '#3a2a20'); turban(c, '#f4ecd8', '#cdbf9c', '#2bb3a0'); } },
   // Limit Break Sword Keeper: a battle-worn wanderer who has roamed for years: wild hair, torn cloak, patched coat
-  keeper_lb: { skin: 0, body: '#3b3640', bodyD: '#27232b', trim: '#9a2a22', pants: '#2a2430', boots: '#3a2a22', greaves: '#6b6f78', sleeve: '#3b3640', glove: '#5a4636', w: 'keepsword', mythic: 1, mouth: 'firm',
+  keeper_lb: { skin: 0, body: '#3b3640', bodyD: '#27232b', trim: '#9a2a22', pants: '#2a2430', boots: '#3a2a22', greaves: '#6b6f78', sleeve: '#3b3640', glove: '#5a4636', w: 'keepsword', mythic: 1, mouth: 'firm', overhead: 1,
     pattern(c) { c.fillStyle = '#5a4e58'; c.fillRect(-7.4, -18.6, 4.2, 3.6); c.fillStyle = '#4a3a30'; c.fillRect(3.2, -12.4, 3.8, 3);
       c.strokeStyle = '#c9b89a'; c.lineWidth = 0.5; for (const [x, y] of [[-7.4, -18.6], [3.2, -12.4]]) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + 0.8, y - 0.8); c.moveTo(x + 2, y); c.lineTo(x + 2.8, y - 0.8); c.stroke(); }
       c.strokeStyle = 'rgba(20,15,20,.6)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(5, -20); c.lineTo(3.4, -17.4); c.lineTo(5.6, -16.2); c.stroke(); },
-    draw(c, P) { raggedCloak(c, '#3a2e30', '#241c1e'); scarfTail(c, '#b8281e', '#8a1a14'); legs(c, P); backArm(c, P); torso(c, P, -4); coatFlaps(c, P);
+    draw(c, P) { raggedCloak(c, '#3a2e30', '#241c1e'); scarfTail(c, '#b8281e', '#8a1a14'); legs(c, P); torso(c, P, -4); coatFlaps(c, P);
       c.strokeStyle = INK; c.lineWidth = 3.2; c.beginPath(); c.moveTo(-8.4, -21); c.lineTo(8.4, -9); c.stroke(); c.strokeStyle = '#5a3a24'; c.lineWidth = 2; c.stroke();
       for (const k of [0.3, 0.62]) { c.beginPath(); rrp(c, -8.4 + 16.8 * k - 1.6, -21 + 12 * k - 1.4, 3.2, 3, 0.8); fi(c, '#6b4a2f', 0.8); }
       belt(c, '#3a2a22', '#8a8f99'); pauldronSharp(c, -1, '#7a808a', '#5a3a2a');
@@ -535,6 +535,11 @@ function heroWeapon(c, w, t, st) {
     }
   }
 }
+/** a raised arm from the shoulder to the hands (overhead stance) */
+function ohArm(c, sx, sy, hx, hy, col) {
+  c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = 6.2; c.beginPath(); c.moveTo(sx, sy); c.lineTo(hx, hy); c.stroke();
+  c.strokeStyle = col; c.lineWidth = 4.2; c.stroke(); c.lineCap = 'butt';
+}
 function drawHero(c, u, x, y, s, st) {
   const P = HEROES[u.id], t = st.t || 0, a = st.a || 0;
   c.save();
@@ -542,7 +547,20 @@ function drawHero(c, u, x, y, s, st) {
   c.translate(0, -Math.abs(Math.sin(t * 3.2 + x)) * 1.2);
   if (u.tier >= 4) { Shared.OUT = false; mythAura(c, u, t); if (u.id === 'astro') { c.save(); c.translate(0, -24); c.rotate(t * 0.8); c.strokeStyle = '#f2c14e'; c.lineWidth = 1.6; c.beginPath(); c.ellipse(0, 0, 22, 8, 0.4, 0, 7); c.stroke(); c.rotate(-t * 1.6); c.beginPath(); c.ellipse(0, 0, 20, 7, -0.6, 0, 7); c.stroke(); for (let k = 0; k < 4; k++) { const aa = t * 2 + k * 1.57; c.fillStyle = '#ffe58a'; c.beginPath(); c.arc(Math.cos(aa) * 21, Math.sin(aa) * 7.5, 1.7, 0, 7); c.fill(); } c.restore(); } }
   if (st.ult > 0) { const q = st.ult; c.fillStyle = 'rgba(' + (u.tier >= 4 ? '255,215,110' : '200,150,255') + ',' + Math.min(0.7, q) + ')'; c.beginPath(); c.ellipse(0, -24, 20 + (1 - q) * 10, 30 + (1 - q) * 10, 0, 0, 7); c.fill(); }
+  // two-handed overhead stance (Ronin): the far arm goes behind the body, the sword swings down from above the head
+  let oh = null;
+  if (P.overhead) {
+    const sw = a > 0 ? -1.2 + (1 - a) * 2 : -1.2 + Math.sin(t * 2.4) * 0.05, R = 19, hx = 6.5 + Math.cos(sw) * R, hy = -19 + Math.sin(sw) * R;
+    oh = { sw, hx, hy, tilt: a > 0 ? -0.95 * a : -0.95 };
+    ohArm(c, -6.8, -17, hx, hy, P.sleeve);
+  }
   c.drawImage(heroSprite(u), -36, -62, 72, 70);
+  if (oh) {
+    ohArm(c, 7.4, -17, oh.hx, oh.hy, P.sleeve);
+    c.save(); c.translate(oh.hx, oh.hy); c.rotate(oh.sw + oh.tilt); heroWeapon(c, P.w, t, st); c.beginPath(); c.arc(0, 0, 2.6, 0, 7); fi(c, P.glove, 1.1); c.beginPath(); c.arc(-2.6, 0.4, 2.4, 0, 7); fi(c, P.glove, 1.1); c.restore();
+    if (st.scar) heroScar(c);
+    c.restore(); return;
+  }
   if (st.scar) heroScar(c);   // Limit Break Sword Keeper: a battle scar across the cheek
   if (a > 0.25 && u.id !== 'astro') { c.fillStyle = '#5a1e14'; c.beginPath(); c.ellipse(0.6, -24.6, 1.7, 1.4, 0, 0, 7); c.fill(); c.fillStyle = '#ff7b8a'; c.beginPath(); c.ellipse(0.6, -24.1, 1, 0.6, 0, 0, 7); c.fill(); }
   // front arm + weapon
