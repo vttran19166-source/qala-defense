@@ -312,10 +312,10 @@ function renderArmory() {
       let btn;
       if (!has) {
         const g = gateOf(u), pv = prevInFam(u);
-        btn = !cleared(g) ? `<button disabled>Clear ${LEVELS[g].name} to unlock</button>` : pv && !owned(pv) ? `<button disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars</button>`;
+        btn = !cleared(g) ? `<button class="gate" disabled>Clear ${LEVELS[g].name} to unlock</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars</button>`;
       } else { btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'Max level' : 'Level up · ' + cost + ' stars'}</button>`;
         if (isGemBuy(u) && !STARTER.includes(u.id) && prog.giftM !== u.id) { const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id], wait = refundLeft(); btn += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + back + (gem ? ' orbs' : ' stars') + ' back'}</button>`; } }
-      return `<div class="uc ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}"><canvas width="128" height="144" data-u="${i}"></canvas><div><b>${u.name}</b><small>${T.name} · ${dtTag(u)}${ccTag(u)} · ${has ? 'Lv ' + lv + '/10' : 'Not owned'}</small></div><div class="lvb">${pips}</div><div class="ics">${slots.map(s => `<img src="${iconURL(u.id, s)}" alt="">`).join('')}<button class="more" data-det="${i}">Details ›</button></div>${btn}</div>`; };
+      return `<div class="uc ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}">${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><div><b>${u.name}</b><small>${T.name} · ${dtTag(u)}${ccTag(u)} · ${has ? 'Lv ' + lv + '/10' : 'Not owned'}</small></div><div class="lvb">${pips}</div><div class="ics">${slots.map(s => `<img src="${iconURL(u.id, s)}" alt="">`).join('')}<button class="more" data-det="${i}">Details ›</button></div>${btn}</div>`; };
     $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
     for (const c of $('ulist').querySelectorAll('canvas')) {
       const g2 = c.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0);
@@ -550,7 +550,7 @@ $('bRec').onclick = () => {
   animRecruit(i, prev[i], cost); newUnitToast(i, 1);
 };
 $('bBoost').onclick = () => { if (Shared.G && Shared.G.canBoost() && doAct('b')) toast('2× Power! Your damage is doubled'); };
-$('bSpd').onclick = () => { if (Shared.G && Shared.G.team) return toast('Team battles run at normal speed'); Shared.speed = Shared.speed % 3 + 1; const b = $('bSpd'); b.classList.toggle('x2', Shared.speed === 2); b.classList.toggle('x3', Shared.speed === 3); b.firstChild.textContent = 'Speed ' + Shared.speed + '×'; b.querySelector('small').textContent = 'tap for ' + (Shared.speed % 3 + 1) + '×'; };
+$('bSpd').onclick = () => { if (Shared.G && Shared.G.team) return toast('Team battles run at normal speed'); Shared.speed = Shared.speed % 3 + 1; const b = $('bSpd'); b.classList.toggle('x2', Shared.speed === 2); b.classList.toggle('x3', Shared.speed === 3); b.firstChild.textContent = Shared.speed + '×'; b.querySelector('small').textContent = 'tap for ' + (Shared.speed % 3 + 1) + '×'; };
 $('bUp0').onclick = () => { if (Shared.G && Shared.G.canUp(0) && doAct('u', 0)) toast('Commons trained'); };
 $('bUp1').onclick = () => { if (Shared.G && Shared.G.canUp(1) && doAct('u', 1)) toast('Rare, Epic, Legendary & Mythic trained'); };
 $('bMergeAll').onclick = () => {
@@ -959,7 +959,11 @@ function hud() {
   const L = Shared.G.L, boss = Shared.G.enemies.find(e => e.boss);
   $('hWv').textContent = 'Wave ' + Shared.G.wave + '/' + L.waves;
   $('hCoin').textContent = Shared.G.coins; $('hGem').textContent = Shared.G.gems;
-  $('hTm').textContent = Shared.G.breakT > 0 ? 'Strategy break' : boss ? 'Boss ' + fmtHp(boss.hp) + ' HP · ' + Math.max(0, Math.ceil(Shared.G.bossT)) + 's' : isBoss(L, Shared.G.wave + 1) ? 'Boss in ' + Math.max(0, Math.ceil(CFG.waveTime - Shared.G.waveT)) + 's' : 'Next wave ' + Math.max(0, Math.ceil(CFG.waveTime - Shared.G.waveT)) + 's';
+  { // wave plaque: a big countdown and what it counts down to
+    const clk = v => { v = Math.max(0, Math.ceil(v)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
+    const [tv, tl] = Shared.G.breakT > 0 ? [clk(Shared.G.breakT), 'Strategy break'] : boss ? [clk(Shared.G.bossT), 'Boss ' + fmtHp(boss.hp) + ' HP'] : [clk(CFG.waveTime - Shared.G.waveT), isBoss(L, Shared.G.wave + 1) ? 'Boss next' : 'Next wave'];
+    const h = '<b>' + tv + '</b><small>' + tl + '</small>'; if (hud.tm !== h) { hud.tm = h; $('hTm').innerHTML = h; }
+  }
   $('hTm').style.color = boss ? '#ffb199' : '';
   $('barI').style.width = Math.min(100, Shared.G.enemies.length / L.cap * 100) + '%';
   $('hEn').textContent = Shared.G.enemies.length + ' / ' + L.cap;
@@ -991,7 +995,7 @@ function hud() {
   const key = rdyL.map(r => r.m).join();
   if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) toast('Mythic ready: ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); hud.mk = key; }
   mythReady = new Set(rdyL.flatMap(r => r.need));
-  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 't').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '% · ' + CFG.roulette[k].cost + ' gem' + (CFG.roulette[k].cost > 1 ? 's' : ''); $('r' + k).disabled = Shared.G.gems < CFG.roulette[k].cost; }
+  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%'; $('r' + k + 'c').textContent = CFG.roulette[k].cost; $('r' + k).disabled = Shared.G.gems < CFG.roulette[k].cost; }
 }
 function loop(now) {
   const raw = Math.min(0.25, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now;
