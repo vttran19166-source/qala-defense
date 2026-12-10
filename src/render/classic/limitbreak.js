@@ -140,7 +140,7 @@ const PARTS = {
 /** The five Limit Break forms. base = the Mythic it grows from; how to draw that base at full power; size; recolour. */
 export const LB_FORMS = {
   jewel: { name: 'Prism Crystal Dragon', parts: 'prism', scale: 1.2, base: { lv: 10 }, tint: [RAINBOW, 0.95], wash: 0.08 },
-  keeper: { name: 'Sunblade Sovereign', parts: 'sovereign', scale: 1.18, base: { sword: 3 }, tint: [['#ffe08a', '#f2b705', '#c9772e'], 0.55], wash: 0.05 },
+  keeper: { name: 'Sunblade Sovereign', parts: 'sovereign', scale: 1.18, base: { sword: 3, scar: 1 }, tint: [['#ffe08a', '#f2b705', '#c9772e'], 0.55], wash: 0.05 },
   ink3: { name: 'Ink Kraken', parts: 'kraken', scale: 1.16, base: {}, tint: [['#8a4fd0', '#3a1d63'], 0.85], wash: 0 },
   wanderer: { name: 'Dune Emperor', parts: 'emperor', scale: 1.18, base: { tf: 1 }, tint: [['#ffe3a0', '#d9a441', '#a0662a'], 0.55], wash: 0.04 },
   chef: { name: 'Feast Master', parts: 'feast', scale: 1.16, base: {}, tint: [['#fff6d8', '#f2c14e'], 0.3], wash: 0.03 },

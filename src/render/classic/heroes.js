@@ -371,6 +371,15 @@ const HEROES = {
       belt(c, '#f2c14e', '#ffe58a'); scarfWrap(c, '#f2e6c0', '#d9c48f'); head(c, P); beard(c, '#f4f1ea');
       hood(c, '#1d2f6b', '#14214d', '#f2c14e', -2, -47, true); star4(c, 0, -38.2, 2.4, '#ffe58a'); } }
 };
+/** a healed battle scar diagonally across the cheek, with stitch marks (drawn on top of the cached sprite) */
+function heroScar(c) {
+  c.save(); c.lineCap = 'round';
+  c.strokeStyle = 'rgba(120,40,30,.9)'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(-8.2, -31); c.quadraticCurveTo(-6.2, -28.4, -3.6, -25.2); c.stroke();
+  c.strokeStyle = 'rgba(255,210,190,.6)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(-7.8, -31.2); c.quadraticCurveTo(-5.9, -28.7, -3.4, -25.6); c.stroke();
+  c.strokeStyle = 'rgba(110,35,25,.85)'; c.lineWidth = 0.7;
+  for (const [x, y] of [[-7.4, -29.9], [-6.1, -28.2], [-4.8, -26.6]]) { c.beginPath(); c.moveTo(x - 1.3, y + 0.8); c.lineTo(x + 1.3, y - 0.8); c.stroke(); }
+  c.restore();
+}
 const HSPR = {};
 function heroSprite(u) {
   if (HSPR[u.id]) return HSPR[u.id];
@@ -448,6 +457,7 @@ function drawHero(c, u, x, y, s, st) {
   if (u.tier >= 4) { Shared.OUT = false; mythAura(c, u, t); if (u.id === 'astro') { c.save(); c.translate(0, -24); c.rotate(t * 0.8); c.strokeStyle = '#f2c14e'; c.lineWidth = 1.6; c.beginPath(); c.ellipse(0, 0, 22, 8, 0.4, 0, 7); c.stroke(); c.rotate(-t * 1.6); c.beginPath(); c.ellipse(0, 0, 20, 7, -0.6, 0, 7); c.stroke(); for (let k = 0; k < 4; k++) { const aa = t * 2 + k * 1.57; c.fillStyle = '#ffe58a'; c.beginPath(); c.arc(Math.cos(aa) * 21, Math.sin(aa) * 7.5, 1.7, 0, 7); c.fill(); } c.restore(); } }
   if (st.ult > 0) { const q = st.ult; c.fillStyle = 'rgba(' + (u.tier >= 4 ? '255,215,110' : '200,150,255') + ',' + Math.min(0.7, q) + ')'; c.beginPath(); c.ellipse(0, -24, 20 + (1 - q) * 10, 30 + (1 - q) * 10, 0, 0, 7); c.fill(); }
   c.drawImage(heroSprite(u), -36, -62, 72, 70);
+  if (st.scar) heroScar(c);   // Limit Break Sword Keeper: a battle scar across the cheek
   if (a > 0.25 && u.id !== 'astro') { c.fillStyle = '#5a1e14'; c.beginPath(); c.ellipse(0.6, -24.6, 1.7, 1.4, 0, 0, 7); c.fill(); c.fillStyle = '#ff7b8a'; c.beginPath(); c.ellipse(0.6, -24.1, 1, 0.6, 0, 0, 7); c.fill(); }
   // front arm + weapon
   c.save(); c.translate(7.6, -16.5);
