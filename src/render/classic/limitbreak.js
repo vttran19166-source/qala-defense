@@ -36,7 +36,7 @@ const PARTS = {
       c.restore();
       for (const sd of [-1, 1]) {
         const f = Math.sin(t * 3 + (sd > 0 ? 0.6 : 0)) * 0.08;
-        c.save(); c.translate(sd * 8, -26); c.scale(sd, 1); c.rotate(-0.15 + f);
+        c.save(); c.translate(sd * 14, -34); c.scale(sd * 1.15, 1.15); c.rotate(-0.22 + f);
         const P = [[0, 0], [30, -40], [62, -46], [52, -22], [70, -10], [40, 2]];
         c.beginPath(); P.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
         c.fillStyle = lg(c, 0, -46, 70, 2, ['rgba(255,255,255,.75)', 'rgba(214,240,255,.55)', 'rgba(255,230,250,.5)']); c.fill();
@@ -91,14 +91,7 @@ const PARTS = {
   },
   // Ink Kraken: six waving tentacles behind, orbiting ink drops in front
   kraken: {
-    behind(c, t) {
-      for (let k = 0; k < 6; k++) {
-        const sd = k < 3 ? -1 : 1, j = k % 3, base = [sd * 26, 34], ph = t * 2.2 + k;
-        const pts = []; for (let s = 0; s <= 10; s++) { const q = s / 10, ang = sd * (0.5 + j * 0.45) + Math.sin(ph + q * 3) * 0.35 * q; pts.push([base[0] + Math.sin(ang) * q * (100 + j * 16), base[1] - Math.cos(ang) * q * (52 + j * 28) + q * q * 22 * (j === 0 ? 1 : -0.4)]); }
-        for (let s = 0; s < 10; s++) { const w = 21 * (1 - s / 10) + 3; c.strokeStyle = s % 2 ? '#4a2580' : '#5a2c99'; c.lineCap = 'round'; c.lineWidth = w; c.beginPath(); c.moveTo(...pts[s]); c.lineTo(...pts[s + 1]); c.stroke(); }
-        c.fillStyle = 'rgba(214,186,255,.9)'; for (let s = 2; s < 9; s += 2) { c.beginPath(); c.arc(pts[s][0], pts[s][1] + 3, 2.6 * (1 - s / 12), 0, TAU); c.fill(); }
-      }
-    },
+    behind() {},   // its tentacles are part of its body now
     front(c, t) {
       // (no orbiting drops in front of the body: dark dots on the chest would read like eyes)
       for (let k = 0; k < 4; k++) { const q = (t * 0.9 + k / 4) % 1; c.fillStyle = `rgba(59,29,99,${1 - q})`; c.beginPath(); c.arc(-14 + k * 9, 30 + q * 10, 2 * (1 - q) + 0.6, 0, TAU); c.fill(); }
@@ -137,13 +130,93 @@ const PARTS = {
   },
 };
 
+
+// ---------- forms with their own body (not a recoloured base) ----------
+// a tapered limb as a filled shape along a list of points (tentacles), widths from base to tip
+function limb(c, pts, w0, w1, fill) {
+  const L = [], Rr = [];
+  for (let k = 0; k < pts.length; k++) {
+    const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1, w = w0 + (w1 - w0) * k / (pts.length - 1);
+    L.push([pts[k][0] - dy / n * w, pts[k][1] + dx / n * w]); Rr.push([pts[k][0] + dy / n * w, pts[k][1] - dx / n * w]);
+  }
+  c.beginPath(); L.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); for (let k = Rr.length - 1; k >= 0; k--) c.lineTo(...Rr[k]); c.closePath();
+  c.fillStyle = fill; c.fill(); c.strokeStyle = '#1e0c33'; c.lineWidth = 1.1; c.stroke();
+  return L;   // the underside, for suckers
+}
+// tentacle centreline: from a root, sweeping out and curling at the tip
+function tentacle(root, dir, len, curl, t, ph) {
+  const pts = []; let x = root[0], y = root[1], a = dir;
+  for (let k = 0; k <= 14; k++) { pts.push([x, y]); const q = k / 14; a += curl * q * q * q * 0.32 + Math.sin(t * 2.2 + ph + q * 3) * 0.05; /* straight out first, curling only near the tip */ x += Math.cos(a) * len / 14; y += Math.sin(a) * len / 14; }
+  return pts;
+}
+const BODIES = {
+  // Ink Kraken: a great ink mantle, eight tentacles (four rising behind, four curling on the ground), an ink pool
+  kraken(c, t, st) {
+    const bob = Math.sin(t * 2) * 1.5, lunge = st.a > 0 ? Math.sin(st.a * Math.PI) * 4 : 0;
+    c.fillStyle = 'rgba(30,12,50,.55)'; c.beginPath(); c.ellipse(0, 30, 72, 13, 0, 0, TAU); c.fill();   // ink pool
+    const ink = lg(c, 0, -80, 0, 40, ['#9a63e0', '#5a2c99', '#2a1446']);
+    // back tentacles rising behind the mantle
+    [[-22, -4, -2.75, 86, 2.1, 0], [22, -4, -0.39, 86, -2.1, 1], [-16, -14, -2.35, 70, 1.7, 2], [16, -14, -0.79, 70, -1.7, 3]].forEach(([x, y, d, l, cu, ph]) => {
+      const P = tentacle([x, y + bob], d, l, cu, t, ph); const U = limb(c, P, 8.5, 1.8, ink);
+      c.fillStyle = 'rgba(220,190,255,.85)'; for (let k = 3; k < 13; k += 2) { c.beginPath(); c.arc(U[k][0], U[k][1], 1.4 * (1 - k / 16), 0, TAU); c.fill(); } });
+    // the mantle: a tall rounded ink dome
+    c.save(); c.translate(0, bob - lunge * 0.3);
+    c.beginPath(); c.moveTo(-28, 12); c.bezierCurveTo(-46, -4, -40, -50, -12, -64); c.quadraticCurveTo(0, -70, 12, -64); c.bezierCurveTo(40, -50, 46, -4, 28, 12); c.quadraticCurveTo(14, 4, 0, 14); c.quadraticCurveTo(-14, 4, -28, 12); c.closePath();
+    c.fillStyle = lg(c, -30, -80, 30, 10, ['#b07cf0', '#6b3fb0', '#3a1d63']); c.fill(); c.strokeStyle = '#1e0c33'; c.lineWidth = 1.6; c.stroke();
+    c.save(); c.clip();
+    c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 2; for (let k = 0; k < 4; k++) { c.beginPath(); c.ellipse(0, -36 + k * 11, 40 - k * 3, 9, 0, Math.PI * 0.1, Math.PI * 0.9); c.stroke(); }   // ink ripples
+    for (const [x, y, r] of [[-22, -40, 3], [16, -50, 2.2], [28, -24, 3.4], [-30, -12, 2.4], [8, -4, 2], [-6, -56, 1.8]]) { c.fillStyle = 'rgba(214,186,255,.5)'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }   // spots, never paired
+    c.restore();
+    c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(-16, -46, 5, 12, -0.5, 0, TAU); c.fill(); c.beginPath(); c.arc(-6, -60, 2, 0, TAU); c.fill();   // gloss
+    c.restore();
+    // front tentacles curling on the ground, suckers up
+    [[-18, 12, 2.95, 66, 2.6, 4], [18, 12, 0.19, 66, -2.6, 5], [-8, 16, 2.4, 52, 2.4, 6], [8, 16, 0.74, 52, -2.4, 7]].forEach(([x, y, d, l, cu, ph]) => {
+      const P = tentacle([x, y + bob], d, l + lunge, cu, t, ph); const U = limb(c, P, 8, 1.6, ink);
+      c.fillStyle = 'rgba(230,205,255,.9)'; for (let k = 2; k < 13; k += 2) { c.beginPath(); c.arc(U[k][0], U[k][1], 1.5 * (1 - k / 16), 0, TAU); c.fill(); } });
+  },
+  // Prism Crystal Dragon, facing the viewer: faceted gem body, neck and head straight at you, wide stance
+  prismFront(c, t, st) {
+    const bob = Math.sin(t * 2.4) * 1.2, rise = st.a > 0 ? Math.sin(st.a * Math.PI) * 3 : 0;
+    const prism = (x0, y0, x1, y1, a) => { const g = lg(c, x0, y0, x1, y1, RAINBOW); return g; };
+    const gem = (pts, x0, y0, x1, y1, cx, cy) => {
+      c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+      c.fillStyle = '#f4fbff'; c.fill(); c.globalAlpha = 0.62; c.fillStyle = prism(x0, y0, x1, y1); c.fill(); c.globalAlpha = 1;
+      c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 0.8; for (const [x, y] of pts) { c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y); c.stroke(); }
+      c.beginPath(); pts.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.strokeStyle = '#2c2a5a'; c.lineWidth = 1.3; c.stroke();
+    };
+    c.save(); c.translate(0, bob - rise);
+    // tail curling out beside the right leg, crystal tip
+    const tw = Math.sin(t * 2.6) * 3;
+    c.beginPath(); c.moveTo(12, 18); c.quadraticCurveTo(44, 30, 50 + tw * 0.3, 8 + tw); c.lineTo(46 + tw * 0.3, 6 + tw); c.quadraticCurveTo(40, 22, 12, 12); c.closePath(); c.fillStyle = prism(12, 0, 50, 30); c.fill(); c.strokeStyle = '#2c2a5a'; c.lineWidth = 1.1; c.stroke();
+    gem([[50 + tw * 0.3, -6 + tw], [56 + tw * 0.3, 6 + tw], [48 + tw * 0.3, 10 + tw], [44 + tw * 0.3, 4 + tw]], 44, -6, 56, 10, 50 + tw * 0.3, 4 + tw);
+    // hind legs, wide stance
+    for (const sd of [-1, 1]) gem([[sd * 18, 8], [sd * 30, 14], [sd * 30, 34], [sd * 20, 34], [sd * 18, 22]], sd * 18, 8, sd * 30, 34, sd * 24, 22);
+    // body: a large faceted gem
+    gem([[-20, -30], [0, -40], [20, -30], [24, -4], [12, 16], [-12, 16], [-24, -4]], -24, -40, 24, 16, 0, -10);
+    c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.moveTo(-12, -28); c.lineTo(-2, -34); c.lineTo(-6, -16); c.closePath(); c.fill();
+    // crystal shards on the shoulders (never on the head)
+    for (const sd of [-1, 1]) for (const [x, h] of [[16, 14], [24, 10]]) gem([[sd * (x - 4), -30], [sd * x, -30 - h], [sd * (x + 4), -28]], sd * (x - 4), -30 - h, sd * (x + 4), -28, sd * x, -32);
+    // front legs with crystal claws
+    for (const sd of [-1, 1]) { gem([[sd * 6, 4], [sd * 16, 4], [sd * 15, 34], [sd * 7, 34]], sd * 6, 4, sd * 16, 34, sd * 11, 18);
+      c.fillStyle = '#ffffff'; for (const q of [-3, 0, 3]) { c.beginPath(); c.moveTo(sd * 11 + q - 1.4, 34); c.lineTo(sd * 11 + q, 38); c.lineTo(sd * 11 + q + 1.4, 34); c.closePath(); c.fill(); } }
+    // neck rising to the head
+    gem([[-9, -36], [9, -36], [7, -54], [-7, -54]], -9, -54, 9, -36, 0, -45);
+    // head straight at the viewer: a faceted wedge, broad brow, snout pointing down at you; no eyes, no horns
+    const H = [[-14, -76], [-6, -82], [6, -82], [14, -76], [15, -64], [7, -52], [0, -49], [-7, -52], [-15, -64]];
+    gem(H, -15, -82, 15, -49, 0, -64);
+    c.strokeStyle = 'rgba(44,42,90,.7)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-5, -54); c.quadraticCurveTo(0, -51.5, 5, -54); c.stroke();   // closed mouth line
+    c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.moveTo(-9, -76); c.lineTo(-3, -79); c.lineTo(-6, -68); c.closePath(); c.fill();
+    c.restore();
+  },
+};
+
 /** The five Limit Break forms. base = the Mythic it grows from; how to draw that base at full power; size; recolour. */
 export const LB_FORMS = {
-  jewel: { name: 'Prism Crystal Dragon', parts: 'prism', scale: 1.2, base: { lv: 10 }, tint: [RAINBOW, 0.95], wash: 0.08 },
+  jewel: { name: 'Prism Crystal Dragon', parts: 'prism', scale: 1.2, body: 'prismFront', base: { lv: 10 } },
   keeper: { name: 'Sunblade Sovereign', parts: 'sovereign', scale: 1.18, base: { sword: 3, scar: 1 }, tint: [['#ffe08a', '#f2b705', '#c9772e'], 0.55], wash: 0.05 },
-  ink3: { name: 'Ink Kraken', parts: 'kraken', scale: 1.16, base: {}, tint: [['#8a4fd0', '#3a1d63'], 0.85], wash: 0 },
+  ink3: { name: 'Ink Kraken', parts: 'kraken', scale: 1.16, body: 'kraken', base: {} },
   wanderer: { name: 'Dune Emperor', parts: 'emperor', scale: 1.18, base: { tf: 1 }, tint: [['#ffe3a0', '#d9a441', '#a0662a'], 0.55], wash: 0.04 },
-  chef: { name: 'Feast Master', parts: 'feast', scale: 1.16, base: {}, tint: [['#fff6d8', '#f2c14e'], 0.3], wash: 0.03 },
+  chef: { name: 'Feast Master', parts: 'feast', scale: 1.16, hero: 'chef_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
 };
 
 // offscreen copy of the base drawing, recoloured with a 'color' blend: the new hues, the old light and
@@ -156,10 +229,11 @@ function recoloured(u, st, F, res) {
   for (const cv of [OFF, MASK]) if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const g = OFF.getContext('2d'), m = MASK.getContext('2d');
   for (const x of [g, m]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.setTransform(res, 0, 0, res, 0, 0); }
-  drawGroup(g, u, 1, BOX.cx, BOX.cy, { ...st, ...F.base, lb: 0, lbBase: 1 });
+  drawGroup(g, F.hero ? { ...u, id: F.hero } : u, 1, BOX.cx, BOX.cy, { ...st, ...F.base, lb: 0, lbBase: 1 });
   m.setTransform(1, 0, 0, 1, 0, 0); m.drawImage(OFF, 0, 0);
   const [stops, a] = F.tint;
   g.globalCompositeOperation = 'color'; g.globalAlpha = a; g.fillStyle = lg(g, 0, 20, BOX.w, BOX.h - 20, stops); g.fillRect(0, 0, BOX.w, BOX.h);
+  if (F.wash && F.tint[1] === 0) { g.globalCompositeOperation = 'source-over'; }
   if (F.wash) { g.globalCompositeOperation = 'screen'; g.globalAlpha = F.wash; g.fillStyle = '#ffffff'; g.fillRect(0, 0, BOX.w, BOX.h); }
   g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(MASK, 0, 0);
   g.globalCompositeOperation = 'source-over';
@@ -177,12 +251,12 @@ export function drawLBForm(c, u, x, y, st) {
   const F = LB_FORMS[u.id]; if (!F) return false;
   const P = PARTS[F.parts], t = st.t || 0, S = F.scale;
   const m = c.getTransform(), res = Math.min(4, Math.max(1.5, Math.hypot(m.a, m.b) * S));
-  const img = recoloured(u, st, F, res);
+  const img = F.body ? null : recoloured(u, st, F, res);
   // the new parts stay within about one tile around the unit, so neighbours stay visible on the board
   const PS = PART_SCALE;
   c.save(); c.translate(x, y);
   c.save(); c.scale(PS, PS); if (P.behindBack) P.behindBack(c, t); P.behind(c, t); c.restore();
-  c.save(); c.scale(S, S); c.drawImage(img, -BOX.cx, -BOX.cy, BOX.w, BOX.h); c.restore();
+  c.save(); c.scale(S, S); if (F.body) BODIES[F.body](c, t, st); else c.drawImage(img, -BOX.cx, -BOX.cy, BOX.w, BOX.h); c.restore();
   c.save(); c.scale(PS, PS); P.front(c, t); c.restore();
   c.restore();
   return true;

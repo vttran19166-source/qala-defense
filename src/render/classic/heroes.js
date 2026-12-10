@@ -324,6 +324,17 @@ const HEROES = {
     draw(c, P) { capeSharp(c, '#c9772e', '#9a5520', '#f2c14e'); legs(c, P); backArm(c, P); torso(c, P, -4); coatFlaps(c, P);
       belt(c, '#6b4a2a', '#f2c14e'); scarfWrap(c, '#e8dcc0', '#b8a67e');
       head(c, P); beard(c, '#3a2a20'); turban(c, '#f4ecd8', '#cdbf9c', '#2bb3a0'); } },
+  chef_lb: { skin: 1, body: '#7a1520', bodyD: '#5a0f17', trim: '#f2c14e', pants: '#2a1a1e', boots: '#1d1612', sleeve: '#7a1520', glove: '#f7f5ef', w: 'cleaver', mythic: 1, mouth: 'smirk',
+    draw(c, P) { legs(c, P); backArm(c, P);
+      // long royal coat down to the boots, gold edging
+      c.beginPath(); c.moveTo(-9.8, -9); c.lineTo(-12.4, 1.6); c.lineTo(-1.4, 1.2); c.lineTo(-1, -9); c.closePath(); c.moveTo(1, -9); c.lineTo(1.4, 1.2); c.lineTo(12.4, 1.6); c.lineTo(9.8, -9); c.closePath(); c.fillStyle = P.bodyD; c.fill(); ink(c);
+      c.strokeStyle = '#f2c14e'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-12.2, 0.8); c.lineTo(-1.5, 0.4); c.moveTo(1.5, 0.4); c.lineTo(12.2, 0.8); c.stroke();
+      torso(c, P, -5);
+      c.fillStyle = '#f2c14e'; for (const y of [-19.2, -15.8, -12.4, -9]) for (const x of [-2.7, 2.7]) { c.beginPath(); c.arc(x, y, 0.95, 0, 7); c.fill(); }
+      c.beginPath(); c.moveTo(-8.6, -20); c.lineTo(-6, -20.8); c.lineTo(8.8, -7.6); c.lineTo(6.6, -6.4); c.closePath(); fi(c, '#f2c14e', 0.8);   // gold sash
+      c.beginPath(); c.moveTo(-3.4, -21.6); c.quadraticCurveTo(0, -16.4, 3.4, -21.6); c.quadraticCurveTo(0, -19.6, -3.4, -21.6); fi(c, '#ffffff', 0.8);   // white cravat
+      pauldronSharp(c, -1, '#f2c14e', '#fff3c4'); pauldronSharp(c, 1, '#f2c14e', '#fff3c4');
+      head(c, P); mustache(c, '#3a2a20'); bangs(c, '#3a2a20', '#2a1d16', BANGS_SWEPT); toqueTall(c); } },
   chef: { skin: 1, body: '#f7f5ef', bodyD: '#d8d3c4', trim: '#f2c14e', pants: '#2a2a33', boots: '#1d1612', sleeve: '#f7f5ef', glove: '#f7f5ef', w: 'cleaver', mythic: 1, mouth: 'smirk',
     draw(c, P) { capeSharp(c, '#8a1c22', '#5e1218', '#f2c14e'); legs(c, P); backArm(c, P); torso(c, P, -4);
       c.beginPath(); rrp(c, -7.6, -15, 15.2, 13.4, 2.2); fi(c, '#ffffff'); c.strokeStyle = '#f2c14e'; c.lineWidth = 0.9; c.beginPath(); rrp(c, -6.6, -14, 13.2, 11.4, 1.6); c.stroke();
@@ -371,6 +382,13 @@ const HEROES = {
       belt(c, '#f2c14e', '#ffe58a'); scarfWrap(c, '#f2e6c0', '#d9c48f'); head(c, P); beard(c, '#f4f1ea');
       hood(c, '#1d2f6b', '#14214d', '#f2c14e', -2, -47, true); star4(c, 0, -38.2, 2.4, '#ffe58a'); } }
 };
+/** tall pleated chef's hat with a wide gold band (Feast Master) */
+function toqueTall(c) {
+  c.beginPath(); c.moveTo(-9.6, -40); c.lineTo(-11.6, -58); c.quadraticCurveTo(-12, -66, -4, -66); c.quadraticCurveTo(0, -70, 4, -66); c.quadraticCurveTo(12, -66, 11.6, -58); c.lineTo(9.6, -40); c.closePath(); fi(c, '#ffffff');
+  c.strokeStyle = 'rgba(180,185,200,.8)'; c.lineWidth = 0.8; for (const x of [-5, 0, 5]) { c.beginPath(); c.moveTo(x * 0.9, -42); c.lineTo(x * 1.15, -62); c.stroke(); }
+  c.beginPath(); rrp(c, -10.4, -42.5, 20.8, 6.4, 1.6); fi(c, '#f2c14e'); c.fillStyle = '#c9a227'; c.fillRect(-10.4, -39.2, 20.8, 1.2);
+  c.fillStyle = '#c0392b'; c.beginPath(); c.moveTo(0, -42.2); c.lineTo(2.2, -39.4); c.lineTo(0, -36.6); c.lineTo(-2.2, -39.4); c.closePath(); c.fill();
+}
 /** a healed battle scar diagonally across the cheek, with stitch marks (drawn on top of the cached sprite) */
 function heroScar(c) {
   c.save(); c.lineCap = 'round';
