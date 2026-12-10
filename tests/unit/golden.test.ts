@@ -5,7 +5,9 @@ import { describe, it, expect } from 'vitest';
 import { makeGame, UNITS } from '../../src/core/game';
 import { rng, idx, cell } from './helpers';
 
-const GOLDEN = '0:50:883:7251:0:0:over 2:50:871:8227:18:2776484:run 4:50:906:7986:1:1103390:run 6:30:524:4230:1:367775:The boss was not defeated in time';
+// 2026-12-10: Sun Archer's tap skill changed from Solar Flare (4x to every raider) to Sunrise Call (+50% attack
+// speed for it and its 4 neighbours). tools/golden-check.test.ts proves this is the only change.
+const GOLDEN = '0:50:897:7181:0:0:over 2:50:878:8250:7:2209764:run 4:50:916:8012:1:1101843:run 6:30:550:4364:1:82199:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {

@@ -11,6 +11,12 @@ export function createCombat(X: GameCtx) {
     c.st = (c.st || 0) + 1;
     if (c.st >= u.stack!.n) { c.tf = 1; const i = g.cells.indexOf(c), [x, y] = i >= 0 ? cellCenter(i) : [0, 0]; g.fx.push({ k: 'ulttxt', n: 'SAND KING!', u: u.id, x, y: y - 34, t: 2.2, d: 2.2, c: '#f2b705' }); g.shake = 0.6; g.flash = 0.45; g.events.push('transform'); X.refreshAuras(); }
   }
+  // Grand Chef's Tip: every N raiders he defeats, a chance of a gem
+  function chefTip(c: Cell, e: Enemy) {
+    const T = UNITS[c.u].tip; if (!T) return;
+    c.kc = (c.kc || 0) + 1;
+    if (c.kc % T.every === 0 && rnd() < T.c) { g.gems += T.gems; const [x, y] = pathPos(e.d); g.fx.push({ k: 'ulttxt', n: '+' + T.gems + ' gem', u: 'chef', x, y: y - 16, t: 1.2, d: 1.2, c: '#7fd8ff' }); g.events.push('tip'); }
+  }
   function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any) {
     if (e.brkT! > 0) dmg *= 1 + e.brk;
     if (g.aura.brk) dmg *= 1 + g.aura.brk;
@@ -23,6 +29,7 @@ export function createCombat(X: GameCtx) {
     if (dmg > 0 && crc && rnd() < crc) { dmg *= 2; if (rnd() < 0.3) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5 }); } }
     e.hp -= dmg; e.hitT = 0.12;
     if (u.stack && g.src && e.hp <= 0 && e.hp + dmg > 0) stackKill(g.src, u as Unit);
+    if (g.src && e.hp <= 0 && e.hp + dmg > 0) chefTip(g.src, e);
     const B = u.burn || (u.pas && u.pas.k === 'burn' ? [u.pas.v, u.pas.t] : null);
     if (B && dmg > 0) { e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * B[0]); e.burnT = B[1]; }
     if (u.brk) { e.brk = Math.max(e.brk || 0, u.brk[0]); e.brkT = u.brk[1]; }
@@ -80,7 +87,8 @@ export function createCombat(X: GameCtx) {
       }
       case 'swords': {
         const list = X.near(cx, cy, u.range + 70).sort((a, b) => b.d - a.d).slice(0, s.cnt), col = SWORDS[c.sword || 0].col;
-        for (const e of list) { hit(e, dmg * m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx, y1: cy - 14, x2: x, y2: y, e, t: 0.42, d: 0.42, big: true }); }
+        const SW = SWORDS[c.sword || 0];
+        for (const e of list) { const cr = SW.crit && rnd() < SW.crit[0]; hit(e, dmg * m * (cr ? SW.crit![1] : 1), u); const [x, y] = pathPos(e.d); if (cr) g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5, c: SW.col }); g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx, y1: cy - 14, x2: x, y2: y, e, t: 0.42, d: 0.42, big: true }); }
         break;
       }
       case 'big': hit(best, dmg * m, u, s.s); shot(u, cx, cy, best, true);
@@ -133,6 +141,8 @@ export function createCombat(X: GameCtx) {
       case 'orbital': g.casts.push({ k: 'orbital', t: 1.4, tick: 0.1, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, s: U.s, u }); break;
       case 'salvo': g.casts.push({ k: 'salvo', t: 1.3, tick: 0, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, u }); break;
       case 'spikes': { const L = X.near(cx, cy, u.range + 40); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_spikes', pts: L.map(e => pathPos(e.d)), x: cx, y: cy, t: 0.9, d: 0.9 }); break; }
+      case 'inkgeyser': { for (const e of X.near(tx, ty, U.r)) { hit(e, dmg * U.m, u); slowE(e, 0.5, 3); } g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, t: 0.8, d: 0.8, c: '#3b2a5c' }); g.fx.push({ k: 'ult_inferno', x: tx, y: ty, x0: cx, y0: cy, r: U.r * 0.7, t: 1, d: 1 }); g.shake = 0.4; break; }
+      case 'bazaar': { g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.coins += 30; g.fx.push({ k: 'coins', x: cx, y: cy, t: 1.2, d: 1.2, n: 10 }); g.flash = Math.max(g.flash, 0.2); break; }
       case 'inferno': { for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_inferno', x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.2, d: 1.2 }); break; }
       case 'nova': for (const e of X.live()) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.7; g.flash = 0.6; break;
       default: if (EXT.ults[U.k]) EXT.ults[U.k]({ g, u, c, U, dmg, cx, cy, tx, ty, best, near: X.near, hit, area, live: X.live, pathPos, rnd });
@@ -171,14 +181,16 @@ export function createCombat(X: GameCtx) {
       if ((x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range && e.d > bd) { bd = e.d; best = e; }
     }
     if (!best) return false;
-    let dmg = u.dmg * g.cellMult(c, u);
+    let dmg = (u.dmg + (c.absorb || 0)) * g.cellMult(c, u);   // absorb: Ink Titan's reabsorbed Inklings
     const [tx, ty] = pathPos(best.d);
     c.atkT = u.melee ? 0.25 : 0.18; c.ang = Math.atan2(ty - cy, tx - cx);
     c.hits++;
+    if (u.frenzy) { c.fz = Math.min(u.frenzy.max, (c.fz || 0) + 1); c.fzT = u.frenzy.idle; }
     const P2 = u.pas;
     const SW = u0.swords ? SWORDS[c.sword || 0] : null;
     if (SW && SW.crit && rnd() < SW.crit[0]) { dmg *= SW.crit[1]; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: SW.col }); }
     if (P2 && ((P2.k === 'crit' && c.hits % P2.every === 0) || (P2.k === 'critc' && rnd() < P2.c))) { dmg *= P2.m; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: TIERS[u.tier].color }); }
+    if (u.slam && c.hits % u.slam.every === 0) { area(tx, ty, u.slam.r, dmg * u.slam.m, u, u.slam.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: u.slam.r, t: 0.5, d: 0.5, c: '#5b3f8c' }); g.fx.push({ k: 'sptxt', n: 'Ink Slam', u: u.id, x: cx, y: cy - 30, t: 1, d: 1, c: '#c9a6ff' }); g.shake = Math.max(g.shake || 0, 0.25); }
     const coin = u.coin as number[] | undefined;   // [chance, coins]
     if (coin && rnd() < coin[0]) { g.coins += coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); }
     shot(u, cx, cy, best, false);

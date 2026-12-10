@@ -718,6 +718,30 @@ function dangerFx(t) {
   ctx.restore();
   return true;
 }
+// small badges showing boosts from neighbours and timed effects, so it is clear who is helping whom:
+// blue drop = Rain Cloud next to it (+10% attack speed), signal = Orbital Tower (+25% damage for Tech),
+// sun = Sunrise Call / Grand Bazaar (faster for a few seconds, ring shows the time left)
+function boostBadges(c, u, x, y, t) {
+  const marks = [];
+  if (c.ward > 0) marks.push(['drop', '#4aa8ff']);
+  if (c.techB > 0) marks.push(['signal', '#7fd8ff']);
+  if (c.hasteT > 0) marks.push(['sun', '#f2c14e', c.hasteT / 8]);
+  let bx = x - CW / 2 + 9; const by = y - CH / 2 + 9;
+  for (const [k, col, left] of marks) {
+    ctx.save(); ctx.translate(bx, by);
+    ctx.fillStyle = 'rgba(20,14,24,.78)'; ctx.beginPath(); ctx.arc(0, 0, 5.6, 0, 7); ctx.fill();
+    if (left != null) { ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(0, 0, 6.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, left)); ctx.stroke(); }
+    ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.1;
+    if (k === 'drop') { ctx.beginPath(); ctx.moveTo(0, -3.6); ctx.quadraticCurveTo(3.2, 0.4, 0, 3.2); ctx.quadraticCurveTo(-3.2, 0.4, 0, -3.6); ctx.fill(); }
+    if (k === 'signal') { ctx.beginPath(); ctx.arc(-1.6, 1.6, 1, 0, 7); ctx.fill(); for (const r of [2.6, 4.2]) { ctx.beginPath(); ctx.arc(-1.6, 1.6, r, -Math.PI / 2, 0); ctx.stroke(); } }
+    if (k === 'sun') { ctx.beginPath(); ctx.arc(0, 0, 2, 0, 7); ctx.fill(); for (let a = 0; a < 8; a++) { const q = a * Math.PI / 4 + t; ctx.beginPath(); ctx.moveTo(Math.cos(q) * 2.9, Math.sin(q) * 2.9); ctx.lineTo(Math.cos(q) * 4.1, Math.sin(q) * 4.1); ctx.stroke(); } }
+    ctx.restore(); bx += 13;
+  }
+  // running counters for the new Mythic mechanics
+  if (u.frenzy && c.fz) pillText(ctx, '+' + Math.round(c.fz * u.frenzy.per * 100) + '% speed', x, y + CH / 2 - 4, '#c9a6ff', 7, null, true);
+  if (c.absorb) pillText(ctx, '+' + c.absorb + ' dmg', x + CW / 2 - 16, y - CH / 2 + 10, '#c9a6ff', 7, null, true);
+  if (u.pas && u.pas.k === 'trade' && c.tw) pillText(ctx, 'Route ' + c.tw + ' · +' + Math.min(40, 6 + 2 * c.tw), x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
+}
 function units(t) {
   if (!HD.on) Shared.G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
   Shared.G.cells.forEach((c, i) => {
@@ -733,6 +757,7 @@ function units(t) {
     if (c.ultT > 0) { const q = c.ultT; ctx.save(); ctx.strokeStyle = 'rgba(' + RGB[u.tier] + ',' + Math.min(1, q) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y + 10, CW * (0.3 + (1.2 - q) * 0.5), CH * (0.2 + (1.2 - q) * 0.35), 0, 0, 7); ctx.stroke(); ctx.restore(); }
     if (!HD.on) drawGroup(ctx, u, c.n, x, y - 4, { tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
     if (u.stack) pillText(ctx, c.tf ? 'SAND KING' : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
+    boostBadges(c, u, x, y, t);
     if (u.act && u.act.k === 'empower' && c.pw) pillText(ctx, 'Lv ' + c.pw, x + CW / 2 - 14, y - CH / 2 + 10, '#c084ff', 7.5, null, true);
     if (u.gl) pillText(ctx, 'Lv ' + ((c.pw || 0) + 1), x + CW / 2 - 14, y - CH / 2 + 10, (c.pw || 0) >= 9 ? '#7fd0ff' : '#bfe9ff', 7.5, null, true);
     if (u.act) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, cd = (c.actCd || 0) > 0; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); ctx.fillStyle = cd ? '#8a7a6a' : u.act.k === 'levelup' ? '#4fa8ff' : u.act.k === 'empower' ? '#c084ff' : '#ffb347'; rr(bx, by, bw * Math.min(1, u.act.k === 'levelup' ? ((c.pw || 0) + 1) / u.gl.max : u.act.k === 'empower' ? (c.pw || 0) / u.act.max : cd ? 1 - c.actCd / u.act.cd : u.act.free ? 1 : c.mana / 100), 3, 1.5); ctx.fill();

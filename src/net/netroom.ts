@@ -35,7 +35,8 @@ export const NETSRV = (() => {
     const b = base();
     if (!b) return (probe = Promise.resolve(false));
     const p: Promise<boolean> = Promise.race([
-      fetch(b + '/health', { cache: 'no-store' }).then(r => r.ok).catch(() => false),
+      // the server answers exactly 'ok'; other hosts may answer any path with the game page (200), which is not a server
+      fetch(b + '/health', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.trim() === 'ok').catch(() => false),
       new Promise<boolean>(r => setTimeout(() => r(false), 5000))
     ]);
     probe = p;

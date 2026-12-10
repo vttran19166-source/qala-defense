@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest';
+import { makeGame, UNITS } from '../../src/core/game';
+import { rng, idx, cell } from './helpers';
+
+const run = (g: any, s: number) => { for (let t = 0; t < s; t += 0.025) g.update(0.025); };
+
+describe('Mythic batch (Dec 2026)', () => {
+  it('Grand Chef earns gems from his kills', () => {
+    const g = makeGame(1, rng(4)); g.cells[1] = cell('chef', 1); g.cells[0] = cell('rifle', 3);
+    const gems0 = g.gems; let tips = 0; for (let t = 0; t < 400; t += 0.025) { g.update(0.025); tips += g.events.filter(e => e === 'tip').length; g.events.length = 0; }
+    expect(g.cells[1]!.kc).toBeGreaterThan(10);
+    expect(tips).toBeGreaterThan(0);
+    expect(g.gems).toBeGreaterThan(gems0);
+  });
+  it('Caravan Trader pays more each wave it stays, capped at 40', () => {
+    const with_ = makeGame(0, rng(5)), without = makeGame(0, rng(5));
+    with_.cells[8] = cell('caravan', 1); without.cells[8] = cell('rifle', 1); with_.cells[0] = without.cells[0] = cell('rifle', 3);
+    run(with_, 300); run(without, 300);
+    const waves = with_.cells[8]!.tw;
+    expect(waves).toBeGreaterThan(5);
+    let expected = 0; for (let w = 1; w <= waves; w++) expected += Math.min(40, 6 + 2 * (w - 1));
+    expect(with_.coins - without.coins).toBeGreaterThan(expected * 0.8);   // plus its own Lucky Deal coins, minus kills it didn't make
+  });
+  it('Rain Cloud speeds up only the 4 touching tiles', () => {
+    const g = makeGame(0, rng(6)); g.cells[7] = cell('spirit', 1); g.cells[8] = cell('xbow', 1); g.cells[1] = cell('xbow', 1); g.cells[9] = cell('xbow', 1);
+    run(g, 2);
+    expect(g.cells[8]!.ward).toBe(0.1); expect(g.cells[1]!.ward).toBe(0.1); expect(g.cells[9]!.ward).toBe(0);
+  });
+  it('Orbital Tower boosts Tech neighbours only', () => {
+    const g = makeGame(0, rng(7)); g.cells[7] = cell('sat', 1); g.cells[8] = cell('pc', 1); g.cells[6] = cell('xbow', 1);
+    run(g, 2);
+    expect(UNITS[g.cells[8]!.u].fam).toBe('tech');
+    expect(g.cells[8]!.techB).toBe(0.25); expect(g.cells[6]!.techB || 0).toBe(0);
+  });
+  it('Sun Archer tap: itself and neighbours attack 50% faster for 8s', () => {
+    const g = makeGame(0, rng(8)); g.cells[7] = cell('sunarch', 1); g.cells[8] = cell('xbow', 1); g.cells[10] = cell('xbow', 1);
+    const u = UNITS[idx('xbow')], before = g.cellRate(g.cells[8]!, u);
+    expect(g.canAct(7)).toBe(true); g.act(7);
+    expect(g.cellRate(g.cells[8]!, u)).toBeCloseTo(before * 1.5, 5);
+    expect(g.cells[10]!.hasteT || 0).toBe(0);
+    run(g, 9); expect(g.cellRate(g.cells[8]!, u)).toBeCloseTo(before, 5);
+  });
+  it('Ink Brute gets faster while it keeps attacking, up to +40%', () => {
+    const g = makeGame(0, rng(9)); g.cells[1] = cell('ink2', 1); g.cells[0] = cell('rifle', 1);
+    let top = 0, calmed = false;
+    for (let t = 0; t < 120; t += 0.025) { g.update(0.025); const fz = g.cells[1]!.fz || 0; if (fz > top) top = fz; if (top > 0 && fz === 0) calmed = true; }
+    expect(top).toBe(10);            // reaches the +40% cap
+    expect(calmed).toBe(true);       // and calms down between waves
+  });
+  it('Inkling reabsorb: +100 damage per hit for the Titan, Inkling gone', () => {
+    const g = makeGame(0, rng(10)); g.cells[1] = cell('ink3', 1); g.cells[2] = cell('inkling', 1);
+    expect(g.canAct(2)).toBe(true); g.act(2);
+    expect(g.cells[2]).toBeNull(); expect(g.cells[1]!.absorb).toBe(100); expect(g.cells[1]!.absorbed).toBe(1);
+    const solo = makeGame(0, rng(10)); solo.cells[3] = cell('inkling', 1);
+    expect(solo.canAct(3)).toBe(false);   // no Titan, nothing to flow back into
+  });
+  it('Mountain Breaker Landslide is 3x now', () => { expect(UNITS[idx('breaker')].ult!.m).toBe(3); });
+  it('Sun Dragon passive is not called a blessing', () => { expect(JSON.stringify(UNITS[idx('sundragon')].pas)).not.toMatch(/bless/i); });
+});

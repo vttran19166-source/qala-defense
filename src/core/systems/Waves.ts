@@ -9,6 +9,10 @@ export function createWaves(X: GameCtx) {
     g.wave++;
     g.waveT = 0;
     each(() => { g.coins += CFG.waveCoins + g.wave; if (g.wave % 5 === 0) g.gems += 1; });
+    // Caravan Trader's Trade Route: pays its owner more for every wave it has stayed on the board
+    g.cells.forEach((c, i) => { if (!c || !UNITS[c.u].pas || UNITS[c.u].pas!.k !== 'trade') return;
+      c.tw = (c.tw || 0) + 1; const pay = Math.min(40, 6 + 2 * (c.tw - 1));
+      X.withP(modOf(i), () => { g.coins += pay; }); const [x, y] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + pay + ' coins', u: 'caravan', x, y: y - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); });
     if (isBoss(L, g.wave)) {
       const hp = hpFor(g.wave) * (CFG.bossMult + g.wave * 0.08) * (L.bossX || 1);
       { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: 0, hp, max: hp, boss: true, spd: 38 * L.spd * (rock ? 0.75 : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0 }); }

@@ -11,7 +11,9 @@ export function createUpgrades(X: GameCtx) {
   g.canAct = i => withP(modOf(i), () => { const c = g.cells[i]; if (!c || g.over || g.breakT) return false; const A = UNITS[c.u].act; if (!A) return false;
     if (A.k === 'empower') return (c.pw || 0) < A.max && g.gems >= empCost(c, A);
     if (A.k === 'levelup') { const gl = UNITS[c.u].gl; return (c.pw || 0) < gl!.max - 1 && g.gems >= gl!.cost; }
-    if ((c.actCd || 0) > 0 || (!A.free && c.mana < 100)) return false; return A.k !== 'spawn' || X.zoneHasEmpty(); });
+    if ((c.actCd || 0) > 0 || (!A.free && c.mana < 100)) return false;
+    if (A.k === 'reabsorb') return g.cells.some((d, j) => d && inZone(j) && UNITS[d.u].id === 'ink3');
+    return A.k !== 'spawn' || X.zoneHasEmpty(); });
   g.act = i => withP(modOf(i), () => {
     if (!g.canAct(i)) return -1;
     const c = g.cells[i], u = UNITS[c!.u], A = u.act, [cx, cy] = cellCenter(i);
@@ -29,6 +31,20 @@ export function createUpgrades(X: GameCtx) {
       return i;
     }
     if (!A!.free) c!.mana = 0; c!.actCd = A!.cd;
+    if (A!.k === 'haste') {   // Sunrise Call: itself and the 4 touching tiles attack faster for a while
+      for (const j of [i].concat(X.neigh(i))) { const d = g.cells[j]; if (d && inZone(j)) { d.hasteT = A!.t; d.hasteV = A!.v; } }
+      g.fx.push({ k: 'ulttxt', n: A!.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color }); g.flash = Math.max(g.flash, 0.15);
+      return i;
+    }
+    if (A!.k === 'reabsorb') {   // the Inkling flows back into the nearest Ink Titan: +v damage per hit for the battle
+      let best = -1, bd = 1e9;
+      g.cells.forEach((d, j) => { if (d && inZone(j) && UNITS[d.u].id === 'ink3') { const [x, y] = cellCenter(j), dd = (x - cx) ** 2 + (y - cy) ** 2; if (dd < bd) { bd = dd; best = j; } } });
+      const T = g.cells[best]!; T.absorb = (T.absorb || 0) + A!.v; T.absorbed = (T.absorbed || 0) + 1;
+      g.cells[i] = null;
+      const [x2, y2] = cellCenter(best); g.fx.push({ k: 'inkspawn', x1: cx, y1: cy, x2, y2, t: 0.8, d: 0.8 });
+      g.fx.push({ k: 'ulttxt', n: '+' + A!.v + ' damage', u: 'ink3', x: x2, y: y2 - 34, t: 1.4, d: 1.4, c: '#c9a6ff' }); g.events.push('absorb:' + best);
+      return best;
+    }
     if (A!.free) {
       const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0);
       if (A!.k === 'dive') for (const e of live) { if (!e.boss) e.d = Math.max(0, e.d - A!.push); X.slowE(e, A!.f, A!.t); }

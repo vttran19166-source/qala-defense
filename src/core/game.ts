@@ -98,6 +98,8 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       const uq = UNITS[c.u].quick;
       if (uq) { c.qs = (c.qs == null ? uq.every : c.qs) - dt; if (c.qs <= 0) { c.qs += uq.every; c.qsT = uq.dur; const [qx, qy] = cellCenter(i); g.fx.push({ k: 'sptxt', n: uq.n, u: UNITS[c.u].id, x: qx, y: qy - 30, t: 1, d: 1, c: '#7cff9b' }); } if (c.qsT > 0) c.qsT -= dt; }
       if (c.atkT > 0) c.atkT -= dt;
+      if (c.hasteT > 0) c.hasteT -= dt;
+      if (c.fzT > 0) { c.fzT -= dt; if (c.fzT <= 0) c.fz = 0; }   // Ink Frenzy calms down
       if (c.sp > 0) c.sp -= dt;
       c.cd -= dt;
       const u = UNITS[c.u], op = cp, om = curM; cp = curM = modOf(i);

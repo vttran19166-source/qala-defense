@@ -28,12 +28,15 @@ export function createStats(X: GameCtx) {
     if (g.cells.some(c => c && c.tf)) A.all += 0.05;
     g.cells.forEach((c, i) => { if (c) c.mid = isMid(i); });
     g.cells.forEach((c, i) => { if (!c) return; c.ward = X.neigh(i).some(j => g.cells[j] && UNITS[g.cells[j].u].pas && UNITS[g.cells[j].u].pas!.k === 'auraspd') ? 0.1 : 0; });
+    // Orbital Tower signal boost: Tech defenders on the 4 tiles touching it
+    const hasX = (q: any, k: string) => !!q && !!q.x && q.x.some((p: any) => p.k === k);
+    g.cells.forEach((c, i) => { if (!c) return; c.techB = UNITS[c.u].fam === 'tech' ? X.neigh(i).reduce((m, j) => { const q = g.cells[j] && UNITS[g.cells[j]!.u].pas; return hasX(q, 'ntech') ? Math.max(m, q!.x.find((p: any) => p.k === 'ntech').v) : m; }, 0) : 0; });
     g.cells.forEach((c, i) => { if (!c) return; c.rally = X.neigh(i).reduce((m, j) => { const q = g.cells[j] && UNITS[g.cells[j].u].pas; return q && q.k === 'aura' ? Math.max(m, q.v) : m; }, 0); });
     g.aura = A;
   }
   g.buffV = () => g.buffs.reduce((a, b) => a + b.v, 0);
-  g.cellMult = (c, u) => g.unitMult(u) * (u.stack ? (1 + u.stack.per! * Math.min(c.st || 0, u.stack.n)) * (c.tf ? u.stack.tf : 1) : 1) * (u.gl ? u.gl.mul[Math.min(u.gl.max - 1, c.pw || 0)] : 1 + 0.3 * (c.pw || 0)) * (1 + (c.mid ? 0.1 : 0) + (c.rally || 0) + (g.aura.fam[u.fam] || 0) + g.aura.all + g.buffV() + (u.swords ? SWORDS[c.sword || 0].dmg : 0));
-  g.cellRate = (c, u) => u.rate * c.n * (1 + (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0) + (u.quick && c.qsT > 0 ? u.quick.v : 0));
+  g.cellMult = (c, u) => g.unitMult(u) * (u.stack ? (1 + u.stack.per! * Math.min(c.st || 0, u.stack.n)) * (c.tf ? u.stack.tf : 1) : 1) * (u.gl ? u.gl.mul[Math.min(u.gl.max - 1, c.pw || 0)] : 1 + 0.3 * (c.pw || 0)) * (1 + (c.mid ? 0.1 : 0) + (c.rally || 0) + (c.techB || 0) + (g.aura.fam[u.fam] || 0) + g.aura.all + g.buffV() + (u.swords ? SWORDS[c.sword || 0].dmg : 0));
+  g.cellRate = (c, u) => u.rate * c.n * (1 + (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0) + (u.quick && c.qsT > 0 ? u.quick.v : 0) + (c.hasteT > 0 ? c.hasteV : 0) + (u.frenzy ? (c.fz || 0) * u.frenzy.per : 0));
   g.cellInfo = i => withP(modOf(i), () => g.cellInfo0(i));
   g.cellInfo0 = i => { const c = g.cells[i]; if (!c) return null; const u = UNITS[c.u], m = g.cellMult(c, u), dmg = u.dmg * m, rate = g.cellRate(c, u);
     const targets = u.chain ? u.chain * 0.6 : u.splash ? 2 : 1;
