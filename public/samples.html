@@ -24,7 +24,7 @@ for (const [id, n, d] of S) {
 (async () => { for (const [id, k] of jobs) {   // one at a time
   const el = document.getElementById(id + k); el.textContent = 'making the picture…';
   try { const r = await fetch('/api/art/sample/' + id + '/' + k);
-    if (!r.ok) { const d = await r.json().catch(() => ({})); el.textContent = d.error || ('Error ' + r.status); continue; }
+    if (!r.ok || (r.headers.get('content-type') || '').includes('json')) { const d = await r.json().catch(() => ({})); el.textContent = d.error || ('Error ' + r.status); continue; }
     const b = await r.blob(); const im = new Image(); im.src = URL.createObjectURL(b); im.alt = id; el.textContent = ''; el.appendChild(im);
   } catch (e) { el.textContent = 'No connection'; }
 } })();

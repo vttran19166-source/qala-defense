@@ -61,7 +61,7 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
   if (path === 'list' && req.method === 'GET') return store.fetch(new Request('https://art/list'));
   const m = /^img\/([a-z0-9_]{2,24})\/(\d{1,16})$/.exec(path);
   if (m && req.method === 'GET') return store.fetch(new Request('https://art/img/' + m[1] + '/' + m[2]));
-  if (path === 'status' && req.method === 'GET') return json({ ok: true, ai: !!env.AI, model: MODEL });
+  if (path === 'status' && req.method === 'GET') return json({ ok: true, ai: !!env.AI, model: MODEL, samples: await (await store.fetch(new Request('https://art/sample-info'))).json() });
   const sm = /^sample\/([a-z]{2,16})\/([12])$/.exec(path);
   if (sm && req.method === 'GET') {
     const id = sm[1], k = sm[2]; if (!SAMPLES[id]) return err('Unknown sample', 404);
@@ -78,7 +78,7 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
       if (!image) return json({ ok: false, error: 'The picture model gave no picture', keys: out ? Object.keys(out).slice(0, 8) : [] });
       await store.fetch(new Request('https://art/sample-put/' + id + '/' + k, { method: 'POST', body: JSON.stringify({ image }) }));
       return new Response(b64ToBytes(image), { headers: { 'content-type': sniff(image), 'cache-control': 'public, max-age=3600' } });
-    } catch (e: any) { return json({ ok: false, error: 'Picture model error: ' + String(e && e.message || e).slice(0, 400) }); }   // 200 so the samples page shows the reason
+    } catch (e: any) { const m = 'Picture model error: ' + String(e && e.message || e).slice(0, 400); await store.fetch(new Request('https://art/sample-err', { method: 'POST', body: JSON.stringify({ m }) })); return json({ ok: false, error: m }); }   // 200 so the samples page shows the reason
   }
   // everything else needs a signed-in account
   const who = await whoIs(req, env);
@@ -129,6 +129,8 @@ export class ArtStore extends DurableObject<ArtEnv> {
       return b ? new Response(b64ToBytes(b), { headers: { 'content-type': sniff(b), 'cache-control': 'public, max-age=3600' } }) : new Response('Not made yet', { status: 404 });
     }
     if (op.startsWith('sample-put/')) { const d: any = await req.json().catch(() => ({})); if (typeof d.image === 'string' && d.image.length < 4_000_000) await this.put('sample:' + op.slice(11), d.image); return json({ ok: true }); }
+    if (op === 'sample-info') { const keys = [...(await this.ctx.storage.list({ prefix: 'sample:' })).keys()]; return json({ made: keys, used: await this.get('samples'), lastError: await this.get('sampleErr') }); }
+    if (op === 'sample-err') { const d: any = await req.json().catch(() => ({})); await this.put('sampleErr', String(d.m || '').slice(0, 500)); return json({ ok: true }); }
     if (op === 'sample-ok') {
       const day = new Date().toISOString().slice(0, 10), u = (await this.get<{ day: string; n: number }>('samples')) || { day, n: 0 };
       const n = u.day === day ? u.n : 0; if (n >= 8) return err('No more sample pictures today', 429);
