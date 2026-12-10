@@ -305,18 +305,16 @@ function renderArmory() {
       .concat([{ h: `<h3 class="tierh myh">Easy Mythics</h3><p class="myp">No Legendary needed. Supports: stronger than Legendaries, and each buffs the whole team or weakens the raiders.</p>`, ids: RECIPES.filter(r => r.easy).map(r => r.m) },
         { h: `<h3 class="tierh myh">Grand Mythics</h3><p class="myp">Need a Legendary. Every recipe mixes three different families. Star Astronomer and Grand Chef open after Oasis Gate.</p>`, ids: RECIPES.filter(r => !r.easy && !r.grow && r.m !== 'keeper').map(r => r.m) },
         { h: `<h3 class="tierh myh">Special Mythics</h3><p class="myp">Their own rules: the living ink grows when you merge it, the Sword Keeper draws random swords.</p>`, ids: ['ink1', 'keeper'] }]);
+    // compact tile: picture, name, level and one small button; tapping it opens the full details
     const card = id => { const i = UIDX(id), u = UNITS[i];
       const T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
-      const pips = Array.from({ length: 10 }, (_, k) => `<i class="${has && k < lv ? 'on' : ''}"></i>`).join('');
-      const rec = recOf(u.id), slots = ['sp'].concat(u.pas && u.pas.k ? ['pas'] : [], u.ult ? ['ult'] : [], u.act ? ['act'] : []);
       let btn;
       if (!has) {
         const g = gateOf(u), pv = prevInFam(u);
-        btn = !cleared(g) ? `<button class="gate" disabled>Clear ${LEVELS[g].name} to unlock</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars</button>`;
-      } else { btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'Max level' : 'Level up · ' + cost + ' stars'}</button>`;
-        if (isGemBuy(u) && !STARTER.includes(u.id) && prog.giftM !== u.id) { const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id], wait = refundLeft(); btn += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + back + (gem ? ' orbs' : ' stars') + ' back'}</button>`; } }
-      return `<div class="uc ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}">${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><div><b>${u.name}</b><small>${T.name} · ${dtTag(u)}${ccTag(u)} · ${has ? 'Lv ' + lv + '/10' : 'Not owned'}</small></div><div class="lvb">${pips}</div><div class="ics">${slots.map(s => `<img src="${iconURL(u.id, s)}" alt="">`).join('')}<button class="more" data-det="${i}">Details ›</button></div>${btn}</div>`; };
-    $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
+        btn = !cleared(g) ? `<button class="gate" disabled title="Clear ${LEVELS[g].name} to unlock">${LEVELS[g].name}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>${GPRICE[u.id]} ●</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>${PRICE[u.id]} ★</button>`;
+      } else btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : '▲ ' + cost + ' ★'}</button>`;
+      return `<div class="ut ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}" title="${u.name}">${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><b>${u.name}</b><small>${has ? 'Lv ' + lv : T.name}</small>${btn}</div>`; };
+$('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
     for (const c of $('ulist').querySelectorAll('canvas')) {
       const g2 = c.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0);
       drawUnit(g2, UNITS[+c.dataset.u], 32, 66, UNITS[+c.dataset.u].tier === MYTH ? 0.95 : UNITS[+c.dataset.u].tier >= 4 ? 1.15 : 1.35, { t: 0, ang: 0, a: 0 });
@@ -329,6 +327,17 @@ function renderArmory() {
       return `<div class="node ${lock ? 'lock' : ''} ${lv >= n.max ? 'max' : ''}"><b>${n.name}</b><small>${n.d}</small><div class="pips">${pips}</div><button data-pk="${bi}.${k}" ${lv >= n.max || lock || prog.stars < cost ? 'disabled' : ''}>${btn}</button></div>`;
     }).join('')}</div>`).join('');
   }
+}
+// the full action buttons (level up / buy / refund / why it's locked), shown in the details panel
+function unitBtns(u, i) {
+  const has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
+  if (!has) {
+    const g = gateOf(u), pv = prevInFam(u);
+    return !cleared(g) ? `<button class="gate" disabled>Clear ${LEVELS[g].name} to unlock</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars${prog.stars < PRICE[u.id] ? ' (you have ' + prog.stars + ')' : ''}</button>`;
+  }
+  let b = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'Max level' : 'Level up to ' + (lv + 1) + ' · ' + cost + ' stars'}</button>`;
+  if (isGemBuy(u) && !STARTER.includes(u.id) && prog.giftM !== u.id) { const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id], wait = refundLeft(); b += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + back + (gem ? ' orbs' : ' stars') + ' back'}</button>`; }
+  return b;
 }
 function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = RECIPES.filter(r => r.need.includes(u.id));
@@ -346,14 +355,15 @@ function unitDetail(i) {
   if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * (1 + CFG.lvPct * (lv - 1)))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
   if (rec) h += `<div class="row"><div><b style="color:#ffb070">Recipe</b> ${mini(rec.need)}</div></div>`;
   if (uses.length) h += `<div class="row"><div><b style="color:#ffb070">Mythics</b> ${mini(uses.map(r => r.m))}</div></div>`;
-  $('udB').innerHTML = h; $('udet').classList.add('on');
+  h += '<div class="uda">' + unitBtns(u, i) + '</div>';
+  $('udB').innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
   const g2 = $('udP').getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); drawUnit(g2, u, 42, 84, u.tier === MYTH ? 1.25 : 1.6, { t: 0, ang: 0, a: 0 });
   for (const c of $('udB').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], 0.85);
 }
 $('udX').onclick = () => $('udet').classList.remove('on');
 $('udet').addEventListener('click', e => { if (e.target === $('udet')) $('udet').classList.remove('on'); });
-$('ulist').addEventListener('click', e => {
-  if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) { const d = e.target.closest('[data-det]'); if (d) { unitDetail(+d.dataset.det); return; } }
+function armAct(e) {
+  if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) { const d = e.target.closest('#ulist [data-det]'); if (d) { unitDetail(+d.dataset.det); return; } }
   const rb = e.target.closest('button[data-rf]');
   if (rb) { const u = UNITS[+rb.dataset.rf]; if (!owned(u.id) || !isGemBuy(u) || STARTER.includes(u.id) || prog.giftM === u.id || refundLeft()) return; const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id];
     if (!confirmRefund(u, back)) return; prog.own = prog.own.filter(x => x !== u.id); delete prog.paid[u.id]; if (gem) prog.gems += back; else prog.stars += back; prog.refundAt = Date.now(); save(); renderArmory(); toast(u.name + ' refunded · +' + back + (gem ? ' orbs' : ' stars')); return; }
@@ -364,7 +374,9 @@ $('ulist').addEventListener('click', e => {
   const u = UNITS[+b.dataset.up], lv = ulvl(u), cost = upCostStars(u, lv);
   if (!owned(u.id) || lv >= 10 || prog.stars < cost) return;
   prog.stars -= cost; prog.lv[u.id] = lv + 1; save(); renderArmory();
-});
+}
+$('ulist').addEventListener('click', armAct);
+$('udB').addEventListener('click', e => { if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) return; armAct(e); if ($('udet').classList.contains('on')) unitDetail(+$('udet').dataset.i); });
 $('tree').addEventListener('click', e => {
   const b = e.target.closest('button[data-pk]'); if (!b) return;
   const [bi, k] = b.dataset.pk.split('.').map(Number), n = TREE[bi].nodes[k], lv = prog.pk[n.k] || 0, cost = n.c * (lv + 1);

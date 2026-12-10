@@ -551,6 +551,29 @@ details li{margin:4px 0}
 #bMyth,#bRoul,#bMyth.rdy{background-repeat:no-repeat;background-position:50% 7px,0 0;background-size:36px 36px,auto}
 #roul .shx small{display:block;margin-right:64px}
 .uc button[data-buy]:disabled{background:#4a2f6b;color:#efe2ff}
+/* compact Armory grid: small tiles, details on tap */
+#ulist{grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:5px}
+.tierh{font-size:17px;margin:6px 0 -2px}.myp{font-size:11.5px;margin:-2px 0 2px;line-height:1.3}
+#armory .card>p,#gTrade{font-size:12px;padding:4px 8px;margin:4px 0}
+.ut{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 22%,#0b3a45),#0b3a45 60%);border:2px solid var(--tc);border-radius:12px;padding:4px 3px 5px;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.35);text-align:center}
+.ut:active{transform:translateY(1px)}
+.ut.locked{border-color:color-mix(in srgb,var(--tc) 45%,transparent);background:#0b3a45}
+.ut canvas{width:50px;height:56px}
+.ut.locked canvas{filter:saturate(.55) brightness(.92);opacity:.85}
+.ut b{font:12.5px/1 Lalezar,serif;color:var(--tc);width:100%;min-height:25px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ut small{font-size:10.5px;color:var(--mut);line-height:1.1}
+.ut .lkb{left:4px;top:4px;width:18px;height:18px;background-size:12px}
+.ut button{width:100%;min-height:24px;margin-top:3px;border-radius:7px;border:2px solid var(--ol);background:var(--acc);color:#fff;font:700 11.5px/1 Rubik,sans-serif;padding:2px 3px;box-shadow:0 2px 0 var(--ol);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ut button[data-buy]{background:#6b2fa0}
+.ut button:disabled{background:#5a3e2b;color:#f6e3b8;box-shadow:0 2px 0 var(--ol)}
+.ut button[data-buy]:disabled{background:#4a2f6b;color:#efe2ff}
+.ut button.gate:disabled{background:#1d3a42;color:#d9ecef;font-weight:600;padding-left:16px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='11' width='14' height='10' rx='2' fill='%23f0d39b'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3' fill='none' stroke='%23f0d39b' stroke-width='2.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:4px 50%;background-size:11px}
+.uda{display:grid;gap:6px;margin-top:8px}
+.uda button{min-height:42px;border-radius:10px;border:2.5px solid var(--ol);background:var(--acc);color:#fff;font:17px/1 Lalezar,serif;box-shadow:inset 0 2px 0 rgba(255,255,255,.3),0 3px 0 var(--ol)}
+.uda button[data-buy]{background:#6b2fa0}.uda button.rf{background:#3d2a63;font-size:14px}
+.uda button:disabled{background:#5a3e2b;color:#f6e3b8}
+.uda button[data-buy]:disabled{background:#4a2f6b;color:#efe2ff}
+.uda button.gate:disabled{background:#1d3a42;color:#d9ecef}
 .uc button.more{border:0;box-shadow:none;font:700 11.5px Rubik,sans-serif;text-shadow:none;color:var(--sand);background:none;min-height:0;margin:0}
 .uc button.rf{font-size:14px}
 .uc button.gate::before{content:'';width:16px;height:16px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='11' width='14' height='10' rx='2' fill='%23f0d39b'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3' fill='none' stroke='%23f0d39b' stroke-width='2.5'/%3E%3C/svg%3E") center/contain no-repeat}
