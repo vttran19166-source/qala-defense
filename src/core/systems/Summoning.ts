@@ -7,9 +7,11 @@ import { rsMods } from '../redsands';
 
 export function createSummoning(X: GameCtx) {
   const { P, g, inZone, owns, rnd, withP } = X;
+  /** Mythics (tier 5 and up) and growing/summoning units never stack: each takes a whole tile on its own */
+  const isSolo = (u: number) => !!UNITS[u] && (UNITS[u].tier >= 5 || !!UNITS[u].grow || !!UNITS[u].summon || !!UNITS[u].swords);
   /** put one unit (index into UNITS) on the board: onto a matching stack, else an empty tile; returns the tile or -1 */
   function placeUnit(u: number) {
-    const solo = UNITS[u] && (UNITS[u].grow || UNITS[u].summon || UNITS[u].swords);
+    const solo = isSolo(u);
     let i = solo ? -1 : g.cells.findIndex((c, j) => inZone(j) && c && c.u === u && c.n < 3);
     if (i < 0) i = g.cells.findIndex((c, j) => inZone(j) && !c);
     if (i < 0) return -1;
@@ -22,7 +24,7 @@ export function createSummoning(X: GameCtx) {
     while (!list.length && t > 0) { t--; list = UNITS.filter(u => u.tier === t && owns(u.id)); }
     return UNITS.indexOf(list[Math.floor(rnd() * list.length)]);
   }
-  const hasRoom = (u: number) => g.cells.some((c, j) => inZone(j) && (!c || (c.u === u && c.n < 3)));
+  const hasRoom = (u: number) => g.cells.some((c, j) => inZone(j) && (!c || (!isSolo(u) && c.u === u && c.n < 3)));
   const zoneHasEmpty = () => g.cells.some((c, j) => inZone(j) && !c);
   g.odds = (p) => withP(p == null ? X.cp : p, () => { const o = CFG.luckOdds[g.rl].slice(), s = Math.min(P('odds'), o[0] - 0.3); o[0] -= s; o[2] += s * 0.75; o[3] += s * 0.2; o[4] += s * 0.05; return o; });
   g.rlCost = (p) => withP(p == null ? X.cp : p, () => CFG.luckCost[g.rl]);
