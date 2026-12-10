@@ -9,6 +9,23 @@ const TAU = Math.PI * 2;
 const lg = (c, x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((s, k) => g.addColorStop(k / (stops.length - 1), s)); return g; };
 const RAINBOW = ['#ff5a7a', '#ffb347', '#fff36a', '#6dffb0', '#5ad7ff', '#7a8cff', '#d27aff'];
 
+// a sword stuck in the ground: the blade rises from the ground (gx, gy), hilt on top, glowing in its colour
+const SWORD_COLS = [['#e9eef2', '#a7b0b8'], ['#d4ecff', '#2b8fd6'], ['#ead6ff', '#a259e6'], ['#fff3c4', '#f2b705']];
+function plantedSword(c, gx, gy, len, tilt, k, t) {
+  const [hi, col] = SWORD_COLS[k % 4], glow = 0.55 + 0.45 * Math.sin(t * 3 + k * 1.7);
+  c.save(); c.translate(gx, gy); c.rotate(tilt); c.scale(1.25, 1.25);
+  c.shadowColor = col; c.shadowBlur = 10 * glow;
+  c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(-2.2, -len); c.lineTo(2.2, -len); c.lineTo(2.4, 0); c.closePath();
+  c.fillStyle = lg(c, -2.4, 0, 2.4, 0, [col, hi, col]); c.fill(); c.shadowBlur = 0;
+  c.strokeStyle = 'rgba(40,30,40,.55)'; c.lineWidth = 0.7; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-0.6, -2); c.lineTo(-0.6, -len + 2); c.stroke();
+  c.fillStyle = k === 3 ? '#f2c14e' : '#c9a227'; c.beginPath(); c.roundRect(-7, -len - 2.6, 14, 2.8, 1.2); c.fill(); c.strokeStyle = '#6b4a1e'; c.lineWidth = 0.6; c.stroke();
+  c.fillStyle = '#5a3a24'; c.fillRect(-1.5, -len - 9.5, 3, 7);
+  c.fillStyle = col; c.beginPath(); c.arc(0, -len - 11, 2.2, 0, TAU); c.fill(); c.strokeStyle = '#3a2a20'; c.lineWidth = 0.5; c.stroke();
+  c.fillStyle = 'rgba(80,55,30,.35)'; c.beginPath(); c.ellipse(0, 1, 5, 1.6, 0, 0, TAU); c.fill();   // the crack where it stands
+  c.restore();
+}
+
 // ---------- new parts per form (local units: body centre at 0,0; feet near +34; head top near -62) ----------
 const PARTS = {
   // Prism Crystal Dragon: prism wing panels and refraction rays behind, orbiting prism shards in front
@@ -51,8 +68,11 @@ const PARTS = {
         c.beginPath(); c.moveTo(0, -w); c.bezierCurveTo(L * 0.45, -w * 1.1, L * 0.8, -w * 0.3 + Math.sin(t * 7 + ph) * 3, L, 0); c.bezierCurveTo(L * 0.8, w * 0.3, L * 0.45, w * 1.1, 0, w); c.closePath();
         c.fillStyle = lg(c, 0, 0, L, 0, cols); c.fill(); c.restore();
       };
-      for (const [layer, len, w, cols] of [[0, 96, 15, ['#c0392b', '#e4572e', 'rgba(228,87,46,0)']], [1, 78, 11, ['#ff8a1f', '#ffb347', 'rgba(255,179,71,0)']], [2, 58, 8, ['#ffe08a', '#fff3c4', 'rgba(255,243,196,0)']]])
+      for (const [layer, len, w, cols] of [[0, 74, 13, ['#c0392b', '#e4572e', 'rgba(228,87,46,0)']], [1, 60, 10, ['#ff8a1f', '#ffb347', 'rgba(255,179,71,0)']], [2, 44, 7, ['#ffe08a', '#fff3c4', 'rgba(255,243,196,0)']]])
         for (let j = 0; j < 11; j++) { const a = Math.PI * 0.7 + j * (Math.PI * 1.6) / 10; tongue(a, len * (j % 2 ? 0.85 : 1), w, cols, j * 1.7 + layer); }
+      // his sword collection stuck in the ground behind him: Iron, Frost, Storm, Sun, and more
+      [[-62, 52, 48, -0.2, 1], [-40, 46, 58, -0.09, 2], [40, 46, 58, 0.09, 0], [62, 52, 48, 0.22, 3], [-21, 42, 50, -0.04, 0], [21, 42, 50, 0.05, 1]]
+        .forEach(([x, y, l, r, k], j) => plantedSword(c, x, y, l, r, k, t + j));
     },
     front(c, t) {
       const glow = 0.6 + 0.4 * Math.sin(t * 4);
@@ -65,6 +85,8 @@ const PARTS = {
       c.fillStyle = '#7a3a1e'; c.fillRect(-12, -2, 12, 4); c.fillStyle = '#f2c14e'; c.beginPath(); c.arc(-13, 0, 2.6, 0, TAU); c.fill();
       for (let k = 0; k < 6; k++) { const q = (t * 2 + k / 6) % 1, x = 8 + k * 9; c.fillStyle = `rgba(255,${150 + q * 80 | 0},60,${0.9 - q * 0.9})`; c.beginPath(); c.arc(x + q * 2, -4 - q * 8, 2.2 * (1 - q) + 0.5, 0, TAU); c.fill(); }
       c.restore();
+      // two more swords planted in front, at his feet
+      plantedSword(c, -48, 64, 42, -0.24, 3, t + 7); plantedSword(c, 50, 66, 40, 0.26, 2, t + 9);
     },
   },
   // Ink Kraken: six waving tentacles behind, orbiting ink drops in front
