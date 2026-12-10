@@ -156,6 +156,8 @@ export function createCombat(X: GameCtx) {
       case 'inkgeyser': { for (const e of X.near(tx, ty, U.r)) { hit(e, dmg * U.m, u); slowE(e, 0.5, 3); } g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, t: 0.8, d: 0.8, c: '#3b2a5c' }); g.fx.push({ k: 'ult_inferno', x: tx, y: ty, x0: cx, y0: cy, r: U.r * 0.7, t: 1, d: 1 }); g.shake = 0.4; break; }
       case 'bazaar': { g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.coins += 30; g.fx.push({ k: 'coins', x: cx, y: cy, t: 1.2, d: 1.2, n: 10 }); g.flash = Math.max(g.flash, 0.2); break; }
       case 'inferno': { for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_inferno', x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.2, d: 1.2 }); break; }
+      case 'tribreath': for (const e of X.live()) { hit(e, dmg * U.m, u, 1); slowE(e, 0.5, 3); e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * 0.5); e.burnT = 3; }
+        g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.8; g.flash = 0.6; break;
       case 'nova': for (const e of X.live()) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.7; g.flash = 0.6; break;
       default: if (EXT.ults[U.k]) EXT.ults[U.k]({ g, u, c, U, dmg, cx, cy, tx, ty, best, near: X.near, hit, area, live: X.live, pathPos, rnd });
     }
@@ -183,6 +185,8 @@ export function createCombat(X: GameCtx) {
   const swordUnit = (u: Unit, k: number) => SWU[k] || (SWU[k] = Object.assign({}, u, SWORDS[k].slow ? { slow: SWORDS[k].slow } : {}, SWORDS[k].splash ? { splash: SWORDS[k].splash } : {}, SWORDS[k].burn ? { burn: SWORDS[k].burn } : {}));
   const MIDU: Record<string, Unit> = {};
   const midUnit = (u: Unit) => MIDU[u.id + (u.slow ? 's' : '') + (u.splash || '')] || (MIDU[u.id + (u.slow ? 's' : '') + (u.splash || '')] = Object.assign({}, u, { range: Math.round(u.range * 1.3) }));
+  const HEAD_ICE = { id: 'jewel', tier: 5, proj: 'icebreath', dt: 'b', dmg: 0, rate: 1, range: 0 } as unknown as Unit;
+  const HEAD_STORM = { id: 'stormdrg', tier: 5, proj: 'zap', dt: 's', stun: [0.15, 0.6], dmg: 0, rate: 1, range: 0 } as unknown as Unit;
   function fire(c: Cell, i: number) {
     const u0 = UNITS[c.u], u1 = u0.swords ? swordUnit(u0, c.sword || 0) : u0.stack && c.tf ? u0.tfU! : u0.gl ? u0.glU![glStage(c.pw)] : u0, u = isMid(i) ? midUnit(u1) : u1;
     const [cx, cy] = cellCenter(i);
@@ -213,6 +217,11 @@ export function createCombat(X: GameCtx) {
     } else if (u.chain) {
       hit(best, dmg, u); chain(best, u.chain, dmg, 0.85, u, u.id === 'clock' || u.id === 'astro' ? '#f2b705' : '#bfe9ff');
     } else hit(best, dmg, u);
+    if (u.heads) {   // Tri-Crown Dragon: the crystal and storm heads pick their own targets
+      const others = X.near(cx, cy, u.range).filter(e => e !== best).sort((a, b) => b.d - a.d), e2 = others[0] || best, e3 = others[1] || others[0] || best;
+      shot(HEAD_ICE, cx, cy, e2, false); hit(e2, dmg * 0.8, HEAD_ICE); slowE(e2, 0.6, 1.5);
+      shot(HEAD_STORM, cx, cy, e3, false); hit(e3, dmg * 0.8, HEAD_STORM); chain(e3, 3, dmg * 0.6, 0.85, HEAD_STORM, '#ffe14d');
+    }
     if (rnd() < g.spChance(u)) special(u, c, cx, cy, best, dmg);
     if (u.act && !u.act.free && u.act.g) c.mana = Math.min(100, c.mana + u.act.g * (1 + P('gauge') + (g.aura.gauge || 0)));
     if (u.ult) { c.mana += u.ult.g * (ulv(u) >= 10 ? 1.25 : 1) * (1 + P('gauge') + (g.aura.gauge || 0)); if (c.mana >= 100) { c.mana = 0; const nc = g.casts.length; ultimate(u, c, cx, cy, best, u.dmg * g.cellMult(c, u)); for (let k = nc; k < g.casts.length; k++) { g.casts[k].p = X.cp; g.casts[k].m = X.curM; } } }

@@ -20,8 +20,8 @@ export function createSummoning(X: GameCtx) {
     return i;
   }
   function randomOfTier(t: number) {
-    let list = UNITS.filter(u => u.tier === t && owns(u.id));
-    while (!list.length && t > 0) { t--; list = UNITS.filter(u => u.tier === t && owns(u.id)); }
+    let list = UNITS.filter(u => u.tier === t && !u.team && owns(u.id));
+    while (!list.length && t > 0) { t--; list = UNITS.filter(u => u.tier === t && !u.team && owns(u.id)); }
     return UNITS.indexOf(list[Math.floor(rnd() * list.length)]);
   }
   const hasRoom = (u: number) => g.cells.some((c, j) => inZone(j) && (!c || (!isSolo(u) && !X.busy(c) && c.u === u && c.n < 3)));
@@ -54,7 +54,7 @@ export function createSummoning(X: GameCtx) {
   });
   // strategy break every 20 waves: 4 minutes, enemies frozen. After waves 20, 40 and 60 each player picks a rarity once.
   g.pickOpts = () => g.breakT > 0 ? CFG.picks[g.breakAt] || null : null;
-  g.pickPool = t => UNITS.map((u, i) => i).filter(i => UNITS[i].tier === t && !UNITS[i].summon && owns(UNITS[i].id));
+  g.pickPool = t => UNITS.map((u, i) => i).filter(i => UNITS[i].tier === t && !UNITS[i].summon && !UNITS[i].team && !UNITS[i].lbOf && owns(UNITS[i].id));
   g.canPick = (k, p) => withP(p == null ? X.cp : p, () => { const o = g.pickOpts(); return !!(o && o[k] && !g.picked[X.cp] && !g.over && zoneHasEmpty() && g.pickPool(o[k][0]).length); });
   g.pick = (k, p, uid) => withP(p == null ? X.cp : p, () => {
     if (!g.canPick(k)) return -1;

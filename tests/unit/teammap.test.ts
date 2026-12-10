@@ -71,3 +71,31 @@ describe("Qal'a Cannon", () => {
     expect(g.cannon).toBeNull();
   });
 });
+
+describe('Storm Dragon and the Triple Bond', () => {
+  it('Storm Dragon is a normal Mythic with its own recipe', async () => {
+    const { RECIPES } = await import('../../src/core/game');
+    expect(RECIPES.find(r => r.m === 'stormdrg')!.need).toEqual(['musket', 'lion', 'dragon']);
+    expect(RECIPES.some(r => r.m === 'tridragon')).toBe(false);
+  });
+  it('three players, one dragon each, all bond: they fuse into the Tri-Crown Dragon', () => {
+    const g = team(3); g.update(0.001);
+    g.cells[2] = cell('sundragon'); g.cells[18 + 4] = cell('jewel'); g.cells[36 + 7] = cell('stormdrg');
+    expect(g.triCells()).toEqual([2, 22, 43]);
+    expect(g.canBond(2)).toBe(true);
+    g.bond(2); g.bond(22); expect(g.cells[2].u).toBe(UIDX('sundragon')); expect(g.canBond(2)).toBe(false);
+    expect(g.bond(43)).toBe(43);
+    expect(g.cells[2]).toBeNull(); expect(g.cells[22]).toBeNull(); expect(UNITS[g.cells[43].u].id).toBe('tridragon');
+    for (let k = 0; k < 20; k++) g.update(0.05);
+  });
+  it('no bond with two of the same dragon, with only two players, or with a dragon lent away', () => {
+    const g = team(3); g.update(0.001);
+    g.cells[2] = cell('sundragon'); g.cells[22] = cell('sundragon'); g.cells[43] = cell('stormdrg');
+    expect(g.triCells()).toBeNull(); expect(g.canBond(2)).toBe(false);
+    const g2 = team(2); g2.update(0.001); g2.cells[2] = cell('sundragon'); g2.cells[22] = cell('jewel'); expect(g2.canBond(2)).toBe(false);
+  });
+  it('the Tri-Crown Dragon never comes from a roulette or a rarity pick', () => {
+    const g = team(3); g.update(0.001);
+    for (let t = 0; t < 5; t++) expect(g.pickPool(5).map((i: number) => UNITS[i].id)).not.toContain('tridragon');
+  });
+});

@@ -1,6 +1,6 @@
 /* Merging: three of a kind into a higher tier, Mythic crafting from recipes, ink merges, selling, moving, gifting in teams.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { MAX_MYTHIC, MYTH, NEXT_TIER, TIERS, UIDX, UNITS, cellCenter, modOf } from '../data';
+import { MAX_MYTHIC, MYTH, NEXT_TIER, TIERS, TRI_DRAGONS, UIDX, UNITS, cellCenter, modOf } from '../data';
 import type { GameCtx } from '../context';
 
 export function createMerging(X: GameCtx) {
@@ -55,6 +55,26 @@ export function createMerging(X: GameCtx) {
     c.away = RF_TIME;
     const [x1, y1] = cellCenter(i), [x2, y2] = cellCenter(j); g.fx.push({ k: 'gift', x1, y1, x2, y2, u: UNITS[c.u].id, t: 1.2, d: 1.2 });
     g.events.push('rf:' + p + ':' + to + ':' + UNITS[c.u].id); return j;
+  };
+  // Triple Bond (3 players): when each player has a different one of the Sun, Crystal and Storm Dragon, each taps Bond on
+  // their dragon. Once all three are bonded they fuse into one Tri-Crown Dragon on the tile of the last dragon bonded.
+  const triKind = (c: any) => { if (!c) return -1; const u = UNITS[c.u]; return TRI_DRAGONS.indexOf(u.lbOf || u.id); };
+  g.triCells = () => {   // [tile of each player's dragon] when the three players hold the three different dragons, else null
+    if (NP !== 3) return null;
+    const pick: number[] = [];
+    for (let p = 0; p < 3; p++) { const j = g.cells.findIndex((c, k) => modOf(k) === p && triKind(c) >= 0 && !X.busy(c)); if (j < 0) return null; pick.push(j); }
+    const kinds = pick.map(j => triKind(g.cells[j])); return new Set(kinds).size === 3 ? pick : null;
+  };
+  g.canBond = i => { const c = g.cells[i]; if (!TEAM || NP !== 3 || g.over || !c || c.bond || triKind(c) < 0) return false; const T = g.triCells(); return !!T && T.includes(i); };
+  g.bond = i => {
+    if (!g.canBond(i)) return -1;
+    g.cells[i]!.bond = 1; g.events.push('bond:' + modOf(i));
+    const T = g.triCells()!;
+    if (!T.every(j => g.cells[j]!.bond)) return i;
+    for (const j of T) { const [x, y] = cellCenter(j); g.fx.push({ k: 'gift', x1: x, y1: y, x2: cellCenter(i)[0], y2: cellCenter(i)[1], u: UNITS[g.cells[j]!.u].id, t: 1.2, d: 1.2 }); if (j !== i) g.cells[j] = null; }
+    g.cells[i] = { u: UIDX('tridragon'), n: 1, cd: 0.5, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 };
+    g.flash = Math.max(g.flash, 0.6); g.shake = Math.max(g.shake, 0.6); g.events.push('tribond:' + modOf(i)); X.refreshAuras();
+    return i;
   };
   return {  };
 }

@@ -136,8 +136,21 @@ const UNITS: Unit[] = [
     sp: { n: 'Falcon Dive', c: 0.15, k: 'weakest', cnt: 3, m: 2.5, d: '3 falcons dive at the weakest raiders for 2.5×' },
     pas: { n: 'Hunting Instinct', d: 'Team: raiders under 20% health take double damage from every defender', k: 'execute', v: 1 },
     ult: { n: 'Sky Hunt', d: 'The whole cast of falcons strikes the 8 weakest raiders for 5× each', g: 10, k: 'skyhunt', cnt: 8, m: 5 },
-    act: { n: 'Mark Prey', d: 'Tap: the raider furthest along the road takes +30% damage from every defender for 8s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.3, t: 8 } }
+    act: { n: 'Mark Prey', d: 'Tap: the raider furthest along the road takes +30% damage from every defender for 8s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.3, t: 8 } },
+  // Storm Dragon: the third dragon (with Sun and Crystal); thunder from a storm cloud, chains and stuns
+  { id: 'stormdrg', fam: 'myth', name: 'Storm Dragon', tier: 5, dmg: 300, rate: 1.3, range: 215, proj: 'zap', chain: 3, stun: [0.12, 0.6], info: 'Stunner: lightning breath jumps to 3 raiders and can stun them',
+    sp: { n: 'Thunderclap', c: 0.12, k: 'area', r: 110, m: 2.5, s: 0.8, d: '2.5× thunderclap with a 0.8s stun' },
+    pas: { n: 'Charged Air', d: 'Team: all allies attack 8% faster', k: 'allspd', v: 0.08 },
+    ult: { n: 'Thunderstorm', d: 'Calls a storm: 10 lightning strikes on raiders in reach, 4× each with a stun', g: 10, k: 'thunder', cnt: 10, m: 4 } },
+  // Tri-Crown Dragon (team, 3 players): Sun, Crystal and Storm Dragon fused by a Triple Bond. Never bought or crafted.
+  { id: 'tridragon', fam: 'myth', name: 'Tri-Crown Dragon', tier: 5, team: 1, dmg: 1100, rate: 1.3, range: 235, proj: 'sunfire', splash: 70, boss: 0.3,
+    heads: 1, info: 'Three dragons in one: the sun head burns a crowd, the crystal head slows, the storm head chains lightning. Team play only',
+    sp: { n: 'Three Roars', c: 0.12, k: 'area', r: 130, m: 3, s: 0.6, d: '3× roar from all three heads with a 0.6s stun' },
+    pas: { n: 'Crown of Three', d: 'Team: all allies deal +15% damage and attack 8% faster', k: 'all', v: 0.15, x: [{ k: 'allspd', v: 0.08 }] },
+    ult: { n: 'Triple Breath', d: 'Fire, ice and lightning over the whole road: 8× damage to every raider, burn, a 50% slow for 3s and a 1s stun', g: 9, k: 'tribreath', m: 8 } }
 ];
+// the three dragons of a Triple Bond (a Limit Break form counts as its dragon)
+const TRI_DRAGONS = ['sundragon', 'jewel', 'stormdrg'];
 // every recipe mixes three different families
 const RECIPES: Recipe[] = [
   // easy Mythics: Common + Rare + Epic, three families, never craftable from the starter roster
@@ -162,7 +175,8 @@ const RECIPES: Recipe[] = [
   { m: 'wanderer', need: ['twin', 'lion', 'pc'] },
   { m: 'breaker', need: ['speaker', 'musket', 'lance'] },
   { m: 'caravan', need: ['fox', 'camel', 'musket'], easy: 1 },
-  { m: 'falcon', need: ['xbow', 'tv', 'tiger'] }
+  { m: 'falcon', need: ['xbow', 'tv', 'tiger'] },
+  { m: 'stormdrg', need: ['musket', 'lion', 'dragon'] }
 ];
 const SWORDS = [
   { n: 'Iron Sword', col: '#a7b0b8', p: 0.5, d: '+20% damage', dmg: 0.2 },
@@ -238,12 +252,12 @@ const glChance = (c: Cell) => UNITS[c.u].gl!.rate[Math.min(8, c.pw || 0)];
 UNITS.forEach(u => { u.range = Math.round(u.range * (u.melee ? 0.9 : 0.82)); });
 // damage types: p = Physical (blades, arrows, bullets, claws, fists), s = Special (sound, static, fire, water, light), b = both
 const DMGTYPE: Record<string, string> = { sword: 'p', stone: 'p', fox: 'p', golem: 'p', twin: 'p', xbow: 'p', master: 'p', musket: 'p', lion: 'p', lance: 'p', rifle: 'p', tiger: 'p', chef: 'p', colossus: 'p', tortoise: 'p',
-  radio: 's', speaker: 's', tv: 's', pc: 's', camel: 's', dragon: 's', roc: 's', clock: 's', spirit: 's', astro: 's', sundragon: 's', sat: 's', ink1: 's', ink2: 's', ink3: 's', inkling: 's', ink3_x: 's', keeper_x: 'b', wanderer_x: 'p', jewel_x: 'b', chef_x: 'p', falcon: 'p',
+  radio: 's', speaker: 's', tv: 's', pc: 's', camel: 's', dragon: 's', roc: 's', clock: 's', spirit: 's', astro: 's', sundragon: 's', sat: 's', ink1: 's', ink2: 's', ink3: 's', inkling: 's', ink3_x: 's', keeper_x: 'b', wanderer_x: 'p', jewel_x: 'b', chef_x: 'p', falcon: 'p', stormdrg: 's', tridragon: 'b',
   lava: 'b', crystal: 'b', blaze: 'b', keeper: 'b', storm: 's', caravan: 's', sunarch: 'b', jewel: 'b', wanderer: 'p', breaker: 'p' };
 UNITS.forEach(u => { u.dt = DMGTYPE[u.id] || 'p'; });
 const DT_NAME = { p: 'Physical', s: 'Special', b: 'Physical + Special' };
 // crowd control roles: stunners stop raiders, slowers make them walk slower. Control units deal less damage.
-const CC: Record<string, string> = { radio: 'stun', speaker: 'stun', tv: 'stun', pc: 'stun', crystal: 'stun', dragon: 'stun', clock: 'stun', colossus: 'stun', sat: 'stun', ink3: 'stun', storm: 'stun',
+const CC: Record<string, string> = { stormdrg: 'stun', tridragon: 'stun', radio: 'stun', speaker: 'stun', tv: 'stun', pc: 'stun', crystal: 'stun', dragon: 'stun', clock: 'stun', colossus: 'stun', sat: 'stun', ink3: 'stun', storm: 'stun',
   golem: 'slow', camel: 'slow', lion: 'slow', roc: 'slow', spirit: 'slow', ink1: 'slow', ink2: 'slow' };
 UNITS.forEach(u => { u.cc = CC[u.id] || ''; });
 // stone raiders (kind 4): resist Physical and Special, but walk slowly. Every 5th wave from wave 4 is a stone wave.
@@ -276,7 +290,7 @@ const MAX_MYTHIC = 3;
 const NEXT_TIER = (t: number) => t === 0 ? 2 : t + 1;
 // starters follow each family's order: every Common, the Blade line up to Legendary, and the Rare/Epic below each starter Epic
 const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance', 'blaze'];
-const PRICE: Record<string, number> = { falcon: 500, camel: 120, speaker: 120, musket: 260, lion: 260, tv: 260, rifle: 380, tiger: 380, pc: 380, dragon: 380, roc: 240, clock: 240, spirit: 240, tortoise: 240, ink1: 320, keeper: 500, astro: 500, colossus: 500, sundragon: 500, sat: 500, chef: 500, storm: 240, sunarch: 500, caravan: 240, jewel: 500, wanderer: 500, breaker: 500 };
+const PRICE: Record<string, number> = { stormdrg: 500, falcon: 500, camel: 120, speaker: 120, musket: 260, lion: 260, tv: 260, rifle: 380, tiger: 380, pc: 380, dragon: 380, roc: 240, clock: 240, spirit: 240, tortoise: 240, ink1: 320, keeper: 500, astro: 500, colossus: 500, sundragon: 500, sat: 500, chef: 500, storm: 240, sunarch: 500, caravan: 240, jewel: 500, wanderer: 500, breaker: 500 };
 const LEVELS: Level[] = [
   { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0 },
   { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05 },
@@ -349,4 +363,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

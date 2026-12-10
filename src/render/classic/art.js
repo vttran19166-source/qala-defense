@@ -3,7 +3,7 @@ import { drawD } from '../interp';
 import { H, MYTH, UIDX, UNITS, W, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { HEROES, drawHero } from './heroes.js';
-import { CD_STAGE, drawCreature, drawCrystalDragon, drawSunDragon } from './creatures.js';
+import { CD_STAGE, drawCreature, drawCrystalDragon, drawStormDragon, drawSunDragon, drawTriDragon } from './creatures.js';
 import { drawBeast2, drawInk, drawMyth2, drawTech, fx2, proj2 } from './art2.js';
 import { STONE_COL, drawStone, fx3, slowOverlay, stoneShield, stunOverlay } from './status.js';
 import { drawFoe } from './foes.js';
@@ -453,6 +453,8 @@ function drawUnit(c, u, x, y, s, st) {
   SHD = true; Shared.SHG = shadeGrad(c);
   try {
     if (u.id === 'sundragon') return drawSunDragon(c, u, x, y, s, st);
+    if (u.id === 'stormdrg') return drawStormDragon(c, u, x, y, s, st);
+    if (u.id === 'tridragon') return drawTriDragon(c, u, x, y, s, st);
     if (u.id === 'jewel') return drawCrystalDragon(c, u, x, y, s, st);
     if (u.id === 'spirit' || u.id === 'colossus' || u.id === 'tortoise') return drawMyth2(c, u, x, y, s, st);
     if (u.grow || u.summon) return drawInk(c, u, x, y, s, st);

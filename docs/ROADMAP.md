@@ -48,5 +48,6 @@
 - [x] Team map: one full 6x3 field per player, stacked, one snaking road with shared rows, entry rotates every break;
       reinforcements (lend a tile for 20s, twice per 20 waves); Qal'a Cannon (shared bar, frozen timing shot per player);
       raiders past each field shown after the battle. Team health ×1.9 (2 players), ×3.2 (3 players)
-- [ ] Triple Bond team Mythic (waiting for the owner's choice of the three Mythics)
+- [x] Storm Dragon (third dragon Mythic: musket + lion + Fire Dragon) and the Tri-Crown Dragon: 3-player Triple Bond of
+      Sun, Crystal and Storm Dragon (one per player, all three tap Bond), three heads that each attack
 - More team modes on Durable Objects, leaderboards, new modes; AI art if a provider is chosen (R2 storage)

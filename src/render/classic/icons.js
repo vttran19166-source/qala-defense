@@ -44,6 +44,14 @@ const MOTIF = {
   inkling(c) { c.scale(0.75, 0.75); MOTIF.ink1(c); },
   keeper(c) { const cols = ['#a7b0b8', '#2b8fd6', '#a259e6', '#f2b705']; cols.forEach((col, k) => { c.save(); c.rotate(-0.9 + k * 0.6); c.beginPath(); c.moveTo(-1.8, 2); c.lineTo(-1.4, -18); c.lineTo(0, -21); c.lineTo(1.4, -18); c.lineTo(1.8, 2); c.closePath(); icFill(c, col, 1.4); c.restore(); }); icCirc(c, 0, 4, 4, '#c0392b', 1.4); },
   storm(c) { c.beginPath(); c.arc(-6, 0, 18, -1.15, 1.15); c.lineWidth = 6; c.strokeStyle = 'rgba(20,12,24,.75)'; c.stroke(); c.lineWidth = 3.6; c.strokeStyle = '#c7d2f0'; c.stroke(); icPath(c, [[4, -20], [-6, -2], [1, -2], [-5, 20], [10, -5], [3, -5], [9, -20]]); icFill(c, '#7fd8ff', 1.6); },
+  stormdrg(c) {   // a lightning bolt out of a dark cloud
+    for (const [x, y, r] of [[-8, -6, 7], [1, -9, 8.5], [9, -5, 6.5]]) icCirc(c, x, y, r, '#5c6575', 1.4);
+    c.beginPath(); c.moveTo(2, -3); c.lineTo(-5, 8); c.lineTo(0, 8); c.lineTo(-4, 18); c.lineTo(8, 3); c.lineTo(2, 3); c.lineTo(6, -3); c.closePath(); icFill(c, '#ffe14d', 1.4);
+  },
+  tridragon(c) {   // three heads' colours in one crown: gold, ice and lightning
+    icCirc(c, -10, 4, 7, '#ffb347', 1.4); icCirc(c, 10, 4, 7, '#ffe14d', 1.4); icCirc(c, 0, -8, 8, '#8fe0ff', 1.4);
+    c.beginPath(); c.moveTo(-15, 16); c.lineTo(-15, 10); c.lineTo(-8, 13); c.lineTo(0, 8); c.lineTo(8, 13); c.lineTo(15, 10); c.lineTo(15, 16); c.closePath(); icFill(c, '#c9a040', 1.4);
+  },
   falcon(c) {   // a falcon in flight, wings spread
     c.beginPath(); c.moveTo(-22, -6); c.quadraticCurveTo(-10, -16, -2, -4); c.quadraticCurveTo(10, -16, 22, -6); c.quadraticCurveTo(10, -6, 4, 4); c.lineTo(6, 14); c.lineTo(0, 10); c.lineTo(-6, 14); c.lineTo(-4, 4); c.quadraticCurveTo(-10, -6, -22, -6); c.closePath();
     c.fillStyle = '#8a5a32'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(20,12,24,.8)'; c.stroke();

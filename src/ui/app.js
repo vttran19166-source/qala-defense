@@ -319,12 +319,14 @@ function renderArmory() {
     const sections = FAMILIES.map(f => ({ h: `<h3 class="tierh">${f.name} family</h3>`, ids: f.ids }))
       .concat([{ h: `<h3 class="tierh myh">Easy Mythics</h3><p class="myp">No Legendary needed. Supports: stronger than Legendaries, and each buffs the whole team or weakens the raiders.</p>`, ids: RECIPES.filter(r => r.easy).map(r => r.m) },
         { h: `<h3 class="tierh myh">Grand Mythics</h3><p class="myp">Need a Legendary. Every recipe mixes three different families. Star Astronomer and Grand Chef open after Oasis Gate.</p>`, ids: RECIPES.filter(r => !r.easy && !r.grow && r.m !== 'keeper').map(r => r.m) },
-        { h: `<h3 class="tierh myh">Special Mythics</h3><p class="myp">Their own rules: the living ink grows when you merge it, the Sword Keeper draws random swords.</p>`, ids: ['ink1', 'keeper'] }]);
+        { h: `<h3 class="tierh myh">Special Mythics</h3><p class="myp">Their own rules: the living ink grows when you merge it, the Sword Keeper draws random swords.</p>`, ids: ['ink1', 'keeper'] },
+        { h: `<h3 class="tierh myh">Team Mythic</h3><p class="myp">Only in 3-player team battles: when the three players hold the Sun, Crystal and Storm Dragon (one each), all three tap Triple Bond and the dragons fuse.</p>`, ids: ['tridragon'] }]);
     // compact tile: picture, name, level and one small button; tapping it opens the full details
     const card = id => { const i = UIDX(id), u = UNITS[i];
       const T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
       let btn;
-      if (!has) {
+      if (u.team) btn = '<button class="gate" disabled>Team only</button>';
+      else if (!has) {
         const g = gateOf(u), pv = prevInFam(u);
         btn = !cleared(g) ? `<button class="gate" disabled title="Clear ${LEVELS[g].name} to unlock">${LEVELS[g].name}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>${GPRICE[u.id]} ●</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>${PRICE[u.id]} ★</button>`;
       } else btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : '▲ ' + cost + ' ★'}</button>`;
@@ -353,6 +355,7 @@ const LB_WHEN = {
 // the full action buttons (level up / buy / refund / why it's locked), shown in the details panel
 function unitBtns(u, i) {
   const has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
+  if (u.team) return '<button class="gate" disabled>Team only: made by a Triple Bond of three dragons</button>';
   if (!has) {
     const g = gateOf(u), pv = prevInFam(u);
     return !cleared(g) ? `<button class="gate" disabled>Clear ${LEVELS[g].name} to unlock</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars${prog.stars < PRICE[u.id] ? ' (you have ' + prog.stars + ')' : ''}</button>`;
@@ -628,6 +631,8 @@ function bossBanner() {
 function flashLB() { const el = document.createElement('div'); el.className = 'lbflash'; el.innerHTML = '<b>LIMIT BREAK</b>'; document.body.appendChild(el); setTimeout(() => el.remove(), 1500); }
 function onEvent(ev) {
   if (ev.startsWith('limitbreak:')) { const [, i] = ev.split(':'); const c = Shared.G.cells[+i]; if (c) toast('LIMIT BREAK: ' + UNITS[c.u].name + '!'); flashLB(); return; }
+  if (ev.startsWith('bond:')) { const p = +ev.split(':')[1]; toast(Shared.G.names[p] + "'s dragon is bonded! Triple Bond " + ((Shared.G.triCells() || []).filter(j => Shared.G.cells[j] && Shared.G.cells[j].bond).length) + '/3'); return; }
+  if (ev.startsWith('rf:')) { const [, p, to, id] = ev.split(':'); if (+to === Shared.G.me) toast(Shared.G.names[+p] + ' sent you ' + UNITS[UIDX(id)].name + ' for 20 seconds!'); return; }
   if (ev === 'boss') { toast(Shared.G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time'); bossBanner(); }
   else if (ev === 'bossdown') toast('Boss down! Gems earned');
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
@@ -779,6 +784,11 @@ function openSel(i) {
   const busy = c.away > 0 || !!c.rf;
   if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
     $('sI').innerHTML += esc(c.rf ? ' · sent by ' + Shared.G.names[c.rf.p] + ', back home in ' + Math.ceil(c.rf.t) + 's' : ' · helping a teammate, back in ' + Math.ceil(c.away) + 's'); }
+  // Triple Bond: each of the three players taps Bond on their dragon; all three bonded -> Tri-Crown Dragon
+  const triD = ['sundragon', 'jewel', 'stormdrg'].includes(u.lbOf || u.id), TC = Shared.G.team && Shared.G.NP === 3 && triD ? Shared.G.triCells() : null;
+  $('sTB').style.display = Shared.G.team && Shared.G.NP === 3 && triD && mineCell && !busy ? '' : 'none';
+  $('sTB').disabled = !Shared.G.canBond(i);
+  $('sTB').textContent = c.bond ? 'Bonded · waiting ' + (TC ? TC.filter(j => Shared.G.cells[j].bond).length : 1) + '/3' : TC ? 'Triple Bond · ' + TC.filter(j => Shared.G.cells[j].bond).length + '/3 ready' : 'Triple Bond: needs Sun, Crystal and Storm Dragon, one per player';
   const rfl = Shared.G.team ? Shared.G.rfLeft(Shared.G.me) : 0;
   $('sRf').innerHTML = Shared.G.team && mineCell && !busy && !u.summon && !u.grow ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-rf="${p}" ${Shared.G.canSend(i, p) ? '' : 'disabled'}>Send to ${esc(n)} · 20s</button>`).join('') + `<small>Reinforcements: ${rfl} of 2 left in these 20 waves</small>` : '';
   if (!(Shared.G.team && busy)) $('sSell').style.display = T.sell ? '' : 'none';
@@ -801,6 +811,7 @@ function showChip(k) {
 }
 $('sAb').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (!b) return; const k = +b.dataset.ch; showChip(openSel.open && openSel.open.k === k ? -1 : k); });
 $('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); toast(UNITS[Shared.G.cells[j].u].name + '!'); openSel(j); } };
+$('sTB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 function actLabel(c, u) { if (!u.act) return ''; const A = u.act; if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; } if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + Shared.G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')'; if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%'; if (u.act.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile'; return u.act.n + '!'; }
@@ -977,6 +988,11 @@ function teamFrame(t) {
     const b = $('cnBtn'); if (b) { const f = Math.min(1, G.cbar / G.cannonNeed), full = f >= 1 && !G.cannon && !(G.breakT > 0); b.style.setProperty('--f', Math.round(f * 100) + '%'); b.classList.toggle('full', full); b.querySelector('span').textContent = full ? 'FIRE the Qal\'a Cannon!' : "Qal'a Cannon " + Math.floor(f * 100) + '%'; }
     if (teamFrame.row !== row) { if (teamFrame.row != null) toast('Raiders now come in at ' + (G.names[row] || 'the top') + "'s field"); teamFrame.row = row; }
   }
+  // Triple Bond: bonded dragons glow gold; everyone hears when the Tri-Crown Dragon rises
+  G.cells.forEach((cl, i) => { if (!cl || !cl.bond) return; const [x, y] = cellCenter(i); c.save(); c.strokeStyle = 'rgba(255,215,90,' + (0.6 + 0.35 * Math.sin(t * 6)) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(x, y - 6, 27, 0, 7); c.stroke(); c.restore(); });
+  const tri = G.cells.some(cl => cl && UNITS[cl.u].id === 'tridragon');
+  if (tri && !teamFrame.tri) { toast('TRIPLE BOND! The Tri-Crown Dragon rises!'); G.flash = Math.max(G.flash, 0.6); Shared.uiShake = 0.8; }
+  teamFrame.tri = tri;
   cannonGame(t);
 }
 function cannonGame(t) {
@@ -1246,7 +1262,7 @@ function loop(now) {
 }
 fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
+window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
 requestAnimationFrame(loop);
 
 export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, qalaGate, roulPrev, roulResult, setTheme, show, teamOverlay };

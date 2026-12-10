@@ -20,7 +20,7 @@ export interface Unit {
   dmg: number; rate: number; range: number;
   melee?: boolean | number; proj?: string; splash?: number; chain?: number;
   stun?: number[]; slow?: number[]; burn?: number[]; brk?: number[];
-  boss?: number; soak?: number[]; coin?: number[]; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
+  boss?: number; team?: number; heads?: number; soak?: number[]; coin?: number[]; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
   sp?: UnitSpecial; pas?: { k?: string; d?: string; [extra: string]: any }; ult?: UnitUlt; act?: UnitAct;
   orbs?: number; lvId?: string; info?: string;
   gl?: GemLevels; glU?: Unit[];
@@ -77,7 +77,7 @@ export interface Game extends PlayerState {
   enemies: Enemy[]; cells: (Cell | null)[]; fx: Fx[]; events: string[];
   spawnLeft: number; spawnT: number; bossT: number; breakT: number; breakAt: number; nBrk: number;
   giftUsed: number[]; picked: unknown[]; ready: unknown[]; marks: any[]; markT: number; names: string[];
-  over: boolean; won: boolean; reason: string; kills: number; leaks: number[]; spawnRow(): number; rfUsed: number[][]; rfLeft(p?: number): number; canSend(i: number, to: number): boolean; send(i: number, to: number): number; cbar: number; cannonNeed: number; cannon: { t: number; taps: (number | null)[]; by: number } | null; canCannon(p: number): boolean; fireCannon(p: number): number; cannonTap(p: number, acc: number): number; cannonPower(acc: number | null): number;
+  over: boolean; won: boolean; reason: string; kills: number; leaks: number[]; spawnRow(): number; rfUsed: number[][]; rfLeft(p?: number): number; canSend(i: number, to: number): boolean; send(i: number, to: number): number; cbar: number; cannonNeed: number; cannon: { t: number; taps: (number | null)[]; by: number } | null; canCannon(p: number): boolean; fireCannon(p: number): number; cannonTap(p: number, acc: number): number; cannonPower(acc: number | null): number; triCells(): number[] | null; canBond(i: number): boolean; bond(i: number): number;
   buffs: any[]; casts: any[]; shake: number; flash: number; tstopT: number;
   aura: Aura; pl: PlayerState[]; eidN?: number; splitSeen?: boolean | number; src?: Cell | null;
 
