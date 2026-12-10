@@ -2,6 +2,7 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { CFG, FOE_CLASS, STONE, UNITS, cellCenter, isBoss, isStoneWave, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
+import { rsMods } from '../redsands';
 
 export function createWaves(X: GameCtx) {
   const { L, NP, Pmax, each, g, hpFor, li, rnd } = X;
@@ -35,7 +36,7 @@ export function createWaves(X: GameCtx) {
     g.marks.push({ i: opts[k], t: 4.5, d: 4.5 }); g.events.push('mark:' + p);   // 4.5 game seconds = 3 real seconds at the 1.5× base speed
   }
   function doomTick(dt: number) {
-    if (g.enemies.some(e => e.boss && e.hp > 0)) { g.markT -= dt; if (g.markT <= 0) { g.markT = L.doom!; for (let p = 0; p < NP; p++) markTile(p); } } else g.markT = 2.5;
+    if (g.enemies.some(e => e.boss && e.hp > 0)) { g.markT -= dt; if (g.markT <= 0) { g.markT = L.doom || 6; for (let p = 0; p < NP; p++) markTile(p); } } else g.markT = 2.5;
     for (const m of g.marks) {
       m.t -= dt; if (m.t > 0) continue;
       const c = g.cells[m.i], [x, y] = cellCenter(m.i);
@@ -58,7 +59,7 @@ export function createWaves(X: GameCtx) {
       if (e.burnT! > 0) { e.burnT! -= dt; e.hp -= e.burnD * dt; }
       if (e.slowT > 0) e.slowT -= dt;
       if (e.stunT > 0) { e.stunT -= dt; continue; }
-      let s = e.spd * (1 - g.aura.slowAll) * (1 - Pmax('slow'));
+      let s = e.spd * (1 - g.aura.slowAll) * (1 - Pmax('slow')) * (g.rs ? rsMods(g.wave).fast : 1);
       if (e.slowT > 0) s *= e.slowF; else e.slowF = 1;
       e.d += s * dt;
     }

@@ -3,6 +3,7 @@ import type { Unit } from '../types';
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { CFG, UNITS } from '../data';
 import type { GameCtx } from '../context';
+import { rsMods } from '../redsands';
 
 export function createSummoning(X: GameCtx) {
   const { P, g, inZone, owns, rnd, withP } = X;
@@ -39,11 +40,13 @@ export function createSummoning(X: GameCtx) {
     return i;
   });
   // roulette: k 0 = Rare, 1 = Epic, 2 = Legendary. returns cell index, -1 lost, -2 cannot
+  // Red Sands, wave 40+: the roulette costs 1 more gem
+  g.rouletteCost = k => CFG.roulette[k].cost + (g.rs ? rsMods(g.wave).roulette : 0);
   g.rouletteP = (k, p) => withP(p == null ? X.cp : p, () => Math.min(0.95, CFG.roulette[k].p + g.luck));
-  g.canRoulette = (k, p) => withP(p == null ? X.cp : p, () => !g.over && g.gems >= CFG.roulette[k].cost && zoneHasEmpty() && UNITS.some(u => u.tier === CFG.roulette[k].t && owns(u.id)));
+  g.canRoulette = (k, p) => withP(p == null ? X.cp : p, () => !g.over && g.gems >= g.rouletteCost(k) && zoneHasEmpty() && UNITS.some(u => u.tier === CFG.roulette[k].t && owns(u.id)));
   g.roulette = (k, p) => withP(p == null ? X.cp : p, () => {
     if (!g.canRoulette(k)) return -2;
-    g.gems -= CFG.roulette[k].cost;
+    g.gems -= g.rouletteCost(k);
     if (rnd() >= g.rouletteP(k)) return -1;
     return placeUnit(randomOfTier(CFG.roulette[k].t));
   });

@@ -5,6 +5,8 @@
 //   save   the player's progress (JSON text) and when it was last changed
 //   plays  today's battle count. The server decides the day, so changing the phone's clock does not help.
 import { DurableObject } from 'cloudflare:workers';
+import { levelInfo, RED_SANDS_LEVEL } from '../core/levels';
+import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
 
 export const PLAYS_PER_DAY = 5;
 const ITER = 100_000;            // PBKDF2 rounds (the most Workers allow)
@@ -17,6 +19,7 @@ interface Tok { h: string; t: number; last: number }
 interface Save { p: string; upd: number }
 interface Plays { day: string; n: number }
 interface Fails { n: number; until: number }
+interface RedSands { day: string; started: number; done: boolean; wave: number; gained: number }
 
 export interface AcctEnv { ACCOUNTS: DurableObjectNamespace<Account> }
 
@@ -77,9 +80,17 @@ export class Account extends DurableObject {
     const n = p.day === day ? p.n : 0;
     return { day, n, left: Math.max(0, PLAYS_PER_DAY - n), max: PLAYS_PER_DAY, resetIn };
   }
+  // Red Sands: once a day; opens at account level 15 with the first doom map cleared (read from the saved progress)
+  private async redSands(auth: Auth) {
+    const { day, resetIn } = dayInfo(auth.tz);
+    const r = (await this.get<RedSands>('rs')) || null, today = r && r.day === day ? r : null;
+    let lv = 1, doom = false;
+    try { const s = await this.get<Save>('save'); const p = s ? JSON.parse(s.p) : null; if (p) { lv = levelInfo(p.xp || 0).lv; doom = !!(p.fc && p.fc[RS_FIRST_DOOM]); } } catch { /* no save yet */ }
+    return { open: lv >= RED_SANDS_LEVEL && doom, lv, doom, playedToday: !!today, running: !!(today && !today.done), wave: today ? today.wave : 0, gained: today ? today.gained : 0, resetIn };
+  }
   private async me(auth: Auth) {
     const save = (await this.get<Save>('save')) || null;
-    return { ok: true, name: auth.name, tz: auth.tz, save, plays: await this.plays(auth) };
+    return { ok: true, name: auth.name, tz: auth.tz, save, plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, rs: await this.redSands(auth) };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -132,6 +143,24 @@ export class Account extends DurableObject {
       if (p.left <= 0) return json({ ok: false, error: 'No battles left today', plays: p }, 429);
       await this.put('plays', { day: p.day, n: p.n + 1 } satisfies Plays);
       return json({ ok: true, plays: { ...p, n: p.n + 1, left: p.left - 1 } });
+    }
+    if (op === 'rs-start' && req.method === 'POST') {
+      const s = await this.redSands(auth);
+      if (!s.open) return err('Red Sands opens at account level ' + RED_SANDS_LEVEL + ' with Ember Wadi cleared', 403);
+      if (s.playedToday) return json({ ok: false, error: 'You already played Red Sands today', rs: s }, 409);
+      await this.put('rs', { day: dayInfo(auth.tz).day, started: Date.now(), done: false, wave: 0, gained: 0 } satisfies RedSands);
+      return json({ ok: true, rs: await this.redSands(auth) });
+    }
+    if (op === 'rs-finish' && req.method === 'POST') {
+      const r = await this.get<RedSands>('rs');
+      if (!r || r.done || r.day !== dayInfo(auth.tz).day) return err('No Red Sands run to finish', 409);
+      // the wave can't be higher than the fastest possible pace allows since the run started
+      const most = Math.floor((Date.now() - r.started) / RS_MIN_MS_PER_WAVE) + 1;
+      const wave = Math.max(0, Math.min(Math.floor(Number(body.wave) || 0), most));
+      const gained = redOrbsFor(wave), red = ((await this.get<number>('red')) || 0) + gained;
+      await this.put('red', red);
+      await this.put('rs', { ...r, done: true, wave, gained } satisfies RedSands);
+      return json({ ok: true, wave, gained, red, rs: await this.redSands(auth) });
     }
     if (op === 'logout' && req.method === 'POST') {
       const h = await sha(tok), list = ((await this.get<Tok[]>('tokens')) || []).filter(x => !same(x.h, h));

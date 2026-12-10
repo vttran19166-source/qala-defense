@@ -4,7 +4,8 @@ import { NETSRV } from './netroom';
 
 export interface ServerPlays { day: string; n: number; left: number; max: number; resetIn: number }
 export interface ServerSave { p: string; upd: number }
-export interface MeResult { ok: boolean; name: string; tz: string; save: ServerSave | null; plays: ServerPlays; token?: string; error?: string; stale?: boolean }
+export interface RedSandsState { open: boolean; lv: number; doom: boolean; playedToday: boolean; running: boolean; wave: number; gained: number; resetIn: number }
+export interface MeResult { ok: boolean; name: string; tz: string; save: ServerSave | null; plays: ServerPlays; red?: number; rs?: RedSandsState; token?: string; error?: string; stale?: boolean }
 
 const KEY = 'qala.acct';
 const BASE = () => (NETSRV as any).base ? (NETSRV as any).base() : location.origin;
@@ -20,6 +21,9 @@ export const ACCT = {
   signedIn(): boolean { return !!this.cur; },
   name(): string { return this.cur ? this.cur.name : ''; },
   plays: null as ServerPlays | null,
+  red: 0,
+  rs: null as RedSandsState | null,
+  rsAt: 0,
   playsAt: 0,
   lastSaved: 0,
 
@@ -31,6 +35,8 @@ export const ACCT = {
     let data: any = {}; try { data = await r.json(); } catch (e) { data = { ok: false, error: 'The server did not answer properly' }; }
     if (r.status === 401 && op !== 'login' && op !== 'register') this.forget();
     if (data && data.plays) this.setPlays(data.plays);
+    if (data && typeof data.red === 'number') this.red = data.red;
+    if (data && data.rs) { this.rs = data.rs; this.rsAt = Date.now(); }
     return { status: r.status, data };
   },
   setPlays(p: ServerPlays) { this.plays = p; this.playsAt = Date.now(); },
@@ -41,7 +47,7 @@ export const ACCT = {
     return this.resetIn() <= 0 ? this.plays.max : this.plays.left;
   },
   remember(name: string, token: string) { this.cur = { name, token }; try { localStorage.setItem(KEY, JSON.stringify(this.cur)); } catch (e) {} },
-  forget() { this.cur = null; this.plays = null; try { localStorage.removeItem(KEY); } catch (e) {} },
+  forget() { this.cur = null; this.plays = null; this.rs = null; this.red = 0; try { localStorage.removeItem(KEY); } catch (e) {} },
 
   async register(name: string, pass: string, p: string, upd: number, plays: { day: string; n: number } | null): Promise<MeResult> {
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; } })();
@@ -70,6 +76,16 @@ export const ACCT = {
   async play(): Promise<{ ok: boolean; error?: string }> {
     const { data } = await this.call('POST', 'play', { name: this.name() });
     return { ok: !!data.ok, error: data.error };
+  },
+  /** starts today's Red Sands run on the server (once a day) */
+  async rsStart(): Promise<{ ok: boolean; error?: string }> {
+    const { data } = await this.call('POST', 'rs-start', { name: this.name() });
+    return { ok: !!data.ok, error: data.error };
+  },
+  /** reports the wave reached; the server works out the red orbs */
+  async rsFinish(wave: number): Promise<{ ok: boolean; gained?: number; red?: number; wave?: number; error?: string }> {
+    const { data } = await this.call('POST', 'rs-finish', { name: this.name(), wave });
+    return data;
   },
   async logout() { try { await this.call('POST', 'logout', { name: this.name() }); } catch (e) {} this.forget(); }
 };

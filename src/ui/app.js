@@ -5,7 +5,8 @@ import { CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
 import { ACCT } from '../net/account';
-import { battleXp, levelInfo, rewardFor } from '../core/levels';
+import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
+import { RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
 import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
@@ -273,7 +274,8 @@ function menu() {
   }).join('');
   $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
-  rb.hidden = !sb; if (sb) rb.innerHTML = 'Continue battle · ' + esc(LEVELS[sb.li].name) + ' <small>wave ' + sb.w + '</small>';
+  rb.hidden = !sb; if (sb) rb.innerHTML = 'Continue battle · ' + esc(sb.rs ? 'Red Sands' : LEVELS[sb.li].name) + ' <small>wave ' + sb.w + '</small>';
+  renderRS();
   if (TEAMN !== 1) { setLayout(1); fit(); } document.body.classList.remove('teamplay'); if ($('teamBar')) $('teamBar').hidden = true;
   closeSheets(); show('menu');
 }
@@ -305,7 +307,7 @@ $('tU').onclick = () => { tab = 'u'; renderArmory(); };
 $('tT').onclick = () => { tab = 't'; renderArmory(); };
 $('tG').onclick = () => { tab = 'g'; renderArmory(); };
 function renderArmory() {
-  $('aStars').textContent = prog.stars; $('aGems').textContent = prog.gems;
+  $('aStars').textContent = prog.stars; $('aGems').textContent = prog.gems; $('aRed').textContent = ACCT.red; $('aRed').hidden = !ACCT.signedIn();
   $('gTrade').innerHTML = `<span>● Orbs unlock Mythics. Choose wisely: you can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ''}.</span>`;
   $('tU').setAttribute('aria-selected', tab === 'u'); $('tT').setAttribute('aria-selected', tab === 't'); $('tG').setAttribute('aria-selected', tab === 'g');
   $('ulist').hidden = tab !== 'u'; $('tree').hidden = tab !== 't'; $('gems').hidden = tab !== 'g';
@@ -434,7 +436,7 @@ function saveBattle() {
   if (G.over) return clearBattle();
   try {
     const o = {}; for (const k of Object.keys(G)) { const v = G[k]; if (typeof v === 'function' || BSKIP.has(k)) continue; o[k] = v; }
-    localStorage.setItem(BKEY, JSON.stringify({ v: 1, li: G.li, at: Date.now(), w: G.wave, s: o }));
+    localStorage.setItem(BKEY, JSON.stringify({ v: 1, li: G.li, rs: G.rs ? 1 : 0, at: Date.now(), w: G.wave, s: o }));
   } catch (e) { console.warn('Could not keep the battle', e); }
 }
 function clearBattle() { try { localStorage.removeItem(BKEY); } catch (e) {} }
@@ -445,12 +447,12 @@ function savedBattle() {
 function resumeBattle() {
   const b = savedBattle(); if (!b) return menu();
   if (TEAMN !== 1) { setLayout(1); fit(); }
-  setTheme(b.li);
-  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own });
+  setTheme(b.rs ? RS_THEME : b.li);
+  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own }, b.rs ? { redSands: 1 } : undefined);
   Object.assign(G, b.s); G.casts = []; G.fx = []; G.events = []; G.src = null;
   Shared.G = G; Shared.sel = -1; Shared.paused = true;
   document.body.classList.remove('teamplay'); renderTeamBar();
-  $('hLv').textContent = (b.li + 1) + '. ' + G.L.name;
+  $('hLv').textContent = b.rs ? 'Red Sands' : (b.li + 1) + '. ' + G.L.name;
   closeSheets(); show('pause'); toast('Battle restored at wave ' + G.wave);
 }
 setInterval(saveBattle, 3000);
@@ -466,7 +468,64 @@ function start(i) {
   $('hLv').textContent = (i + 1) + '. ' + Shared.G.L.name;
   closeSheets(); toast('Wave 1 is coming');
 }
+// account XP and level-up rewards; lines for the end screen go into ex
+function awardXp(gx, ex) {
+  const lv0 = levelInfo(prog.xp).lv; prog.xp += gx; const lv1 = levelInfo(prog.xp).lv;
+  ex.push('+' + gx + ' XP');
+  for (let L = lv0 + 1; L <= lv1; L++) {
+    const r = rewardFor(L); prog.stars += r.stars; if (r.orbs) prog.gems += r.orbs;
+    ex.push('Account level ' + L + '! +' + r.stars + ' stars' + (r.orbs ? ', +' + r.orbs + ' orbs' : '') + (r.notes.length ? ', ' + r.notes.join(', ') : ''));
+  }
+  if (lv1 > lv0) setTimeout(() => toast('Account level ' + lv1 + '!'), 400);
+}
+/* ---------- Red Sands: daily endless run, red orbs kept on the server ---------- */
+function launchRS() {
+  if (TEAMN !== 1) { setLayout(1); fit(); }
+  setTheme(RS_THEME); clearBattle();
+  Shared.G = makeGame(RS_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own }, { redSands: 1 }); Shared.sel = -1; Shared.paused = false; show(null);
+  document.body.classList.remove('teamplay'); renderTeamBar(); saveBattle();
+  $('hLv').textContent = 'Red Sands';
+  closeSheets(); toast('Red Sands: hold out as long as you can');
+}
+async function startRS() {
+  const b = $('rsGo'); if (b) b.disabled = true;
+  try { const r = await ACCT.rsStart(); if (!r.ok) { toast(r.error || 'Could not start Red Sands'); renderRS(); return; } launchRS(); }
+  catch (e) { console.warn(e); toast('No connection to the server'); if (b) b.disabled = false; }
+}
+function finishRS() {
+  const G = Shared.G, w = G.wave;
+  Shared.paused = true; closeSheets(); clearBattle();
+  const stars = w * (RS_BASE + 1) * 3; prog.stars += stars;
+  const ex = []; awardXp(battleXp({ wave: w, won: false, firstClear: false, doom: false }), ex);
+  ex.push('Red orbs: counting…');
+  $('eT').textContent = 'Red Sands';
+  $('eP').textContent = `${G.reason} on wave ${w}. ` + (redOrbsFor(w) ? '' : 'Reach wave 20 for your first red orb. ');
+  $('eS').textContent = '+' + stars + ' stars · ' + prog.stars + ' total'; $('eX').textContent = ex.join(' · ');
+  $('eNext').style.display = 'none'; $('eRetry').style.display = 'none';
+  save(); show('end');
+  ACCT.rsFinish(w).then(r => {
+    ex[ex.length - 1] = r && r.ok ? `+${r.gained} red orbs (${r.red} total)` : 'Red orbs not saved: ' + ((r && r.error) || 'no connection');
+    $('eX').textContent = ex.join(' · '); renderRS();
+  }).catch(e => { console.warn(e); ex[ex.length - 1] = 'Red orbs not saved: no connection'; $('eX').textContent = ex.join(' · '); });
+}
+function renderRS() {
+  const el = $('rsCard'); if (!el) return;
+  ACCT.available().then(on => {
+    el.hidden = !on; if (!on) return;
+    const lv = levelInfo(prog.xp).lv, doom = !!prog.fc[RS_FIRST_DOOM], s = ACCT.rs;
+    let st = '', btn = '';
+    if (lv < RED_SANDS_LEVEL || !doom) { st = `Opens at account level ${RED_SANDS_LEVEL} (you are level ${lv}) with ${LEVELS[RS_FIRST_DOOM].name} cleared${doom ? ' ✓' : ''}.`; el.classList.add('lock'); }
+    else if (!ACCT.signedIn()) { st = 'Sign in to play: red orbs are kept on your account.'; el.classList.remove('lock'); }
+    else if (s && s.running) { const sb = savedBattle(); st = sb && sb.rs ? 'Your run is waiting: tap Continue battle.' : 'Your run on another device is still going.'; el.classList.remove('lock'); }
+    else if (s && s.playedToday) { st = `Played today: wave ${s.wave}, +${s.gained} red orbs. Next run in ${untilReset()}.`; el.classList.remove('lock'); }
+    else { st = 'Endless survival, once a day, separate from your 5 battles. Every 10 waves the sands get harder.'; btn = `<button class="big" id="rsGo">Play today's run</button>`; el.classList.remove('lock'); }
+    el.innerHTML = `<div class="rsh"><b>Red Sands</b>${ACCT.signedIn() ? `<span class="redc">${ACCT.red}</span>` : ''}</div><small>${st}</small>${btn}<details><summary>How the sands get harder</summary><ul>${RS_MOD_LIST.map(([w, t]) => `<li>Wave ${w}: ${t}</li>`).join('')}<li>Red orbs: wave 20 gives 1, wave 50 gives 7, wave 80 gives 18, then 5 more every 10 waves.</li></ul></details>`;
+    const g = $('rsGo'); if (g) g.onclick = startRS;
+  });
+}
 function finish() {
+  if (Shared.G.rs) return finishRS();
+  $('eRetry').style.display = '';
   Shared.paused = true; closeSheets(); clearBattle();
   $('brk').classList.remove('on');
   if (Shared.G.team) { setTimeout(() => NET.leave(), 1500); }
@@ -478,16 +537,7 @@ function finish() {
   if (Shared.G.won && Shared.G.team) award('team');
   const ex = [];
   if (Shared.G._msG) ex.push('+' + Shared.G._msG + ' orbs this battle');
-  { // account XP and level-up rewards
-    const gx = battleXp({ wave: Shared.G.wave, won: Shared.G.won, firstClear, doom: !!LEVELS[i].doom });
-    const lv0 = levelInfo(prog.xp).lv; prog.xp += gx; const lv1 = levelInfo(prog.xp).lv;
-    ex.push('+' + gx + ' XP');
-    for (let L = lv0 + 1; L <= lv1; L++) {
-      const r = rewardFor(L); prog.stars += r.stars; if (r.orbs) prog.gems += r.orbs;
-      ex.push('Account level ' + L + '! +' + r.stars + ' stars' + (r.orbs ? ', +' + r.orbs + ' orbs' : '') + (r.notes.length ? ', ' + r.notes.join(', ') : ''));
-    }
-    if (lv1 > lv0) setTimeout(() => toast('Account level ' + lv1 + '!'), 400);
-  }
+  awardXp(battleXp({ wave: Shared.G.wave, won: Shared.G.won, firstClear, doom: !!LEVELS[i].doom }), ex);
   if (Shared.G.team) {
     const r = prog.trec[i], now = { w: Shared.G.wave, won: Shared.G.won ? 1 : 0, names: Shared.G.names.slice(), d: new Date().toLocaleDateString() };
     if (!r || (now.won && !r.won) || (now.won === r.won && now.w > r.w)) { prog.trec[i] = now; ex.push('New team record on ' + Shared.G.L.name + '!'); }
@@ -513,7 +563,7 @@ $('eRetry').onclick = () => start(Shared.G.li);
 $('eMenu').onclick = menu;
 $('bPause').onclick = () => { if (!Shared.G || Shared.G.over) return; if (Shared.G.team) return toast('Team battles cannot be paused'); Shared.paused = true; show('pause'); };
 $('pGo').onclick = () => { Shared.paused = false; show(null); last = performance.now(); };
-$('pQuit').onclick = () => { clearBattle(); menu(); };
+$('pQuit').onclick = () => { if (Shared.G && Shared.G.rs && !Shared.G.over) { Shared.G.over = true; Shared.G.reason = 'You ended the run'; finish(); return; } clearBattle(); menu(); };
 $('sfxP').onclick = () => SFX.set(!SFX.on); $('sfxM').onclick = () => SFX.set(!SFX.on);
 $('gfxP').onclick = $('gfxM').onclick = () => { if (HD.failed) return toast('HD graphics are not supported on this device'); HD.setOn(!HD.want); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && Shared.G && !Shared.G.team && !Shared.G.over && !Shared.paused) { Shared.paused = true; show('pause'); } });
@@ -1010,7 +1060,7 @@ function boostGlow(t) {
 }
 function hud() {
   const L = Shared.G.L, boss = Shared.G.enemies.find(e => e.boss);
-  $('hWv').textContent = 'Wave ' + Shared.G.wave + '/' + L.waves;
+  $('hWv').textContent = 'Wave ' + Shared.G.wave + (L.endless ? '' : '/' + L.waves);
   $('hCoin').textContent = Shared.G.coins; $('hGem').textContent = Shared.G.gems;
   { // wave plaque: a big countdown and what it counts down to
     const clk = v => { v = Math.max(0, Math.ceil(v)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
@@ -1048,7 +1098,7 @@ function hud() {
   const key = rdyL.map(r => r.m).join();
   if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) toast('Mythic ready: ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); hud.mk = key; }
   mythReady = new Set(rdyL.flatMap(r => r.need));
-  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%'; $('r' + k + 'c').textContent = CFG.roulette[k].cost; $('r' + k).disabled = Shared.G.gems < CFG.roulette[k].cost; }
+  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%'; $('r' + k + 'c').textContent = Shared.G.rouletteCost(k); $('r' + k).disabled = Shared.G.gems < Shared.G.rouletteCost(k); }
 }
 function loop(now) {
   const raw = Math.min(0.25, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now;

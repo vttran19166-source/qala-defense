@@ -148,7 +148,7 @@ function turban(c, col, dark, gem) {
   c.strokeStyle = dark; c.lineWidth = 0.9;
   for (const [a, b] of [[-36, -38.5], [-40.5, -43], [-44.8, -47]]) { c.beginPath(); c.moveTo(-12.2, a); c.quadraticCurveTo(0, b - 3.5, 12.2, a - 1.5); c.stroke(); }
   c.beginPath(); c.moveTo(-12.6, -31.5); c.quadraticCurveTo(0, -36.2, 12.6, -31.5); c.lineWidth = 1.6; c.stroke();
-  c.beginPath(); c.ellipse(0, -38.2, 2.2, 2.6, 0, 0, 7); fi(c, gem, 0.9); c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(-0.6, -39, 0.7, 0, 7); c.fill();
+  if (gem) { c.beginPath(); c.ellipse(0, -38.2, 2.2, 2.6, 0, 0, 7); fi(c, gem, 0.9); c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(-0.6, -39, 0.7, 0, 7); c.fill(); }
 }
 function hoodPath(c, tipX, tipY) { c.beginPath(); c.moveTo(-13.6, -21.5); c.bezierCurveTo(-17.5, -33, -12, -45, tipX, tipY); c.bezierCurveTo(9, -45.5, 17.5, -34, 13.6, -21.5); c.quadraticCurveTo(0, -18.5, -13.6, -21.5); c.closePath(); }
 function hood(c, col, dark, trim, tipX, tipY, deep) {
@@ -324,6 +324,25 @@ const HEROES = {
     draw(c, P) { capeSharp(c, '#c9772e', '#9a5520', '#f2c14e'); legs(c, P); backArm(c, P); torso(c, P, -4); coatFlaps(c, P);
       belt(c, '#6b4a2a', '#f2c14e'); scarfWrap(c, '#e8dcc0', '#b8a67e');
       head(c, P); beard(c, '#3a2a20'); turban(c, '#f4ecd8', '#cdbf9c', '#2bb3a0'); } },
+  // Limit Break Sword Keeper: a crowned sun king in gold plate under a crimson royal mantle (keeps the Sun Sword)
+  keeper_lb: { skin: 0, body: '#f2c14e', bodyD: '#c99a2a', trim: '#7a1520', pants: '#3a1a22', boots: '#2a1a14', greaves: '#d9a63a', sleeve: '#7a1520', glove: '#2a1a14', w: 'keepsword', mythic: 1, mouth: 'firm',
+    draw(c, P) { royalMantle(c, '#8a1424', '#5e0d18', '#f2c14e'); legs(c, P); backArm(c, P); torso(c, P, -5); coatFlaps(c, P);
+      plate(c, '#f6d36a', '#c99a2a', '#fff1b8', cc => { cc.fillStyle = '#c0392b'; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; cc.beginPath(); cc.moveTo(Math.cos(a) * 2.4, -16 + Math.sin(a) * 2.4); cc.lineTo(Math.cos(a + 0.2) * 4.6, -16 + Math.sin(a + 0.2) * 4.6); cc.lineTo(Math.cos(a - 0.2) * 4.6, -16 + Math.sin(a - 0.2) * 4.6); cc.closePath(); cc.fill(); } cc.fillStyle = '#fff1b8'; cc.beginPath(); cc.arc(0, -16, 2.4, 0, 7); cc.fill(); });
+      belt(c, '#5e0d18', '#f2c14e'); pauldronSharp(c, -1, '#f2c14e', '#8a1424'); pauldronSharp(c, 1, '#f2c14e', '#8a1424');
+      furCollar(c, '#f7f3ea', '#f2c14e');
+      head(c, P); knightHelm(c, '#e9c04a'); crown(c, -44, '#f2c14e', '#c0392b'); } },
+  // Limit Break Sand King: a desert emperor in a deep-blue imperial robe, gold mantle, crowned turban and face veil
+  wanderer_lb: { skin: 2, body: '#1f3f7a', bodyD: '#16305c', trim: '#f2c14e', pants: '#16305c', boots: '#5a3a1a', sleeve: '#1f3f7a', glove: '#f2c14e', w: 'bigblade', mythic: 1, mouth: 'firm',
+    pattern(c) { c.fillStyle = '#f2c14e'; for (const [x, y] of [[-5, -18], [0, -15], [5, -18], [-5, -12], [5, -12], [0, -9]]) { c.beginPath(); c.moveTo(x, y - 1.6); c.lineTo(x + 1.3, y); c.lineTo(x, y + 1.6); c.lineTo(x - 1.3, y); c.closePath(); c.fill(); } },
+    draw(c, P) { royalMantle(c, '#d9a441', '#a8771f', '#fff1b8'); legs(c, P); backArm(c, P);
+      // imperial robe down to the boots, gold hem
+      c.beginPath(); c.moveTo(-10, -9); c.lineTo(-13, 2.4); c.quadraticCurveTo(0, 4.6, 13, 2.4); c.lineTo(10, -9); c.closePath(); fi(c, P.bodyD);
+      c.strokeStyle = '#f2c14e'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-12.6, 1.4); c.quadraticCurveTo(0, 3.6, 12.6, 1.4); c.stroke(); c.beginPath(); c.moveTo(0, -9); c.lineTo(0, 3.4); c.stroke();
+      torso(c, P, -1.5); belt(c, '#f2c14e', '#c0392b');
+      c.strokeStyle = '#c0392b'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-8, -21); c.lineTo(8, -9.6); c.stroke();
+      for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 8.6, -19.4, 5.6, 4, s * 0.35, 0, 7); fi(c, '#d9a441'); c.strokeStyle = '#a8771f'; c.lineWidth = 0.7; for (const d of [-1.4, 0.8]) { c.beginPath(); c.ellipse(s * 8.6, -19.4 + d, 4.4, 1.6, s * 0.35, 0.2, Math.PI - 0.2); c.stroke(); } }
+      furCollar(c, '#f4ecd8', '#c0392b');
+      head(c, P); faceMask(c, '#16305c'); turban(c, '#f4ecd8', '#cdbf9c', null); crown(c, -47.5, '#f2c14e', '#2bb3a0', 1); } },
   chef_lb: { skin: 1, body: '#7a1520', bodyD: '#5a0f17', trim: '#f2c14e', pants: '#2a1a1e', boots: '#1d1612', sleeve: '#7a1520', glove: '#f7f5ef', w: 'cleaver', mythic: 1, mouth: 'smirk',
     draw(c, P) { legs(c, P); backArm(c, P);
       // long royal coat down to the boots, gold edging
@@ -382,6 +401,27 @@ const HEROES = {
       belt(c, '#f2c14e', '#ffe58a'); scarfWrap(c, '#f2e6c0', '#d9c48f'); head(c, P); beard(c, '#f4f1ea');
       hood(c, '#1d2f6b', '#14214d', '#f2c14e', -2, -47, true); star4(c, 0, -38.2, 2.4, '#ffe58a'); } }
 };
+/** a wide royal mantle that falls to the ground behind the body, with a gold hem (Limit Break kings) */
+function royalMantle(c, col, dark, trim) {
+  c.save(); c.beginPath(); c.moveTo(-11, -22); c.quadraticCurveTo(-23, -8, -21, 4.5); c.quadraticCurveTo(-10, 7.5, 0, 5.4); c.quadraticCurveTo(10, 7.5, 21, 4.5); c.quadraticCurveTo(23, -8, 11, -22); c.closePath(); fi(c, col);
+  c.clip(); c.fillStyle = dark; c.beginPath(); c.ellipse(15, -6, 8, 17, 0, 0, 7); c.fill(); c.restore();
+  c.strokeStyle = INK; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-21, 4.5); c.quadraticCurveTo(-10, 7.5, 0, 5.4); c.quadraticCurveTo(10, 7.5, 21, 4.5); c.stroke();
+  c.strokeStyle = trim; c.lineWidth = 1.8; c.stroke();
+}
+/** soft fur collar over the shoulders with a gem clasp */
+function furCollar(c, col, gem) {
+  c.beginPath(); c.ellipse(0, -21.4, 11, 3.8, 0, 0, 7); fi(c, col);
+  c.strokeStyle = 'rgba(160,150,130,.6)'; c.lineWidth = 0.6; for (let x = -8; x <= 8; x += 2.6) { c.beginPath(); c.moveTo(x, -23.6); c.lineTo(x + 0.6, -19.6); c.stroke(); }
+  c.beginPath(); c.moveTo(0, -22.6); c.lineTo(1.8, -20.6); c.lineTo(0, -18.6); c.lineTo(-1.8, -20.6); c.closePath(); fi(c, gem, 0.8);
+}
+/** a gold crown: a band with five points and a diamond-cut gem (tall: a raised centre spike) */
+function crown(c, y, gold, gem, tall) {
+  c.beginPath(); c.moveTo(-9.5, y + 5); c.lineTo(-10, y - 3); c.lineTo(-6.6, y + 0.6); c.lineTo(-4.4, y - 5); c.lineTo(-2, y + 0.4); c.lineTo(0, y - (tall ? 10 : 6.5)); c.lineTo(2, y + 0.4); c.lineTo(4.4, y - 5); c.lineTo(6.6, y + 0.6); c.lineTo(10, y - 3); c.lineTo(9.5, y + 5); c.closePath(); fi(c, gold);
+  c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.moveTo(-8.4, y + 3.6); c.lineTo(-8.6, y - 0.6); c.lineTo(-6.8, y + 1.6); c.closePath(); c.fill();
+  c.beginPath(); rrp(c, -9.6, y + 2.6, 19.2, 2.8, 1); fi(c, shade(gold, 0.85), 0.9);
+  c.beginPath(); c.moveTo(0, y - 1.6); c.lineTo(2, y + 1.2); c.lineTo(0, y + 3.8); c.lineTo(-2, y + 1.2); c.closePath(); fi(c, gem, 0.8);
+  for (const x of [-4.4, 4.4]) { c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 1, y - 3.6); c.lineTo(x, y - 2.2); c.lineTo(x - 1, y - 3.6); c.closePath(); fi(c, gem, 0.6); }
+}
 /** tall pleated chef's hat with a wide gold band (Feast Master) */
 function toqueTall(c) {
   c.beginPath(); c.moveTo(-9.6, -40); c.lineTo(-11.6, -58); c.quadraticCurveTo(-12, -66, -4, -66); c.quadraticCurveTo(0, -70, 4, -66); c.quadraticCurveTo(12, -66, 11.6, -58); c.lineTo(9.6, -40); c.closePath(); fi(c, '#ffffff');

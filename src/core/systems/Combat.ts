@@ -3,6 +3,7 @@
 import { EXT, MYTH, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 import type { Cell, Enemy, Unit } from '../types';
+import { rsMods } from '../redsands';
 
 export function createCombat(X: GameCtx) {
   const { P, g, rnd, ulv } = X;
@@ -47,6 +48,7 @@ export function createCombat(X: GameCtx) {
   }
   function stunE(e: Enemy, t: number) {
     if (!(t > 0)) return;
+    if (e.boss && g.rs) t *= rsMods(g.wave).bossStun;   // Red Sands, wave 30+: bosses shrug off half of every stun
     const fresh = e.stunT <= 0.05;
     e.stunT = Math.max(e.stunT, t);
     if (fresh && g.fx.length < 160) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'stunhit', x, y, t: 0.35, d: 0.35 }); }
