@@ -77,7 +77,7 @@ export interface Game extends PlayerState {
   enemies: Enemy[]; cells: (Cell | null)[]; fx: Fx[]; events: string[];
   spawnLeft: number; spawnT: number; bossT: number; breakT: number; breakAt: number; nBrk: number;
   giftUsed: number[]; picked: unknown[]; ready: unknown[]; marks: any[]; markT: number; names: string[];
-  over: boolean; won: boolean; reason: string; kills: number;
+  over: boolean; won: boolean; reason: string; kills: number; leaks: number[]; spawnRow(): number; rfUsed: number[][]; rfLeft(p?: number): number; canSend(i: number, to: number): boolean; send(i: number, to: number): number; cbar: number; cannonNeed: number; cannon: { t: number; taps: (number | null)[]; by: number } | null; canCannon(p: number): boolean; fireCannon(p: number): number; cannonTap(p: number, acc: number): number; cannonPower(acc: number | null): number;
   buffs: any[]; casts: any[]; shake: number; flash: number; tstopT: number;
   aura: Aura; pl: PlayerState[]; eidN?: number; splitSeen?: boolean | number; src?: Cell | null;
 

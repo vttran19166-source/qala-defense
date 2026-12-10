@@ -220,13 +220,13 @@ export function createCombat(X: GameCtx) {
   }
   function fireAll(dt: number) {
     g.cells.forEach((c, i) => {
-      if (!c) return;
+      if (!c || c.away! > 0) return;
       if (c.ultT > 0) c.ultT -= dt;
       if (c.actCd! > 0) c.actCd! -= dt;
       if (c.atkT > 0) c.atkT -= dt;
       if (c.sp > 0) c.sp -= dt;
       c.cd -= dt;
-      const u = UNITS[c.u], op = X.cp, om = X.curM; X.cp = X.curM = modOf(i);
+      const u = UNITS[c.u], op = X.cp, om = X.curM; X.cp = X.curM = c.rf ? c.rf.p : modOf(i);
       g.src = c; while (c.cd <= 0) { if (!fire(c, i)) { c.cd = 0; break; } c.cd += 1 / g.cellRate(c, u); } g.src = null;
       X.cp = op; X.curM = om;
     });

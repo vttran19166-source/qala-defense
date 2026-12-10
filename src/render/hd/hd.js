@@ -1,10 +1,10 @@
-import { CH, COLS, CW, H, MYTH, P0, P1x, P1y, PERIM, ROWS, SIDES, TEAMN, UNITS, W, cellCenter, pathPos } from '../../core/game';
+import { CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, pathPos, roadLines } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { CD_STAGE } from '../classic/creatures.js';
 import { defShield, drawGroup, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
 import { STONE_COL, drawStone, slowOverlay, stoneShield, stunOverlay } from '../classic/status.js';
 import { drawFoe } from '../classic/foes.js';
-import { BOARDS, RGB, pulses, teamOverlay } from '../../ui/app.js';
+import { BOARDS, RGB, pulses, qalaGate, teamOverlay } from '../../ui/app.js';
 import { $, cv, srand } from '../../ui/dom.js';
 import { unitAnim } from '../../ui/effects.js';
 import { MANIFEST, readyFiles } from '../../assets/AssetManifest';
@@ -123,22 +123,25 @@ function paintGround(g) {
   const gr = g.createLinearGradient(0, 0, W * 0.4, H); gr.addColorStop(0, B.ground[0]); gr.addColorStop(1, B.ground[1]); g.fillStyle = gr; g.fillRect(0, 0, W, H);
   for (let k = 0; k < 900; k++) { g.fillStyle = R() < 0.5 ? 'rgba(80,50,20,.10)' : 'rgba(255,255,255,.16)'; const s = RR(0.6, 1.6); g.fillRect(RR(0, W), RR(0, H), s, s); }
   // inner field: grass/sand with soft blades and an ambient-occlusion edge next to the road
-  const fx0 = P0 + 21, fy0 = P0 + 21, fw = P1x - P0 - 42, fh = P1y - P0 - 42;
-  const fg = g.createLinearGradient(0, fy0, 0, fy0 + fh); fg.addColorStop(0, shade(B.field[0], 1.06)); fg.addColorStop(1, B.field[1]);
-  g.fillStyle = fg; g.fillRect(fx0, fy0, fw, fh);
-  g.lineCap = 'round';
-  for (let k = 0; k < 1400; k++) { const x = RR(fx0, fx0 + fw), y = RR(fy0, fy0 + fh), h = RR(1.5, 3.4); g.strokeStyle = R() < 0.5 ? 'rgba(40,80,20,.20)' : 'rgba(255,255,220,.22)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + RR(-0.8, 0.8), y - h); g.stroke(); }
+  const fx0 = P0 + 21, fw = P1x - P0 - 42, fh = P1y - P0 - 42;
   const ao = (x, y, w, h, dir) => { const a = dir === 'v' ? g.createLinearGradient(x, 0, x + w, 0) : g.createLinearGradient(0, y, 0, y + h); a.addColorStop(0, 'rgba(20,10,0,.30)'); a.addColorStop(1, 'rgba(20,10,0,0)'); g.fillStyle = a; g.fillRect(x, y, w, h); };
-  ao(fx0, fy0, fw, 10, 'h'); ao(fx0, fy0, 8, fh, 'v');
+  for (let f = 0; f < TEAMN; f++) {
+    const fy0 = P0 + 21 + f * FH;
+    const fg = g.createLinearGradient(0, fy0, 0, fy0 + fh); fg.addColorStop(0, shade(B.field[0], 1.06)); fg.addColorStop(1, B.field[1]);
+    g.fillStyle = fg; g.fillRect(fx0, fy0, fw, fh);
+    g.lineCap = 'round';
+    for (let k = 0; k < 1400; k++) { const x = RR(fx0, fx0 + fw), y = RR(fy0, fy0 + fh), h = RR(1.5, 3.4); g.strokeStyle = R() < 0.5 ? 'rgba(40,80,20,.20)' : 'rgba(255,255,220,.22)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + RR(-0.8, 0.8), y - h); g.stroke(); }
+    ao(fx0, fy0, fw, 10, 'h'); ao(fx0, fy0, 8, fh, 'v');
+  }
   // road: cobbles with a lit top edge and a dark lower lip (three-quarter look), curbs with a visible front face
-  g.lineJoin = 'round';
-  g.strokeStyle = 'rgba(30,18,6,.35)'; g.lineWidth = 46; g.strokeRect(P0, P0 + 3, P1x - P0, P1y - P0);
-  g.strokeStyle = B.road[0]; g.lineWidth = 42; g.strokeRect(P0, P0, P1x - P0, P1y - P0);
-  g.strokeStyle = B.road[1]; g.lineWidth = 34; g.strokeRect(P0, P0, P1x - P0, P1y - P0);
-  for (let d = 0; d < PERIM; d += 7) {
-    const [x, y] = pathPos(d);
+  g.lineJoin = 'round'; g.lineCap = TEAMN > 1 ? 'square' : 'butt';
+  const road = (dy) => { g.beginPath(); for (const L of roadLines()) L.forEach(([x, y], k) => k ? g.lineTo(x, y + dy) : g.moveTo(x, y + dy)); };
+  g.strokeStyle = 'rgba(30,18,6,.35)'; g.lineWidth = 46; road(3); g.stroke();
+  g.strokeStyle = B.road[0]; g.lineWidth = 42; road(0); g.stroke();
+  g.strokeStyle = B.road[1]; g.lineWidth = 34; road(0); g.stroke(); g.lineCap = 'butt';
+  for (let d = 0; d < LOOP; d += 7) {
+    const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 1), horiz = Math.abs(x2 - x) >= Math.abs(y2 - y);
     for (const off of [-10, 0, 10]) {
-      const horiz = d < SIDES[0] || (d >= SIDES[0] + SIDES[1] && d < SIDES[0] + SIDES[1] + SIDES[2]);
       const cx = x + (horiz ? RR(-1.5, 1.5) : off + RR(-1, 1)), cy = y + (horiz ? off + RR(-1, 1) : RR(-1.5, 1.5)), w = RR(5.2, 7.2), h = RR(4.2, 6);
       g.fillStyle = 'rgba(40,24,10,.35)'; g.beginPath(); g.roundRect(cx - w / 2, cy - h / 2 + 1.2, w, h, 2); g.fill();
       g.fillStyle = B.cob[Math.floor(R() * B.cob.length)]; g.beginPath(); g.roundRect(cx - w / 2, cy - h / 2, w, h, 2); g.fill();
@@ -146,8 +149,10 @@ function paintGround(g) {
     }
   }
   const curb = (x, y, w, h) => { g.fillStyle = shade(B.edge[0], 1.1); g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x, y, w, 0.8); };
-  curb(P0 - 21, P0 - 21, P1x - P0 + 42, 2.4); curb(fx0, fy0 - 2.4, fw, 2.4);
-  g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(P0 - 21, P1y + 21, P1x - P0 + 42, 3.2); g.fillRect(fx0, fy0 + fh, fw, 3);   // front faces facing the camera
+  const yEnd = P1y + (TEAMN - 1) * FH;
+  curb(P0 - 21, P0 - 21, P1x - P0 + 42, 2.4);
+  g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(P0 - 21, yEnd + 21, P1x - P0 + 42, 3.2);
+  for (let f = 0; f < TEAMN; f++) { const fy0 = P0 + 21 + f * FH; curb(fx0, fy0 - 2.4, fw, 2.4); g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(fx0, fy0 + fh, fw, 3); }   // front faces facing the camera
   // raised stone platforms for every tile: lit top, darker front face, soft shadow on the ground
   const mix = (a, b, k) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = sh => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k); return 'rgb(' + ch(16) + ',' + ch(8) + ',' + ch(0) + ')'; };
   const top0 = mix(B.edge[0], '#efe4cc', 0.62), top1 = mix(B.edge[0], '#cdbb98', 0.55), face = mix(B.edge[1], '#7c6a55', 0.45), rim = mix(B.edge[1], '#5a4a3a', 0.5);
@@ -164,11 +169,15 @@ function paintGround(g) {
     for (let k = 0; k < 26; k++) { g.fillStyle = R() < 0.5 ? 'rgba(90,70,45,.16)' : 'rgba(255,255,255,.28)'; g.fillRect(x + 3 + R() * (w - 6), y + 3 + R() * (h - 6), 1, 1); }
     g.strokeStyle = 'rgba(80,60,40,.28)'; g.lineWidth = 0.7; g.beginPath(); const cx0 = x + w * (0.2 + R() * 0.5), cy0 = y + h * 0.25; g.moveTo(cx0, cy0); g.lineTo(cx0 + 4, cy0 + 6); g.lineTo(cx0 + 1, cy0 + 11); g.stroke();
   }
-  // the raiders' gate where the road starts
-  g.fillStyle = 'rgba(20,10,4,.35)'; g.beginPath(); g.ellipse(P0, P0 + 10, 16, 6, 0, 0, 7); g.fill();
-  g.fillStyle = shade(B.wallD, 1.0); g.beginPath(); g.roundRect(P0 - 13, P0 - 20, 26, 26, [12, 12, 2, 2]); g.fill();
-  g.fillStyle = '#20140c'; g.beginPath(); g.roundRect(P0 - 8, P0 - 13, 16, 19, [8, 8, 1, 1]); g.fill();
-  g.strokeStyle = shade(B.wall, 1.2); g.lineWidth = 1.4; g.beginPath(); g.roundRect(P0 - 13, P0 - 20, 26, 26, [12, 12, 2, 2]); g.stroke();
+  // the raiders' gate where the road starts (team: at every row they can enter by, and the Qal'a gate at the end)
+  const gate = (x, y) => {
+    g.fillStyle = 'rgba(20,10,4,.35)'; g.beginPath(); g.ellipse(x, y + 10, 16, 6, 0, 0, 7); g.fill();
+    g.fillStyle = shade(B.wallD, 1.0); g.beginPath(); g.roundRect(x - 13, y - 20, 26, 26, [12, 12, 2, 2]); g.fill();
+    g.fillStyle = '#20140c'; g.beginPath(); g.roundRect(x - 8, y - 13, 16, 19, [8, 8, 1, 1]); g.fill();
+    g.strokeStyle = shade(B.wall, 1.2); g.lineWidth = 1.4; g.beginPath(); g.roundRect(x - 13, y - 20, 26, 26, [12, 12, 2, 2]); g.stroke();
+  };
+  if (TEAMN === 1) gate(P0, P0);
+  else { for (let k = 0; k < TEAMN; k++) gate(k % 2 ? P1x : P0, P0 + k * FH); qalaGate(g, TEAMN % 2 ? P0 : P1x, P0 + TEAMN * FH); }
   if (TEAMN > 1) teamOverlay(g);
   // ambient light: warm from the top left, cooler and darker toward the bottom right, soft vignette
   const lg = g.createLinearGradient(0, 0, W, H); lg.addColorStop(0, 'rgba(255,236,190,.20)'); lg.addColorStop(0.55, 'rgba(255,236,190,0)'); lg.addColorStop(1, 'rgba(40,30,70,.16)'); g.fillStyle = lg; g.fillRect(0, 0, W, H);

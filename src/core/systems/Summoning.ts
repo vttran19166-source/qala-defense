@@ -12,7 +12,7 @@ export function createSummoning(X: GameCtx) {
   /** put one unit (index into UNITS) on the board: onto a matching stack, else an empty tile; returns the tile or -1 */
   function placeUnit(u: number) {
     const solo = isSolo(u);
-    let i = solo ? -1 : g.cells.findIndex((c, j) => inZone(j) && c && c.u === u && c.n < 3);
+    let i = solo ? -1 : g.cells.findIndex((c, j) => inZone(j) && c && !X.busy(c) && c.u === u && c.n < 3);
     if (i < 0) i = g.cells.findIndex((c, j) => inZone(j) && !c);
     if (i < 0) return -1;
     if (g.cells[i]) g.cells[i]!.n++;
@@ -24,13 +24,13 @@ export function createSummoning(X: GameCtx) {
     while (!list.length && t > 0) { t--; list = UNITS.filter(u => u.tier === t && owns(u.id)); }
     return UNITS.indexOf(list[Math.floor(rnd() * list.length)]);
   }
-  const hasRoom = (u: number) => g.cells.some((c, j) => inZone(j) && (!c || (!isSolo(u) && c.u === u && c.n < 3)));
+  const hasRoom = (u: number) => g.cells.some((c, j) => inZone(j) && (!c || (!isSolo(u) && !X.busy(c) && c.u === u && c.n < 3)));
   const zoneHasEmpty = () => g.cells.some((c, j) => inZone(j) && !c);
   g.odds = (p) => withP(p == null ? X.cp : p, () => { const o = CFG.luckOdds[g.rl].slice(), s = Math.min(P('odds'), o[0] - 0.3); o[0] -= s; o[2] += s * 0.75; o[3] += s * 0.2; o[4] += s * 0.05; return o; });
   g.rlCost = (p) => withP(p == null ? X.cp : p, () => CFG.luckCost[g.rl]);
   g.canRL = (p) => withP(p == null ? X.cp : p, () => !g.over && g.rl < CFG.luckCost.length && g.coins >= g.rlCost());
   g.upRL = (p) => withP(p == null ? X.cp : p, () => { if (!g.canRL()) return false; g.coins -= g.rlCost(); g.rl++; return true; });
-  g.canRecruit = (p) => withP(p == null ? X.cp : p, () => g.coins >= g.cost && g.cells.some((c, j) => inZone(j) && (!c || c.n < 3)) && !g.over);
+  g.canRecruit = (p) => withP(p == null ? X.cp : p, () => g.coins >= g.cost && g.cells.some((c, j) => inZone(j) && (!c || (c.n < 3 && !X.busy(c)))) && !g.over);
   g.recruit = (p) => withP(p == null ? X.cp : p, () => {
     if (g.coins < g.cost || g.over) return -1;
     const o = g.odds(), r = rnd(); let t = 0, acc = 0;

@@ -76,6 +76,9 @@ function applyAct(g, p, type, a, b) {
     case 'a': return mine(a) ? g.act(a) : -1;
     case 'lb': return mine(a) ? g.limitBreak(a) : -1;
     case 'g': return mine(a) && Number.isInteger(b) ? g.gift(a, b) : -1;
+    case 'rf': return mine(a) && Number.isInteger(b) ? g.send(a, b) : -1;
+    case 'cf': return g.fireCannon(p);
+    case 'ct': return Number.isFinite(a) ? g.cannonTap(p, a / 1000) : -1;
     case 'h': return Number.isInteger(a) ? g.pick(a, p, Number.isInteger(b) ? b : undefined) : -1;
     case 'y': return g.setReady(p);
   }
@@ -95,7 +98,7 @@ function unpackMeta(m, name) {
   (m.k || []).forEach((v, i) => { if (keys[i] && v) pk[keys[i]] = Math.min(5, v | 0); });
   return { own: (m.o || []).filter(i => UNITS[i]).map(i => UNITS[i].id), lv, pk, name, lbu: (m.b || []).filter(x => typeof x === 'string').slice(0, 5) };
 }
-function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0] : 0); }
+function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0] : 0); }
 function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max), (e.boss ? 1 : 0) | ((e.kind & 3) << 1) | (e.v << 3) | (e.kind === 4 ? 512 : 0) | (e.stunT > 0 ? 16 : 0) | (e.slowT > 0 ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.brkT > 0 ? 128 : 0) | (e.cls === 'v' ? 256 : 0) | (e.split ? 1024 : 0) | (e.mini ? 2048 : 0), Math.round(e.spd)]; }
 
 // ---------- the platform room: asked for at load, so tapping Create or Join never waits on it ----------
@@ -235,7 +238,7 @@ const NET = {
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
     const head = { gid: this.gid, s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
-      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res };
+      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
   },
@@ -268,14 +271,17 @@ const NET = {
 function applySnap(h, E) {
   const wasBreak = Shared.G.breakT > 0, oldWave = Shared.G.wave;
   Shared.G.wave = h.w; Shared.G.waveT = h.wt; Shared.G.spawnLeft = h.sl; Shared.G.spawnT = h.sp; Shared.G.spawnIdx = h.si; Shared.G.breakAt = h.ba; Shared.G.bossT = h.bt; Shared.G.breakT = h.br; Shared.G.nBrk = h.nb || 0; Shared.G.giftUsed = (h.gu || []).map(x => x < 0 ? undefined : x); Shared.G.picked = (h.pk || []).map(Boolean); Shared.G.ready = (h.rd || []).map(Boolean); Shared.G.t = h.t;
+  if (h.lk) Shared.G.leaks = h.lk; Shared.G.cbar = h.cb || 0; Shared.G.rfUsed = h.ru || [];
+  Shared.G.cannon = h.cn ? { t: h.cn[0], taps: h.cn[1].map(a => a < 0 ? null : a / 1000), by: -1 } : null;
   Shared.G.marks = (h.mk || []).map(([i, t]) => { const o = Shared.G.marks.find(m => m.i === i); if (o) { if (!o.fired) o.t = t; return o; } return { i, t, d: 4.5 }; });
   (h.pl || []).forEach((a, p) => { const S = Shared.G.pl[p]; if (!S) return; [S.coins, S.gems, S.cost, S.rl, S.up[0], S.up[1]] = a; S.boostT = a[6] / 10; S.boostCd = a[7] / 10; });
   const prevC = Shared.G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
   (h.c || []).forEach((v, i) => {
     if (!v) { Shared.G.cells[i] = null; return; }
-    const [u, n, mana, cd, sw, pw, st, tf] = v, c = Shared.G.cells[i];
+    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft] = v, c = Shared.G.cells[i];
     if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.sword = sw; c.pw = pw || 0; c.st = st || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
     else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, sword: sw, pw: pw || 0, st: st || 0, tf: tf || 0 };
+    const C = Shared.G.cells[i]; C.away = aw || 0; C.rf = rfp ? { p: rfp - 1, t: rft, from: -1 } : null;
     if (UNITS[u] && UNITS[u].lbOf) Shared.G.cells[i].lb = 1;   // a Limit Break form keeps its red glow on a teammate's screen
   });
   animDiff(prevC);
@@ -304,17 +310,18 @@ function beginTeamGame(d, slot) {
   PLAYS.use();
   $('hLv').textContent = (d.li + 1) + '. ' + Shared.G.L.name + ' · Team';
   document.body.classList.add('teamplay');
-  renderTeamBar(); lobbyPresence();
+  renderTeamBar(); fit(); requestAnimationFrame(() => fit()); lobbyPresence();
   toast('Team battle! You hold the ' + ZONENAME(slot, d.slots.length).toLowerCase());
 }
 function renderTeamBar() {
   const el = $('teamBar'); if (!el) return;
   if (!Shared.G || !Shared.G.team) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = Shared.G.names.map((n, p) => `<span class="tm ${p === Shared.G.me ? 'me' : ''}" style="--zc:${ZONECOL[p]}"><i></i>${esc(n)}${p === Shared.G.me ? ' (you)' : ''}</span>`).join('');
+  el.innerHTML = Shared.G.names.map((n, p) => `<span class="tm ${p === Shared.G.me ? 'me' : ''}" style="--zc:${ZONECOL[p]}"><i></i>${esc(n)}${p === Shared.G.me ? ' (you)' : ''}</span>`).join('')
+    + `<button id="cnBtn" class="cnb" aria-label="Qal'a Cannon"><i></i><span>Qal'a Cannon</span></button>`;
 }
 const ZONECOL = ['#f2b705', '#4fc3f7', '#ff8a65'];
-const ZONENAME = (k, n) => n === 2 ? ['Left half', 'Right half'][k] : n >= 3 ? ['Left zone', 'Middle zone (centre bonus)', 'Right zone'][k] : 'Zone ' + (k + 1);
+const ZONENAME = (k, n) => n === 2 ? ['Top field', 'Bottom field'][k] : n >= 3 ? ['Top field', 'Middle field', 'Bottom field'][k] : 'Field ' + (k + 1);
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 // ---------- lobby ----------

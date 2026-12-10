@@ -13,7 +13,7 @@ export function createStats(X: GameCtx) {
   g.spPower = u => ulv(u) >= 10 ? 2 : 1;
   function refreshAuras() {
     const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, pen: 0, crit: 0, exec: 0 };
-    g.cells.forEach(c => { if (!c) return; const p0 = UNITS[c.u].pas; if (!p0) return; for (const p of [p0].concat(p0.x || [])) {
+    g.cells.forEach(c => { if (!c || c.away! > 0) return; const p0 = UNITS[c.u].pas; if (!p0) return; for (const p of [p0].concat(p0.x || [])) {
       if (p.k === 'pen') A.pen = Math.max(A.pen, p.v);
       if (p.k === 'crit') A.crit = Math.max(A.crit, p.v);
       if (p.k === 'fam') A.fam[p.fam] = Math.max(A.fam[p.fam] || 0, p.v);

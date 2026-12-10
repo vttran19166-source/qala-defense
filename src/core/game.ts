@@ -1,6 +1,6 @@
 /* makeGame: builds one battle. The rules live in systems (./systems), each created once per battle with a
    shared context X (./context.ts). Data tables and helpers are in ./data.ts and re-exported from here. */
-import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SPLIT, STONE, UNITS, cellCenter, isBoss, isStoneWave, modOf, pathPos, zoneCells } from './data';
+import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SPLIT, STONE, UNITS, cellCenter, isBoss, isStoneWave, modOf, pathPos, rowStart, zoneCells } from './data';
 import type { Enemy, Game, GameOptions, Meta, PlayerState, Rnd, Unit } from './types';
 import type { GameCtx } from './context';
 import { createTargeting } from './systems/Targeting';
@@ -28,11 +28,12 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const pk = new Proxy({} as Record<string, number>, { get: (_, k) => metas[cp].pk[k as string] });
   const RS = !!opts.redSands;                 // Red Sands: endless survival map (./redsands.ts)
   const L = RS ? RED_SANDS : LEVELS[li];
-  const TH = TEAM ? (opts.teamHp || [1, 1, 3.1, 6.2][NP]) : 1;
+  const CANNON_NEED = 150, CANNON_TIME = 9, CANNON_HIT = 0.22, CANNON_BOSS = 0.25;   // 9 game seconds = 6 real seconds
+  const TH = TEAM ? (opts.teamHp || [1, 1, 1.9, 3.2][NP]) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
   const g = ({
     li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() }, () => null),
     fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: L.cap,
-    over: false, won: false, rs: RS ? 1 : 0, reason: '', kills: 0, events: [], buffs: [], casts: [], shake: 0, flash: 0, tstopT: 0,
+    over: false, won: false, rs: RS ? 1 : 0, reason: '', kills: 0, leaks: metas.map(() => 0), rfUsed: [], cbar: 0, cannon: null, events: [], buffs: [], casts: [], shake: 0, flash: 0, tstopT: 0,
     aura: { fam: {}, famSpd: {}, all: 0, slowAll: 0, coin: 0, pen: 0, crit: 0, brk: 0, gauge: 0, allSpd: 0, exec: 0 },
   } as Partial<Game>) as Game;
   // each player keeps their own coins, gems, recruit cost, luck and training
@@ -62,10 +63,35 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     get cp() { return cp; }, set cp(v: number) { cp = v; },
     get curM() { return curM; }, set curM(v: number) { curM = v; },
   } as GameCtx;
+  // team: raiders enter at a different road row after every strategy break, so no field is always the front line
+  X.busy = c => !!c && ((c.away || 0) > 0 || !!c.rf);   // lent to a teammate (away) or a lent copy (rf): no merging, selling or skills
+  g.spawnRow = () => TEAM ? g.nBrk % NP : 0;
+  X.spawnD = () => TEAM ? rowStart(g.spawnRow()) : 0;
   Object.assign(X, createTargeting(X), createStats(X), createSummoning(X), createMerging(X), createUpgrades(X), createCombat(X), createWaves(X));
 
+  // Qal'a Cannon (team): every defeated raider fills a shared bar. When it is full anyone can fire it: the battle freezes,
+  // every player stops a moving marker on a target, and each player's shot hits every raider on the road.
+  // The closer to the centre, the harder it hits; the three shots add up.
+  g.cannonNeed = CANNON_NEED;
+  g.canCannon = p => TEAM && !g.over && !g.cannon && g.breakT <= 0 && g.cbar >= CANNON_NEED && p != null && p >= 0 && p < NP;
+  g.fireCannon = p => { if (!g.canCannon(p)) return -1; g.cbar = 0; g.cannon = { t: CANNON_TIME, taps: metas.map(() => null), by: p }; g.events.push('cannon:' + p); return 1; };
+  g.cannonTap = (p, acc) => { const C = g.cannon; if (!C || !(p >= 0 && p < NP) || C.taps[p] != null || !Number.isFinite(acc)) return -1; C.taps[p] = Math.max(0, Math.min(1, acc)); g.events.push('ctap:' + p); return 1; };
+  g.cannonPower = acc => acc == null ? 0 : acc >= 0.95 ? 1 : acc * acc;
+  function resolveCannon() {
+    const C = g.cannon!; g.cannon = null;
+    const pw = C.taps.map(g.cannonPower), tot = pw.reduce((a: number, b: number) => a + b, 0);
+    for (const e of g.enemies) if (e.hp > 0) e.hp -= e.max * CANNON_HIT * tot * (e.boss ? CANNON_BOSS : 1);
+    g.flash = Math.max(g.flash, 0.6); g.shake = Math.max(g.shake, 0.8);
+    for (const e of g.enemies) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 30, c: '#ffcf6a', u: 'cannon', t: 0.6, d: 0.6 }); if (g.fx.length > 150) break; }
+    g.events.push('cannonfire:' + C.taps.map((a: number | null) => a == null ? -1 : Math.round(a * 100)).join(','));
+  }
   g.update = dt => {
     if (g.over) return;
+    if (g.cannon) {   // everything waits while the team aims
+      if (!g.mirror) { g.cannon.t -= dt; if (g.cannon.t <= 0 || g.cannon.taps.every((a: number | null) => a != null)) resolveCannon(); }
+      for (const f of g.fx) f.t! -= dt; g.fx = g.fx.filter(f => f.t! > 0);
+      return;
+    }
     g.t += dt;
     if (g.breakT > 0) { g.breakT -= dt; if (g.mirror) g.breakT = Math.max(0.01, g.breakT); else if (g.breakT <= 0 || (g.ready.length && g.ready.every(Boolean))) { g.breakT = 0; X.startWave(); } for (const f of g.fx) f.t! -= dt; g.fx = g.fx.filter(f => f.t! > 0); return; }
     for (const S of g.pl) { if (S.boostT > 0) S.boostT -= dt; if (S.boostCd > 0) S.boostCd -= dt; }
@@ -91,7 +117,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
         while (g.spawnLeft > 0 && g.spawnT <= 0) {
           const hp = hpFor(g.wave);
           const rock = g.wave >= 4 && rnd() < (isStoneWave(g.wave) ? STONE.wave : STONE.p[li]);
-          const e: Enemy = { id: g.eidN = (g.eidN || 0) + 1, d: 0, hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd * (rock ? STONE.spd : 1), slowT: 0, slowF: 1, stunT: 0, kind: rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4, v: rnd() < 0.5 ? 0 : 1, hitT: 0 };
+          const e: Enemy = { id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd * (rock ? STONE.spd : 1), slowT: 0, slowF: 1, stunT: 0, kind: rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4, v: rnd() < 0.5 ? 0 : 1, hitT: 0 };
           e.cls = rock ? 'r' : FOE_CLASS[li][e.kind][e.v];
           if (!rock && g.wave >= SPLIT.from && rnd() < SPLIT.p[li] * (RS ? rsMods(g.wave).splitX : 1)) { e.split = 1; if (!g.splitSeen) { g.splitSeen = 1; g.events.push('split'); } }
           g.enemies.push(e);
@@ -105,6 +131,8 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     if (L.doom || (RS && rsMods(g.wave).doom)) X.doomTick(dt);
     g.cells.forEach((c, i) => {
       if (!c) return;
+      if (c.rf) { c.rf.t -= dt; if (c.rf.t <= 0) { const [rx, ry] = cellCenter(i); g.fx.push({ k: 'pop', x: rx, y: ry, t: 0.35, d: 0.35 }); g.events.push('rfback:' + c.rf.p); g.cells[i] = null; return; } }
+      if (c.away! > 0) { c.away! -= dt; return; }
       if (c.ultT > 0) c.ultT -= dt;
       if (c.actCd! > 0) c.actCd! -= dt;
       const uq = UNITS[c.u].quick;
@@ -115,7 +143,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (c.fzT > 0) { c.fzT -= dt; if (c.fzT <= 0) c.fz = 0; }   // Ink Frenzy calms down
       if (c.sp > 0) c.sp -= dt;
       c.cd -= dt;
-      const u = UNITS[c.u], op = cp, om = curM; cp = curM = modOf(i);
+      const u = UNITS[c.u], op = cp, om = curM; cp = curM = c.rf ? c.rf.p : modOf(i);
       g.src = c;
       while (c.cd <= 0) {
         if (!X.fire(c, i)) { c.cd = 0; break; }
@@ -127,6 +155,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     for (const e of g.enemies) {
       if (e.hp > 0) { alive.push(e); continue; }
       g.kills++;
+      if (TEAM && !e.mini) g.cbar = Math.min(CANNON_NEED, g.cbar + (e.boss ? 10 : 1));
       if (e.split && !e.mini) for (const dd of [-5, 5]) alive.push({ id: g.eidN = (g.eidN || 0) + 1, d: Math.max(0, e.d + dd), hp: e.max * SPLIT.hp, max: e.max * SPLIT.hp, boss: false, spd: e.spd * SPLIT.spd, slowT: 0, slowF: 1, stunT: 0, kind: e.kind, v: e.v, cls: e.cls, hitT: 0.15, mini: 1 });
       if (e.boss) { each(() => { g.gems += 3 + g.li; g.coins += 40 + g.wave * 2; }); g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); }
       else if (!e.mini) { each(() => { g.coins += CFG.killCoins + P('bounty') + g.aura.coin; }); if (g.aura.coin) creditClock(g.aura.coin * NP); }   // the two halves of a splitter pay nothing extra

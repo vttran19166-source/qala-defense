@@ -1,7 +1,7 @@
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
 import { ACCT } from '../net/account';
@@ -231,7 +231,8 @@ const ulvl = u => prog.lv[u.lvId || u.id] || 1;
 function fit() {
   const st = $('stage'), aw = st.clientWidth - 16, ah = st.clientHeight - 16;
   // keep room above the board for the info sheets so the field always stays visible
-  const s = Math.max(TEAMN > 1 ? 0.3 : 0.5, Math.max(Math.min(aw / W, (ah - 150) / H), Math.min(aw / W, ah / H) * 0.72));
+  // team: the stacked fields are tall, so they fill the whole stage (the info sheets lie over the board)
+  const s = TEAMN > 1 ? Math.max(0.3, Math.min(aw / W, ah / H)) : Math.max(0.5, Math.max(Math.min(aw / W, (ah - 150) / H), Math.min(aw / W, ah / H) * 0.72));
   const free = st.clientHeight - H * s - 18;
   st.style.setProperty('--shH', Math.max(120, free) + 'px'); st.style.setProperty('--toastY', Math.max(8, free - 44) + 'px');
   dpr = Math.min(window.devicePixelRatio || 1, 2);   // above 2× the extra pixels cost a lot of battery and look the same on a phone
@@ -241,6 +242,8 @@ function fit() {
   if (typeof HD !== 'undefined') requestAnimationFrame(() => HD.fit());
 }
 window.addEventListener('resize', () => { fit(); Shared.boardCv = null; });
+// the stage can change size without a window resize (the team bar wraps, panels open): fit the board again
+if (window.ResizeObserver) { let sz = ''; new ResizeObserver(() => { const st = $('stage'), k = st.clientWidth + 'x' + st.clientHeight; if (k !== sz) { sz = k; fit(); Shared.boardCv = null; } }).observe($('stage')); }
 let rfArm = null;
 function confirmRefund(u, back) {
   if (rfArm && rfArm.id === u.id && Date.now() - rfArm.t < 4000) { rfArm = null; return true; }
@@ -549,6 +552,7 @@ function finish() {
   const ex = [];
   if (Shared.G._msG) ex.push('+' + Shared.G._msG + ' orbs this battle');
   awardXp(battleXp({ wave: Shared.G.wave, won: Shared.G.won, firstClear, doom: !!LEVELS[i].doom }), ex);
+  if (Shared.G.team) ex.push('Raiders that got past each field: ' + Shared.G.names.map((n, p) => n + ' ' + (Shared.G.leaks[p] || 0)).join(' · '));
   if (Shared.G.team) {
     const r = prog.trec[i], now = { w: Shared.G.wave, won: Shared.G.won ? 1 : 0, names: Shared.G.names.slice(), d: new Date().toLocaleDateString() };
     if (!r || (now.won && !r.won) || (now.won === r.won && now.w > r.w)) { prog.trec[i] = now; ex.push('New team record on ' + Shared.G.L.name + '!'); }
@@ -772,7 +776,12 @@ function openSel(i) {
   const mineCell = !Shared.G.team || modOf(i) === Shared.G.me;
   if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
   $('sGift').innerHTML = Shared.G.team && mineCell && Shared.G.giftLeft(Shared.G.me) && u.tier < MYTH ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-to="${p}" ${Shared.G.canGift(i, p) ? '' : 'disabled'}>Gift to ${esc(n)} · 1 per 20 waves</button>`).join('') : '';
-  $('sSell').style.display = T.sell ? '' : 'none';
+  const busy = c.away > 0 || !!c.rf;
+  if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
+    $('sI').innerHTML += esc(c.rf ? ' · sent by ' + Shared.G.names[c.rf.p] + ', back home in ' + Math.ceil(c.rf.t) + 's' : ' · helping a teammate, back in ' + Math.ceil(c.away) + 's'); }
+  const rfl = Shared.G.team ? Shared.G.rfLeft(Shared.G.me) : 0;
+  $('sRf').innerHTML = Shared.G.team && mineCell && !busy && !u.summon && !u.grow ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-rf="${p}" ${Shared.G.canSend(i, p) ? '' : 'disabled'}>Send to ${esc(n)} · 20s</button>`).join('') + `<small>Reinforcements: ${rfl} of 2 left in these 20 waves</small>` : '';
+  if (!(Shared.G.team && busy)) $('sSell').style.display = T.sell ? '' : 'none';
   $('sel').classList.add('on');
   selLive();
 }
@@ -812,6 +821,7 @@ function selLive() {
 }
 $('sSell').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], coins0 = Shared.G.coins; const r = doAct('s', Shared.sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : Shared.G.coins - coins0); if (r === RES_PENDING) return closeSheets(); Shared.G.cells[Shared.sel] ? openSel(Shared.sel) : closeSheets(); };
 $('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
+$('sRf').addEventListener('click', e => { const b = e.target.closest('[data-rf]'); if (!b || Shared.sel < 0) return; const to = +b.dataset.rf, r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? 'Reinforcements on the way to ' + Shared.G.names[to] + ' for 20 seconds!' : 'No empty tile in that field'); });
 $('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || Shared.sel < 0) return; const r = doAct('g', Shared.sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + Shared.G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });
 cv.addEventListener('pointerdown', e => {
   if (!Shared.G || Shared.G.over) return;
@@ -845,20 +855,19 @@ function buildBoard() {
   const c = Shared.boardCv.getContext('2d'); c.setTransform(sc, 0, 0, sc, 0, 0);
   const R = srand(7 + Shared.THEME), RR = (a, b) => a + R() * (b - a);
   const rrc = (x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
-  const ringH = H;
-  for (let m = 0; m < 1; m++) {
-  c.save(); c.translate(0, m * ringH); c.beginPath(); c.rect(0, 0, W, ringH); c.clip();
-  { const H = ringH;
+  {
   const g1 = c.createLinearGradient(0, 0, W, H); g1.addColorStop(0, B.ground[0]); g1.addColorStop(1, B.ground[1]);
   c.fillStyle = g1; c.fillRect(0, 0, W, H);
   c.strokeStyle = 'rgba(0,0,0,.08)'; c.lineWidth = 1.2;
   for (let k = 0; k < 26; k++) { const y0 = RR(-10, H + 10), x0 = RR(-40, W); c.beginPath(); c.moveTo(x0, y0); c.bezierCurveTo(x0 + 30, y0 - 6, x0 + 60, y0 + 6, x0 + 95, y0); c.stroke(); }
   for (let k = 0; k < 260; k++) { c.fillStyle = R() < 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.25)'; c.fillRect(RR(0, W), RR(0, H), 1.1, 1.1); }
   c.lineJoin = 'round';
-  c.strokeStyle = B.road[0]; c.lineWidth = 42; c.strokeRect(P0, P0, P1x - P0, P1y - P0);
-  c.strokeStyle = B.road[1]; c.lineWidth = 36; c.strokeRect(P0, P0, P1x - P0, P1y - P0);
+  const road = () => { c.beginPath(); for (const L of roadLines()) L.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); };
+  c.lineCap = TEAMN > 1 ? 'square' : 'butt';
+  c.strokeStyle = B.road[0]; c.lineWidth = 42; road(); c.stroke();
+  c.strokeStyle = B.road[1]; c.lineWidth = 36; road(); c.stroke(); c.lineCap = 'butt';
   const cobbleCols = B.cob;
-  for (let d = 0; d < PERIM; d += 8.5) {
+  for (let d = 0; d < LOOP; d += 8.5) {
     const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 1), ang = Math.atan2(y2 - y, x2 - x);
     for (let lane = -1; lane <= 1; lane++) {
       const off = lane * 11 + (Math.floor(d / 8.5) % 2 ? 2.5 : -2.5) * (lane === 0 ? 1 : 0);
@@ -870,18 +879,19 @@ function buildBoard() {
       c.restore();
     }
   }
-  for (const off of [-20.5, 20.5]) for (let d = 0; d < PERIM; d += 6.5) {
+  for (const off of [-20.5, 20.5]) for (let d = 0; d < LOOP; d += 6.5) {
     const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 1), ang = Math.atan2(y2 - y, x2 - x);
     const px = x - Math.sin(ang) * off, py = y + Math.cos(ang) * off;
     c.save(); c.translate(px, py); c.rotate(ang); c.fillStyle = R() < 0.5 ? B.edge[0] : B.edge[1]; rrc(-3, -1.6, 6, 3.2, 1.2); c.fill(); c.restore();
   }
+  for (let fi = 0; fi < TEAMN; fi++) { c.save(); c.translate(0, fi * FH);
   const tuft = (x, y, s) => { c.strokeStyle = B.tuft; c.lineWidth = 1.1; c.lineCap = 'round'; for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + k * 1.2 * s, y - 3 * s, x + k * 2 * s, y - 5 * s); c.stroke(); } };
   const pebble = (x, y, s) => { c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(x, y, 2.2 * s, 1.5 * s, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(x - s, y - s * 0.8, s, 0.6); };
   for (let k = 0; k < 18; k++) { const side = k % 4, t = RR(0.08, 0.92); let x, y;
-    if (side === 0) { x = GX + t * COLS * CW; y = GY - 13; } else if (side === 1) { x = GX + t * COLS * CW; y = GY + ROWS * CH + 14; } else if (side === 2) { x = GX - 14; y = GY + t * ROWS * CH; } else { x = GX + COLS * CW + 14; y = GY + t * ROWS * CH; }
+    if (side === 0) { x = GX + t * COLS * CW; y = GY - 13; } else if (side === 1) { x = GX + t * COLS * CW; y = GY + 3 * CH + 14; } else if (side === 2) { x = GX - 14; y = GY + t * 3 * CH; } else { x = GX + COLS * CW + 14; y = GY + t * 3 * CH; }
     R() < 0.55 ? tuft(x, y + 2, RR(0.7, 1.1)) : pebble(x, y, RR(0.8, 1.2)); }
   // fort wall around the grid: bricks, corner towers with flags
-  const fx = GX - 9, fy = GY - 9, fw = CW * COLS + 18, fh = CH * ROWS + 18;
+  const fx = GX - 9, fy = GY - 9, fw = CW * COLS + 18, fh = CH * 3 + 18;
   c.fillStyle = 'rgba(60,35,10,.35)'; rrc(fx + 2, fy + 5, fw, fh, 12); c.fill();
   c.fillStyle = B.wall; rrc(fx, fy, fw, fh, 12); c.fill();
   c.save(); rrc(fx, fy, fw, fh, 12); c.clip();
@@ -899,7 +909,7 @@ function buildBoard() {
     c.fillStyle = '#f2c14e'; c.beginPath(); c.arc(tx + 3.6, ty - 12.5, 1.1, 0, 7); c.fill();
   }
   // the field: one continuous area with faint slot marks, like a battlefield
-  const fx2 = GX - 2, fy2 = GY - 2, fw2 = CW * COLS + 4, fh2 = CH * ROWS + 4;
+  const fx2 = GX - 2, fy2 = GY - 2, fw2 = CW * COLS + 4, fh2 = CH * 3 + 4;
   const gf = c.createLinearGradient(0, fy2, 0, fy2 + fh2); gf.addColorStop(0, B.field[0]); gf.addColorStop(1, B.field[1]);
   c.fillStyle = gf; rrc(fx2, fy2, fw2, fh2, 10); c.fill();
   c.save(); rrc(fx2, fy2, fw2, fh2, 10); c.clip();
@@ -909,37 +919,97 @@ function buildBoard() {
   if (B.deco === 'cracks') { c.strokeStyle = 'rgba(90,40,20,.35)'; c.lineWidth = 0.9; for (let k = 0; k < 18; k++) { let x = RR(fx2, fx2 + fw2), y = RR(fy2, fy2 + fh2); c.beginPath(); c.moveTo(x, y); for (let j = 0; j < 4; j++) { x += RR(-9, 9); y += RR(-7, 7); c.lineTo(x, y); } c.stroke(); } }
   if (B.deco === 'puddles') { for (let k = 0; k < 7; k++) { c.fillStyle = 'rgba(150,175,195,.35)'; c.beginPath(); c.ellipse(RR(fx2, fx2 + fw2), RR(fy2, fy2 + fh2), RR(8, 16), RR(3, 5), 0, 0, 7); c.fill(); }
     for (let k = 0; k < 160; k++) { c.strokeStyle = 'rgba(30,60,25,.35)'; c.lineWidth = 1; const x = RR(fx2, fx2 + fw2), y = RR(fy2, fy2 + fh2); c.beginPath(); c.moveTo(x, y); c.lineTo(x + 1, y - 3); c.stroke(); } }
-  if (B.deco === 'inlay') { c.strokeStyle = 'rgba(217,166,58,.28)'; c.lineWidth = 1; for (let x = GX; x <= GX + CW * COLS; x += CW / 2) { c.beginPath(); c.moveTo(x, fy2); c.lineTo(x, fy2 + fh2); c.stroke(); } for (let y = GY; y <= GY + CH * ROWS; y += CH / 2) { c.beginPath(); c.moveTo(fx2, y); c.lineTo(fx2 + fw2, y); c.stroke(); } }
+  if (B.deco === 'inlay') { c.strokeStyle = 'rgba(217,166,58,.28)'; c.lineWidth = 1; for (let x = GX; x <= GX + CW * COLS; x += CW / 2) { c.beginPath(); c.moveTo(x, fy2); c.lineTo(x, fy2 + fh2); c.stroke(); } for (let y = GY; y <= GY + CH * 3; y += CH / 2) { c.beginPath(); c.moveTo(fx2, y); c.lineTo(fx2 + fw2, y); c.stroke(); } }
   const sh = c.createLinearGradient(0, fy2, 0, fy2 + fh2); sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(1, 'rgba(0,0,0,.14)'); c.fillStyle = sh; c.fillRect(fx2, fy2, fw2, fh2);
   c.restore();
   c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 2; rrc(fx2, fy2, fw2, fh2, 10); c.stroke();
-  for (let i = 0; i < COLS * ROWS; i++) {
+  for (let i = 0; i < COLS * 3; i++) {
     const x = GX + (i % COLS) * CW, y = GY + Math.floor(i / COLS) * CH;
     c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = 1; c.setLineDash([3, 4]); rrc(x + 4, y + 4, CW - 8, CH - 8, 9); c.stroke(); c.setLineDash([]);
     c.fillStyle = 'rgba(0,0,0,.08)'; c.beginPath(); c.ellipse(x + CW / 2, y + CH / 2 + 18, CW * 0.32, CH * 0.1, 0, 0, 7); c.fill();
   }
-  // gatehouse where raiders enter
+  c.restore(); }
+  const gatehouse = (gx, gy) => { c.save(); c.translate(gx - P0, gy - P0);
   c.fillStyle = 'rgba(40,25,10,.35)'; rrc(P0 - 19, P0 - 17, 38, 38, 8); c.fill();
   c.fillStyle = '#b8915c'; rrc(P0 - 19, P0 - 20, 38, 38, 8); c.fill(); c.strokeStyle = '#6e4f2a'; c.lineWidth = 1.3; c.stroke();
   c.fillStyle = '#946d3e'; for (let j = 0; j < 4; j++) c.fillRect(P0 - 17 + j * 10, P0 - 24, 6, 5);
   c.fillStyle = '#2a1d16'; c.beginPath(); c.moveTo(P0 - 9, P0 + 14); c.lineTo(P0 - 9, P0 - 2); c.arc(P0, P0 - 2, 9, Math.PI, 0); c.lineTo(P0 + 9, P0 + 14); c.closePath(); c.fill();
   c.strokeStyle = '#d9b06a'; c.lineWidth = 1.4; c.beginPath(); c.arc(P0, P0 - 2, 10.5, Math.PI, 0); c.stroke();
   c.fillStyle = '#0f4c5c'; c.beginPath(); c.moveTo(P0 - 3, P0 - 24); c.lineTo(P0 + 3, P0 - 24); c.lineTo(P0 + 3, P0 - 15); c.lineTo(P0, P0 - 17); c.lineTo(P0 - 3, P0 - 15); c.closePath(); c.fill();
-  }
-  c.restore();
+  c.restore(); };
+  // gatehouse where raiders enter (team: one at every row they can enter by; the Qal'a gate at the end of the road)
+  if (TEAMN === 1) gatehouse(P0, P0);
+  else { for (let k = 0; k < TEAMN; k++) gatehouse(k % 2 ? P1x : P0, P0 + k * FH); qalaGate(c, TEAMN % 2 ? P0 : P1x, P0 + TEAMN * FH); }
   }
   if (TEAMN > 1) teamOverlay(c);
 }
-// team map: one field split into 3x3 zones, each with its owner's colour and name
+// the Qal'a gate at the end of the team road: raiders pass through it and come back in at the top
+function qalaGate(c, x, y) {
+  c.save(); c.translate(x, y);
+  c.fillStyle = 'rgba(40,25,10,.35)'; c.beginPath(); c.roundRect(-22, -20, 44, 42, 8); c.fill();
+  c.fillStyle = '#8a6a3b'; c.beginPath(); c.roundRect(-22, -24, 44, 42, 8); c.fill(); c.strokeStyle = '#4a3420'; c.lineWidth = 1.4; c.stroke();
+  c.fillStyle = '#6e4f2a'; for (let j = 0; j < 5; j++) c.fillRect(-20 + j * 9, -29, 5, 6);
+  c.fillStyle = '#1a120c'; c.beginPath(); c.moveTo(-10, 16); c.lineTo(-10, -4); c.arc(0, -4, 10, Math.PI, 0); c.lineTo(10, 16); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,200,90,.35)'; c.beginPath(); c.arc(0, 4, 7, 0, 7); c.fill();
+  c.restore();
+}
+// team map: one 6x3 field per player, stacked; each with its owner's colour and name, each with its owner's colour and name
+// ---------- team extras drawn every frame: where raiders come in, lent defenders, the Qal'a Cannon ----------
+const CN_RATE = a => a == null ? 'Miss' : a >= 0.95 ? 'PERFECT!' : a >= 0.8 ? 'Great!' : a >= 0.5 ? 'Good' : 'Weak';
+function teamFrame(t) {
+  const G = Shared.G, c = ctx;
+  // the gate raiders come in by now: a pulsing ring and arrow
+  const row = G.spawnRow(), gx = row % 2 ? P1x : P0, gy = P0 + row * FH, q = 0.5 + 0.5 * Math.sin(t * 5);
+  c.save(); c.strokeStyle = 'rgba(255,80,60,' + (0.5 + 0.4 * q) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(gx, gy, 22 + 4 * q, 0, 7); c.stroke();
+  c.fillStyle = '#ff5a3c'; c.beginPath(); const dir = row % 2 ? -1 : 1; c.moveTo(gx + dir * 30, gy - 7); c.lineTo(gx + dir * 42, gy); c.lineTo(gx + dir * 30, gy + 7); c.closePath(); c.fill(); c.restore();
+  // lent defenders: the empty home tile shows where they went, the visitor shows its owner's colour and time left
+  G.cells.forEach((cl, i) => {
+    if (!cl || !(cl.away > 0 || cl.rf)) return;
+    const [x, y] = cellCenter(i);
+    c.save(); c.font = '800 10px Rubik,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (cl.away > 0) { c.fillStyle = 'rgba(20,12,4,.55)'; c.beginPath(); c.roundRect(x - CW / 2 + 5, y - CH / 2 + 5, CW - 10, CH - 10, 9); c.fill(); c.fillStyle = '#ffe9b0'; c.fillText('Helping', x, y - 6); c.fillText(Math.ceil(cl.away) + 's', x, y + 7); }
+    else { const col = ZONECOL[cl.rf.p] || '#fff'; c.strokeStyle = col; c.lineWidth = 3; c.setLineDash([5, 4]); c.beginPath(); c.roundRect(x - CW / 2 + 4, y - CH / 2 + 4, CW - 8, CH - 8, 10); c.stroke(); c.setLineDash([]);
+      c.fillStyle = col; c.beginPath(); c.roundRect(x - 17, y + CH / 2 - 16, 34, 13, 6); c.fill(); c.fillStyle = '#1a120c'; c.fillText(Math.ceil(cl.rf.t) + 's', x, y + CH / 2 - 9); }
+    c.restore();
+  });
+  // team bar: raiders past each field, cannon fill
+  if (!teamFrame.next || t > teamFrame.next) { teamFrame.next = t + 0.5;
+    const b = $('cnBtn'); if (b) { const f = Math.min(1, G.cbar / G.cannonNeed), full = f >= 1 && !G.cannon && !(G.breakT > 0); b.style.setProperty('--f', Math.round(f * 100) + '%'); b.classList.toggle('full', full); b.querySelector('span').textContent = full ? 'FIRE the Qal\'a Cannon!' : "Qal'a Cannon " + Math.floor(f * 100) + '%'; }
+    if (teamFrame.row !== row) { if (teamFrame.row != null) toast('Raiders now come in at ' + (G.names[row] || 'the top') + "'s field"); teamFrame.row = row; }
+  }
+  cannonGame(t);
+}
+function cannonGame(t) {
+  const G = Shared.G, C = G.cannon, el = $('cnGame');
+  if (!C) { if (!el.hidden) { el.hidden = true; const taps = cannonGame.last || [], pw = taps.reduce((a, x) => a + G.cannonPower(x), 0);
+      toast("Cannon fired! " + Math.round(pw * 100) + '% power · ' + G.names.map((n, p) => n + ' ' + CN_RATE(taps[p]).replace('!', '')).join(', ')); G.flash = Math.max(G.flash, 0.5); Shared.uiShake = 0.6; } return; }
+  cannonGame.last = C.taps.slice();
+  if (el.hidden) { el.hidden = false; cannonGame.t0 = t; cannonGame.mine = null; cannonGame.ph = Math.random() * 2; $('cnRate').textContent = ''; }
+  const mine = C.taps[G.me] != null ? C.taps[G.me] : cannonGame.mine;
+  const pos = mine != null && cannonGame.pos != null ? cannonGame.pos : Math.abs(((t - cannonGame.t0) / 0.9 + cannonGame.ph) % 2 - 1);
+  if (mine == null) cannonGame.pos = pos;
+  $('cnMk').style.left = (pos * 100).toFixed(1) + '%';
+  $('cnWho').innerHTML = G.names.map((n, p) => `<span style="--zc:${ZONECOL[p]}">${esc(n)}: ${C.taps[p] != null ? CN_RATE(C.taps[p]) : p === G.me && mine != null ? CN_RATE(mine) : 'aiming…'}</span>`).join('');
+  $('cnT').textContent = Math.max(0, Math.ceil(C.t / 1.5)) + 's';
+}
+$('cnGame').addEventListener('pointerdown', e => {
+  e.preventDefault(); const G = Shared.G; if (!G || !G.cannon || G.cannon.taps[G.me] != null || cannonGame.mine != null) return;
+  const acc = 1 - Math.abs((cannonGame.pos ?? 0.5) - 0.5) * 2; cannonGame.mine = acc;
+  $('cnRate').textContent = CN_RATE(acc); doAct('ct', Math.round(acc * 1000));
+});
+document.addEventListener('click', e => { if (!e.target.closest || !e.target.closest('#cnBtn')) return; const G = Shared.G; if (!G || !G.team) return;
+  if (!G.canCannon(G.me) && NET.role !== 'guest') return toast(G.cbar < G.cannonNeed ? 'Defeat more raiders to fill the cannon' : 'Not now');
+  if (G.cbar < G.cannonNeed) return toast('Defeat more raiders to fill the cannon');
+  doAct('cf'); });
 function teamOverlay(c) {
   for (let m = 0; m < TEAMN; m++) {
-    const x0 = GX + m * 3 * CW, col = ZONECOL[m], mine = Shared.G && m === Shared.G.me, name = Shared.G && Shared.G.names ? Shared.G.names[m] : 'Player ' + (m + 1);
+    const x0 = GX, y0 = GY + m * FH, col = ZONECOL[m], mine = Shared.G && m === Shared.G.me, name = Shared.G && Shared.G.names ? Shared.G.names[m] : 'Player ' + (m + 1);
     c.save();
-    c.fillStyle = col; c.globalAlpha = mine ? 0.12 : 0.06; c.fillRect(x0, GY, 3 * CW, ROWS * CH); c.globalAlpha = 1;
+    c.fillStyle = col; c.globalAlpha = mine ? 0.12 : 0.06; c.fillRect(x0, y0, COLS * CW, 3 * CH); c.globalAlpha = 1;
     c.strokeStyle = col; c.globalAlpha = mine ? 0.95 : 0.6; c.lineWidth = mine ? 3.5 : 2; c.setLineDash(mine ? [] : [7, 5]);
-    c.beginPath(); c.roundRect ? c.roundRect(x0 + 2, GY + 2, 3 * CW - 4, ROWS * CH - 4, 10) : c.rect(x0 + 2, GY + 2, 3 * CW - 4, ROWS * CH - 4); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+    c.beginPath(); c.roundRect(x0 + 2, y0 + 2, COLS * CW - 4, 3 * CH - 4, 10); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
     c.font = '800 11px Rubik,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const label = (mine ? 'You · ' : '') + String(name).slice(0, 12) + (TEAMN === 3 && m === 1 ? ' · centre bonus' : ''), tw = c.measureText(label).width + 16, lx = x0 + 1.5 * CW, ly = GY + ROWS * CH + 9;
+    const label = (mine ? 'You · ' : '') + String(name).slice(0, 12), tw = c.measureText(label).width + 16, lx = x0 + 3 * CW, ly = y0 + 3 * CH + 9;
     c.fillStyle = shade(col, 0.35); c.beginPath(); c.roundRect ? c.roundRect(lx - tw / 2, ly - 8, tw, 16, 8) : c.rect(lx - tw / 2, ly - 8, tw, 16); c.fill(); c.fillStyle = '#fff'; c.fillText(label, lx, ly + 0.5);
     c.restore();
   }
@@ -957,7 +1027,7 @@ function dangerFx(t) {
   g.addColorStop(0, 'rgba(220,30,30,0)'); g.addColorStop(1, 'rgba(220,30,30,' + (0.35 + 0.3 * p) + ')');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'rgba(255,60,60,' + (0.6 + 0.4 * p) + ')'; ctx.lineWidth = 5; rr(3, 3, W - 6, H - 6, 14); ctx.stroke();
-  const sx = W / 2, sy = GY + CH * 1.5, k = 1 + 0.06 * p;
+  const sx = W / 2, sy = TEAMN > 1 ? H / 2 : GY + CH * 1.5, k = 1 + 0.06 * p;
   ctx.translate(sx, sy); ctx.scale(k, k);
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(27, 22); ctx.lineTo(-27, 22); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.moveTo(0, -27); ctx.lineTo(26, 18); ctx.lineTo(-26, 18); ctx.closePath(); ctx.fill();
@@ -1164,6 +1234,7 @@ function loop(now) {
     drawVFX(dt);
     if (Shared.G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, Shared.G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
     boostGlow(t);
+    if (Shared.G.team) teamFrame(t);
     const danger = dangerFx(t);
     $('bar').classList.toggle('danger', danger);
     if (danger && !Shared.G._warned) { Shared.G._warned = true; toast('Warning! The road is almost full'); } else if (!danger && Shared.G.enemies.length < (Shared.G.team ? Shared.G.cap * 0.75 : Math.min(75, Shared.G.L.cap - 10)) - 8) Shared.G._warned = false;
@@ -1178,4 +1249,4 @@ Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
 window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
 requestAnimationFrame(loop);
 
-export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, roulPrev, roulResult, setTheme, show, teamOverlay };
+export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, qalaGate, roulPrev, roulResult, setTheme, show, teamOverlay };

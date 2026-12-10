@@ -1,6 +1,6 @@
 /* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, FOE_CLASS, STONE, UNITS, cellCenter, isBoss, isStoneWave, modOf, pathPos, zoneCells } from '../data';
+import { CFG, FOE_CLASS, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
 
@@ -16,7 +16,7 @@ export function createWaves(X: GameCtx) {
       X.withP(modOf(i), () => { g.coins += pay; }); const [x, y] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + pay + ' coins', u: 'caravan', x, y: y - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); });
     if (isBoss(L, g.wave)) {
       const hp = hpFor(g.wave) * (CFG.bossMult + g.wave * 0.08) * (L.bossX || 1);
-      { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: 0, hp, max: hp, boss: true, spd: 38 * L.spd * (rock ? 0.75 : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0 }); }
+      { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp, max: hp, boss: true, spd: 38 * L.spd * (rock ? 0.75 : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0 }); }
       g.bossT = (g.wave === L.waves ? CFG.finalTime : CFG.bossTime) + Pmax('boss');
       g.spawnLeft = 0;
       g.events.push('boss');
@@ -62,8 +62,15 @@ export function createWaves(X: GameCtx) {
       if (e.stunT > 0) { e.stunT -= dt; continue; }
       let s = e.spd * (1 - g.aura.slowAll) * (1 - Pmax('slow')) * (g.rs ? rsMods(g.wave).fast : 1);
       if (e.slowT > 0) s *= e.slowF; else e.slowF = 1;
+      const d0 = e.d;
       e.d += s * dt;
+      if (X.TEAM && !g.mirror) countPass(d0, e.d);
     }
+  }
+  // team: count every raider that gets completely past a player's field (shown after the battle, no penalty)
+  function countPass(a: number, b: number) {
+    const base = Math.floor(a / LOOP) * LOOP;
+    for (let f = 0; f < NP; f++) for (const lap of [base, base + LOOP]) { const at = lap + fieldPassAt(f); if (a < at && at <= b) g.leaks[f] = (g.leaks[f] || 0) + 1; }
   }
   // a guest's copy: moves and shoots for smooth pictures, the host's snapshots decide everything else
   function mirrorStep(dt: number) {

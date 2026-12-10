@@ -24,6 +24,9 @@ export interface GameCtx {
   placeUnit(u: number): number;
   randomOfTier(t: number): number;
   hasRoom(u: number): boolean;
+  spawnD(): number;
+  busy(c: Cell | null | undefined): boolean;
+  zoneHasEmpty(): boolean;
   zoneHasEmpty(): boolean;
   // Stats
   refreshAuras(): void;

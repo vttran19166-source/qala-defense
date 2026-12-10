@@ -8,7 +8,7 @@ export function createUpgrades(X: GameCtx) {
   // tap-to-use skills (Spawn Inkling, Draw Sword): gauge must be full and the cooldown over
   g.empCost = (c, A) => A.k === 'levelup' ? UNITS[c.u].gl!.cost : empCost(c, A);
   g.glChance = c => glChance(c);
-  g.canAct = i => withP(modOf(i), () => { const c = g.cells[i]; if (!c || g.over || g.breakT) return false; const A = UNITS[c.u].act; if (!A) return false;
+  g.canAct = i => withP(modOf(i), () => { const c = g.cells[i]; if (!c || g.over || g.breakT || X.busy(c)) return false; const A = UNITS[c.u].act; if (!A) return false;
     if (A.k === 'empower') return (c.pw || 0) < A.max && g.gems >= empCost(c, A);
     if (A.k === 'levelup') { const gl = UNITS[c.u].gl; return (c.pw || 0) < gl!.max - 1 && g.gems >= gl!.cost; }
     if ((c.actCd || 0) > 0 || (!A.free && c.mana < 100)) return false;
@@ -101,7 +101,7 @@ export function createUpgrades(X: GameCtx) {
     if (id === 'jewel') return (c.pw || 0) >= 9;                                  // reached Level 10
     if (id === 'chef') return LB_BEASTS.every(b => (c.pot || []).includes(b));   // all four Beasts in the pot
     return false; };
-  g.canLB = (i, p) => withP(p == null ? modOf(i) : p, () => { const c = g.cells[i]; if (!c || g.over || !inZone(i)) return false; const id = UNITS[c.u].id; return !!LB_UNIT[id] && X.metas[X.cp].lbu.has(id) && g.lbReady(i); });
+  g.canLB = (i, p) => withP(p == null ? modOf(i) : p, () => { const c = g.cells[i]; if (!c || g.over || !inZone(i) || X.busy(c)) return false; const id = UNITS[c.u].id; return !!LB_UNIT[id] && X.metas[X.cp].lbu.has(id) && g.lbReady(i); });
   g.limitBreak = (i, p) => withP(p == null ? modOf(i) : p, () => {
     if (!g.canLB(i)) return -1;
     const c = g.cells[i]!, base = UNITS[c.u].id, [cx, cy] = cellCenter(i);

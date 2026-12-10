@@ -1,0 +1,73 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { makeGame, UIDX, UNITS, setLayout, cellCenter, cellAt, pathPos, LOOP, rowStart, fieldPassAt, modOf, NCELLS, H } from '../../src/core/game';
+const cell = (id: string, n = 1) => ({ u: UIDX(id), n, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 });
+const team = (np: number, seed = 1) => { setLayout(np); let s = seed; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  return makeGame(0, rnd, {}, { metas: Array.from({ length: np }, (_, p) => ({ name: 'P' + p, lv: {}, pk: {} })) } as any) as any; };
+afterEach(() => setLayout(1));
+
+describe('stacked team map', () => {
+  it('every player has a full 6x3 field, stacked top to bottom', () => {
+    setLayout(3);
+    expect(NCELLS()).toBe(54); expect(H).toBe(308 + 2 * 256);
+    for (let p = 0; p < 3; p++) expect(Array.from({ length: 54 }, (_, i) => i).filter(i => modOf(i) === p).length).toBe(18);
+    for (let i = 0; i < 54; i++) { const [x, y] = cellCenter(i); expect(cellAt(x, y)).toBe(i); }
+    expect(cellCenter(18)[1] - cellCenter(0)[1]).toBe(256);
+  });
+  it('one road snakes through all fields: rows joined at alternating sides, back to the top after the last row', () => {
+    setLayout(3);
+    expect(pathPos(0)).toEqual([26, 26]);
+    expect(pathPos(rowStart(1))).toEqual([486, 282]);   // row 1 starts on the right
+    expect(pathPos(rowStart(2))).toEqual([26, 538]);    // row 2 starts on the left
+    expect(pathPos(LOOP - 1)[1]).toBe(794);             // the last row, under the bottom field
+    expect(pathPos(LOOP)).toEqual([26, 26]);            // through the Qal'a gate and back in at the top
+    for (let d = 0; d < LOOP; d += 3) { const [x1, y1] = pathPos(d), [x2, y2] = pathPos(d + 3); if (Math.floor((d + 3) / LOOP) === 0) expect(Math.hypot(x2 - x1, y2 - y1)).toBeLessThan(3.01); }
+  });
+  it('solo layout is unchanged', () => {
+    setLayout(1); expect(pathPos(0)).toEqual([26, 26]); expect(NCELLS()).toBe(18); expect(cellCenter(17)).toEqual([58 + 5 * 66 + 33, 58 + 2 * 64 + 32]);
+  });
+  it('raiders come in at a different row after every strategy break', () => {
+    const g = team(3); expect(g.spawnRow()).toBe(0); g.nBrk = 1; expect(g.spawnRow()).toBe(1); g.nBrk = 3; expect(g.spawnRow()).toBe(0);
+  });
+  it('counts raiders that get completely past a field', () => {
+    const g = team(2); g.update(0.001);
+    g.enemies = [{ id: 1, d: fieldPassAt(0) - 1, hp: 1e9, max: 1e9, spd: 60, boss: false, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }];
+    g.spawnLeft = 0; for (let k = 0; k < 10; k++) g.update(0.05);
+    expect(g.leaks).toEqual([1, 0]);
+  });
+});
+
+describe('reinforcements', () => {
+  it('lends a tile to a teammate for 20 seconds, twice per 20 waves', () => {
+    const g = team(2); g.update(0.001);
+    g.cells[0] = cell('fox', 3); g.cells[1] = cell('lion'); g.cells[2] = cell('tiger');
+    expect(g.canSend(0, 1)).toBe(true); expect(g.canSend(0, 0)).toBe(false);
+    const j = g.send(0, 1); expect(modOf(j)).toBe(1);
+    expect(g.cells[j].rf.p).toBe(0); expect(g.cells[j].n).toBe(3); expect(g.cells[0].away).toBe(20);
+    expect(g.canMerge(0)).toBe(false); expect(g.canSend(0, 1)).toBe(false);   // away: no merging, no second trip
+    g.sell(j); expect(g.cells[j]).toBeTruthy();                                 // the teammate can't sell it
+    g.send(1, 1); expect(g.rfLeft(0)).toBe(0); expect(g.canSend(2, 1)).toBe(false);
+    for (let k = 0; k < 220; k++) g.update(0.1);
+    expect(g.cells[j]).toBeNull(); expect(g.cells[0].away).toBeLessThanOrEqual(0);
+    g.nBrk = 1; expect(g.rfLeft(0)).toBe(2);
+  });
+});
+
+describe("Qal'a Cannon", () => {
+  it('fills from defeated raiders, freezes the battle, and each shot adds damage by timing', () => {
+    const g = team(3); g.update(0.001);
+    expect(g.canCannon(0)).toBe(false);
+    g.cbar = g.cannonNeed; expect(g.fireCannon(1)).toBe(1); expect(g.cbar).toBe(0);
+    g.enemies = [{ id: 9, d: 100, hp: 1000, max: 1000, spd: 60, boss: false, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }];
+    const t0 = g.t; g.update(0.5); expect(g.t).toBe(t0); expect(g.enemies[0].d).toBe(100);   // frozen
+    g.cannonTap(0, 1); g.cannonTap(1, 0.5); expect(g.cannonTap(1, 1)).toBe(-1);            // one shot each
+    g.update(0.1); expect(g.cannon).not.toBeNull();
+    g.cannonTap(2, 0.2); g.update(0.01);
+    expect(g.cannon).toBeNull();
+    const pw = 1 + 0.25 + 0.04; expect(g.enemies[0].hp).toBeCloseTo(1000 - 1000 * 0.22 * pw, 3);
+  });
+  it('fires with whatever taps came in when time runs out', () => {
+    const g = team(2); g.update(0.001); g.cbar = 999; g.fireCannon(0); g.cannonTap(0, 0.96);
+    for (let k = 0; k < 100; k++) g.update(0.1);
+    expect(g.cannon).toBeNull();
+  });
+});

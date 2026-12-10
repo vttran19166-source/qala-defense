@@ -25,6 +25,24 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .star::before{content:"\2605";color:var(--gold);margin-right:4px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<style id="teamx">
+#teamBar .lk{font-style:normal;font-weight:600;opacity:.75;font-size:11px}
+.cnb{margin-left:auto;position:relative;overflow:hidden;min-height:24px;padding:2px 10px;border-radius:9px;border:2px solid #f2c14e;background:#3a2a14;color:#ffe9b0;font-weight:800;font-size:12px}
+.cnb i{position:absolute;left:0;top:0;bottom:0;width:var(--f,0%);background:linear-gradient(90deg,#b8862b,#f2c14e);opacity:.55;transition:width .3s}
+.cnb span{position:relative}
+.cnb.full{animation:cnpulse 1s infinite;background:#7a1f10;color:#fff}.cnb.full i{opacity:.0}
+@keyframes cnpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,190,60,.7)}50%{box-shadow:0 0 0 6px rgba(255,190,60,0)}}
+#cnGame{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:rgba(10,6,2,.55);touch-action:none}
+#cnGame[hidden]{display:none}
+.cnc{width:min(92%,340px);background:linear-gradient(180deg,#3a2a14,#24180b);border:3px solid #f2c14e;border-radius:16px;padding:12px;text-align:center;color:#ffe9b0;display:grid;gap:8px}
+.cnc b{font-size:22px;letter-spacing:.5px}
+.cnbar{position:relative;height:34px;border-radius:10px;background:#5a1d12;border:2px solid #1a0f06;overflow:hidden}
+.cnz{position:absolute;left:30%;width:40%;top:0;bottom:0;background:#c9772a}.cnz2{position:absolute;left:45%;width:10%;top:0;bottom:0;background:#ffd34d}
+.cnbar i{position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;background:#fff;border-radius:3px;box-shadow:0 0 6px #fff}
+.cnrate{font-size:20px;font-weight:900;min-height:24px}.cnwho{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;font-size:12px}
+.cnwho span{padding:2px 8px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid var(--zc)}
+.rfs small{flex-basis:100%;opacity:.8}.rfs button{background:linear-gradient(180deg,#d98a2b,#a8621a)}
+</style>
 </head>
 <body>
 <style>
@@ -167,6 +185,8 @@ body.teamplay #bSpd,body.teamplay #bPause{opacity:.45}
   <canvas id="cv" width="512" height="308" aria-label="Game board"></canvas>
   <div id="toast"></div>
   <div id="bossIn" aria-live="polite"><i id="bossInW">Wave 10</i><b id="bossInN">BOSS</b></div>
+  <div id="cnGame" hidden><div class="cnc"><b>Qal'a Cannon!</b><small>Tap when the marker is in the gold centre. Every player shoots; closer = stronger.</small>
+    <div class="cnbar"><span class="cnz"></span><span class="cnz2"></span><i id="cnMk"></i></div><div id="cnRate" class="cnrate"></div><div id="cnWho" class="cnwho"></div><small id="cnT"></small></div></div>
   <div id="brk"><div class="bh"><b>Strategy break</b><span id="brkT">4:00</span><button id="brkGo">Ready</button></div><div id="brkPick"></div><small id="brkGift"></small><small>Raiders are frozen. Tap a defender, then a tile to move it. Merge, sell, recruit, roulette and forge Mythics.</small></div>
   <div class="sheet" id="sel">
     <button class="xb" data-x aria-label="Close">✕</button>
@@ -174,6 +194,7 @@ body.teamplay #bSpd,body.teamplay #bPause{opacity:.45}
     <div class="sst" id="sSt"></div>
     <div class="sbt"><small>Tap another tile to move it</small><button class="sb" id="sSell">Sell</button><button class="sb m" id="sMerge">Merge 3</button><button class="sb m" id="sInk">Merge</button><button class="sb ac" id="sAct">Skill</button><button class="sb lbbtn" id="sLB" style="display:none">LIMIT BREAK</button></div>
     <div class="gifts" id="sGift"></div>
+    <div class="gifts rfs" id="sRf"></div>
     <div class="myr" id="sMy"></div>
     <div class="chips" id="sAb"></div>
     <div class="cdet" id="sDet"></div>
@@ -391,7 +412,7 @@ details li{margin:4px 0}
 <div class="ov" id="team"><div class="card tmc">
   <button class="xb" id="tmX" aria-label="Close">✕</button>
   <h2>Team play</h2>
-  <p>Defend one field together with up to 2 friends. You all fight the same raiders on the same road, but each of you can only place units in your own 3×3 zone: left, middle or right (two players split the field in half). The middle zone touches less road, so its units get a centre bonus of +30% reach and +10% damage. Every 20 waves there is a 4-minute strategy break to re-organize together, and in every stretch of 20 waves each of you may gift one defender (not a Mythic) to a teammate for their Mythics. Your best team result on every level is kept as a team record.</p>
+  <p>Defend the Qal'a together with up to 2 friends. Every player gets a full 6×3 field of their own, stacked top to bottom, and one road snakes past all of them: whatever gets past your field walks on to your teammate's, and neighbouring fields share the road between them. After every strategy break the raiders come in at a different field, so nobody is always the front line. Twice in every 20 waves you can send a defender to help a teammate for 20 seconds. Defeated raiders fill the Qal'a Cannon: when it is full, anyone can fire it, the battle freezes and every player times a shot (the closer to the centre, the harder it hits). Every 20 waves there is a 4-minute strategy break to re-organize together, and in every stretch of 20 waves each of you may gift one defender (not a Mythic) to a teammate for their Mythics. Your best team result on every level is kept as a team record.</p>
   <label class="tml">Your name <input id="tmName" maxlength="12" autocomplete="off" placeholder="Name"></label>
   <p class="tmstat" id="tmStat">Connecting to team play…</p>
   <div id="tmOpen" class="tmopen" hidden></div>
