@@ -63,7 +63,7 @@ export interface Fx { k: string; t?: number; [extra: string]: any }
 
 export interface Aura {
   fam: Record<string, number>; famSpd: Record<string, number>;
-  all: number; slowAll: number; coin: number; pen: number; crit: number; brk: number; gauge: number; allSpd: number;
+  all: number; slowAll: number; coin: number; pen: number; crit: number; brk: number; gauge: number; allSpd: number; exec?: number;
 }
 
 export interface Meta { lv?: Record<string, number>; pk?: Record<string, number>; own?: string[]; name?: string; lbu?: string[] }

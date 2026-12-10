@@ -324,6 +324,15 @@ const HEROES = {
     draw(c, P) { capeSharp(c, '#c9772e', '#9a5520', '#f2c14e'); legs(c, P); backArm(c, P); torso(c, P, -4); coatFlaps(c, P);
       belt(c, '#6b4a2a', '#f2c14e'); scarfWrap(c, '#e8dcc0', '#b8a67e');
       head(c, P); beard(c, '#3a2a20'); turban(c, '#f4ecd8', '#cdbf9c', '#2bb3a0'); } },
+  // Falconer: a desert hunter in leather and a teal hood, a hooded falcon perched on his shoulder
+  falcon: { skin: 2, body: '#7a5534', bodyD: '#5a3d24', trim: '#c9a46b', pants: '#4a3a2a', boots: '#5b3a1a', sleeve: '#7a5534', glove: '#3a2a1a', w: 'longbow', mythic: 1, mouth: 'flat',
+    pattern(c) { c.strokeStyle = '#c9a46b'; c.lineWidth = 0.7; for (let y = -19; y < -9; y += 2.4) { c.beginPath(); c.moveTo(-1.4, y); c.lineTo(1.4, y + 1.2); c.moveTo(1.4, y); c.lineTo(-1.4, y + 1.2); c.stroke(); }
+      c.fillStyle = '#5a3d24'; c.beginPath(); rrp(c, -8, -12.6, 5, 4, 1); c.fill(); },
+    draw(c, P) { capeSharp(c, '#2f6f6a', '#22524e', '#c9a46b'); legs(c, P); backArm(c, P); torso(c, P, -3); coatFlaps(c, P);
+      belt(c, '#3a2a1a', '#c9a46b');
+      c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.moveTo(-8, -21); c.lineTo(8, -10); c.stroke(); c.strokeStyle = '#3a2a1a'; c.lineWidth = 1.8; c.stroke();
+      head(c, P); beard(c, '#2a1d16'); hood(c, '#2f6f6a', '#22524e', '#c9a46b', 1, -46, false);
+      falconBird(c, -13.5, -24); } },
   // Limit Break Sword Keeper: a battle-worn wanderer who has roamed for years: wild hair, torn cloak, patched coat
   keeper_lb: { skin: 0, body: '#3b3640', bodyD: '#27232b', trim: '#9a2a22', pants: '#2a2430', boots: '#3a2a22', greaves: '#6b6f78', sleeve: '#3b3640', glove: '#5a4636', w: 'keepsword', mythic: 1, mouth: 'firm', overhead: 1,
     pattern(c) { c.fillStyle = '#5a4e58'; c.fillRect(-7.4, -18.6, 4.2, 3.6); c.fillStyle = '#4a3a30'; c.fillRect(3.2, -12.4, 3.8, 3);
@@ -402,6 +411,21 @@ const HEROES = {
       belt(c, '#f2c14e', '#ffe58a'); scarfWrap(c, '#f2e6c0', '#d9c48f'); head(c, P); beard(c, '#f4f1ea');
       hood(c, '#1d2f6b', '#14214d', '#f2c14e', -2, -47, true); star4(c, 0, -38.2, 2.4, '#ffe58a'); } }
 };
+/** a falcon perched on the shoulder, wearing a leather falconry hood (so no eyes show) */
+function falconBird(c, x, y) {
+  c.save(); c.translate(x, y);
+  c.beginPath(); c.moveTo(-1, 3); c.lineTo(-4.4, 12); c.lineTo(-1, 11); c.lineTo(1.4, 12.6); c.lineTo(1.6, 4); c.closePath(); fi(c, '#6b4a2f', 0.9);   // tail
+  c.beginPath(); c.ellipse(0, 0, 4.6, 6.6, -0.15, 0, 7); fi(c, '#8a5a32');                                                                       // body
+  c.beginPath(); c.ellipse(1.1, 1.2, 2.6, 4.6, -0.15, 0, 7); fi(c, '#f0dcb4', 0.7);                                                              // pale breast
+  c.strokeStyle = '#9a6a3a'; c.lineWidth = 0.6; for (const yy of [-1, 1.4, 3.6]) { c.beginPath(); c.moveTo(0, yy); c.quadraticCurveTo(1.2, yy + 0.8, 2.4, yy); c.stroke(); }
+  c.beginPath(); c.moveTo(-4.2, -3); c.quadraticCurveTo(-6.6, 3, -3, 8); c.quadraticCurveTo(-1.8, 2, -1.6, -3); c.closePath(); fi(c, '#5a3d24', 0.8);  // folded wing
+  c.beginPath(); c.arc(0.4, -7.2, 3.4, 0, 7); fi(c, '#8a5a32');                                                                                // head
+  c.beginPath(); c.moveTo(-2.9, -7.6); c.quadraticCurveTo(-2.6, -11.4, 0.6, -11.2); c.quadraticCurveTo(3.8, -11, 3.6, -7.2); c.quadraticCurveTo(0.4, -6.2, -2.9, -7.6); c.closePath(); fi(c, '#3a2416', 0.8);   // leather hood
+  c.fillStyle = '#c9a46b'; c.fillRect(-2.6, -7.9, 6, 0.9);
+  c.beginPath(); c.moveTo(3.4, -7); c.quadraticCurveTo(6, -6.4, 5.2, -4.4); c.lineTo(3.4, -5.4); c.closePath(); fi(c, '#f2c14e', 0.7);              // hooked beak
+  c.strokeStyle = '#f2c14e'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-0.6, 6.2); c.lineTo(-0.8, 7.8); c.moveTo(1.4, 6.2); c.lineTo(1.4, 7.8); c.stroke();   // talons on the shoulder
+  c.restore();
+}
 /** a long travelling cloak behind the body with a torn, ragged hem */
 function raggedCloak(c, col, dark) {
   c.save(); c.beginPath(); c.moveTo(-11, -22); c.quadraticCurveTo(-21, -10, -20.5, 2);

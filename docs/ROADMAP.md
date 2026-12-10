@@ -35,7 +35,7 @@
 - [x] Account levels 1 to 60 (src/core/levels.ts): XP per battle, 50 stars per level, 10 orbs every 5 levels, menu bar, lobby badge from level 10
 - [x] Red Sands (src/core/redsands.ts): daily endless map, red orbs counted by the server
 - [x] Limit Break: 5 forms (data.ts, LB_UNIT), unlock with 50 red orbs on the server, battle conditions, LIMIT BREAK button; tuned with tools/lb-bench.test.ts
-- [ ] Falconer
+- [x] Falconer (Grand Mythic: Crossbowman + Retro TV + White Tiger)
 - [ ] Profiles, statistics
 - [ ] Password reset or recovery code
 - Leaderboard groundwork

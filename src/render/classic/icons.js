@@ -44,6 +44,11 @@ const MOTIF = {
   inkling(c) { c.scale(0.75, 0.75); MOTIF.ink1(c); },
   keeper(c) { const cols = ['#a7b0b8', '#2b8fd6', '#a259e6', '#f2b705']; cols.forEach((col, k) => { c.save(); c.rotate(-0.9 + k * 0.6); c.beginPath(); c.moveTo(-1.8, 2); c.lineTo(-1.4, -18); c.lineTo(0, -21); c.lineTo(1.4, -18); c.lineTo(1.8, 2); c.closePath(); icFill(c, col, 1.4); c.restore(); }); icCirc(c, 0, 4, 4, '#c0392b', 1.4); },
   storm(c) { c.beginPath(); c.arc(-6, 0, 18, -1.15, 1.15); c.lineWidth = 6; c.strokeStyle = 'rgba(20,12,24,.75)'; c.stroke(); c.lineWidth = 3.6; c.strokeStyle = '#c7d2f0'; c.stroke(); icPath(c, [[4, -20], [-6, -2], [1, -2], [-5, 20], [10, -5], [3, -5], [9, -20]]); icFill(c, '#7fd8ff', 1.6); },
+  falcon(c) {   // a falcon in flight, wings spread
+    c.beginPath(); c.moveTo(-22, -6); c.quadraticCurveTo(-10, -16, -2, -4); c.quadraticCurveTo(10, -16, 22, -6); c.quadraticCurveTo(10, -6, 4, 4); c.lineTo(6, 14); c.lineTo(0, 10); c.lineTo(-6, 14); c.lineTo(-4, 4); c.quadraticCurveTo(-10, -6, -22, -6); c.closePath();
+    c.fillStyle = '#8a5a32'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(20,12,24,.8)'; c.stroke();
+    c.beginPath(); c.arc(0, -6, 5, 0, 7); c.fillStyle = '#3a2416'; c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(3, -4); c.lineTo(8, -2); c.lineTo(3, 0); c.closePath(); c.fillStyle = '#f2c14e'; c.fill(); },
   sunarch(c) { icStar(c, 4, -2, 13, 8, '#ffd86b', 0.55); c.beginPath(); c.arc(-8, 0, 18, -1.15, 1.15); c.lineWidth = 6; c.strokeStyle = 'rgba(20,12,24,.75)'; c.stroke(); c.lineWidth = 3.6; c.strokeStyle = '#f2b705'; c.stroke(); c.beginPath(); c.rect(-10, -1.2, 26, 2.4); icFill(c, '#fff3c4', 1.2); icPath(c, [[21, 0], [14, -5], [14, 5]]); icFill(c, '#fff3c4', 1.2); },
   jewel(c) { icPath(c, [[-20, 6], [-6, -16], [2, -6], [10, -20], [8, -2], [20, 2], [6, 10], [-8, 14]]); icFill(c, '#7fd0f5', 1.6); icPath(c, [[-6, -16], [0, 4], [10, -20]]); icFill(c, '#e6fbff', 1); icPath(c, [[0, 4], [20, 2]]); icFill(c, '#3f8fdb', 1); },
   wanderer(c) { icPath(c, [[-16, 14], [-2, -18], [2, -18], [-10, 16]]); icFill(c, '#d9c39a', 1.4); icPath(c, [[16, 14], [2, -18], [-2, -18], [10, 16]]); icFill(c, '#b89a6e', 1.4); c.beginPath(); c.arc(0, 8, 5, 0, 7); icFill(c, '#f2b705', 1.2); },

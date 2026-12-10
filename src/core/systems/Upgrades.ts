@@ -59,6 +59,7 @@ export function createUpgrades(X: GameCtx) {
     if (A!.free && A!.k !== 'spawn') {
       if (A!.k === 'mirage') { c!.mirT = A!.t; }
       if (A!.k === 'rally') g.buffs.push({ v: A!.v, t: A!.t });
+      if (A!.k === 'mark') { const live = g.enemies.filter(e => e.hp > 0); if (live.length) { const t = live.reduce((a, b) => b.d > a.d ? b : a); t.markT = A!.t; t.markV = A!.v; const [x, y] = pathPos(t.d); g.fx.push({ k: 'crit', x, y, t: 0.8, d: 0.8, c: '#ff8a3a' }); } }
       if (A!.k === 'serve') { g.gems -= A!.gems; g.cells.forEach((d, j) => { if (d && inZone(j)) d.mana = Math.min(100, d.mana + A!.v); }); }
       const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0);
       if (A!.k === 'dive') for (const e of live) { if (!e.boss) e.d = Math.max(0, e.d - A!.push); X.slowE(e, A!.f, A!.t); }

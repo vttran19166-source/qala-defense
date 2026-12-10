@@ -33,7 +33,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() }, () => null),
     fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: L.cap,
     over: false, won: false, rs: RS ? 1 : 0, reason: '', kills: 0, events: [], buffs: [], casts: [], shake: 0, flash: 0, tstopT: 0,
-    aura: { fam: {}, famSpd: {}, all: 0, slowAll: 0, coin: 0, pen: 0, crit: 0, brk: 0, gauge: 0, allSpd: 0 },
+    aura: { fam: {}, famSpd: {}, all: 0, slowAll: 0, coin: 0, pen: 0, crit: 0, brk: 0, gauge: 0, allSpd: 0, exec: 0 },
   } as Partial<Game>) as Game;
   // each player keeps their own coins, gems, recruit cost, luck and training
   g.pl = metas.map((m, p) => withP(p, () => ({ coins: CFG.startCoins + P('coins'), gems: CFG.startGems + P('gems'), cost: CFG.recruitBase, up: [0, 0], boostT: 0, boostCd: 0, boostDur: CFG.boostDur + P('boost'), luck: P('luck'), rl: 0 })));

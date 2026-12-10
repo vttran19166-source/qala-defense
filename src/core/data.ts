@@ -116,7 +116,13 @@ const UNITS: Unit[] = [
     sp: { n: 'Grand Dice', c: 0.16, k: 'flurry', cnt: 8, m: 1.5, d: '8 lightning-fast chops at 1.5×' },
     pas: { n: "Master's Tip", d: '30% chance to deal 3× damage. Every 8 raiders he defeats, 50% chance of +1 gem', k: 'critc', c: 0.3, m: 3 },
     ult: { n: 'Royal Banquet', d: 'Chops through up to 15 raiders at 8× each, then every ally attacks 20% faster for 6s', g: 10, k: 'banquet', cnt: 15, m: 8, v: 0.2, t: 6 },
-    act: { n: 'Serve the Team', d: "Tap: spend 2 gems to fill every ally's ultimate gauge by 30%. 50s cooldown", free: 1, cd: 50, k: 'serve', gems: 2, v: 30 } }
+    act: { n: 'Serve the Team', d: "Tap: spend 2 gems to fill every ally's ultimate gauge by 30%. 50s cooldown", free: 1, cd: 50, k: 'serve', gems: 2, v: 30 } },
+  // Falconer (design doc "New Mythics"): a hunter who picks off weak raiders
+  { id: 'falcon', fam: 'myth', name: 'Falconer', tier: 5, dmg: 1250, rate: 1.2, range: 230, proj: 'bolt', orbs: 60, info: 'Desert falconer: his falcons hunt the weakest raiders, and wounded raiders take double damage from everyone',
+    sp: { n: 'Falcon Dive', c: 0.15, k: 'weakest', cnt: 3, m: 2.5, d: '3 falcons dive at the weakest raiders for 2.5×' },
+    pas: { n: 'Hunting Instinct', d: 'Team: raiders under 20% health take double damage from every defender', k: 'execute', v: 1 },
+    ult: { n: 'Sky Hunt', d: 'The whole cast of falcons strikes the 8 weakest raiders for 5× each', g: 10, k: 'skyhunt', cnt: 8, m: 5 },
+    act: { n: 'Mark Prey', d: 'Tap: the raider furthest along the road takes +30% damage from every defender for 8s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.3, t: 8 } }
 ];
 // every recipe mixes three different families
 const RECIPES: Recipe[] = [
@@ -141,7 +147,8 @@ const RECIPES: Recipe[] = [
   { m: 'jewel', need: ['xbow', 'tv', 'dragon'] },
   { m: 'wanderer', need: ['twin', 'lion', 'pc'] },
   { m: 'breaker', need: ['speaker', 'musket', 'lance'] },
-  { m: 'caravan', need: ['fox', 'camel', 'musket'], easy: 1 }
+  { m: 'caravan', need: ['fox', 'camel', 'musket'], easy: 1 },
+  { m: 'falcon', need: ['xbow', 'tv', 'tiger'] }
 ];
 const SWORDS = [
   { n: 'Iron Sword', col: '#a7b0b8', p: 0.5, d: '+20% damage', dmg: 0.2 },
@@ -217,7 +224,7 @@ const glChance = (c: Cell) => UNITS[c.u].gl!.rate[Math.min(8, c.pw || 0)];
 UNITS.forEach(u => { u.range = Math.round(u.range * (u.melee ? 0.9 : 0.82)); });
 // damage types: p = Physical (blades, arrows, bullets, claws, fists), s = Special (sound, static, fire, water, light), b = both
 const DMGTYPE: Record<string, string> = { sword: 'p', stone: 'p', fox: 'p', golem: 'p', twin: 'p', xbow: 'p', master: 'p', musket: 'p', lion: 'p', lance: 'p', rifle: 'p', tiger: 'p', chef: 'p', colossus: 'p', tortoise: 'p',
-  radio: 's', speaker: 's', tv: 's', pc: 's', camel: 's', dragon: 's', roc: 's', clock: 's', spirit: 's', astro: 's', sundragon: 's', sat: 's', ink1: 's', ink2: 's', ink3: 's', inkling: 's', ink3_x: 's', keeper_x: 'b', wanderer_x: 'p', jewel_x: 'b', chef_x: 'p',
+  radio: 's', speaker: 's', tv: 's', pc: 's', camel: 's', dragon: 's', roc: 's', clock: 's', spirit: 's', astro: 's', sundragon: 's', sat: 's', ink1: 's', ink2: 's', ink3: 's', inkling: 's', ink3_x: 's', keeper_x: 'b', wanderer_x: 'p', jewel_x: 'b', chef_x: 'p', falcon: 'p',
   lava: 'b', crystal: 'b', blaze: 'b', keeper: 'b', storm: 's', caravan: 's', sunarch: 'b', jewel: 'b', wanderer: 'p', breaker: 'p' };
 UNITS.forEach(u => { u.dt = DMGTYPE[u.id] || 'p'; });
 const DT_NAME = { p: 'Physical', s: 'Special', b: 'Physical + Special' };
@@ -255,7 +262,7 @@ const MAX_MYTHIC = 3;
 const NEXT_TIER = (t: number) => t === 0 ? 2 : t + 1;
 // starters follow each family's order: every Common, the Blade line up to Legendary, and the Rare/Epic below each starter Epic
 const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance', 'blaze'];
-const PRICE: Record<string, number> = { camel: 120, speaker: 120, musket: 260, lion: 260, tv: 260, rifle: 380, tiger: 380, pc: 380, dragon: 380, roc: 240, clock: 240, spirit: 240, tortoise: 240, ink1: 320, keeper: 500, astro: 500, colossus: 500, sundragon: 500, sat: 500, chef: 500, storm: 240, sunarch: 500, caravan: 240, jewel: 500, wanderer: 500, breaker: 500 };
+const PRICE: Record<string, number> = { falcon: 500, camel: 120, speaker: 120, musket: 260, lion: 260, tv: 260, rifle: 380, tiger: 380, pc: 380, dragon: 380, roc: 240, clock: 240, spirit: 240, tortoise: 240, ink1: 320, keeper: 500, astro: 500, colossus: 500, sundragon: 500, sat: 500, chef: 500, storm: 240, sunarch: 500, caravan: 240, jewel: 500, wanderer: 500, breaker: 500 };
 const LEVELS: Level[] = [
   { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0 },
   { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05 },

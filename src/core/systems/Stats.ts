@@ -12,7 +12,7 @@ export function createStats(X: GameCtx) {
   g.spChance = u => u.sp!.c! * (ulv(u) >= 5 ? 1.5 : 1);
   g.spPower = u => ulv(u) >= 10 ? 2 : 1;
   function refreshAuras() {
-    const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, pen: 0, crit: 0 };
+    const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, pen: 0, crit: 0, exec: 0 };
     g.cells.forEach(c => { if (!c) return; const p0 = UNITS[c.u].pas; if (!p0) return; for (const p of [p0].concat(p0.x || [])) {
       if (p.k === 'pen') A.pen = Math.max(A.pen, p.v);
       if (p.k === 'crit') A.crit = Math.max(A.crit, p.v);
@@ -23,6 +23,7 @@ export function createStats(X: GameCtx) {
       if (p.k === 'slowall') A.slowAll = Math.max(A.slowAll, p.v);
       if (p.k === 'fams') for (const f of p.fams) A.fam[f] = Math.max(A.fam[f] || 0, p.v);
       if (p.k === 'allbrk') A.brk = Math.max(A.brk, p.v);
+      if (p.k === 'execute') A.exec = Math.max(A.exec, p.v);   // Falconer: wounded raiders take more
       if (p.k === 'allgauge') A.gauge = Math.max(A.gauge, p.v);
       if (p.k === 'coin') A.coin = 1; } });
     if (g.cells.some(c => c && c.tf)) A.all += 0.05;

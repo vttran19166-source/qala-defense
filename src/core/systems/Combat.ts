@@ -21,6 +21,8 @@ export function createCombat(X: GameCtx) {
   function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any) {
     if (e.brkT! > 0) dmg *= 1 + e.brk;
     if (g.aura.brk) dmg *= 1 + g.aura.brk;
+    if (g.aura.exec && e.hp < e.max * 0.2) dmg *= 1 + g.aura.exec;   // Hunting Instinct
+    if (e.markT > 0) dmg *= 1 + e.markV;                                  // Mark Prey
     if (e.boss && u.boss) dmg *= 1 + u.boss;
     dmg *= dmgThrough(u.dt, e.cls, e.boss, g.aura.pen + (e.soakT > 0 ? e.soak : 0));
     if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1]; }
@@ -82,6 +84,11 @@ export function createCombat(X: GameCtx) {
     c.sp = 0.6;
     g.fx.push({ k: 'sptxt', n: s.n, u: u.id, x: cx, y: cy - 30, t: 0.9, d: 0.9, c: TIERS[u.tier].color });
     switch (s.k) {
+      case 'weakest': {   // Falcon Dive: falcons go for the raiders with the least health left
+        const list = X.near(cx, cy, u.range + 60).sort((a, b) => a.hp - b.hp).slice(0, s.cnt);
+        for (const e of list) { hit(e, dmg * m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[cx, cy - 20], [x, y]], col: '201,150,90', t: 0.5, d: 0.5 }); }
+        break;
+      }
       case 'multi': {
         const list = X.near(cx, cy, u.range).sort((a, b) => b.d - a.d).slice(0, s.cnt);
         for (const e of list) { hit(e, dmg * m, u); shot(u, cx, cy, e, true); }
@@ -137,6 +144,7 @@ export function createCombat(X: GameCtx) {
       case 'flood': { const L = X.near(cx, cy, u.range + 40); for (const e of L) { hit(e, dmg * U.m, u); slowE(e, 0.5, 3); if (!e.boss) e.d = Math.max(0, e.d - U.push); } g.fx.push({ k: 'ult_flood', x: cx, y: cy, r: u.range + 40, pts: L.map(e => pathPos(e.d)), t: 1.3, d: 1.3 }); break; }
       case 'stomp': { const L = X.near(cx, cy, u.range + 30); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_stomp', x: cx, y: cy, r: u.range + 30, t: 1, d: 1 }); g.shake = 0.7; break; }
       case 'virus': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => q.d - p.d).slice(0, U.cnt); const pts = [[cx, cy - 10]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_virus', pts, t: 1, d: 1 }); break; }
+      case 'skyhunt': { const list = X.live().sort((a, b) => a.hp - b.hp).slice(0, U.cnt); for (const e of list) { hit(e, dmg * U.m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[x - 12, y - 200], [x, y]], col: '201,150,90', t: 0.8, d: 0.8 }); } g.flash = Math.max(g.flash, 0.2); break; }
       case 'banquet': { const list = X.near(cx, cy, u.range + 30).sort((a, b) => b.d - a.d).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, t: 0.8, d: 0.8 });
         g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.flash = Math.max(g.flash, 0.25); break; }
       case 'allhit': { for (const e of g.enemies) if (e.hp > 0) hit(e, dmg * U.m, u); g.shake = 0.6; g.flash = Math.max(g.flash, 0.3); break; }
