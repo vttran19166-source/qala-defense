@@ -1,0 +1,168 @@
+// Art Lab: AI-made character pictures that replace the drawn ones in the game.
+// - Pictures are generated on Cloudflare Workers AI (FLUX.2 klein, up to 4 reference images), right from this Worker:
+//   no outside service or key is needed, and the daily free Workers AI allowance covers normal use.
+// - The chosen picture (background already removed in the browser) is kept in one Durable Object (SQLite storage)
+//   and served to every player; the game then draws it instead of the drawn character and animates it.
+// - Only the Art Lab owner can generate and choose pictures: the first signed-in account that claims the Art Lab.
+import { DurableObject } from 'cloudflare:workers';
+
+export interface ArtEnv { ARTS: DurableObjectNamespace<ArtStore>; ACCOUNTS: DurableObjectNamespace; AI?: { run(model: string, input: unknown): Promise<any> } }
+
+const MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
+const MAX_PER_DAY = 150;                 // generations per UTC day (well inside the free Workers AI allowance)
+const MAX_PNG = 1_400_000;               // characters of base64 for one saved picture (~1 MB)
+const MAX_REF = 700_000;                 // characters of base64 for one reference picture
+const ID_RE = /^[a-z0-9_]{2,24}$/;
+
+const json = (d: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
+const err = (m: string, status = 400) => json({ ok: false, error: m }, status);
+const b64ToBytes = (b: string) => Uint8Array.from(atob(b.replace(/^data:image\/\w+;base64,/, '')), ch => ch.charCodeAt(0));
+const sniff = (b: string) => b.replace(/^data:image\/\w+;base64,/, '').startsWith('/9j/') ? 'image/jpeg' : 'image/png';
+
+/** who is asking: the account name if its sign-in token is valid, checked with that account's own Durable Object */
+async function whoIs(req: Request, env: ArtEnv): Promise<string | null> {
+  let name = req.headers.get('x-qala-acct'); const auth = req.headers.get('authorization');
+  if (!name || !auth) return null;
+  try { name = decodeURIComponent(name); } catch { return null; }
+  const key = name.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,16}$/i.test(key)) return null;
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('acct:' + key));
+  const r = await stub.fetch(new Request('https://acct/api/me', { method: 'GET', headers: { authorization: auth, 'x-qala-acct': name } }));
+  if (r.status !== 200) return null;
+  const d: any = await r.json().catch(() => null);
+  return d && d.ok && d.name ? String(d.name) : null;
+}
+
+// Sample designs: four characters made once with the picture model so the owner can judge the look before the
+// Art Lab is used for real. Each picture is made on the first visit and then kept (8 sample makes a day at most).
+const SAMPLE_STYLE = 'Single character for a cute, polished mobile tower defense game in the style of Lucky Defense and Brawl Stars: chunky chibi proportions, '
+  + 'thick dark outline, clean cel shading, bright saturated colours, full body, standing on nothing, centred, three-quarter view facing right, '
+  + 'plain flat pure white background, no ground, no shadow, no text, no logo, no frame. Strict rules: the character has NO eyes anywhere (the upper face '
+  + 'is hidden as described, or simply blank), no horns, no halo, no wings on people. ';
+export const SAMPLES: Record<string, string> = {
+  breaker: 'Mountain Breaker, the show-off: a short stocky desert strongman with huge bare muscular arms with visible veins, a tiny head and short legs, '
+    + 'a big confident grin showing teeth, short messy black hair whose thick fringe falls over and completely hides the upper half of his face, thick black beard, '
+    + 'sleeveless dark-brown leather vest and stone-grey trousers, a giant stone war hammer resting on one shoulder like a toy while he flexes his other bicep.',
+  chef: 'Grand Chef, the crying one: a round-bellied chef sitting on a wooden crate, a tall white chef hat pulled down so its brim covers the upper half of his face, '
+    + 'curly brown hair sticking out at the sides, a thick moustache, mouth wobbling as if crying, big comic tears running down his round cheeks from under the hat, '
+    + 'white apron and red neck scarf, stirring a big steaming copper pot with a ladle, half-chopped onions next to the pot.',
+  astro: 'Star Astronomer, the sleepy one: a big round fluffy old owl sitting on a small wooden stool next to a brass telescope on a tripod, deep blue feathers '
+    + 'with little gold star patterns, a floppy dark-blue sleeping cap with a gold star tassel that has slipped down over the top of its face and covers where the eyes would be, '
+    + 'small yellow beak open in a big yawn, little "zzz" stars floating up.',
+  colossus: 'Iron Colossus, the grumpy giant: a massive bulky steam-powered iron golem, much wider than it is tall, huge shoulders, barrel chest, giant riveted fists, '
+    + 'thick stumpy legs, a tiny head sunk between the shoulders with a flat face plate that has only a horizontal vent grille (no eyes, no lights on the face), '
+    + 'steel grey with rust-orange patches and rivets, two chimneys on its back puffing white steam, arms crossed grumpily.',
+};
+
+export async function handleArt(req: Request, env: ArtEnv, path: string): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204 });
+  const store = env.ARTS.get(env.ARTS.idFromName('art'));
+  // public: the list of chosen pictures and the pictures themselves
+  if (path === 'list' && req.method === 'GET') return store.fetch(new Request('https://art/list'));
+  const m = /^img\/([a-z0-9_]{2,24})\/(\d{1,16})$/.exec(path);
+  if (m && req.method === 'GET') return store.fetch(new Request('https://art/img/' + m[1] + '/' + m[2]));
+  if (path === 'status' && req.method === 'GET') return json({ ok: true, ai: !!env.AI, model: MODEL });
+  const sm = /^sample\/([a-z]{2,16})\/([12])$/.exec(path);
+  if (sm && req.method === 'GET') {
+    const id = sm[1], k = sm[2]; if (!SAMPLES[id]) return err('Unknown sample', 404);
+    const have = await store.fetch(new Request('https://art/sample-get/' + id + '/' + k));
+    if (have.status === 200) return have;
+    const okR = await store.fetch(new Request('https://art/sample-ok', { method: 'POST', body: '{}' })); if (okR.status !== 200) return okR;
+    if (!env.AI) return err('Workers AI is not connected on this server', 503);
+    const form = new FormData();
+    form.append('prompt', SAMPLE_STYLE + SAMPLES[id]); form.append('width', '768'); form.append('height', '768'); form.append('seed', String(k === '1' ? 1234 : 98765));
+    const ser = new Response(form);
+    try {
+      const out = await env.AI.run(MODEL, { multipart: { body: ser.body, contentType: ser.headers.get('content-type') } });
+      const image = out && (out.image || (out.result && out.result.image));
+      if (!image) return err('The picture model gave no picture', 502);
+      await store.fetch(new Request('https://art/sample-put/' + id + '/' + k, { method: 'POST', body: JSON.stringify({ image }) }));
+      return new Response(b64ToBytes(image), { headers: { 'content-type': sniff(image), 'cache-control': 'public, max-age=3600' } });
+    } catch (e: any) { return err('Picture model error: ' + String(e && e.message || e).slice(0, 200), 502); }
+  }
+  // everything else needs a signed-in account
+  const who = await whoIs(req, env);
+  if (!who) return err('Sign in first', 401);
+  const body: any = req.method === 'POST' ? await req.json().catch(() => null) : {};
+  if (!body) return err('Bad request');
+  const ask = (op: string, extra: unknown = {}) => store.fetch(new Request('https://art/' + op, { method: 'POST', body: JSON.stringify({ who, ...(extra as object) }) }));
+  if (path === 'me') return ask('me');
+  if (path === 'claim') return ask('claim');
+  if (path === 'save') return ask('save', { unit: body.unit, png: body.png });
+  if (path === 'use') return ask('use', { unit: body.unit, v: body.v });
+  if (path === 'gen') {
+    const okR = await ask('gen-ok'); if (okR.status !== 200) return okR;
+    if (!env.AI) return err('Workers AI is not connected on this server', 503);
+    const prompt = String(body.prompt || '').slice(0, 2400);
+    if (prompt.length < 10) return err('Describe the character first');
+    const refs: string[] = (Array.isArray(body.refs) ? body.refs : []).filter((r: unknown) => typeof r === 'string' && r.length < MAX_REF).slice(0, 4);
+    const form = new FormData();
+    form.append('prompt', prompt);
+    form.append('width', '768'); form.append('height', '768');
+    form.append('seed', String((Number(body.seed) >>> 0) || Math.floor(Math.random() * 1e9)));
+    refs.forEach((r, k) => form.append('input_image_' + k, new Blob([b64ToBytes(r.replace(/^data:image\/\w+;base64,/, ''))], { type: 'image/png' }), 'ref' + k + '.png'));
+    const ser = new Response(form);
+    try {
+      const out = await env.AI.run(MODEL, { multipart: { body: ser.body, contentType: ser.headers.get('content-type') } });
+      const image = out && (out.image || (out.result && out.result.image));
+      if (!image) return err('The picture model gave no picture', 502);
+      return json({ ok: true, image });
+    } catch (e: any) { return err('Picture model error: ' + String(e && e.message || e).slice(0, 200), 502); }
+  }
+  return err('Unknown Art Lab request', 404);
+}
+
+export class ArtStore extends DurableObject<ArtEnv> {
+  private get<T>(k: string) { return this.ctx.storage.get<T>(k); }
+  private put(k: string, v: unknown) { return this.ctx.storage.put(k, v); }
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url), op = url.pathname.slice(1);
+    if (op === 'list') return json({ ok: true, active: (await this.get<Record<string, number>>('active')) || {} }, 200, { 'cache-control': 'public, max-age=30' });
+    if (op.startsWith('img/')) {
+      const [, unit, v] = op.split('/');
+      const b = await this.get<string>('img:' + unit + ':' + v);
+      if (!b) return new Response('Not found', { status: 404 });
+      return new Response(b64ToBytes(b), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable' } });
+    }
+    if (op.startsWith('sample-get/')) {
+      const b = await this.get<string>('sample:' + op.slice(11));
+      return b ? new Response(b64ToBytes(b), { headers: { 'content-type': sniff(b), 'cache-control': 'public, max-age=3600' } }) : new Response('Not made yet', { status: 404 });
+    }
+    if (op.startsWith('sample-put/')) { const d: any = await req.json().catch(() => ({})); if (typeof d.image === 'string' && d.image.length < 4_000_000) await this.put('sample:' + op.slice(11), d.image); return json({ ok: true }); }
+    if (op === 'sample-ok') {
+      const day = new Date().toISOString().slice(0, 10), u = (await this.get<{ day: string; n: number }>('samples')) || { day, n: 0 };
+      const n = u.day === day ? u.n : 0; if (n >= 8) return err('No more sample pictures today', 429);
+      await this.put('samples', { day, n: n + 1 }); return json({ ok: true });
+    }
+    const body: any = await req.json().catch(() => ({}));
+    const who = String(body.who || ''), admin = await this.get<string>('admin');
+    const isAdmin = !!admin && admin.toLowerCase() === who.toLowerCase();
+    if (op === 'me') return json({ ok: true, admin: isAdmin, claimed: !!admin, left: MAX_PER_DAY - (await this.used()) });
+    if (op === 'claim') { if (admin && !isAdmin) return err('The Art Lab already belongs to another account', 403); await this.put('admin', who); return json({ ok: true, admin: true, claimed: true }); }
+    if (!isAdmin) return err('Only the Art Lab owner can do this', 403);
+    if (op === 'gen-ok') {
+      const day = new Date().toISOString().slice(0, 10), u = (await this.get<{ day: string; n: number }>('gens')) || { day, n: 0 };
+      const n = u.day === day ? u.n : 0;
+      if (n >= MAX_PER_DAY) return err('That is enough pictures for today: ' + MAX_PER_DAY + ' a day', 429);
+      await this.put('gens', { day, n: n + 1 }); return json({ ok: true });
+    }
+    if (op === 'save') {
+      const unit = String(body.unit || ''), png = String(body.png || '').replace(/^data:image\/png;base64,/, '');
+      if (!ID_RE.test(unit)) return err('Unknown character');
+      if (png.length < 100 || png.length > MAX_PNG || !/^[A-Za-z0-9+/=]+$/.test(png)) return err('Bad picture');
+      const v = Date.now(), active = (await this.get<Record<string, number>>('active')) || {};
+      await this.put('img:' + unit + ':' + v, png);
+      const old = active[unit]; active[unit] = v; await this.put('active', active);
+      if (old) await this.ctx.storage.delete('img:' + unit + ':' + old);   // keep only the picture in use
+      return json({ ok: true, active });
+    }
+    if (op === 'use') {
+      const unit = String(body.unit || ''); if (!ID_RE.test(unit)) return err('Unknown character');
+      const active = (await this.get<Record<string, number>>('active')) || {};
+      if (!body.v) { const old = active[unit]; delete active[unit]; await this.put('active', active); if (old) await this.ctx.storage.delete('img:' + unit + ':' + old); }
+      return json({ ok: true, active });
+    }
+    return err('Unknown', 404);
+  }
+  private async used() { const day = new Date().toISOString().slice(0, 10), u = await this.get<{ day: string; n: number }>('gens'); return u && u.day === day ? u.n : 0; }
+}

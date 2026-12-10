@@ -13,5 +13,5 @@ export default defineConfig({
       args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     },
   },
-  webServer: { command: 'npx wrangler dev --port 8787 --ip 127.0.0.1', url: 'http://127.0.0.1:8787/health', reuseExistingServer: true, timeout: 120_000, env: { WRANGLER_SEND_METRICS: 'false', CI: '1' } },
+  webServer: { command: 'npx wrangler dev -c wrangler.local.jsonc --port 8787 --ip 127.0.0.1', url: 'http://127.0.0.1:8787/health', reuseExistingServer: true, timeout: 120_000, env: { WRANGLER_SEND_METRICS: 'false', CI: '1' } },
 });

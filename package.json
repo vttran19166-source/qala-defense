@@ -10,7 +10,7 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc -p . && tsc -p tsconfig.server.json",
     "deploy": "npm run build && wrangler deploy",
-    "server": "npm run build && wrangler dev"
+    "server": "npm run build && wrangler dev -c wrangler.local.jsonc"
   },
   "keywords": [],
   "author": "",

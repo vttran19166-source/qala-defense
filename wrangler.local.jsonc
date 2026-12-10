@@ -1,0 +1,12 @@
+{
+  // LOCAL copy of wrangler.jsonc for `wrangler dev` and the browser tests: the same, without the Workers AI binding
+  // (that binding only works against Cloudflare itself). Keep the two files in step.
+  // Qal'a Defense on Cloudflare: the built game (dist/) plus the team-room server. Free plan is enough.
+  "name": "qala-defense",
+  "main": "src/server/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "ACCOUNTS", "class_name": "Account" }, { "name": "ARTS", "class_name": "ArtStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }, { "tag": "v3", "new_sqlite_classes": ["ArtStore"] }]
+  // Accounts and saves live in the Account Durable Object (SQLite storage, free plan). Later: "r2_buckets" (art files).
+}

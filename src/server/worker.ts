@@ -7,9 +7,10 @@
 // still runs the battle, exactly like before.
 import { DurableObject } from 'cloudflare:workers';
 import { Account, handleApi } from './accounts';
-export { Account };
+import { ArtStore, handleArt } from './art';
+export { Account, ArtStore };
 
-export interface Env { ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ASSETS: Fetcher }
+export interface Env { ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ARTS: DurableObjectNamespace<ArtStore>; AI?: any; ASSETS: Fetcher }
 interface PeerInfo { peer: string; p: Record<string, unknown>; t: number }
 
 const MAX_MSG = 16 * 1024;        // bytes per incoming message
@@ -27,6 +28,7 @@ export default {
       return stub.fetch(req);
     }
     if (url.pathname === '/health') return new Response('ok');
+    if (url.pathname.startsWith('/api/art/')) return handleArt(req, env as any, url.pathname.slice(9));
     if (url.pathname.startsWith('/api/')) return handleApi(req, env);
     return env.ASSETS.fetch(req);
   }
