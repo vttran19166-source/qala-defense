@@ -1,3 +1,4 @@
+import { storePrev, drawD } from '../render/interp';
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
 import { CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { Shared } from '../state/shared';
@@ -822,7 +823,8 @@ function loop(now) {
     // fixed simulation ticks (1/60 s): the same battle plays out the same way at 30, 60 or 120 fps, and slow frames catch up
     simAcc = Math.min(simAcc + raw, 0.25);
     let ticks = 0;
-    while (simAcc >= SIM_STEP && ticks < 15) { for (let k = 0; k < (Shared.G.team ? 1 : Shared.speed); k++) Shared.G.update(SIM_STEP * BASE_SPEED); simAcc -= SIM_STEP; ticks++; }
+    while (simAcc >= SIM_STEP && ticks < 15) { storePrev(Shared.G.enemies); for (let k = 0; k < (Shared.G.team ? 1 : Shared.speed); k++) Shared.G.update(SIM_STEP * BASE_SPEED); simAcc -= SIM_STEP; ticks++; }
+    Shared.alpha = simAcc / SIM_STEP;
     trackDeaths(); trackWave();
     if (Shared.G.team && NET.role === 'host') NET.hostTick(now);
     while (Shared.G.events.length) onEvent(Shared.G.events.shift());
@@ -837,7 +839,7 @@ function loop(now) {
     const sh = (Shared.G.shake > 0 && !Shared.paused ? Shared.G.shake * 7 : 0) + (RM ? 0 : Shared.uiShake * 9);
     const shx = sh ? (Math.random() - 0.5) * sh : 0, shy = sh ? (Math.random() - 0.5) * sh : 0;
     if (sh) ctx.translate(shx, shy);
-    const es = Shared.G.enemies.filter(e => !e.dead).sort((a, b) => pathPos(a.d)[1] - pathPos(b.d)[1]);
+    const es = Shared.G.enemies.filter(e => !e.dead).sort((a, b) => pathPos(drawD(a))[1] - pathPos(drawD(b))[1]);
     if (HD.on) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); HD.render(t, dt, shx * cv._s, shy * cv._s); for (const e of es) drawEnemyOverlay(ctx, e, t); }
     else { board(); for (const e of es) drawEnemy(ctx, e, t); }
     units(t);
@@ -858,7 +860,7 @@ function loop(now) {
 }
 fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; } };
+window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; } };
 requestAnimationFrame(loop);
 
 export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, roulPrev, roulResult, setTheme, show, teamOverlay };

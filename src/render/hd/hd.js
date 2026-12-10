@@ -7,6 +7,13 @@ import { drawFoe } from '../classic/foes.js';
 import { BOARDS, RGB, pulses, teamOverlay } from '../../ui/app.js';
 import { $, cv, srand } from '../../ui/dom.js';
 import { unitAnim } from '../../ui/effects.js';
+import { MANIFEST, readyFiles } from '../../assets/AssetManifest';
+import { loadImages } from '../../assets/AssetLoader';
+import { TextureAtlas } from './TextureAtlas';
+import { AnimationController } from '../../animations/AnimationController';
+import { UNIT_ANIMS, ENEMY_ANIMS } from '../../animations/AnimationDefinitions';
+import { ObjectPool } from '../../utils/ObjectPool';
+import { drawD } from '../interp';
 
 /* ==HD== PixiJS 8 battlefield renderer (prototype).
    The game logic (core) is untouched: this file only READS the game state G every frame and draws it.
@@ -18,40 +25,26 @@ const HD = {
   on: false, ready: false, failed: false, app: null, el: null, L: {}, uv: [], ev: new Map(), pool: { e: [], b: [], p: [] },
   want: (() => { try { return localStorage.getItem('qala.gfx') !== 'classic'; } catch (e) { return true; } })()
 };
-const BK = 3;   // bake resolution (texture pixels per board unit) for stand-ins made from the current drawings
+// bake resolution (texture pixels per board unit) for stand-ins made from the current drawings: matches the
+// screen (board scale x device pixels), so phones don't hold 3x-size frames they can't show. Set in HD.fit.
+let BK = 2;
 
-// ---------- asset manifest: one key per visual; naming: <category>/<name>[_<variant>][_<anim>].webp|png (+ .json for spritesheets) ----------
-const HD_MANIFEST = {
-  basePath: 'assets/',
-  entries: {
-    'env.ground': { file: 'env/level{L}_ground.{webp,png}', ready: false, bake: 'ground' },
-    'unit.{id}': { file: 'units/{id}/{id}.json', ready: false, bake: 'unit', anchor: [0.5, 0.82], anims: { idle: { fps: 6, loop: true, frames: 4 }, attack: { fps: 18, loop: false, frames: 3, hitFrame: 2 } } },
-    'enemy.{theme}.{kind}.{v}': { file: 'enemies/t{theme}_k{kind}_v{v}.json', ready: false, bake: 'enemy', anchor: [0.5, 0.56], anims: { walk: { fps: 8, loop: true, frames: 2 } } },
-    'proj.bolt': { file: 'fx/proj_bolt.{webp,png}', ready: false, bake: 'bolt' },
-    'fx.spark': { file: 'fx/spark.{webp,png}', ready: false, bake: 'spark' },
-    'fx.shadow': { file: 'fx/shadow.{webp,png}', ready: false, bake: 'shadow' },
-    'fx.glow.{tier}': { file: 'fx/tile_glow_{tier}.{webp,png}', ready: false, bake: 'glow' },
-    'ui.hpbar': { file: 'ui/hpbar.{webp,png}', ready: false, bake: 'bar' }
-  }
-};
+// ---------- asset manifest: typed, in src/assets/AssetManifest.ts ----------
+const HD_MANIFEST = MANIFEST;
 
 // ---------- asset manager: preload real files when they exist, otherwise bake once; reuse; free per level ----------
 const HDA = {
   tex: new Map(),
   files: new Map(),   // url -> Texture for real art files
+  atlas: null,         // TextureAtlas, created when PixiJS is ready
   async preload(onProgress) {
-    const files = Object.values(HD_MANIFEST.entries).filter(e => e.ready).map(e => HD_MANIFEST.basePath + e.file);
-    // plain image loading (PixiJS's Assets loader would add a web worker the artifact host can't review)
-    let done = 0;
-    await Promise.all(files.map(async url => {
-      try { const im = new Image(); im.src = url; await im.decode(); this.files.set(url, PIXI.Texture.from(im)); }
-      catch (e) { console.error('[HD] could not load', url, e); }
-      if (onProgress) onProgress(++done / files.length);
-    }));
+    const imgs = await loadImages(readyFiles(), onProgress);
+    for (const [url, im] of imgs) this.files.set(url, PIXI.Texture.from(im));
   },
   get(key, make) { let t = this.tex.get(key); if (!t) { t = make(); this.tex.set(key, t); } return t; },
-  bake(w, h, draw, res) { const r = res || BK, cnv = document.createElement('canvas'); cnv.width = Math.ceil(w * r); cnv.height = Math.ceil(h * r); const c = cnv.getContext('2d'); c.scale(r, r); draw(c); const t = PIXI.Texture.from(cnv); t._r = r; return t; },
-  clear(prefix) { for (const [k, t] of this.tex) if (!prefix || k.startsWith(prefix)) { try { t.destroy(true); } catch (e) {} this.tex.delete(k); } }
+  // useAtlas: unit and raider frames (rebaked on resize / level) go on atlas pages; the rest stays separate
+  bake(w, h, draw, res, useAtlas) { if (useAtlas && this.atlas) return this.atlas.bake(w, h, res || BK, draw); const r = res || BK, cnv = document.createElement('canvas'); cnv.width = Math.ceil(w * r); cnv.height = Math.ceil(h * r); const c = cnv.getContext('2d'); c.scale(r, r); draw(c); const t = PIXI.Texture.from(cnv); t._r = r; return t; },
+  clear(prefix) { for (const [k, t] of this.tex) if (!prefix || k.startsWith(prefix)) { try { t.destroy(!t._atlas); } catch (e) { console.error('[HD] texture cleanup', e); } this.tex.delete(k); } }
 };
 
 // ---------- stand-in textures baked from the current drawings ----------
@@ -63,7 +56,7 @@ function texUnit(c, frame) {
   return HDA.get(key, () => HDA.bake(UB.w, UB.h, g => {
     const atk = frame >= 4 ? [0.92, 0.6, 0.25][frame - 4] : 0;
     drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
-  }));
+  }, 0, true));
 }
 function enemyR(e) { const stone = e.kind === 4; return (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + Shared.FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1); }
 function texEnemy(e, frame) {
@@ -82,7 +75,7 @@ function texEnemy(e, frame) {
     else if (e.mini) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1; g.beginPath(); g.moveTo(r * 0.15, -r * 0.95); g.lineTo(-r * 0.1, -r * 0.45); g.lineTo(r * 0.12, -r * 0.1); g.stroke(); }
     g.restore();
     if (e.cls === 'r') stoneShield(g, x + r * 0.85, y - r * 0.75, e.boss ? 1.6 : 1); else if (e.cls) defShield(g, x + r * 0.85, y - r * 0.75, e.cls, e.boss ? 1.6 : 1);
-  }));
+  }, 0, true));
 }
 function texSimple(key) {
   return HDA.get(key, () => {
@@ -177,9 +170,10 @@ HD.boot = async function () {
     HD.root = app.stage;
     L.env = mk(); L.ground = mk(); L.ent = mk(true); L.proj = mk(); L.fx = mk(); L.ui = mk();
     L.envSprite = new PIXI.Sprite(); L.env.addChild(L.envSprite);
+    HDA.atlas = new TextureAtlas(PIXI);
     await HDA.preload();
     HD.ready = true; HD.on = HD.want; HD.fit(); gfxLabels();
-  } catch (e) { HD.failed = true; HD.on = false; try { HD.el && HD.el.remove(); } catch (e2) {} gfxLabels(); }
+  } catch (e) { console.error('[HD] could not start, using Classic graphics', e); HD.failed = true; HD.on = false; try { HD.el && HD.el.remove(); } catch (e2) {} gfxLabels(); }
 };
 HD.fit = function () {
   if (!HD.ready) return;
@@ -188,24 +182,60 @@ HD.fit = function () {
   HD.app.renderer.resize(w, h);
   HD.app.stage.scale.set(s);
   HD.envKey = '';
+  const bk = Math.max(1.25, Math.min(3, Math.round(s * Math.min(window.devicePixelRatio || 1, 2) * 1.15 * 4) / 4));
+  if (bk !== BK) {   // screen size changed: rebake stand-ins at the new size
+    BK = bk; HDA.clear('unit.'); HDA.clear('enemy.');
+    if (HDA.atlas) { HDA.atlas.destroy(); HDA.atlas = new TextureAtlas(PIXI); }
+  }
   HD.el.style.display = HD.on ? '' : 'none';
 };
 HD.setOn = function (v) { HD.want = v; try { localStorage.setItem('qala.gfx', v ? 'hd' : 'classic'); } catch (e) {} HD.on = v && HD.ready; if (HD.el) HD.el.style.display = HD.on ? '' : 'none'; Shared.boardCv = null; gfxLabels(); };
-HD.level = function () { HDA.clear('enemy.'); HDA.clear('env.'); HD.envKey = ''; for (const v of HD.uv) if (v) v.free(); HD.uv = []; HD.ev.forEach(v => v.free()); HD.ev.clear(); };
+HD.level = function () {
+  HDA.clear('env.'); HD.envKey = '';
+  for (const v of HD.uv) if (v) v.free(); HD.uv = [];
+  HD.ev.forEach(v => enemyPool.release(v)); HD.ev.clear();
+  for (const v of DYING) enemyPool.release(v); DYING.length = 0;
+  // the atlas keeps frames between levels; start a fresh one if it has grown large
+  if (HDA.atlas && HDA.atlas.pageCount > 4) { HDA.clear('unit.'); HDA.clear('enemy.'); HDA.atlas.destroy(); HDA.atlas = new TextureAtlas(PIXI); }
+};
 
 // ---------- entities ----------
 function mkSprite(layer, tex, ax, ay) { const s = new PIXI.Sprite(tex); s.anchor.set(ax == null ? 0.5 : ax, ay == null ? 0.5 : ay); layer.addChild(s); return s; }
+// A defender on a tile. Its AnimationController decides the frame: idle loop, attack when it fires
+// (timed to the attack), special on abilities/ultimates. 'impact' events throw a few sparks at the target.
 class UnitView {
-  constructor() { const L = HD.L; this.glow = mkSprite(L.ground, texSimple('fx.glow.0')); this.shadow = mkSprite(L.ground, texSimple('fx.shadow')); this.body = mkSprite(L.ent, PIXI.Texture.EMPTY, UB.ox / UB.w, UB.oy / UB.h); }
+  constructor(i) {
+    const L = HD.L; this.glow = mkSprite(L.ground, texSimple('fx.glow.0')); this.shadow = mkSprite(L.ground, texSimple('fx.shadow')); this.body = mkSprite(L.ent, PIXI.Texture.EMPTY, UB.ox / UB.w, UB.oy / UB.h);
+    this.anim = new AnimationController(UNIT_ANIMS, i * 0.217);   // offset so neighbours don't bob in sync
+    this.prevAtk = 0; this.prevUlt = 0; this.prevSp = 0; this.special = 0;
+  }
   free() { this.glow.destroy(); this.shadow.destroy(); this.body.destroy(); }
   hide() { this.glow.visible = this.shadow.visible = this.body.visible = false; }
+  // read what the game just did and start the matching animation
+  sense(c, u) {
+    if ((c.ultT || 0) > this.prevUlt + 0.01 || (c.sp || 0) > this.prevSp + 0.01) { this.anim.play('special', { restart: true }); this.special = 1; }
+    else if ((c.atkT || 0) > this.prevAtk + 0.01) {
+      const window = u.melee ? 0.25 : 0.18, clip = UNIT_ANIMS.clips.attack;   // finish the swing inside the attack window
+      this.anim.play('attack', { restart: true, speed: (clip.frames.length / clip.fps) / window / 1.5 });
+    }
+    this.prevAtk = c.atkT || 0; this.prevUlt = c.ultT || 0; this.prevSp = c.sp || 0;
+    this.anim.face(Math.cos(c.ang || 0));
+  }
 }
+// A raider. Pooled: views are reused instead of created per raider. Walk (slower when slowed), hit
+// (flash), death (squash, fade, pop of sparks) before the view goes back to the pool.
 class EnemyView {
   constructor() { const L = HD.L; this.shadow = mkSprite(L.ground, texSimple('fx.shadow')); this.box = new PIXI.Container(); L.ent.addChild(this.box); this.body = mkSprite(this.box, PIXI.Texture.EMPTY); this.flash = mkSprite(this.box, PIXI.Texture.EMPTY); this.flash.blendMode = 'add';
-    const bt = texSimple('ui.hpbar'); this.barBg = mkSprite(L.ui, bt, 0, 0.5); this.barTrail = mkSprite(L.ui, bt, 0, 0.5); this.barFill = mkSprite(L.ui, bt, 0, 0.5); this.barBg.tint = 0x1b1016; this.barTrail.tint = 0xfff1d6; this.trail = 1; this.prevHit = 0; }
+    const bt = texSimple('ui.hpbar'); this.barBg = mkSprite(L.ui, bt, 0, 0.5); this.barTrail = mkSprite(L.ui, bt, 0, 0.5); this.barFill = mkSprite(L.ui, bt, 0, 0.5); this.barBg.tint = 0x1b1016; this.barTrail.tint = 0xfff1d6; this.trail = 1; this.prevHit = 0;
+    this.anim = new AnimationController(ENEMY_ANIMS); this.e = null;
+    this.anim.on(ev => { if (ev === 'pop' && this.e) spawnSparks(this.box.x, this.box.y - 4, this.e.boss ? 0xffd27a : 0xfff0c8, this.e.boss ? 14 : 7); }); }
   free() { for (const s of [this.shadow, this.barBg, this.barTrail, this.barFill]) s.destroy(); this.box.destroy({ children: true }); }
   show(v) { this.shadow.visible = this.box.visible = v; if (!v) this.barBg.visible = this.barTrail.visible = this.barFill.visible = false; }
+  reset(e) { this.e = e; this.anim.play('walk', { restart: true, force: true }); this.anim.time = Math.random(); this.trail = e.hp / e.max; this.prevHit = 0; this.box.alpha = 1; this.box.rotation = 0; this.show(true); }
 }
+const enemyPool = new ObjectPool(() => new EnemyView(), v => { v.show(false); v.e = null; });
+const DYING = [];      // views playing their death animation
+HD.stats = () => ({ enemyViews: enemyPool.created, enemyActive: HD.ev.size, dying: DYING.length, enemyIdle: enemyPool.idle, sparksIdle: HD.pool.p.length, atlasPages: HDA.atlas ? HDA.atlas.pageCount : 0, atlasTextures: HDA.atlas ? HDA.atlas.baked : 0 });
 const PARTS = [];
 function spawnSparks(x, y, col, n) {
   if (PARTS.length > 220) return;
@@ -233,40 +263,45 @@ HD.render = function (t, dt, sx, sy) {
   Shared.G.cells.forEach((c, i) => {
     let v = HD.uv[i];
     if (!c || c._hide) { if (v) v.hide(); return; }
-    if (!v) v = HD.uv[i] = new UnitView();
+    if (!v) v = HD.uv[i] = new UnitView(i);
     const u = UNITS[c.u], [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0), p = pulses.find(q => q.i === i);
-    const a = c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0;
-    const frame = a > 0 ? 4 + Math.min(2, Math.floor((1 - a) * 3)) : Math.floor(t * 6 + i * 1.3) % 4;
+    v.sense(c, u); v.anim.update(dt);
+    const st = v.anim.state, frame = v.anim.frame(), swing = st === 'attack' || st === 'special' ? Math.sin(v.anim.progress() * Math.PI) : 0;
     v.body.texture = texUnit(c, frame);
-    const sc = A.sc * (p ? 1 + p.t * 0.5 : 1) / BK, flip = Math.cos(c.ang || 0) < 0 ? -1 : 1, br = 1 + 0.018 * Math.sin(t * 3 + i);
+    v.special = Math.max(0, v.special - dt * 1.6);
+    const sc = A.sc * (p ? 1 + p.t * 0.5 : 1) / (v.body.texture._r || BK), flip = v.anim.facing, br = 1 + 0.018 * Math.sin(t * 3 + i);
     v.body.visible = v.glow.visible = v.shadow.visible = true;
     v.body.x = A.x; v.body.y = A.y + 18; v.body.zIndex = A.y + 18;
-    v.body.scale.set(sc * flip * (1 + 0.05 * a), sc * br * (1 - 0.04 * a));
-    v.glow.texture = texSimple('fx.glow.' + u.tier); v.glow.x = A.x; v.glow.y = A.y + 20; v.glow.alpha = 0.8 + 0.2 * Math.sin(t * 3 + i); v.glow.scale.set(A.sc / 3);
+    v.body.scale.set(sc * flip * (1 + 0.05 * swing + 0.06 * v.special), sc * br * (1 - 0.04 * swing + 0.06 * v.special));
+    v.glow.texture = texSimple('fx.glow.' + u.tier); v.glow.x = A.x; v.glow.y = A.y + 20; v.glow.alpha = Math.min(1, 0.8 + 0.2 * Math.sin(t * 3 + i) + v.special * 0.6); v.glow.scale.set(A.sc / 3 * (1 + v.special * 0.35));
     v.shadow.x = A.x; v.shadow.y = A.y + 19; v.shadow.scale.set(A.sc * (u.tier === MYTH ? 0.75 : 0.55) / 2, A.sc * 0.5 / 2);
   });
   for (let i = Shared.G.cells.length; i < HD.uv.length; i++) if (HD.uv[i]) HD.uv[i].hide();
   // raiders
-  const seen = new Set();
+  const seen = HD.seen || (HD.seen = new Set()); seen.clear();
   for (const e of Shared.G.enemies) {
     if (e.dead || e.hp <= 0) continue;
     seen.add(e);
     let v = HD.ev.get(e);
-    if (!v) { v = HD.pool.e.pop() || new EnemyView(); v.show(true); v.trail = e.hp / e.max; v.prevHit = 0; HD.ev.set(e, v); }
-    const [x, y] = pathPos(e.d), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e), big = e.boss ? 1.9 : 1;
+    if (!v) { v = enemyPool.acquire(); v.reset(e); HD.ev.set(e, v); }
+    const [x, y] = pathPos(drawD(e)), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e), big = e.boss ? 1.9 : 1;
+    // animation state from the game: hit when struck, run for quick split halves, walk otherwise
+    if (e.hitT > v.prevHit + 0.02) { v.anim.play('hit', { restart: true }); spawnSparks(x, y - r * 0.4, 0xffe7a8, e.boss ? 6 : 4); }
+    else if (v.anim.state !== 'hit') v.anim.play(e.mini ? 'run' : 'walk');
+    v.prevHit = e.hitT;
+    v.anim.speed = stun ? 0 : slow ? 0.45 : 1;
+    v.anim.update(dt);
     const hop = stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
-    const tex = texEnemy(e, Math.floor(t * 8 + (e.id || 0)) % 2);
+    const tex = texEnemy(e, v.anim.frame());
     v.body.texture = v.flash.texture = tex; v.body.anchor.set(0.5, EB.oy / EB.h); v.flash.anchor.set(0.5, EB.oy / EB.h);
     v.box.x = x + (stun ? Math.sin(t * 55 + (e.id || 0)) * 0.9 : 0); v.box.y = y - hop; v.box.zIndex = y + r;
     v.box.rotation = stun ? Math.sin(t * 7 + (e.id || 0)) * 0.13 : 0;
-    const land = 1 - Math.min(1, hop / 2.5) * 0; v.box.scale.set(1 / BK, 1 / BK);
-    v.body.scale.set(1 + (hop < 0.4 && !stun ? 0.06 : 0), 1 - (hop < 0.4 && !stun ? 0.06 : 0) * land);
+    const er = tex._r || BK; v.box.scale.set(1 / er, 1 / er);
+    v.body.scale.set(1 + (hop < 0.4 && !stun ? 0.06 : 0), 1 - (hop < 0.4 && !stun ? 0.06 : 0));
     v.flash.scale.copyFrom(v.body.scale);
     v.body.tint = slow ? 0xbfe4ff : e.burnT > 0 ? 0xffd2b0 : 0xffffff;
-    v.flash.alpha = e.hitT > 0 ? Math.min(0.85, e.hitT * 6) : 0;
-    v.shadow.x = x; v.shadow.y = y + r * 0.95; v.shadow.scale.set(r * 2.2 / 64 * big / big, r * 0.75 / 24);
-    if (e.hitT > v.prevHit + 0.02) spawnSparks(x, y - r * 0.4, 0xffe7a8, e.boss ? 6 : 4);
-    v.prevHit = e.hitT;
+    v.flash.alpha = v.anim.state === 'hit' ? 0.85 * (1 - v.anim.progress()) : e.hitT > 0 ? Math.min(0.85, e.hitT * 6) : 0;
+    v.shadow.x = x; v.shadow.y = y + r * 0.95; v.shadow.scale.set(r * 2.2 / 64, r * 0.75 / 24);
     // polished health bar: dark frame, coloured fill, a pale trail that drains after each hit (bosses keep their big bar)
     const f = Math.max(0, e.hp / e.max);
     v.trail = Math.max(f, v.trail - dt * 0.9);
@@ -280,7 +315,19 @@ HD.render = function (t, dt, sx, sy) {
       v.barFill.tint = f > 0.6 ? 0x6fd36a : f > 0.3 ? 0xf2c14e : 0xe4572e;
     }
   }
-  for (const [e, v] of HD.ev) if (!seen.has(e)) { v.show(false); HD.ev.delete(e); HD.pool.e.push(v); }
+  // raiders that left the field: killed ones play their death, ones that got through just go
+  for (const [e, v] of HD.ev) {
+    if (seen.has(e)) continue;
+    HD.ev.delete(e);
+    if (e.hp <= 0 || e.dead) { v.anim.play('death', { restart: true }); v.barBg.visible = v.barTrail.visible = v.barFill.visible = false; DYING.push(v); }
+    else enemyPool.release(v);
+  }
+  for (let n = DYING.length - 1; n >= 0; n--) {
+    const v = DYING[n]; v.anim.update(dt);
+    const q = v.anim.progress();
+    v.box.alpha = 1 - q; const er = v.body.texture._r || BK; v.box.scale.set((1 + q * 0.35) / er, (1 - q * 0.55) / er); v.flash.alpha = 0.9 * (1 - q); v.shadow.alpha = 1 - q;
+    if (v.anim.finished) { v.shadow.alpha = 1; DYING.splice(n, 1); enemyPool.release(v); }
+  }
   // crossbow bolts: sprite + glowing streak (other projectiles stay on the canvas)
   let nb = 0;
   for (const f of Shared.G.fx) {
@@ -295,12 +342,13 @@ HD.render = function (t, dt, sx, sy) {
   for (let k = nb; k < HD.pool.b.length; k++) { HD.pool.b[k].bolt.visible = HD.pool.b[k].trail.visible = false; }
   // particles
   for (let n = PARTS.length - 1; n >= 0; n--) { const p = PARTS[n]; p.life -= dt; if (p.life <= 0) { p.visible = false; PARTS.splice(n, 1); HD.pool.p.push(p); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; const q = p.life / p.max; p.alpha = q; p.scale.set(p.sz * (0.6 + 0.4 * q)); }
+  if (HDA.atlas) HDA.atlas.flush();
   HD.app.render();
 };
 
 // canvas overlay for raiders in HD: the parts that are interface or status, drawn exactly as before
 function drawEnemyOverlay(c, e, t) {
-  const [x, y] = pathPos(e.d), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e);
+  const [x, y] = pathPos(drawD(e)), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e);
   const hop = stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
   if (Shared.DOOM || slow || stun || e.brkT > 0) {
     c.save(); c.translate(x, y);

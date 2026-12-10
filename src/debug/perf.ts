@@ -3,6 +3,14 @@
    the error count. It measures with its own animation frame, so it never changes the game loop. */
 import { errors } from './errors';
 
+/** HD renderer numbers: raider views (active / dying / pooled) and atlas pages */
+function hdLine() {
+  const HD = (window as any).__qala?.HD;
+  if (!HD?.on || !HD.stats) return '';
+  const s = HD.stats();
+  return `\nviews ${s.enemyActive}/${s.dying}/${s.enemyIdle} pool  atlas ${s.atlasPages}p ${s.atlasTextures}t`;
+}
+
 const on = /[?&]perf\b/.test(location.search) || (() => { try { return localStorage.getItem('qala.perf') === '1'; } catch { return false; } })();
 if (on) {
   const box = document.createElement('div');
@@ -15,7 +23,7 @@ if (on) {
     if (now - windowStart >= 1000) {
       const mem = (performance as any).memory;
       box.textContent = `${frames} fps  avg ${(sum / frames).toFixed(1)}ms  worst ${worst.toFixed(0)}ms` +
-        (mem ? `\nheap ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : '') + (errors.length ? `\nerrors ${errors.length}` : '');
+        (mem ? `\nheap ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : '') + (errors.length ? `\nerrors ${errors.length}` : '') + hdLine();
       box.style.color = frames < 50 ? '#ffb4a8' : '#fff';
       frames = 0; sum = 0; worst = 0; windowStart = now;
     }

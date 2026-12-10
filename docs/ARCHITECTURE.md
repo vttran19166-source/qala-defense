@@ -2,32 +2,48 @@
 
 ## Overview
 ```
-index.html            page markup and styles (menus, HUD, panels)
-src/main.ts           entry: error monitor -> perf overlay -> game app
-src/core/             game rules, pure TypeScript (Node + browser + server)
-  game.ts             units, recipes, levels, waves, combat, economy, makeGame(), defineUnit(), EXT
-  types.ts            data model: Unit, Level, Enemy, Cell, Game, ...
-src/net/netroom.ts    WebSocket client for team rooms (same interface as claude.ai rooms)
-src/render/pixi.ts    the PixiJS parts used by the HD renderer (loaded on demand)
-src/debug/            error monitor, performance overlay (?perf)
-src/legacy/           UI, Canvas2D art, HD renderer, animations, team logic: original code, being split up
-src/server/worker.ts  Cloudflare Worker: serves dist/, /health, /ws team rooms (Durable Object per room)
-tests/unit            Vitest (rules, golden balance test)
-tests/e2e             Playwright (battle, timestep, HD, perf overlay, 3-player team game)
+index.html                 page markup and styles (menus, HUD, panels)
+src/main.ts                entry: error monitor -> perf overlay -> ui/app.js
+src/core/                  game rules, pure TypeScript (Node + browser + server)
+  game.ts                  units, recipes, levels, waves, combat, economy, makeGame(), defineUnit(), EXT
+  types.ts                 data model: Unit, Level, Enemy, Cell, Game, ...
+src/state/shared.ts        the few live values several modules write (current game, speed, draw settings)
+src/animations/            AnimationDefinitions (states, clips, events) + AnimationController
+src/assets/                AssetManifest (typed keys -> files, frames, anchors, anims), AssetLoader
+src/utils/                 ObjectPool, AtlasPacker
+src/render/
+  classic/                 Canvas2D drawings: art, heroes, creatures, art2, foes, status, icons
+  hd/hd.js                 PixiJS battlefield: views, sync from game state, particles, bolts
+  hd/TextureAtlas.ts       bakes unit/raider frames onto shared pages
+  interp.ts                smooth movement between simulation steps
+  pixi.ts                  the PixiJS classes used (loaded on demand)
+src/ui/                    app.js (screens, input, HUD, frame loop), effects.js (UI motion, sound), dom.js
+src/net/                   netroom.ts (WebSocket rooms), team.js (team battles: host runs, guests mirror)
+src/debug/                 error monitor, performance overlay (?perf)
+src/server/worker.ts       Cloudflare Worker: serves dist/, /health, /ws team rooms (Durable Object per room)
+tests/unit                 Vitest: rules, golden balance test, animation, pool, atlas packer
+tests/e2e                  Playwright: battle, timestep, HD, animations, every screen, perf overlay, 3-player team
 ```
 
 ## Decisions
 1. **Migrate, don't rewrite.** The game already had working gameplay, balance and team play. A rewrite
    would lose months of tuning. Instead the code moves into TypeScript modules step by step, with a golden
    test proving the battle results stay identical.
-2. **Legacy plugin.** The UI and drawing code were one script sharing variables. `vite.config.ts` assembles
-   those files into one module in the original order and imports the typed core. Each file that becomes a
-   proper module is removed from the plugin's list. This keeps the game working during the move.
+2. **Module split (Phase 2).** The old one-script code was split into ES modules by a tool that resolves every
+   name with the TypeScript compiler (so local variables with the same name are never touched). Values that
+   several modules write live on one `Shared` object. Page helpers (`$`, canvas, `toast`) sit in `ui/dom.js`
+   with no dependencies, because modules wire up buttons while the page starts.
 3. **Simulation in the browser, host-authoritative in teams.** Per the brief, no per-frame data goes to
    the server. The server relays room presence and events only.
 4. **Fixed timestep** (60 steps/s, 1x = 1.5x real time) with a catch-up limit; rendering is separate.
-   Same results at any frame rate (tested). Interpolation between steps is not needed yet at 60 steps/s
-   and is planned with the sprite renderer (Phase 2).
+   Same results at any frame rate (tested). Raiders are drawn between the last two steps (`render/interp.ts`),
+   so 90/120 Hz screens move smoothly; knock-backs skip the smoothing.
+8. **Animation.** Each HD defender and raider has an `AnimationController`: idle/attack/special for defenders,
+   walk/run/hit/death for raiders, with priorities (death can't be interrupted), speed, facing and frame
+   events ('impact', 'pop'). The renderer only reads the game state to choose states; the rules don't know
+   about animation. Real sprite sheets later just provide the frames named in `AnimationDefinitions`.
+9. **Memory on phones.** Stand-in frames are baked at the screen's real resolution and packed into atlas
+   pages (2048 px); raider views and sparks are pooled. A battle uses one atlas page (~16 MB).
 5. **PixiJS loaded on demand** and only the used classes, so the Classic view starts quickly.
 6. **Strictness.** `strict` is on. `noImplicitAny` is off while legacy code is migrated; turn it on per
    module as each is typed (core first, Phase 2).
@@ -36,7 +52,8 @@ tests/e2e             Playwright (battle, timestep, HD, perf overlay, 3-player t
 
 ## Known risks
 - **Client-side progress can be edited** (localStorage). Fixed in Phase 4 with D1 and server-checked rewards.
-- **Legacy UI module is large** (one file after assembly). Until it is split, UI changes need care.
+- **ui/app.js is still large** (screens, HUD, input, loop in one file). Next split: HUD, menus, input, loop.
+- **Core parameters are not all typed yet** (`noImplicitAny` off for `core/game.ts`); planned with the systems split.
 - **Art pipeline**: real illustrated sprites are the biggest visual gap; the manifest is ready, the images are not.
 - **Two copies of the game**: the claude.ai artifact (solo + claude rooms) and the Cloudflare site
   (team server). Progress is per site.

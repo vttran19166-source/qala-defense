@@ -11,16 +11,18 @@
 - [x] CLAUDE.md, architecture and roadmap docs
 
 ## Phase 2: Visual prototype
-- Split `src/legacy` into modules: rendering (Renderer, Layers, TextureManager), UI (HUD, menus, cards), input
-- Asset manifest in TypeScript (id, path, type, frame size, frame sequence, anchor, speed)
-- Animation controller per unit: idle, walk, attack, hit, death, special; events (attack timing), facing
-- Object pools for projectiles, damage numbers, particles; texture atlases
-- Interpolation between simulation steps for sprite movement
-- Turn on `noImplicitAny` for core and new modules
+- [x] Old scripts split into ES modules (render/classic, render/hd, ui, net) with explicit imports
+- [x] Typed asset manifest (key, file, type, frame size, anchor, anims, speed, meta) + loader
+- [x] AnimationController per defender/raider: idle, walk, run, attack, hit, death, special; events, speed, facing
+- [x] Object pools (raider views, sparks, bolts), texture atlas for baked frames, screen-sized baking
+- [x] Smooth movement between simulation steps
+- [ ] Split ui/app.js into HUD, menus, input and the frame loop
+- [ ] Projectiles and damage numbers drawn by PixiJS (now partly on the 2D canvas)
 
 ## Phase 3: Gameplay
 - Move combat into systems (targeting, combat, waves, summoning, merging) behind the same `Game` API
 - Spatial grid for targeting if profiling shows the need
+- Type every core parameter (`noImplicitAny` on for core)
 - New characters and play styles via `defineUnit` / `EXT`
 
 ## Phase 4: Progression online

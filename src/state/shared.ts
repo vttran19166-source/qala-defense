@@ -19,6 +19,9 @@ export const Shared = {
   FTH: 0,                         // which raider look the level uses
   DOOM: 0,                        // red embers under raiders on doom maps
 
+  // rendering
+  alpha: 1,                       // 0..1 between the last two simulation steps (see render/interp.ts)
+
   // UI effects (ui/effects.js)
   pendRec: 0,                     // recruits waiting for their landing animation
   uiShake: 0,                     // screen shake from UI events

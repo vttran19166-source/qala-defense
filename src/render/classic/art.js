@@ -1,3 +1,4 @@
+import { drawD } from '../interp';
 import { H, MYTH, W, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { HEROES, drawHero } from './heroes.js';
@@ -557,7 +558,7 @@ function zigzag(f) {
   f._zz = out; f._zs = step; return out;
 }
 function drawEnemy(c, e, t) {
-  const [x, y] = pathPos(e.d), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0;
+  const [x, y] = pathPos(drawD(e)), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0;
   const r = (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + Shared.FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1);
   const hop = stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
   c.save(); c.translate(x, y);
