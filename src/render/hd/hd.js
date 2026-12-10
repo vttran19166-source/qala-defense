@@ -1,3 +1,13 @@
+import { CH, COLS, CW, H, MYTH, P0, P1x, P1y, PERIM, ROWS, SIDES, TEAMN, UNITS, W, cellCenter, pathPos } from '../../core/game';
+import { Shared } from '../../state/shared';
+import { CD_STAGE } from '../classic/creatures.js';
+import { defShield, drawGroup, ell, fmtHp, fruit, ln, shade, splitMark } from '../classic/art.js';
+import { STONE_COL, drawStone, slowOverlay, stoneShield, stunOverlay } from '../classic/status.js';
+import { drawFoe } from '../classic/foes.js';
+import { BOARDS, RGB, pulses, teamOverlay } from '../../ui/app.js';
+import { $, cv, srand } from '../../ui/dom.js';
+import { unitAnim } from '../../ui/effects.js';
+
 /* ==HD== PixiJS 8 battlefield renderer (prototype).
    The game logic (core) is untouched: this file only READS the game state G every frame and draws it.
    Layers: environment -> ground (platform glow, shadows) -> entities (units + raiders, sorted by feet y) -> projectiles -> particles -> light.
@@ -55,19 +65,19 @@ function texUnit(c, frame) {
     drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
   }));
 }
-function enemyR(e) { const stone = e.kind === 4; return (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1); }
+function enemyR(e) { const stone = e.kind === 4; return (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + Shared.FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1); }
 function texEnemy(e, frame) {
-  const key = 'enemy.' + FTH + '.' + e.kind + '.' + (e.v || 0) + '|' + (e.boss ? 1 : 0) + (e.mini ? 'm' : '') + (e.split ? 's' : '') + '|' + (e.cls || '') + '|' + frame;
+  const key = 'enemy.' + Shared.FTH + '.' + e.kind + '.' + (e.v || 0) + '|' + (e.boss ? 1 : 0) + (e.mini ? 'm' : '') + (e.split ? 's' : '') + '|' + (e.cls || '') + '|' + frame;
   const big = e.boss ? 1.9 : 1;
   return HDA.get(key, () => HDA.bake(EB.w * big, EB.h * big, g => {
     const r = enemyR(e), stone = e.kind === 4, x = EB.ox * big, y = EB.oy * big;
     g.save(); g.translate(x, y);
-    const foot = stone ? shade(STONE_COL[FTH] || STONE_COL[0], 0.55) : '#4a3520';
-    OUT = false; ell(g, -r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot); ell(g, r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot);
-    OUT = true; OUTW = e.boss ? 1.6 : 1.2;
+    const foot = stone ? shade(STONE_COL[Shared.FTH] || STONE_COL[0], 0.55) : '#4a3520';
+    Shared.OUT = false; ell(g, -r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot); ell(g, r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot);
+    Shared.OUT = true; Shared.OUTW = e.boss ? 1.6 : 1.2;
     const t = frame * 0.18;
-    if (stone) drawStone(g, e.v, r, e.boss, t, FTH); else if (FTH > 0) drawFoe(g, e.kind, e.v, r, e.boss, t, FTH); else fruit(g, e.kind, e.v, r, e.boss, t);
-    OUT = false;
+    if (stone) drawStone(g, e.v, r, e.boss, t, Shared.FTH); else if (Shared.FTH > 0) drawFoe(g, e.kind, e.v, r, e.boss, t, Shared.FTH); else fruit(g, e.kind, e.v, r, e.boss, t);
+    Shared.OUT = false;
     if (e.split) splitMark(g, r, 0.4, e);
     else if (e.mini) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1; g.beginPath(); g.moveTo(r * 0.15, -r * 0.95); g.lineTo(-r * 0.1, -r * 0.45); g.lineTo(r * 0.12, -r * 0.1); g.stroke(); }
     g.restore();
@@ -95,7 +105,7 @@ function texSimple(key) {
 
 // ---------- the battlefield: painted once per level and size, in three-quarter style (raised platforms, curbs, soft light) ----------
 function paintGround(g) {
-  const B = BOARDS[THEME] || BOARDS[0], R = srand(11 + THEME), RR = (a, b) => a + R() * (b - a);
+  const B = BOARDS[Shared.THEME] || BOARDS[0], R = srand(11 + Shared.THEME), RR = (a, b) => a + R() * (b - a);
   const gr = g.createLinearGradient(0, 0, W * 0.4, H); gr.addColorStop(0, B.ground[0]); gr.addColorStop(1, B.ground[1]); g.fillStyle = gr; g.fillRect(0, 0, W, H);
   for (let k = 0; k < 900; k++) { g.fillStyle = R() < 0.5 ? 'rgba(80,50,20,.10)' : 'rgba(255,255,255,.16)'; const s = RR(0.6, 1.6); g.fillRect(RR(0, W), RR(0, H), s, s); }
   // inner field: grass/sand with soft blades and an ambient-occlusion edge next to the road
@@ -155,7 +165,7 @@ function paintGround(g) {
 HD.boot = async function () {
   if (HD.ready || HD.failed || HD.booting) return; HD.booting = true;
   // PixiJS is bundled and loaded on demand (its own file), so the classic view starts without waiting for it
-  if (!window.PIXI) try { window.PIXI = await import('/src/render/pixi.ts'); } catch (e) { console.error('[HD] PixiJS failed to load', e); }
+  if (!window.PIXI) try { window.PIXI = await import('../pixi'); } catch (e) { console.error('[HD] PixiJS failed to load', e); }
   if (!window.PIXI) { HD.failed = true; gfxLabels(); return; }
   try {
     const el = document.createElement('canvas'); el.id = 'hdcv'; el.setAttribute('aria-hidden', 'true');
@@ -180,7 +190,7 @@ HD.fit = function () {
   HD.envKey = '';
   HD.el.style.display = HD.on ? '' : 'none';
 };
-HD.setOn = function (v) { HD.want = v; try { localStorage.setItem('qala.gfx', v ? 'hd' : 'classic'); } catch (e) {} HD.on = v && HD.ready; if (HD.el) HD.el.style.display = HD.on ? '' : 'none'; boardCv = null; gfxLabels(); };
+HD.setOn = function (v) { HD.want = v; try { localStorage.setItem('qala.gfx', v ? 'hd' : 'classic'); } catch (e) {} HD.on = v && HD.ready; if (HD.el) HD.el.style.display = HD.on ? '' : 'none'; Shared.boardCv = null; gfxLabels(); };
 HD.level = function () { HDA.clear('enemy.'); HDA.clear('env.'); HD.envKey = ''; for (const v of HD.uv) if (v) v.free(); HD.uv = []; HD.ev.forEach(v => v.free()); HD.ev.clear(); };
 
 // ---------- entities ----------
@@ -208,10 +218,10 @@ function spawnSparks(x, y, col, n) {
 
 // ---------- per-frame sync from the game state ----------
 HD.render = function (t, dt, sx, sy) {
-  if (!HD.on || !G) return;
+  if (!HD.on || !Shared.G) return;
   const L = HD.L;
   // environment
-  const ek = THEME + '|' + W + '|' + H + '|' + TEAMN + '|' + cv._s;
+  const ek = Shared.THEME + '|' + W + '|' + H + '|' + TEAMN + '|' + cv._s;
   if (HD.envKey !== ek) {
     HD.envKey = ek; HDA.clear('env.');
     const r = Math.min(3, cv._s * Math.min(window.devicePixelRatio || 1, 2));
@@ -220,7 +230,7 @@ HD.render = function (t, dt, sx, sy) {
   }
   HD.root.x = sx || 0; HD.root.y = sy || 0;
   // units
-  G.cells.forEach((c, i) => {
+  Shared.G.cells.forEach((c, i) => {
     let v = HD.uv[i];
     if (!c || c._hide) { if (v) v.hide(); return; }
     if (!v) v = HD.uv[i] = new UnitView();
@@ -235,10 +245,10 @@ HD.render = function (t, dt, sx, sy) {
     v.glow.texture = texSimple('fx.glow.' + u.tier); v.glow.x = A.x; v.glow.y = A.y + 20; v.glow.alpha = 0.8 + 0.2 * Math.sin(t * 3 + i); v.glow.scale.set(A.sc / 3);
     v.shadow.x = A.x; v.shadow.y = A.y + 19; v.shadow.scale.set(A.sc * (u.tier === MYTH ? 0.75 : 0.55) / 2, A.sc * 0.5 / 2);
   });
-  for (let i = G.cells.length; i < HD.uv.length; i++) if (HD.uv[i]) HD.uv[i].hide();
+  for (let i = Shared.G.cells.length; i < HD.uv.length; i++) if (HD.uv[i]) HD.uv[i].hide();
   // raiders
   const seen = new Set();
-  for (const e of G.enemies) {
+  for (const e of Shared.G.enemies) {
     if (e.dead || e.hp <= 0) continue;
     seen.add(e);
     let v = HD.ev.get(e);
@@ -273,7 +283,7 @@ HD.render = function (t, dt, sx, sy) {
   for (const [e, v] of HD.ev) if (!seen.has(e)) { v.show(false); HD.ev.delete(e); HD.pool.e.push(v); }
   // crossbow bolts: sprite + glowing streak (other projectiles stay on the canvas)
   let nb = 0;
-  for (const f of G.fx) {
+  for (const f of Shared.G.fx) {
     if (f.k !== 'proj' || f.p !== 'bolt') continue;
     const k = 1 - f.t / f.d; let x2 = f.x2, y2 = f.y2; if (f.e && f.e.hp > 0) [x2, y2] = pathPos(f.e.d);
     const x = f.x1 + (x2 - f.x1) * k, y = f.y1 + (y2 - f.y1) * k, ang = Math.atan2(y2 - f.y1, x2 - f.x1), sc = f.big ? 1.5 : 1;
@@ -292,9 +302,9 @@ HD.render = function (t, dt, sx, sy) {
 function drawEnemyOverlay(c, e, t) {
   const [x, y] = pathPos(e.d), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e);
   const hop = stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
-  if (DOOM || slow || stun || e.brkT > 0) {
+  if (Shared.DOOM || slow || stun || e.brkT > 0) {
     c.save(); c.translate(x, y);
-    if (DOOM) { const q = 0.5 + 0.5 * Math.sin(t * 4 + e.d * 0.1); ell(c, 0, r * 0.95, r * 1.25, r * 0.45, 'rgba(255,60,30,' + (0.18 + 0.14 * q) + ')'); }
+    if (Shared.DOOM) { const q = 0.5 + 0.5 * Math.sin(t * 4 + e.d * 0.1); ell(c, 0, r * 0.95, r * 1.25, r * 0.45, 'rgba(255,60,30,' + (0.18 + 0.14 * q) + ')'); }
     if (slow) ell(c, 0, r * 0.98, r * 1.2, r * 0.4, 'rgba(170,225,255,.6)');
     c.translate(0, -hop);
     if (slow) slowOverlay(c, r, t, e);
@@ -312,3 +322,5 @@ function drawEnemyOverlay(c, e, t) {
 }
 function gfxLabels() { for (const id of ['gfxM', 'gfxP']) { const b = $(id); if (b) b.textContent = 'Graphics: ' + (HD.failed ? 'Classic (HD not supported here)' : HD.want ? (HD.ready ? 'HD' : 'HD (loading…)') : 'Classic'); } }
 /* ==HD END== */
+
+export { HD, drawEnemyOverlay, gfxLabels };

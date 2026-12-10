@@ -1,14 +1,15 @@
-// Game screens, input, HUD and the frame loop: the original UI code, not yet split into modules.
-// The ART, HD, ANIM and TEAM placeholders below are filled in from the files next to this one by the
-// legacy plugin in vite.config.ts, in the same order as the original page.
-{
-// (core rules are imported at the top of this module)
-/*ART*/
-const $ = id => document.getElementById(id);
-const cv = $('cv'), ctx = cv.getContext('2d');
+import { $, cv, ctx, rr, srand, toast } from './dom.js';
+import { CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { Shared } from '../state/shared';
+import { HD, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
+import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
+import { drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
+import { iconCanvas, iconURL } from '../render/classic/icons.js';
+import { RM, SFX, animForge, animMerge, animMove, animRecruit, animRoulette, animSell, drawNewTag, drawVFX, elMid, floatAt, forgeFrom, glAnim, nowS, sfxLabels, squish, trackDeaths, trackWave, unitAnim } from './effects.js';
+
 const BASE_SPEED = 1.5, SIM_STEP = 1 / 60;   // the game's '1×' runs 50% faster than real time
 let simAcc = 0;   // real time not yet simulated
-let G = null, speed = 1, paused = true, sel = -1, last = 0, dpr = 1, armFrom = 'menu';
+let last = 0, dpr = 1, armFrom = 'menu';
 const KEY = 'qala.progress.v2';   // v2: everybody started fresh when gems, breaks and doom maps arrived
 const EASY_M = ['roc', 'clock', 'spirit', 'tortoise'];
 // a new player starts with the starter roster plus one random easy Mythic (a gift: it cannot be refunded)
@@ -135,17 +136,17 @@ function fit() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);   // above 2× the extra pixels cost a lot of battery and look the same on a phone
   cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
   cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr);
-  cv._s = s; st.style.setProperty('--boardH', H * s + 'px'); boardCv = null;
+  cv._s = s; st.style.setProperty('--boardH', H * s + 'px'); Shared.boardCv = null;
   if (typeof HD !== 'undefined') requestAnimationFrame(() => HD.fit());
 }
-window.addEventListener('resize', () => { fit(); boardCv = null; });
+window.addEventListener('resize', () => { fit(); Shared.boardCv = null; });
 let rfArm = null;
 function confirmRefund(u, back) {
   if (rfArm && rfArm.id === u.id && Date.now() - rfArm.t < 4000) { rfArm = null; return true; }
   rfArm = { id: u.id, t: Date.now() }; toast('Tap Refund again to give back ' + u.name);
   return false;
 }
-function gainGems(n, why) { if (!n) return; prog.gems += n; if (G) G._msG = (G._msG || 0) + n; save(); toast(why + ' · +' + n + ' orbs'); }
+function gainGems(n, why) { if (!n) return; prog.gems += n; if (Shared.G) Shared.G._msG = (Shared.G._msG || 0) + n; save(); toast(why + ' · +' + n + ' orbs'); }
 function award(k) { const a = ACH.find(x => x.k === k); if (!a || prog.ach[k]) return; prog.ach[k] = 1; gainGems(a.g, 'Achievement: ' + a.n); }
 function renderGems() {
   const row = (txt, g, done) => `<div class="gr ${done ? 'done' : ''}"><span>${txt}</span><b>${done ? '✓' : '+' + g + ' ●'}</b></div>`;
@@ -161,7 +162,6 @@ function renderTeamRec() {
   $('tmRec').innerHTML = '<h3>Team records</h3>' + (rows || '<div>No team battles yet. Your best team result on each level shows here.</div>');
 }
 function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team']) $(o).classList.toggle('on', o === id); }
-function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 1600); }
 
 /* ---------- menu ---------- */
 function menu() {
@@ -290,113 +290,113 @@ const SKY = [null,
   ,`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#05030a'/><stop offset='.45' stop-color='#1c1028'/><stop offset='.62' stop-color='#3a1a2e'/></linearGradient><radialGradient id='m'><stop offset='0' stop-color='#ff6a5a'/><stop offset='.6' stop-color='#c0392b'/><stop offset='1' stop-color='#c0392b' stop-opacity='0'/></radialGradient></defs><rect width='400' height='700' fill='url(#s)'/><circle cx='110' cy='150' r='70' fill='url(#m)' opacity='.75'/><circle cx='110' cy='150' r='34' fill='#d9443a'/><g fill='#fff' opacity='.7'><circle cx='250' cy='60' r='1'/><circle cx='320' cy='130' r='1.2'/><circle cx='200' cy='210' r='.9'/><circle cx='360' cy='40' r='1.1'/></g><path d='M0 400 Q100 340 200 390 T400 370 V700 H0Z' fill='#140a18'/><path d='M0 460 Q120 410 240 450 T400 440 V700 H0Z' fill='#21122a'/></svg>`
   ,`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#0c0204'/><stop offset='.4' stop-color='#4a0a12'/><stop offset='.62' stop-color='#9a1a1a'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><path d='M40 0 L60 90 L45 150 L70 230' stroke='#ffd0c0' stroke-width='3' fill='none' opacity='.55'/><path d='M330 0 L310 70 L335 120' stroke='#ffd0c0' stroke-width='2' fill='none' opacity='.45'/><path d='M60 400 V300 H80 V285 H95 V300 H115 V285 H130 V300 H150 V250 H170 V235 H185 V250 H215 V235 H230 V250 H250 V300 H270 V285 H285 V300 H305 V285 H320 V300 H340 V400Z' fill='#160406'/><path d='M0 420 L400 410 V700 H0Z' fill='#260808'/></svg>`
 ];
-function setTheme(li) { if (typeof HD !== 'undefined' && HD.ready) HD.level(); THEME = li; FTH = LEVELS[li] ? LEVELS[li].ft : 0; DOOM = LEVELS[li] && LEVELS[li].doom ? 1 : 0; const st = $('stage'); st.style.backgroundImage = SKY[li] ? 'url("data:image/svg+xml,' + encodeURIComponent(SKY[li]) + '")' : ''; boardCv = null; }
+function setTheme(li) { if (typeof HD !== 'undefined' && HD.ready) HD.level(); Shared.THEME = li; Shared.FTH = LEVELS[li] ? LEVELS[li].ft : 0; Shared.DOOM = LEVELS[li] && LEVELS[li].doom ? 1 : 0; const st = $('stage'); st.style.backgroundImage = SKY[li] ? 'url("data:image/svg+xml,' + encodeURIComponent(SKY[li]) + '")' : ''; Shared.boardCv = null; }
 function start(i) {
   if (PLAYS.left() <= 0) { toast('No battles left today. New battles in ' + untilReset()); return; }
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(i);
-  G = makeGame(i, null, { lv: prog.lv, pk: prog.pk, own: prog.own }); sel = -1; paused = false; show(null);
+  Shared.G = makeGame(i, null, { lv: prog.lv, pk: prog.pk, own: prog.own }); Shared.sel = -1; Shared.paused = false; show(null);
   PLAYS.use(); document.body.classList.remove('teamplay'); renderTeamBar();
-  $('hLv').textContent = (i + 1) + '. ' + G.L.name;
+  $('hLv').textContent = (i + 1) + '. ' + Shared.G.L.name;
   closeSheets(); toast('Wave 1 is coming');
 }
 function finish() {
-  paused = true; closeSheets();
+  Shared.paused = true; closeSheets();
   $('brk').classList.remove('on');
-  if (G.team) { setTimeout(() => NET.leave(), 1500); }
-  const i = G.li;
-  const stars = G.wave * (i + 1) * 3 + (G.won ? 100 * (i + 1) : 0);
+  if (Shared.G.team) { setTimeout(() => NET.leave(), 1500); }
+  const i = Shared.G.li;
+  const stars = Shared.G.wave * (i + 1) * 3 + (Shared.G.won ? 100 * (i + 1) : 0);
   prog.stars += stars;
-  if (G.won && !prog.fc[i]) { prog.fc[i] = 1; gainGems(FCG[i], 'First clear of ' + G.L.name); }
-  if (G.won && G.team) award('team');
+  if (Shared.G.won && !prog.fc[i]) { prog.fc[i] = 1; gainGems(FCG[i], 'First clear of ' + Shared.G.L.name); }
+  if (Shared.G.won && Shared.G.team) award('team');
   const ex = [];
-  if (G._msG) ex.push('+' + G._msG + ' orbs this battle');
-  if (G.team) {
-    const r = prog.trec[i], now = { w: G.wave, won: G.won ? 1 : 0, names: G.names.slice(), d: new Date().toLocaleDateString() };
-    if (!r || (now.won && !r.won) || (now.won === r.won && now.w > r.w)) { prog.trec[i] = now; ex.push('New team record on ' + G.L.name + '!'); }
+  if (Shared.G._msG) ex.push('+' + Shared.G._msG + ' orbs this battle');
+  if (Shared.G.team) {
+    const r = prog.trec[i], now = { w: Shared.G.wave, won: Shared.G.won ? 1 : 0, names: Shared.G.names.slice(), d: new Date().toLocaleDateString() };
+    if (!r || (now.won && !r.won) || (now.won === r.won && now.w > r.w)) { prog.trec[i] = now; ex.push('New team record on ' + Shared.G.L.name + '!'); }
     else ex.push('Team record: ' + (r.won ? 'cleared' : 'wave ' + r.w) + ' with ' + r.names.join(', '));
   }
-  if (G.won) {
+  if (Shared.G.won) {
     prog.best[i] = 'W';
     prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, i + 2));
     $('eT').textContent = 'Victory!';
-    $('eP').textContent = i + 1 < LEVELS.length ? `${G.L.name} is safe. ${LEVELS[i + 1].name} is now open, and it is harder.` : 'You held every gate. The whole desert is safe.';
+    $('eP').textContent = i + 1 < LEVELS.length ? `${Shared.G.L.name} is safe. ${LEVELS[i + 1].name} is now open, and it is harder.` : 'You held every gate. The whole desert is safe.';
   } else {
-    if (prog.best[i] !== 'W') prog.best[i] = Math.max(prog.best[i] || 0, G.wave);
+    if (prog.best[i] !== 'W') prog.best[i] = Math.max(prog.best[i] || 0, Shared.G.wave);
     $('eT').textContent = 'The fort fell';
-    $('eP').textContent = `${G.reason} on wave ${G.wave} of ${G.L.waves}. Spend your stars in the Armory: level up defenders and buy new ones. Harder levels need a stronger garrison.`;
+    $('eP').textContent = `${Shared.G.reason} on wave ${Shared.G.wave} of ${Shared.G.L.waves}. Spend your stars in the Armory: level up defenders and buy new ones. Harder levels need a stronger garrison.`;
   }
   $('eS').textContent = '+' + stars + ' stars · ' + prog.stars + ' total'; $('eX').textContent = ex.join(' · ');
   save();
-  $('eNext').style.display = G.won && i + 1 < LEVELS.length ? '' : 'none';
+  $('eNext').style.display = Shared.G.won && i + 1 < LEVELS.length ? '' : 'none';
   show('end');
 }
-$('eNext').onclick = () => start(G.li + 1);
-$('eRetry').onclick = () => start(G.li);
+$('eNext').onclick = () => start(Shared.G.li + 1);
+$('eRetry').onclick = () => start(Shared.G.li);
 $('eMenu').onclick = menu;
-$('bPause').onclick = () => { if (!G || G.over) return; if (G.team) return toast('Team battles cannot be paused'); paused = true; show('pause'); };
-$('pGo').onclick = () => { paused = false; show(null); last = performance.now(); };
+$('bPause').onclick = () => { if (!Shared.G || Shared.G.over) return; if (Shared.G.team) return toast('Team battles cannot be paused'); Shared.paused = true; show('pause'); };
+$('pGo').onclick = () => { Shared.paused = false; show(null); last = performance.now(); };
 $('pQuit').onclick = menu;
 $('sfxP').onclick = () => SFX.set(!SFX.on); $('sfxM').onclick = () => SFX.set(!SFX.on);
 $('gfxP').onclick = $('gfxM').onclick = () => { if (HD.failed) return toast('HD graphics are not supported on this device'); HD.setOn(!HD.want); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && G && !G.team && !G.over && !paused) { paused = true; show('pause'); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && Shared.G && !Shared.G.team && !Shared.G.over && !Shared.paused) { Shared.paused = true; show('pause'); } });
 
 const pulses = [];
 let mythReady = new Set();
 function pulse(i) { pulses.push({ i, t: 0.4 }); }
-let brkRes = '', brkKey = '';
+/* moved to S (src/state/shared.ts): brkRes, brkKey */
 const PKC = { 2: '#2b8fd6', 3: '#8a44c9', 4: '#b88a00' };
 function breakBar() {
-  const el = $('brk'), on = !!(G && G.breakT > 0 && !G.over);
-  el.classList.toggle('on', on); if (!on) { brkKey = ''; return; }
-  const sec = Math.ceil(G.breakT); $('brkT').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-  const me = G.me || 0, o = G.pickOpts(), rd = G.ready || [], nr = rd.filter(Boolean).length, np = G.names.length;
-  const key = [G.breakAt, G.picked[me] ? 1 : 0, rd[me] ? 1 : 0, nr, brkRes, G.team ? (G.giftLeft(me) ? 1 : 0) : 0, o ? o.map((_, k) => G.canPick(k) ? 1 : 0).join('') : ''].join('|');
-  if (key === brkKey) return; brkKey = key;
-  $('brkGo').textContent = G.team ? (rd[me] ? 'Ready ✓ ' + nr + '/' + np : 'Ready ' + nr + '/' + np) : 'Start wave ' + (G.wave + 1) + ' ▶';
+  const el = $('brk'), on = !!(Shared.G && Shared.G.breakT > 0 && !Shared.G.over);
+  el.classList.toggle('on', on); if (!on) { Shared.brkKey = ''; return; }
+  const sec = Math.ceil(Shared.G.breakT); $('brkT').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  const me = Shared.G.me || 0, o = Shared.G.pickOpts(), rd = Shared.G.ready || [], nr = rd.filter(Boolean).length, np = Shared.G.names.length;
+  const key = [Shared.G.breakAt, Shared.G.picked[me] ? 1 : 0, rd[me] ? 1 : 0, nr, Shared.brkRes, Shared.G.team ? (Shared.G.giftLeft(me) ? 1 : 0) : 0, o ? o.map((_, k) => Shared.G.canPick(k) ? 1 : 0).join('') : ''].join('|');
+  if (key === Shared.brkKey) return; Shared.brkKey = key;
+  $('brkGo').textContent = Shared.G.team ? (rd[me] ? 'Ready ✓ ' + nr + '/' + np : 'Ready ' + nr + '/' + np) : 'Start wave ' + (Shared.G.wave + 1) + ' ▶';
   $('brkGo').disabled = !!rd[me];
   let h = '';
-  if (o && !G.picked[me]) {
-    if (o[0][1] >= 1) h = `<b>Wave ${G.breakAt} reward · choose your Legendary</b><div class="pkl">` + G.pickPool(o[0][0]).map(ui => `<button data-pu="${ui}" ${G.canPick(0) ? '' : 'disabled'}><canvas width="88" height="96" data-pp="${ui}"></canvas>${esc(UNITS[ui].name)}</button>`).join('') + '</div>';
-    else h = `<b>Wave ${G.breakAt} reward · choose a rarity</b><div class="pk">` + o.map(([t, ch], k) => `<button data-pk="${k}" style="background:${PKC[t]}" ${G.canPick(k) ? '' : 'disabled'}>${TIERS[t].name}<span>${Math.round(ch * 100)}% chance</span></button>`).join('') + '</div>';
-    if (!G.zone(me).some(i => !G.cells[i])) h += '<small>Free a tile first (sell or merge) to take your reward</small>';
-  } else if (brkRes) h = `<span class="res">${esc(brkRes)}</span>`;
+  if (o && !Shared.G.picked[me]) {
+    if (o[0][1] >= 1) h = `<b>Wave ${Shared.G.breakAt} reward · choose your Legendary</b><div class="pkl">` + Shared.G.pickPool(o[0][0]).map(ui => `<button data-pu="${ui}" ${Shared.G.canPick(0) ? '' : 'disabled'}><canvas width="88" height="96" data-pp="${ui}"></canvas>${esc(UNITS[ui].name)}</button>`).join('') + '</div>';
+    else h = `<b>Wave ${Shared.G.breakAt} reward · choose a rarity</b><div class="pk">` + o.map(([t, ch], k) => `<button data-pk="${k}" style="background:${PKC[t]}" ${Shared.G.canPick(k) ? '' : 'disabled'}>${TIERS[t].name}<span>${Math.round(ch * 100)}% chance</span></button>`).join('') + '</div>';
+    if (!Shared.G.zone(me).some(i => !Shared.G.cells[i])) h += '<small>Free a tile first (sell or merge) to take your reward</small>';
+  } else if (Shared.brkRes) h = `<span class="res">${esc(Shared.brkRes)}</span>`;
   $('brkPick').innerHTML = h;
   for (const c of $('brkPick').querySelectorAll('canvas[data-pp]')) portrait(c, UNITS[+c.dataset.pp], 1);
-  $('brkGift').style.display = G.team ? '' : 'none';
-  $('brkGift').textContent = G.team ? (G.giftLeft(me) ? 'Gift: send one defender (not a Mythic) to a teammate in these 20 waves. Tap it, then Gift.' : 'Gift used for these 20 waves.') : '';
+  $('brkGift').style.display = Shared.G.team ? '' : 'none';
+  $('brkGift').textContent = Shared.G.team ? (Shared.G.giftLeft(me) ? 'Gift: send one defender (not a Mythic) to a teammate in these 20 waves. Tap it, then Gift.' : 'Gift used for these 20 waves.') : '';
 }
 function pickResult(id) {
-  if (id === '-' || id == null) { brkRes = 'No luck this time. Next break brings a new pick.'; toast('No luck this time'); return; }
+  if (id === '-' || id == null) { Shared.brkRes = 'No luck this time. Next break brings a new pick.'; toast('No luck this time'); return; }
   const u = UNITS[UIDX(id)]; if (!u) return;
-  brkRes = TIERS[u.tier].name + ': ' + u.name + ' joined your team!'; toast(brkRes); if (u.tier === 4) award('gold');
+  Shared.brkRes = TIERS[u.tier].name + ': ' + u.name + ' joined your team!'; toast(Shared.brkRes); if (u.tier === 4) award('gold');
 }
-$('brkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled || !G) return; const pu = b.dataset.pu; const r = doAct('h', pu != null ? 0 : +b.dataset.pk, pu != null ? +pu : null); if (r === RES_PENDING) { brkRes = 'Rolling…'; brkKey = ''; } else if (r === -1) toast('Free a tile first'); });
-$('brkGo').onclick = () => { if (!G || !(G.breakT > 0)) return; doAct('y'); brkKey = ''; };
+$('brkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled || !Shared.G) return; const pu = b.dataset.pu; const r = doAct('h', pu != null ? 0 : +b.dataset.pk, pu != null ? +pu : null); if (r === RES_PENDING) { Shared.brkRes = 'Rolling…'; Shared.brkKey = ''; } else if (r === -1) toast('Free a tile first'); });
+$('brkGo').onclick = () => { if (!Shared.G || !(Shared.G.breakT > 0)) return; doAct('y'); Shared.brkKey = ''; };
 function onEvent(ev) {
-  if (ev === 'boss') toast(G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time');
+  if (ev === 'boss') toast(Shared.G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time');
   else if (ev === 'bossdown') toast('Boss down! Gems earned');
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
   else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
   else if (ev === 'transform') toast('The Sand Wanderer became the Sand King! All allies +5% damage');
   else if (ev === 'split') toast('New raider! Cracked ×2 raiders split in two when beaten');
-  else if (ev === 'break') { brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
-  else if (ev.startsWith('pick:')) { const a = ev.split(':'); if (+a[1] === G.me) pickResult(a[2]); }
-  else if (ev.startsWith('doom:')) { const a = ev.split(':'); if (+a[1] === G.me) toast(UNITS[UIDX(a[2])].name + ' was destroyed on a red tile!'); }
+  else if (ev === 'break') { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
+  else if (ev.startsWith('pick:')) { const a = ev.split(':'); if (+a[1] === Shared.G.me) pickResult(a[2]); }
+  else if (ev.startsWith('doom:')) { const a = ev.split(':'); if (+a[1] === Shared.G.me) toast(UNITS[UIDX(a[2])].name + ' was destroyed on a red tile!'); }
   else if (ev === 'stoneboss') award('rock');
-  else if (ev.startsWith('dodge:')) { if (+ev.split(':')[1] === G.me) { prog.dodges++; save(); if (prog.dodges >= 10) award('dodge'); } }
-  else if (ev.startsWith('mark:')) { const a = ev.split(':'); if (+a[1] === G.me && !G._markTip) { G._markTip = 1; toast('Red tile! Move that defender to an empty tile'); } }
+  else if (ev.startsWith('dodge:')) { if (+ev.split(':')[1] === Shared.G.me) { prog.dodges++; save(); if (prog.dodges >= 10) award('dodge'); } }
+  else if (ev.startsWith('mark:')) { const a = ev.split(':'); if (+a[1] === Shared.G.me && !Shared.G._markTip) { Shared.G._markTip = 1; toast('Red tile! Move that defender to an empty tile'); } }
 }
 // one-time wave goals: first time a level reaches wave 50, 60 and 80, orbs go to your account
 function checkMS() {
-  if (!G || G.over || !G.wave) return;
-  for (const m of MS) { const k = G.li + ':' + m; if (m > G.L.waves || G.wave < m || prog.ms[k]) continue; prog.ms[k] = 1; gainGems(msGems(G.li, m), 'Wave ' + m + ' goal'); }
-  if (G.wave >= DAILY_WAVE) { const d = PLAYS.today(), md = G.team ? 'team' : 'solo'; if (prog.daily.day !== d) prog.daily = { day: d }; if (!prog.daily[md]) { prog.daily[md] = 1; gainGems(DAILY_G, G.team ? 'Daily team bonus' : 'Daily bonus'); } }
-  if (G.wave >= 100) award('w100');
-  const my = G.mythics(G.me); if (my >= 1) award('smith'); if (my >= 3) award('full');
+  if (!Shared.G || Shared.G.over || !Shared.G.wave) return;
+  for (const m of MS) { const k = Shared.G.li + ':' + m; if (m > Shared.G.L.waves || Shared.G.wave < m || prog.ms[k]) continue; prog.ms[k] = 1; gainGems(msGems(Shared.G.li, m), 'Wave ' + m + ' goal'); }
+  if (Shared.G.wave >= DAILY_WAVE) { const d = PLAYS.today(), md = Shared.G.team ? 'team' : 'solo'; if (prog.daily.day !== d) prog.daily = { day: d }; if (!prog.daily[md]) { prog.daily[md] = 1; gainGems(DAILY_G, Shared.G.team ? 'Daily team bonus' : 'Daily bonus'); } }
+  if (Shared.G.wave >= 100) award('w100');
+  const my = Shared.G.mythics(Shared.G.me); if (my >= 1) award('smith'); if (my >= 3) award('full');
 }
 function drawMarks(t) {
-  for (const m of G.marks) {
+  for (const m of Shared.G.marks) {
     if (m.t <= 0) continue;
     const [x, y] = cellCenter(m.i), p = 0.5 + 0.5 * Math.sin(t * 14), q = Math.max(0, m.t / (m.d || 4.5));
     ctx.save();
@@ -412,39 +412,39 @@ function drawMarks(t) {
     ctx.restore();
   }
 }
-function closeSheets() { sel = -1; for (const s of ['sel', 'roul', 'upg', 'forge']) $(s).classList.remove('on'); }
-function newUnitToast(j, quiet) { const u = UNITS[G.cells[j].u]; if (u.tier > 0) toast(TIERS[u.tier].name + ': ' + u.name + '!'); if (!quiet) pulse(j); }
-const cellsSnap = () => G.cells.map(c => c ? { u: c.u, n: c.n } : null);
+function closeSheets() { Shared.sel = -1; for (const s of ['sel', 'roul', 'upg', 'forge']) $(s).classList.remove('on'); }
+function newUnitToast(j, quiet) { const u = UNITS[Shared.G.cells[j].u]; if (u.tier > 0) toast(TIERS[u.tier].name + ': ' + u.name + '!'); if (!quiet) pulse(j); }
+const cellsSnap = () => Shared.G.cells.map(c => c ? { u: c.u, n: c.n } : null);
 
 $('bRec').onclick = () => {
-  if (!G || G.over) return;
-  if (G.coins < G.cost) return toast('Not enough coins');
-  const cost = G.cost, prev = cellsSnap();
+  if (!Shared.G || Shared.G.over) return;
+  if (Shared.G.coins < Shared.G.cost) return toast('Not enough coins');
+  const cost = Shared.G.cost, prev = cellsSnap();
   const i = doAct('r');
-  if (i === RES_PENDING) { pendRec = performance.now(); squish($('bRec')); floatAt(elMid($('hCoin')), '−' + cost, '#ffd36b'); return; }
+  if (i === RES_PENDING) { Shared.pendRec = performance.now(); squish($('bRec')); floatAt(elMid($('hCoin')), '−' + cost, '#ffd36b'); return; }
   if (i < 0) return toast('No free spot. Merge or sell first');
   animRecruit(i, prev[i], cost); newUnitToast(i, 1);
 };
-$('bBoost').onclick = () => { if (G && G.canBoost() && doAct('b')) toast('2× Power! Your damage is doubled'); };
-$('bSpd').onclick = () => { if (G && G.team) return toast('Team battles run at normal speed'); speed = speed % 3 + 1; const b = $('bSpd'); b.classList.toggle('x2', speed === 2); b.classList.toggle('x3', speed === 3); b.firstChild.textContent = 'Speed ' + speed + '×'; b.querySelector('small').textContent = 'tap for ' + (speed % 3 + 1) + '×'; };
-$('bUp0').onclick = () => { if (G && G.canUp(0) && doAct('u', 0)) toast('Commons trained'); };
-$('bUp1').onclick = () => { if (G && G.canUp(1) && doAct('u', 1)) toast('Rare, Epic, Legendary & Mythic trained'); };
+$('bBoost').onclick = () => { if (Shared.G && Shared.G.canBoost() && doAct('b')) toast('2× Power! Your damage is doubled'); };
+$('bSpd').onclick = () => { if (Shared.G && Shared.G.team) return toast('Team battles run at normal speed'); Shared.speed = Shared.speed % 3 + 1; const b = $('bSpd'); b.classList.toggle('x2', Shared.speed === 2); b.classList.toggle('x3', Shared.speed === 3); b.firstChild.textContent = 'Speed ' + Shared.speed + '×'; b.querySelector('small').textContent = 'tap for ' + (Shared.speed % 3 + 1) + '×'; };
+$('bUp0').onclick = () => { if (Shared.G && Shared.G.canUp(0) && doAct('u', 0)) toast('Commons trained'); };
+$('bUp1').onclick = () => { if (Shared.G && Shared.G.canUp(1) && doAct('u', 1)) toast('Rare, Epic, Legendary & Mythic trained'); };
 $('bMergeAll').onclick = () => {
-  if (!G || G.over) return; let n = 0;
-  const zc = G.zone(G.me);
-  if (G.mirror) { for (const i of zc) if (G.canMerge(i)) { doAct('m', i); n++; } }
-  else for (let k = 0; k < 6; k++) for (const i of zc) if (G.canMerge(i)) { const u0 = UNITS[G.cells[i].u], prev = cellsSnap(), j = doAct('m', i); if (j >= 0) animMerge(i, u0, j, prev); n++; }
+  if (!Shared.G || Shared.G.over) return; let n = 0;
+  const zc = Shared.G.zone(Shared.G.me);
+  if (Shared.G.mirror) { for (const i of zc) if (Shared.G.canMerge(i)) { doAct('m', i); n++; } }
+  else for (let k = 0; k < 6; k++) for (const i of zc) if (Shared.G.canMerge(i)) { const u0 = UNITS[Shared.G.cells[i].u], prev = cellsSnap(), j = doAct('m', i); if (j >= 0) animMerge(i, u0, j, prev); n++; }
   toast(n ? n + ' merge' + (n > 1 ? 's' : '') + ' done' : 'No full stacks yet'); closeSheets();
 };
 // roulette
 let spin = 0, spinning = false;
-$('bRoul').onclick = () => { if (!G || G.over) return; const on = !$('roul').classList.contains('on'); closeSheets(); $('roul').classList.toggle('on', on); hud(); };
-$('bUpg').onclick = () => { if (!G || G.over) return; const on = !$('upg').classList.contains('on'); closeSheets(); $('upg').classList.toggle('on', on); };
-$('bRL').onclick = () => { if (G && G.canRL() && doAct('l')) toast('Recruit luck Lv ' + (G.rl + (G.mirror ? 1 : 0)) + '!'); };
+$('bRoul').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('roul').classList.contains('on'); closeSheets(); $('roul').classList.toggle('on', on); hud(); };
+$('bUpg').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('upg').classList.contains('on'); closeSheets(); $('upg').classList.toggle('on', on); };
+$('bRL').onclick = () => { if (Shared.G && Shared.G.canRL() && doAct('l')) toast('Recruit luck Lv ' + (Shared.G.rl + (Shared.G.mirror ? 1 : 0)) + '!'); };
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = closeSheets);
 [0, 1, 2].forEach(k => $('r' + k).onclick = () => {
   if (spinning) return;
-  if (!G.canRoulette(k)) return toast(!G.cells.some((c, j) => !c && modOf(j) === G.me) ? 'Need an empty tile' : !UNITS.some(u => u.tier === CFG.roulette[k].t && owned(u.id)) ? 'Own a ' + TIERS[CFG.roulette[k].t].name + ' first (Armory)' : 'Not enough gems');
+  if (!Shared.G.canRoulette(k)) return toast(!Shared.G.cells.some((c, j) => !c && modOf(j) === Shared.G.me) ? 'Need an empty tile' : !UNITS.some(u => u.tier === CFG.roulette[k].t && owned(u.id)) ? 'Own a ' + TIERS[CFG.roulette[k].t].name + ' first (Armory)' : 'Not enough gems');
   NET.pendingK = k; roulPrev = cellsSnap(); const res = doAct('o', k);
   if (res === RES_PENDING) { toast('Spinning…'); return; }
   roulResult(res, k);
@@ -452,14 +452,14 @@ document.querySelectorAll('[data-x]').forEach(b => b.onclick = closeSheets);
 let roulPrev = null;
 function roulResult(res, k) {
   if (k == null) k = NET.pendingK || 0;
-  if (res >= 0 && G.cells[res] && !(roulPrev && roulPrev[res] && roulPrev[res].u === G.cells[res].u)) { const c = G.cells[res]; c._hide = 1; setTimeout(() => { if (c._hide) c._hide = 0; }, 2600); }
+  if (res >= 0 && Shared.G.cells[res] && !(roulPrev && roulPrev[res] && roulPrev[res].u === Shared.G.cells[res].u)) { const c = Shared.G.cells[res]; c._hide = 1; setTimeout(() => { if (c._hide) c._hide = 0; }, 2600); }
   spinning = true;
   const target = res >= 0 ? [108, 252, 306][k] : 340;   // degrees inside each colour slice
   spin += 1080 + ((360 - target) - (spin % 360) + 360) % 360;
   $('wheel').style.transform = 'rotate(' + spin + 'deg)';
   setTimeout(() => {
     spinning = false;
-    if (res >= 0 && G.cells[res]) { const u = UNITS[G.cells[res].u]; $('rMsg').textContent = 'Won ' + u.name + '!'; animRoulette(res); newUnitToast(res, 1); }
+    if (res >= 0 && Shared.G.cells[res]) { const u = UNITS[Shared.G.cells[res].u]; $('rMsg').textContent = 'Won ' + u.name + '!'; animRoulette(res); newUnitToast(res, 1); }
     else $('rMsg').textContent = 'No luck this time.';
   }, 950);
 }
@@ -470,14 +470,14 @@ function portrait(cv, u, sc) { const g2 = cv.getContext('2d'); g2.setTransform(2
 let fSel = null;
 const recOf = id => RECIPES.find(r => r.m === id);
 const lvKey = u => u.lvId || u.id;
-function ingState(id) { return G.count(id) > 0 ? 'ok' : owned(id) ? 'miss' : 'nown'; }
+function ingState(id) { return Shared.G.count(id) > 0 ? 'ok' : owned(id) ? 'miss' : 'nown'; }
 function renderForge() {
-  const full = G.mythics() >= MAX_MYTHIC;
-  const info = RECIPES.map(r => ({ r, have: r.need.filter(id => G.count(id) > 0).length, own: owned(r.m), ok: G.canCraft(r) }));
+  const full = Shared.G.mythics() >= MAX_MYTHIC;
+  const info = RECIPES.map(r => ({ r, have: r.need.filter(id => Shared.G.count(id) > 0).length, own: owned(r.m), ok: Shared.G.canCraft(r) }));
   if (!fSel || !recOf(fSel)) { const best = info.slice().sort((a, b) => (b.ok - a.ok) || (b.own - a.own) || (b.have - a.have))[0]; fSel = best.r.m; }
-  $('fCount').textContent = G.mythics() + '/3 Mythics built' + (full ? ' · limit reached' : '');
+  $('fCount').textContent = Shared.G.mythics() + '/3 Mythics built' + (full ? ' · limit reached' : '');
   $('fList').innerHTML = info.map(({ r, have, own, ok }) => `<button class="fc ${ok ? 'ready' : ''} ${own ? '' : 'locked'} ${r.m === fSel ? 'sel' : ''}" data-m="${r.m}">${r.easy ? '<span class="ez">EASY</span>' : ''}<canvas width="104" height="108" data-p="${UIDX(r.m)}"></canvas><i>${own ? have + '/3' : 'locked'}</i></button>`).join('');
-  const r = recOf(fSel), m = UNITS[UIDX(fSel)], own = owned(fSel), ok = G.canCraft(r);
+  const r = recOf(fSel), m = UNITS[UIDX(fSel)], own = owned(fSel), ok = Shared.G.canCraft(r);
   const tiles = r.need.map(id => { const q = UNITS[UIDX(id)], s = ingState(id); return `<div class="ing ${s}"><canvas width="88" height="92" data-p="${UIDX(id)}"></canvas><small>${q.name}</small><i>${s === 'ok' ? 'On field' : s === 'miss' ? 'Missing' : 'Not owned'}</i></div>`; }).join('<b class="pl">+</b>');
   $('fDet').innerHTML = `<div class="fdh"><div><b>${m.name}</b> <span class="tag ${r.easy ? 'ez' : ''}">${r.easy ? 'EASY' : 'GRAND'}</span><small><img class="ico" src="${iconURL(m.id, 'pas')}">${m.pas.n}: ${m.pas.d}</small></div></div>
     <div class="rec">${tiles}<b class="pl">=</b><div class="ing out"><canvas width="88" height="92" data-p="${UIDX(fSel)}"></canvas><small>${m.name}</small><i style="background:#ff7a1a;color:#3a1600">Mythic</i></div></div>
@@ -485,24 +485,24 @@ function renderForge() {
   for (const c of document.querySelectorAll('#forge canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], c.dataset.big ? 1.15 : UNITS[+c.dataset.p].tier === MYTH ? 0.85 : 1.05);
   renderForge.key = forgeKey();
 }
-const forgeKey = () => fSel + '|' + G.mythics() + '|' + RECIPES.map(r => r.need.map(id => G.count(id) > 0 ? 1 : 0).join('')).join(',');
+const forgeKey = () => fSel + '|' + Shared.G.mythics() + '|' + RECIPES.map(r => r.need.map(id => Shared.G.count(id) > 0 ? 1 : 0).join('')).join(',');
 $('fList').addEventListener('click', e => { const b = e.target.closest('.fc'); if (!b) return; fSel = b.dataset.m; renderForge(); });
-$('fDet').addEventListener('click', e => { if (!e.target.closest('#fBuild')) return; const rec = recOf(fSel), src = forgeFrom(rec); const j = doAct('c', RECIPES.indexOf(rec)); if (j === RES_PENDING) { toast('Forging…'); closeSheets(); return; } if (j >= 0) { animForge(src, j); toast('Mythic: ' + UNITS[G.cells[j].u].name + '!'); closeSheets(); } });
-$('bMyth').onclick = () => { if (!G || G.over) return; const on = !$('forge').classList.contains('on'); closeSheets(); if (on) { renderForge(); $('forge').classList.add('on'); } };
+$('fDet').addEventListener('click', e => { if (!e.target.closest('#fBuild')) return; const rec = recOf(fSel), src = forgeFrom(rec); const j = doAct('c', RECIPES.indexOf(rec)); if (j === RES_PENDING) { toast('Forging…'); closeSheets(); return; } if (j >= 0) { animForge(src, j); toast('Mythic: ' + UNITS[Shared.G.cells[j].u].name + '!'); closeSheets(); } });
+$('bMyth').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('forge').classList.contains('on'); closeSheets(); if (on) { renderForge(); $('forge').classList.add('on'); } };
 function mythRows(u) {
   const list = RECIPES.filter(r => r.need.includes(u.id));
   if (!list.length) return '';
-  return `<div class="myline"><b>Mythics</b>${list.map(r => `<button class="mygrp" data-fm="${r.m}"><canvas class="mp" width="64" height="68" data-p="${UIDX(r.m)}"></canvas><span class="eq">=</span>${r.need.map(id => `<div class="mini ${G.count(id) > 0 ? 'ok' : ''} ${id === u.id ? 'me' : ''}"><canvas width="60" height="64" data-p="${UIDX(id)}"></canvas>${G.count(id) > 0 ? '<span class="ck">✓</span>' : ''}</div>`).join('')}</button>`).join('')}</div>`;
+  return `<div class="myline"><b>Mythics</b>${list.map(r => `<button class="mygrp" data-fm="${r.m}"><canvas class="mp" width="64" height="68" data-p="${UIDX(r.m)}"></canvas><span class="eq">=</span>${r.need.map(id => `<div class="mini ${Shared.G.count(id) > 0 ? 'ok' : ''} ${id === u.id ? 'me' : ''}"><canvas width="60" height="64" data-p="${UIDX(id)}"></canvas>${Shared.G.count(id) > 0 ? '<span class="ck">✓</span>' : ''}</div>`).join('')}</button>`).join('')}</div>`;
 }
 $('sMy').addEventListener('click', e => { const b = e.target.closest('[data-fm]'); if (!b) return; fSel = b.dataset.fm; closeSheets(); renderForge(); $('forge').classList.add('on'); });
 // selecting tiles
 function openSel(i) {
   $('roul').classList.remove('on'); $('upg').classList.remove('on');
-  sel = i; const c = G.cells[i], u = UNITS[c.u], T = TIERS[u.tier];
+  Shared.sel = i; const c = Shared.G.cells[i], u = UNITS[c.u], T = TIERS[u.tier];
   $('sN').textContent = u.name + ' ×' + c.n + ' · Lv ' + ulvl(u);
   $('sN').style.color = T.color;
   $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged') + ' · ') + dtTag(u) + ccTag(u);
-  const pct = Math.round(G.spChance(u) * 100);
+  const pct = Math.round(Shared.G.spChance(u) * 100);
   const chips = [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]];
   if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
   if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.`]);
@@ -514,13 +514,13 @@ function openSel(i) {
   $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? 'ac' : ''}" id="sG"></span>` : ''}</button>`).join('');
   const dk = openSel.open && openSel.open.u === c.u ? openSel.open.k : -1; showChip(dk);
   $('sMy').innerHTML = mythRows(u); for (const c of $('sMy').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], UNITS[+c.dataset.p].tier === MYTH ? 0.8 : 1);
-  $('sMerge').disabled = !G.canMerge(i);
+  $('sMerge').disabled = !Shared.G.canMerge(i);
   $('sMerge').style.display = u.tier < 4 ? '' : 'none'; openSel.key = forgeKey();
-  $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? 'Merge ink → grow' : u.grow === 2 ? 'Merge → Large' : 'Max size';
+  $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = Shared.G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? 'Merge ink → grow' : u.grow === 2 ? 'Merge → Large' : 'Max size';
   $('sAct').style.display = u.act ? '' : 'none';
-  const mineCell = !G.team || modOf(i) === G.me;
-  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + G.names[modOf(i)] + "'s zone"); }
-  $('sGift').innerHTML = G.team && mineCell && G.giftLeft(G.me) && u.tier < MYTH ? G.names.map((n, p) => p === G.me ? '' : `<button data-to="${p}" ${G.canGift(i, p) ? '' : 'disabled'}>Gift to ${esc(n)} · 1 per 20 waves</button>`).join('') : '';
+  const mineCell = !Shared.G.team || modOf(i) === Shared.G.me;
+  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
+  $('sGift').innerHTML = Shared.G.team && mineCell && Shared.G.giftLeft(Shared.G.me) && u.tier < MYTH ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-to="${p}" ${Shared.G.canGift(i, p) ? '' : 'disabled'}>Gift to ${esc(n)} · 1 per 20 waves</button>`).join('') : '';
   $('sSell').style.display = T.sell ? '' : 'none';
   $('sel').classList.add('on');
   selLive();
@@ -531,7 +531,7 @@ const ccTag = u => (u.sup ? ' <span class="dt cc-sup">Support</span>' : '') + (u
 const ccHint = u => (u.cc === 'stun' ? ' Stunner: stunned raiders stop in place.' : u.cc === 'slow' ? ' Slower: slowed raiders walk much slower.' : '') + (u.sup ? ' Support: buffs the team or weakens the raiders (see its passive).' : '') + (u.melee ? ' Close combat: +20% damage for its short reach.' : '');
 const dtHint = dt => dt === 'p' ? 'Strong against fruits, weaker against vegetables' : dt === 's' ? 'Strong against vegetables, weaker against fruits' : 'Even against fruits and vegetables';
 function showChip(k) {
-  const c = G.cells[sel]; if (!c) return; const u = UNITS[c.u];
+  const c = Shared.G.cells[Shared.sel]; if (!c) return; const u = UNITS[c.u];
   openSel.open = k >= 0 ? { u: c.u, k } : null;
   document.querySelectorAll('#sAb .chip').forEach((b, j) => b.classList.toggle('on', j === k));
   const ch = openSel.chips[k];
@@ -540,43 +540,41 @@ function showChip(k) {
   $('sDet').innerHTML = txt; $('sDet').classList.toggle('on', !!txt);
 }
 $('sAb').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (!b) return; const k = +b.dataset.ch; showChip(openSel.open && openSel.open.k === k ? -1 : k); });
-$('sInk').onclick = () => { if (sel < 0) return; const j = doAct('k', sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); toast(UNITS[G.cells[j].u].name + '!'); openSel(j); } };
-$('sAct').onclick = () => { if (sel < 0) return; const j = doAct('a', sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(sel); } };
-function actLabel(c, u) { if (!u.act) return ''; const A = u.act; if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; } if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')'; if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%'; if (u.act.k === 'spawn' && !G.cells.some(d => !d)) return 'Needs an empty tile'; return u.act.n + '!'; }
+$('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); toast(UNITS[Shared.G.cells[j].u].name + '!'); openSel(j); } };
+$('sAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
+function actLabel(c, u) { if (!u.act) return ''; const A = u.act; if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; } if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + Shared.G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')'; if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%'; if (u.act.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile'; return u.act.n + '!'; }
 function fmtN(n) { return n < 1000 ? (n < 10 ? n.toFixed(1) : Math.round(n) + '') : n < 1e6 ? (n / 1e3).toFixed(1) + 'K' : (n / 1e6).toFixed(2) + 'M'; }
 function selLive() {
-  const c = G.cells[sel]; if (!c) return; const u = UNITS[c.u], f = G.cellInfo(sel);
+  const c = Shared.G.cells[Shared.sel]; if (!c) return; const u = UNITS[c.u], f = Shared.G.cellInfo(Shared.sel);
   const bon = [];
   if (ulvl(u) > 1) bon.push('Level +' + Math.round((ulvl(u) - 1) * CFG.lvPct * 100) + '%');
-  const tr = G.up[u.tier < 2 ? 0 : 1]; if (tr) bon.push('Training +' + tr * 20 + '%');
+  const tr = Shared.G.up[u.tier < 2 ? 0 : 1]; if (tr) bon.push('Training +' + tr * 20 + '%');
   if (f.rally) bon.push('Neighbour aura +' + Math.round(f.rally * 100) + '%'); if (f.fam) bon.push('Family banner +' + Math.round(f.fam * 100) + '%'); if (f.all) bon.push("Sun's Blessing +10%");
-  if (f.buff) bon.push("King's Roar +" + Math.round(f.buff * 100) + '%'); if (G.boostT > 0) bon.push('2× Power'); if (f.spd) bon.push('Speed +' + Math.round(f.spd * 100) + '%'); if (G.richB()) bon.push('Treasury +' + Math.round(G.richB() * 100) + '%'); if (G.standB()) bon.push('Last Stand +' + Math.round(G.standB() * 100) + '%'); if (prog.pk[u.melee ? 'melee' : 'ranged']) bon.push((u.melee ? 'Melee' : 'Ranged') + ' hall +' + prog.pk[u.melee ? 'melee' : 'ranged'] * 8 + '%');
+  if (f.buff) bon.push("King's Roar +" + Math.round(f.buff * 100) + '%'); if (Shared.G.boostT > 0) bon.push('2× Power'); if (f.spd) bon.push('Speed +' + Math.round(f.spd * 100) + '%'); if (Shared.G.richB()) bon.push('Treasury +' + Math.round(Shared.G.richB() * 100) + '%'); if (Shared.G.standB()) bon.push('Last Stand +' + Math.round(Shared.G.standB() * 100) + '%'); if (prog.pk[u.melee ? 'melee' : 'ranged']) bon.push((u.melee ? 'Melee' : 'Ranged') + ' hall +' + prog.pk[u.melee ? 'melee' : 'ranged'] * 8 + '%');
   $('sSt').innerHTML = `<div><small>Damage / hit</small><b>${fmtN(f.dmg)}</b></div><div><small>Attacks / s</small><b>${f.rate.toFixed(2)}</b></div><div><small>Damage / s</small><b>${fmtN(f.dps)}${f.area ? '+' : ''}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div>` +
     `<div class="sbon">${bon.length ? 'Boosts ×' + f.mult.toFixed(2) + ': ' + bon.join(' · ') : 'No boosts yet'}</div>`;
   if ($('sG')) $('sG').style.width = Math.min(100, c.mana) + '%';
-  if (u.act) { const ok = G.canAct(sel); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = actLabel(c, u); }
-  if (u.grow) $('sInk').disabled = G.inkPartner(sel) < 0;
+  if (u.act) { const ok = Shared.G.canAct(Shared.sel); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = actLabel(c, u); }
+  if (u.grow) $('sInk').disabled = Shared.G.inkPartner(Shared.sel) < 0;
 }
-$('sSell').onclick = () => { if (sel < 0) return; const i0 = sel, u0 = G.cells[i0] && UNITS[G.cells[i0].u], coins0 = G.coins; const r = doAct('s', sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : G.coins - coins0); if (r === RES_PENDING) return closeSheets(); G.cells[sel] ? openSel(sel) : closeSheets(); };
-$('sMerge').onclick = () => { if (sel < 0) return; const i0 = sel, u0 = G.cells[i0] && UNITS[G.cells[i0].u], prev = cellsSnap(), j = doAct('m', sel); closeSheets(); if (j >= 0) { if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
-$('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || sel < 0) return; const r = doAct('g', sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });
+$('sSell').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], coins0 = Shared.G.coins; const r = doAct('s', Shared.sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : Shared.G.coins - coins0); if (r === RES_PENDING) return closeSheets(); Shared.G.cells[Shared.sel] ? openSel(Shared.sel) : closeSheets(); };
+$('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
+$('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || Shared.sel < 0) return; const r = doAct('g', Shared.sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + Shared.G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });
 cv.addEventListener('pointerdown', e => {
-  if (!G || G.over) return;
+  if (!Shared.G || Shared.G.over) return;
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / cv._s, y = (e.clientY - r.top) / cv._s;
   const i = cellAt(x, y);
   if (i < 0) return closeSheets();
-  if (G.team && modOf(i) !== G.me) { if (G.cells[i]) { openSel(i); } else { closeSheets(); toast('That zone belongs to ' + G.names[modOf(i)]); } return; }
-  if (sel >= 0 && sel !== i && modOf(sel) === modOf(i)) { const a = G.cells[sel], b = G.cells[i], from = sel; doAct('w', sel, i); if (a && G.cells.indexOf(a) >= 0 && G.cells.indexOf(a) !== from) animMove(a, b, from, i); closeSheets(); return; }
-  if (sel === i) return closeSheets();
-  if (G.cells[i]) openSel(i);
+  if (Shared.G.team && modOf(i) !== Shared.G.me) { if (Shared.G.cells[i]) { openSel(i); } else { closeSheets(); toast('That zone belongs to ' + Shared.G.names[modOf(i)]); } return; }
+  if (Shared.sel >= 0 && Shared.sel !== i && modOf(Shared.sel) === modOf(i)) { const a = Shared.G.cells[Shared.sel], b = Shared.G.cells[i], from = Shared.sel; doAct('w', Shared.sel, i); if (a && Shared.G.cells.indexOf(a) >= 0 && Shared.G.cells.indexOf(a) !== from) animMove(a, b, from, i); closeSheets(); return; }
+  if (Shared.sel === i) return closeSheets();
+  if (Shared.G.cells[i]) openSel(i);
 });
 
 /* ---------- board drawing ---------- */
-function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
 // board art is drawn once into an offscreen canvas and reused every frame
-let boardCv = null;
-function srand(seed) { let v = seed >>> 0; return () => { v = (v * 1664525 + 1013904223) >>> 0; return v / 4294967296; }; }
+/* moved to S (src/state/shared.ts): boardCv */
 const BOARDS = [
   { ground: ['#f3d9a0', '#e3b874'], road: ['#a77d4c', '#c99a5c'], cob: ['#d8ad6e', '#cfa263', '#c4955a', '#ddb679', '#bf8f55'], edge: ['#9a7146', '#8a633c'], wall: '#a8814e', wallD: '#6e4f2a', tower: '#b8915c', field: ['#a5d06c', '#7fb24a'], deco: 'grass', flag: ['#e4572e', '#0f8a7a'], tuft: '#6f9a3a' },
   { ground: ['#f7e0a8', '#eccb85'], road: ['#b08a5a', '#d1aa72'], cob: ['#e3bd82', '#d9b177', '#cfa66c', '#e8c68d', '#c99d63'], edge: ['#a07a4c', '#8f6a40'], wall: '#c9a06a', wallD: '#8a6a3b', tower: '#d6b07a', field: ['#f4d897', '#e3bd72'], deco: 'ripple', flag: ['#c0392b', '#3a4f9e'], tuft: '#a8a040' },
@@ -588,11 +586,11 @@ const BOARDS = [
   { ground: ['#3a1a1a', '#220e0e'], road: ['#1a0c0c', '#2e1616'], cob: ['#4a2a2a', '#422424', '#52302e', '#3a2020', '#48282a'], edge: ['#140606', '#1e0a0a'], wall: '#3a1c1c', wallD: '#120606', tower: '#4a2424', field: ['#4a2020', '#321414'], deco: 'inlay', flag: ['#ff2a2a', '#d9a63a'], tuft: '#5a2a2a' }
 ];
 function buildBoard() {
-  const B = BOARDS[THEME] || BOARDS[0];
+  const B = BOARDS[Shared.THEME] || BOARDS[0];
   const sc = cv._s * dpr;
-  boardCv = document.createElement('canvas'); boardCv.width = cv.width; boardCv.height = cv.height;
-  const c = boardCv.getContext('2d'); c.setTransform(sc, 0, 0, sc, 0, 0);
-  const R = srand(7 + THEME), RR = (a, b) => a + R() * (b - a);
+  Shared.boardCv = document.createElement('canvas'); Shared.boardCv.width = cv.width; Shared.boardCv.height = cv.height;
+  const c = Shared.boardCv.getContext('2d'); c.setTransform(sc, 0, 0, sc, 0, 0);
+  const R = srand(7 + Shared.THEME), RR = (a, b) => a + R() * (b - a);
   const rrc = (x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
   const ringH = H;
   for (let m = 0; m < 1; m++) {
@@ -682,7 +680,7 @@ function buildBoard() {
 // team map: one field split into 3x3 zones, each with its owner's colour and name
 function teamOverlay(c) {
   for (let m = 0; m < TEAMN; m++) {
-    const x0 = GX + m * 3 * CW, col = ZONECOL[m], mine = G && m === G.me, name = G && G.names ? G.names[m] : 'Player ' + (m + 1);
+    const x0 = GX + m * 3 * CW, col = ZONECOL[m], mine = Shared.G && m === Shared.G.me, name = Shared.G && Shared.G.names ? Shared.G.names[m] : 'Player ' + (m + 1);
     c.save();
     c.fillStyle = col; c.globalAlpha = mine ? 0.12 : 0.06; c.fillRect(x0, GY, 3 * CW, ROWS * CH); c.globalAlpha = 1;
     c.strokeStyle = col; c.globalAlpha = mine ? 0.95 : 0.6; c.lineWidth = mine ? 3.5 : 2; c.setLineDash(mine ? [] : [7, 5]);
@@ -694,12 +692,12 @@ function teamOverlay(c) {
   }
 }
 function board() {
-  if (!boardCv || boardCv.width !== cv.width) buildBoard();
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(boardCv, 0, 0); ctx.restore();
+  if (!Shared.boardCv || Shared.boardCv.width !== cv.width) buildBoard();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(Shared.boardCv, 0, 0); ctx.restore();
 }
 function dangerFx(t) {
-  const lim = G.team ? G.cap * 0.75 : Math.min(75, G.L.cap - 10);
-  if (G.enemies.length < lim) return false;
+  const lim = Shared.G.team ? Shared.G.cap * 0.75 : Math.min(75, Shared.G.L.cap - 10);
+  if (Shared.G.enemies.length < lim) return false;
   const p = 0.5 + 0.5 * Math.sin(t * 9);
   ctx.save();
   const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.62);
@@ -713,16 +711,16 @@ function dangerFx(t) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.font = '900 26px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', 0, 3);
   ctx.font = '800 12px Rubik,sans-serif'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#7a0d0d';
-  const txt = 'DANGER · ' + G.enemies.length + ' / ' + G.L.cap;
+  const txt = 'DANGER · ' + Shared.G.enemies.length + ' / ' + Shared.G.L.cap;
   ctx.strokeText(txt, 0, 33); ctx.fillText(txt, 0, 33);
   ctx.restore();
   return true;
 }
 function units(t) {
-  if (!HD.on) G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
-  G.cells.forEach((c, i) => {
+  if (!HD.on) Shared.G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
+  Shared.G.cells.forEach((c, i) => {
     if (!c) return;
-    if (c._seen == null) { c._seen = 1; if (!c._hide && !c._pop && G.t > 0.5) c._pop = nowS(); }
+    if (c._seen == null) { c._seen = 1; if (!c._hide && !c._pop && Shared.G.t > 0.5) c._pop = nowS(); }
     if (c._hide) return;
     const u = UNITS[c.u];
     const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0), x = A.x, y = A.y;
@@ -736,17 +734,17 @@ function units(t) {
     if (u.act && u.act.k === 'empower' && c.pw) pillText(ctx, 'Lv ' + c.pw, x + CW / 2 - 14, y - CH / 2 + 10, '#c084ff', 7.5, null, true);
     if (u.gl) pillText(ctx, 'Lv ' + ((c.pw || 0) + 1), x + CW / 2 - 14, y - CH / 2 + 10, (c.pw || 0) >= 9 ? '#7fd0ff' : '#bfe9ff', 7.5, null, true);
     if (u.act) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, cd = (c.actCd || 0) > 0; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); ctx.fillStyle = cd ? '#8a7a6a' : u.act.k === 'levelup' ? '#4fa8ff' : u.act.k === 'empower' ? '#c084ff' : '#ffb347'; rr(bx, by, bw * Math.min(1, u.act.k === 'levelup' ? ((c.pw || 0) + 1) / u.gl.max : u.act.k === 'empower' ? (c.pw || 0) / u.act.max : cd ? 1 - c.actCd / u.act.cd : u.act.free ? 1 : c.mana / 100), 3, 1.5); ctx.fill();
-      if (G.canAct(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7), ic = iconCanvas(u.id, 'act'); ctx.save(); ctx.translate(x, y - CH / 2 - 6 - q * 3); ctx.fillStyle = 'rgba(255,170,60,' + (0.35 + 0.3 * q) + ')'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.fill(); ctx.drawImage(ic, -10, -10, 20, 20); ctx.restore(); pillText(ctx, 'TAP', x, y - CH / 2 + 12, '#ffb347', 8, null, true);
+      if (Shared.G.canAct(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7), ic = iconCanvas(u.id, 'act'); ctx.save(); ctx.translate(x, y - CH / 2 - 6 - q * 3); ctx.fillStyle = 'rgba(255,170,60,' + (0.35 + 0.3 * q) + ')'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.fill(); ctx.drawImage(ic, -10, -10, 20, 20); ctx.restore(); pillText(ctx, 'TAP', x, y - CH / 2 + 12, '#ffb347', 8, null, true);
         if (!c._rt) { c._rt = 1; toast(UNITS[c.u].name + ': ' + u.act.n + ' is ready! Tap it.'); } } else c._rt = 0; }
     if (u.ult) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, full = c.mana >= 90; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); const gg = ctx.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, '#a259e6'); gg.addColorStop(1, '#f2b705'); ctx.fillStyle = gg; rr(bx, by, bw * Math.min(1, c.mana / 100), 3, 1.5); ctx.fill(); if (full) { ctx.strokeStyle = 'rgba(255,240,180,' + (0.5 + 0.5 * Math.sin(t * 12)) + ')'; ctx.lineWidth = 1.2; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.stroke(); } }
     ctx.restore();
     if (mythReady.has(u.id)) { const q = 0.5 + 0.5 * Math.sin(t * 6); ctx.save(); ctx.strokeStyle = 'rgba(255,140,40,' + (0.55 + 0.45 * q) + ')'; ctx.lineWidth = 3; ctx.setLineDash([6, 4]); ctx.lineDashOffset = -t * 20; rr(x - CW / 2 + 1, y - CH / 2 + 1, CW - 2, CH - 2, 10); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(x + CW / 2 - 8, y - CH / 2 + 8, 7, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 9px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('M', x + CW / 2 - 8, y - CH / 2 + 8.5); ctx.textBaseline = 'alphabetic'; ctx.restore(); }
     drawNewTag(c, x, y, t, u.tier);
-    const mg = c.n === 3 && u.tier < 4 && G.canMerge(i);
+    const mg = c.n === 3 && u.tier < 4 && Shared.G.canMerge(i);
     if (mg && !c._mbS) { c._mbS = 1; c._mb = nowS(); } else if (!mg) c._mbS = 0;
     if (mg) { const k = c._mb ? (nowS() - c._mb) / 0.7 : 1, b = k < 1 && !RM ? Math.abs(Math.sin(k * Math.PI * 3)) * 8 * (1 - k) : 0; pillText(ctx, 'MERGE', x, y + 24 - b, '#7cff9b', 8.5); }
-    if (i === sel) { coverage(u, x, y); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, u.range, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 3; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 8); ctx.stroke(); }
+    if (i === Shared.sel) { coverage(u, x, y); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, u.range, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 3; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 8); ctx.stroke(); }
   });
 }
 const RGB = TIERS.map(T => { const n = parseInt(T.color.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].join(','); });
@@ -775,94 +773,92 @@ function coverage(u, cx, cy) {
 const reachW = u => u.range < 100 ? 'Short' : u.range < 140 ? 'Medium' : u.range < 180 ? 'Long' : 'Very long';
 const rangeName = u => reachW(u) + ' reach';
 function boostGlow(t) {
-  if (G.boostT <= 0) return;
+  if (Shared.G.boostT <= 0) return;
   ctx.strokeStyle = 'rgba(242,183,5,' + (0.45 + 0.25 * Math.sin(t * 8)) + ')';
   ctx.lineWidth = 6; rr(3, 3, W - 6, H - 6, 16); ctx.stroke();
 }
 function hud() {
-  const L = G.L, boss = G.enemies.find(e => e.boss);
-  $('hWv').textContent = 'Wave ' + G.wave + '/' + L.waves;
-  $('hCoin').textContent = G.coins; $('hGem').textContent = G.gems;
-  $('hTm').textContent = G.breakT > 0 ? 'Strategy break' : boss ? 'Boss ' + fmtHp(boss.hp) + ' HP · ' + Math.max(0, Math.ceil(G.bossT)) + 's' : isBoss(L, G.wave + 1) ? 'Boss in ' + Math.max(0, Math.ceil(CFG.waveTime - G.waveT)) + 's' : 'Next wave ' + Math.max(0, Math.ceil(CFG.waveTime - G.waveT)) + 's';
+  const L = Shared.G.L, boss = Shared.G.enemies.find(e => e.boss);
+  $('hWv').textContent = 'Wave ' + Shared.G.wave + '/' + L.waves;
+  $('hCoin').textContent = Shared.G.coins; $('hGem').textContent = Shared.G.gems;
+  $('hTm').textContent = Shared.G.breakT > 0 ? 'Strategy break' : boss ? 'Boss ' + fmtHp(boss.hp) + ' HP · ' + Math.max(0, Math.ceil(Shared.G.bossT)) + 's' : isBoss(L, Shared.G.wave + 1) ? 'Boss in ' + Math.max(0, Math.ceil(CFG.waveTime - Shared.G.waveT)) + 's' : 'Next wave ' + Math.max(0, Math.ceil(CFG.waveTime - Shared.G.waveT)) + 's';
   $('hTm').style.color = boss ? '#ffb199' : '';
-  $('barI').style.width = Math.min(100, G.enemies.length / L.cap * 100) + '%';
-  $('hEn').textContent = G.enemies.length + ' / ' + L.cap;
-  $('rCost').textContent = 'cost ' + G.cost;
-  $('bRec').disabled = !G.canRecruit();
+  $('barI').style.width = Math.min(100, Shared.G.enemies.length / L.cap * 100) + '%';
+  $('hEn').textContent = Shared.G.enemies.length + ' / ' + L.cap;
+  $('rCost').textContent = 'cost ' + Shared.G.cost;
+  $('bRec').disabled = !Shared.G.canRecruit();
   const bo = $('bBoost');
-  bo.classList.toggle('live', G.boostT > 0);
-  $('boTxt').textContent = G.boostT > 0 ? 'active ' + Math.ceil(G.boostT) + 's' : G.boostCd > 0 ? 'ready in ' + Math.ceil(G.boostCd) + 's' : 'double damage ' + G.boostDur + 's';
-  $('boCd').style.height = (G.boostT > 0 ? 0 : Math.max(0, G.boostCd / CFG.boostCd) * 100) + '%';
-  bo.disabled = !G.canBoost() && G.boostT <= 0;
-  const c0 = G.upCost(0), c1 = G.upCost(1);
-  const anyUp = G.canRL() || G.canUp(0) || G.canUp(1);
-  $('bUpg').classList.toggle('rdy', anyUp); $('upTxt').textContent = 'luck Lv ' + G.rl + (anyUp ? ' · ready' : '');
+  bo.classList.toggle('live', Shared.G.boostT > 0);
+  $('boTxt').textContent = Shared.G.boostT > 0 ? 'active ' + Math.ceil(Shared.G.boostT) + 's' : Shared.G.boostCd > 0 ? 'ready in ' + Math.ceil(Shared.G.boostCd) + 's' : 'double damage ' + Shared.G.boostDur + 's';
+  $('boCd').style.height = (Shared.G.boostT > 0 ? 0 : Math.max(0, Shared.G.boostCd / CFG.boostCd) * 100) + '%';
+  bo.disabled = !Shared.G.canBoost() && Shared.G.boostT <= 0;
+  const c0 = Shared.G.upCost(0), c1 = Shared.G.upCost(1);
+  const anyUp = Shared.G.canRL() || Shared.G.canUp(0) || Shared.G.canUp(1);
+  $('bUpg').classList.toggle('rdy', anyUp); $('upTxt').textContent = 'luck Lv ' + Shared.G.rl + (anyUp ? ' · ready' : '');
   if ($('upg').classList.contains('on')) {
-    $('u0').textContent = c0.coins + ' coins'; $('bUp0').disabled = !G.canUp(0); $('u0lv').textContent = G.up[0];
-    $('u1').textContent = c1.gems + ' gems'; $('bUp1').disabled = !G.canUp(1); $('u1lv').textContent = G.up[1];
-    const o = G.odds(), names = ['Common', '', 'Rare', 'Epic', 'Legendary'];
+    $('u0').textContent = c0.coins + ' coins'; $('bUp0').disabled = !Shared.G.canUp(0); $('u0lv').textContent = Shared.G.up[0];
+    $('u1').textContent = c1.gems + ' gems'; $('bUp1').disabled = !Shared.G.canUp(1); $('u1lv').textContent = Shared.G.up[1];
+    const o = Shared.G.odds(), names = ['Common', '', 'Rare', 'Epic', 'Legendary'];
     $('oddsBar').innerHTML = o.map((p, k) => `<i style="width:${p * 100}%;background:${TIERS[k].color}"></i>`).join('');
     $('oddsTxt').textContent = o.map((p, k) => names[k] ? names[k] + ' ' + (Math.round(p * 1000) / 10) + '%' : '').filter(Boolean).join(' · ');
-    $('rlLv').textContent = G.rl;
-    const maxed = G.rl >= CFG.luckCost.length;
-    $('bRL').firstChild.textContent = maxed ? 'Maxed' : 'Upgrade'; $('rlCost').textContent = maxed ? '' : G.rlCost() + ' coins'; $('bRL').disabled = !G.canRL();
+    $('rlLv').textContent = Shared.G.rl;
+    const maxed = Shared.G.rl >= CFG.luckCost.length;
+    $('bRL').firstChild.textContent = maxed ? 'Maxed' : 'Upgrade'; $('rlCost').textContent = maxed ? '' : Shared.G.rlCost() + ' coins'; $('bRL').disabled = !Shared.G.canRL();
   }
-  if (sel >= 0 && G.cells[sel]) { $('sMerge').disabled = !G.canMerge(sel); if (!hud.lt || performance.now() - hud.lt > 250) { hud.lt = performance.now(); selLive(); } }
-  const rdyL = RECIPES.filter(r => G.canCraft(r)), rdy = rdyL.length;
-  $('mTxt').textContent = rdy ? 'READY! tap to build' : G.mythics() + '/3 built';
+  if (Shared.sel >= 0 && Shared.G.cells[Shared.sel]) { $('sMerge').disabled = !Shared.G.canMerge(Shared.sel); if (!hud.lt || performance.now() - hud.lt > 250) { hud.lt = performance.now(); selLive(); } }
+  const rdyL = RECIPES.filter(r => Shared.G.canCraft(r)), rdy = rdyL.length;
+  $('mTxt').textContent = rdy ? 'READY! tap to build' : Shared.G.mythics() + '/3 built';
   if ($('forge').classList.contains('on') && renderForge.key !== forgeKey()) renderForge();
-  if (sel >= 0 && G.cells[sel] && openSel.key !== forgeKey()) openSel(sel); $('bMyth').classList.toggle('rdy', rdy > 0);
+  if (Shared.sel >= 0 && Shared.G.cells[Shared.sel] && openSel.key !== forgeKey()) openSel(Shared.sel); $('bMyth').classList.toggle('rdy', rdy > 0);
   const key = rdyL.map(r => r.m).join();
   if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) toast('Mythic ready: ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); hud.mk = key; }
   mythReady = new Set(rdyL.flatMap(r => r.need));
-  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 't').textContent = Math.round(G.rouletteP(k) * 100) + '% · ' + CFG.roulette[k].cost + ' gem' + (CFG.roulette[k].cost > 1 ? 's' : ''); $('r' + k).disabled = G.gems < CFG.roulette[k].cost; }
+  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 't').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '% · ' + CFG.roulette[k].cost + ' gem' + (CFG.roulette[k].cost > 1 ? 's' : ''); $('r' + k).disabled = Shared.G.gems < CFG.roulette[k].cost; }
 }
-/*HD*/
-/*ANIM*/
 function loop(now) {
   const raw = Math.min(0.25, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now;
   const t = now / 1000;
-  if (G && !paused) {
+  if (Shared.G && !Shared.paused) {
     // fixed simulation ticks (1/60 s): the same battle plays out the same way at 30, 60 or 120 fps, and slow frames catch up
     simAcc = Math.min(simAcc + raw, 0.25);
     let ticks = 0;
-    while (simAcc >= SIM_STEP && ticks < 15) { for (let k = 0; k < (G.team ? 1 : speed); k++) G.update(SIM_STEP * BASE_SPEED); simAcc -= SIM_STEP; ticks++; }
+    while (simAcc >= SIM_STEP && ticks < 15) { for (let k = 0; k < (Shared.G.team ? 1 : Shared.speed); k++) Shared.G.update(SIM_STEP * BASE_SPEED); simAcc -= SIM_STEP; ticks++; }
     trackDeaths(); trackWave();
-    if (G.team && NET.role === 'host') NET.hostTick(now);
-    while (G.events.length) onEvent(G.events.shift());
+    if (Shared.G.team && NET.role === 'host') NET.hostTick(now);
+    while (Shared.G.events.length) onEvent(Shared.G.events.shift());
     checkMS();
     for (const p of pulses) p.t -= dt;
     while (pulses.length && pulses[0].t <= 0) pulses.shift();
-    if (G.over) finish();
+    if (Shared.G.over) finish();
   }
-  if (G) {
+  if (Shared.G) {
     const s = cv._s * dpr; ctx.setTransform(s, 0, 0, s, 0, 0);
-    uiShake = Math.max(0, uiShake - dt);
-    const sh = (G.shake > 0 && !paused ? G.shake * 7 : 0) + (RM ? 0 : uiShake * 9);
+    Shared.uiShake = Math.max(0, Shared.uiShake - dt);
+    const sh = (Shared.G.shake > 0 && !Shared.paused ? Shared.G.shake * 7 : 0) + (RM ? 0 : Shared.uiShake * 9);
     const shx = sh ? (Math.random() - 0.5) * sh : 0, shy = sh ? (Math.random() - 0.5) * sh : 0;
     if (sh) ctx.translate(shx, shy);
-    const es = G.enemies.filter(e => !e.dead).sort((a, b) => pathPos(a.d)[1] - pathPos(b.d)[1]);
+    const es = Shared.G.enemies.filter(e => !e.dead).sort((a, b) => pathPos(a.d)[1] - pathPos(b.d)[1]);
     if (HD.on) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); HD.render(t, dt, shx * cv._s, shy * cv._s); for (const e of es) drawEnemyOverlay(ctx, e, t); }
     else { board(); for (const e of es) drawEnemy(ctx, e, t); }
     units(t);
-    if (G.marks && G.marks.length) drawMarks(t);
-    for (const f of G.fx) if (!(HD.on && f.k === 'proj' && f.p === 'bolt')) drawFx(ctx, f, t);
-    drawCasts(ctx, G, t);
+    if (Shared.G.marks && Shared.G.marks.length) drawMarks(t);
+    for (const f of Shared.G.fx) if (!(HD.on && f.k === 'proj' && f.p === 'bolt')) drawFx(ctx, f, t);
+    drawCasts(ctx, Shared.G, t);
     drawVFX(dt);
-    if (G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
+    if (Shared.G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, Shared.G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
     boostGlow(t);
     const danger = dangerFx(t);
     $('bar').classList.toggle('danger', danger);
-    if (danger && !G._warned) { G._warned = true; toast('Warning! The road is almost full'); } else if (!danger && G.enemies.length < (G.team ? G.cap * 0.75 : Math.min(75, G.L.cap - 10)) - 8) G._warned = false;
+    if (danger && !Shared.G._warned) { Shared.G._warned = true; toast('Warning! The road is almost full'); } else if (!danger && Shared.G.enemies.length < (Shared.G.team ? Shared.G.cap * 0.75 : Math.min(75, Shared.G.L.cap - 10)) - 8) Shared.G._warned = false;
     breakBar();
     hud();
   }
   if ($('menu').classList.contains('on')) drawMenuArt(t);
   requestAnimationFrame(loop);
 }
-/*TEAM*/
 fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
-G = makeGame(0); G.over = true; paused = true;
-window.__qala = { get G() { return G; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; } };
+Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
+window.__qala = { get G() { return Shared.G; }, UNITS, UIDX, CFG, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; } };
 requestAnimationFrame(loop);
-}
+
+export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, roulPrev, roulResult, setTheme, show, teamOverlay };

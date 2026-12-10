@@ -1,3 +1,10 @@
+import { LEVELS, RECIPES, UIDX, UNITS, isBoss, makeGame, modOf, setLayout } from '../core/game';
+import { NETSRV } from './netroom';
+import { Shared } from '../state/shared';
+import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show } from '../ui/app.js';
+import { $, srand, toast } from '../ui/dom.js';
+import { animDiff } from '../ui/effects.js';
+
 /* ==TEAM== daily plays, team lobby and networked play (host runs the game, guests follow its snapshots) */
 
 // ---------- 5 plays a day, kept per account when the page can store data, else on this device ----------
@@ -57,7 +64,7 @@ function applyAct(g, p, type, a, b) {
 }
 function doAct(type, a, b) {
   if (NET.role === 'guest') { NET.send(type, a, b); return RES_PENDING; }
-  return applyAct(G, G.me, type, a, b);
+  return applyAct(Shared.G, Shared.G.me, type, a, b);
 }
 
 // ---------- compact encodings for the network (every message must stay under 4 KB) ----------
@@ -110,7 +117,7 @@ ROOM.wait = new Promise(done => {
 // what everyone with the game open sees about me: my name, and my team code while I host one in its lobby
 function lobbyPresence() {
   if (!ROOM.R) return;
-  const host = NET.role === 'host' && NET.room && !(G && G.team && !G.over);
+  const host = NET.role === 'host' && NET.room && !(Shared.G && Shared.G.team && !Shared.G.over);
   ROOM.R.presence({ nm: NET.name(), team: host ? NET.code : null, pl: PLAYS.left() }).catch(() => {});
 }
 // players with the game open right now (other tabs and devices), and the teams waiting for players
@@ -151,7 +158,7 @@ const NET = {
     this.unsub.push(this.room.onPeers(ch => { this.peers = ch.peers; this.onPeers(ch); }));
     this.unsub.push(this.room.on('start', m => this.onStart(m)));
     this.unsub.push(this.room.on('snap', m => this.onSnap(m)));
-    this.unsub.push(this.room.on('bye', m => { if (this.role === 'guest' && G && G.team && !G.over && m.data && m.data.gid === this.gid) { G.over = true; G.reason = 'The host ended the battle'; } }));
+    this.unsub.push(this.room.on('bye', m => { if (this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over && m.data && m.data.gid === this.gid) { Shared.G.over = true; Shared.G.reason = 'The host ended the battle'; } }));
     renderLobby(); lobbyPresence(); teamStatus();
     return true;
   },
@@ -166,9 +173,9 @@ const NET = {
   me() { return this.peers.find(p => p.sameTab); },
   onPeers(ch) {
     renderLobby();
-    if (!G || !G.team || G.over) return;
-    if (this.role === 'guest' && ch.left.some(p => p.peer === this.hostPeer)) { G.over = true; G.reason = 'The host left the battle'; }
-    if (this.role === 'host') for (const p of ch.left) { const s = this.slots.indexOf(p.peer); if (s > 0) toast(G.names[s] + ' left. Their units keep fighting.'); }
+    if (!Shared.G || !Shared.G.team || Shared.G.over) return;
+    if (this.role === 'guest' && ch.left.some(p => p.peer === this.hostPeer)) { Shared.G.over = true; Shared.G.reason = 'The host left the battle'; }
+    if (this.role === 'host') for (const p of ch.left) { const s = this.slots.indexOf(p.peer); if (s > 0) toast(Shared.G.names[s] + ' left. Their units keep fighting.'); }
   },
   // ----- host side -----
   async start(li) {
@@ -190,7 +197,7 @@ const NET = {
     beginTeamGame(this.startMsg, 0);
   },
   hostTick(now) {
-    if (this.role !== 'host' || !G || !G.team) return;
+    if (this.role !== 'host' || !Shared.G || !Shared.G.team) return;
     // read guests' queued actions from their presence
     for (const peer of this.peers) {
       if (peer.sameTab) continue;
@@ -198,7 +205,7 @@ const NET = {
       const pr = peer.presence || {}; if (pr.gid !== this.gid) continue;
       const q = Array.isArray(pr.q) ? pr.q : [];
       let last = this.lastSeq[peer.peer] || 0;
-      for (const it of q) { if (!Array.isArray(it) || !(it[0] > last)) continue; last = it[0]; const r = applyAct(G, slot, String(it[1]), it[2], it[3]); const R = this.res[slot] || (this.res[slot] = {}); if (it[1] === 'o') R.o = [it[0], r]; if (it[1] === 'h' && r !== -1) R.h = [it[0], r >= 0 && G.cells[r] ? UNITS[G.cells[r].u].id : '-']; }
+      for (const it of q) { if (!Array.isArray(it) || !(it[0] > last)) continue; last = it[0]; const r = applyAct(Shared.G, slot, String(it[1]), it[2], it[3]); const R = this.res[slot] || (this.res[slot] = {}); if (it[1] === 'o') R.o = [it[0], r]; if (it[1] === 'h' && r !== -1) R.h = [it[0], r >= 0 && Shared.G.cells[r] ? UNITS[Shared.G.cells[r].u].id : '-']; }
       this.lastSeq[peer.peer] = last;
     }
     // keep announcing the start until every guest has picked it up
@@ -206,10 +213,10 @@ const NET = {
     if (missing && now - this.lastStart > 2000) { this.lastStart = now; this.room.emit('start', this.startMsg).catch(() => {}); }
     if (now - this.lastSnap < 300) return;
     this.lastSnap = now; this.seq++;
-    const E = G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
+    const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
-    const head = { gid: this.gid, s: this.seq, n: 1 + rest.length, w: G.wave, wt: +G.waveT.toFixed(1), sl: G.spawnLeft, sp: +G.spawnT.toFixed(2), si: G.spawnIdx || 0, ba: G.breakAt || 0, bt: +G.bossT.toFixed(1), br: +G.breakT.toFixed(1), nb: G.nBrk || 0, gu: G.names.map((_, p) => G.giftUsed[p] == null ? -1 : G.giftUsed[p]), pk: G.names.map((_, p) => G.picked[p] ? 1 : 0), rd: G.names.map((_, p) => G.ready[p] ? 1 : 0), mk: G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: G.over ? 1 : 0, wn: G.won ? 1 : 0, rs: G.reason || '', t: +G.t.toFixed(1),
-      pl: G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(G), e: first, res: this.res };
+    const head = { gid: this.gid, s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
+      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res };
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
   },
@@ -231,7 +238,7 @@ const NET = {
     this.room.presence({ gid: d.gid, st: 'play' }).catch(() => {});
   },
   onSnap(m) {
-    const d = m.data; if (this.role !== 'guest' || !d || d.gid !== this.gid || !G || !G.team) return;
+    const d = m.data; if (this.role !== 'guest' || !d || d.gid !== this.gid || !Shared.G || !Shared.G.team) return;
     const box = this.chunks[d.s] || (this.chunks[d.s] = { parts: {}, head: null });
     if (d.k) box.parts[d.k] = d.e; else box.head = d;
     if (!box.head || Object.keys(box.parts).length < box.head.n - 1) return;
@@ -240,30 +247,30 @@ const NET = {
   }
 };
 function applySnap(h, E) {
-  const wasBreak = G.breakT > 0, oldWave = G.wave;
-  G.wave = h.w; G.waveT = h.wt; G.spawnLeft = h.sl; G.spawnT = h.sp; G.spawnIdx = h.si; G.breakAt = h.ba; G.bossT = h.bt; G.breakT = h.br; G.nBrk = h.nb || 0; G.giftUsed = (h.gu || []).map(x => x < 0 ? undefined : x); G.picked = (h.pk || []).map(Boolean); G.ready = (h.rd || []).map(Boolean); G.t = h.t;
-  G.marks = (h.mk || []).map(([i, t]) => { const o = G.marks.find(m => m.i === i); if (o) { if (!o.fired) o.t = t; return o; } return { i, t, d: 4.5 }; });
-  (h.pl || []).forEach((a, p) => { const S = G.pl[p]; if (!S) return; [S.coins, S.gems, S.cost, S.rl, S.up[0], S.up[1]] = a; S.boostT = a[6] / 10; S.boostCd = a[7] / 10; });
-  const prevC = G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
+  const wasBreak = Shared.G.breakT > 0, oldWave = Shared.G.wave;
+  Shared.G.wave = h.w; Shared.G.waveT = h.wt; Shared.G.spawnLeft = h.sl; Shared.G.spawnT = h.sp; Shared.G.spawnIdx = h.si; Shared.G.breakAt = h.ba; Shared.G.bossT = h.bt; Shared.G.breakT = h.br; Shared.G.nBrk = h.nb || 0; Shared.G.giftUsed = (h.gu || []).map(x => x < 0 ? undefined : x); Shared.G.picked = (h.pk || []).map(Boolean); Shared.G.ready = (h.rd || []).map(Boolean); Shared.G.t = h.t;
+  Shared.G.marks = (h.mk || []).map(([i, t]) => { const o = Shared.G.marks.find(m => m.i === i); if (o) { if (!o.fired) o.t = t; return o; } return { i, t, d: 4.5 }; });
+  (h.pl || []).forEach((a, p) => { const S = Shared.G.pl[p]; if (!S) return; [S.coins, S.gems, S.cost, S.rl, S.up[0], S.up[1]] = a; S.boostT = a[6] / 10; S.boostCd = a[7] / 10; });
+  const prevC = Shared.G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
   (h.c || []).forEach((v, i) => {
-    if (!v) { G.cells[i] = null; return; }
-    const [u, n, mana, cd, sw, pw, st, tf] = v, c = G.cells[i];
-    if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.sword = sw; c.pw = pw || 0; c.st = st || 0; if (tf && !c.tf) G.refresh && G.refresh(); c.tf = tf || 0; }
-    else G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, sword: sw, pw: pw || 0, st: st || 0, tf: tf || 0 };
+    if (!v) { Shared.G.cells[i] = null; return; }
+    const [u, n, mana, cd, sw, pw, st, tf] = v, c = Shared.G.cells[i];
+    if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.sword = sw; c.pw = pw || 0; c.st = st || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
+    else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, sword: sw, pw: pw || 0, st: st || 0, tf: tf || 0 };
   });
   animDiff(prevC);
-  const byId = new Map(G.enemies.map(e => [e.id, e]));
-  G.enemies = E.map(a => { const [id, dd, hp, max, f, spd] = a; let e = byId.get(id);
+  const byId = new Map(Shared.G.enemies.map(e => [e.id, e]));
+  Shared.G.enemies = E.map(a => { const [id, dd, hp, max, f, spd] = a; let e = byId.get(id);
     if (!e) e = { id, d: dd, hp, max, boss: !!(f & 1), kind: f & 512 ? 4 : (f >> 1) & 3, v: (f >> 3) & 1, cls: f & 512 ? 'r' : f & 256 ? 'v' : 'f', spd, slowT: 0, slowF: 1, stunT: 0, hitT: 0, split: f & 1024 ? 1 : 0, mini: f & 2048 ? 1 : 0 };
     const gap = dd - e.d; e.d = Math.abs(gap) < 40 ? e.d + gap * 0.5 : dd; e.hp = hp; e.max = max; e.dead = false; e.spd = spd;
     e.stunT = f & 16 ? Math.max(e.stunT, 0.2) : 0; e.slowT = f & 32 ? Math.max(e.slowT, 0.2) : 0; if (f & 32) e.slowF = Math.min(e.slowF, 0.6); e.burnT = f & 64 ? Math.max(e.burnT || 0, 0.2) : 0; e.burnD = e.burnD || 0; e.brkT = f & 128 ? 0.3 : 0; e.brk = e.brk || 0.2;
     return e; });
-  if (h.w !== oldWave && isBoss(G.L, h.w)) toast('Boss wave! Beat it together in time');
-  if (!wasBreak && G.breakT > 0) { brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
-  const R = h.res && h.res[G.me];
+  if (h.w !== oldWave && isBoss(Shared.G.L, h.w)) toast('Boss wave! Beat it together in time');
+  if (!wasBreak && Shared.G.breakT > 0) { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
+  const R = h.res && h.res[Shared.G.me];
   if (R && R.o && NET.pendingRoul && R.o[0] === NET.pendingRoul) { NET.pendingRoul = null; roulResult(R.o[1]); }
-  if (R && R.h && NET.pendingPick && R.h[0] === NET.pendingPick) { NET.pendingPick = null; pickResult(R.h[1]); brkKey = ''; }
-  if (h.o) { G.over = true; G.won = !!h.wn; G.reason = h.rs; }
+  if (R && R.h && NET.pendingPick && R.h[0] === NET.pendingPick) { NET.pendingPick = null; pickResult(R.h[1]); Shared.brkKey = ''; }
+  if (h.o) { Shared.G.over = true; Shared.G.won = !!h.wn; Shared.G.reason = h.rs; }
 }
 
 // ---------- starting a team battle on every device ----------
@@ -271,20 +278,20 @@ function beginTeamGame(d, slot) {
   setLayout(d.slots.length); fit();
   setTheme(d.li);
   const metas = d.metas.map((m, i) => unpackMeta(m, d.names[i]));
-  G = makeGame(d.li, srand(d.seed), null, { metas });
-  G.setMe(slot); G.mirror = NET.role === 'guest';
-  speed = 1; sel = -1; paused = false; show(null); closeSheets();
+  Shared.G = makeGame(d.li, srand(d.seed), null, { metas });
+  Shared.G.setMe(slot); Shared.G.mirror = NET.role === 'guest';
+  Shared.speed = 1; Shared.sel = -1; Shared.paused = false; show(null); closeSheets();
   PLAYS.use();
-  $('hLv').textContent = (d.li + 1) + '. ' + G.L.name + ' · Team';
+  $('hLv').textContent = (d.li + 1) + '. ' + Shared.G.L.name + ' · Team';
   document.body.classList.add('teamplay');
   renderTeamBar(); lobbyPresence();
   toast('Team battle! You hold the ' + ZONENAME(slot, d.slots.length).toLowerCase());
 }
 function renderTeamBar() {
   const el = $('teamBar'); if (!el) return;
-  if (!G || !G.team) { el.hidden = true; return; }
+  if (!Shared.G || !Shared.G.team) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = G.names.map((n, p) => `<span class="tm ${p === G.me ? 'me' : ''}" style="--zc:${ZONECOL[p]}"><i></i>${esc(n)}${p === G.me ? ' (you)' : ''}</span>`).join('');
+  el.innerHTML = Shared.G.names.map((n, p) => `<span class="tm ${p === Shared.G.me ? 'me' : ''}" style="--zc:${ZONECOL[p]}"><i></i>${esc(n)}${p === Shared.G.me ? ' (you)' : ''}</span>`).join('');
 }
 const ZONECOL = ['#f2b705', '#4fc3f7', '#ff8a65'];
 const ZONENAME = (k, n) => n === 2 ? ['Left half', 'Right half'][k] : n >= 3 ? ['Left zone', 'Middle zone (centre bonus)', 'Right zone'][k] : 'Zone ' + (k + 1);
@@ -309,7 +316,7 @@ $('openTeam').onclick = () => {
 };
 $('tmName').addEventListener('change', () => { try { localStorage.setItem('qala.name', NET.name()); } catch (e) {} lobbyPresence(); });
 $('tmOpen').addEventListener('click', e => { const b = e.target.closest('[data-join]'); if (!b) return; $('tmCode').value = b.dataset.join.toUpperCase(); $('tmJoin').click(); });
-$('tmX').onclick = async () => { if (NET.room && !(G && G.team && !G.over)) await NET.leave(); menu(); };
+$('tmX').onclick = async () => { if (NET.room && !(Shared.G && Shared.G.team && !Shared.G.over)) await NET.leave(); menu(); };
 $('tmCreate').onclick = async () => {
   if (PLAYS.left() <= 0) return tmMsg('You have no battles left today. New battles in ' + untilReset() + '.');
   const code = Array.from({ length: 4 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('');
@@ -326,3 +333,5 @@ $('tmJoin').onclick = async () => {
 $('tmGo').onclick = () => NET.start(+$('tmLvl').value);
 $('tmLeave').onclick = async () => { await NET.leave(); renderLobby(); tmMsg('You left the team.'); };
 /* ==TEAM END== */
+
+export { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset };

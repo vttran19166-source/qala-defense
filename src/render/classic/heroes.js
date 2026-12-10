@@ -1,9 +1,13 @@
+import { SWORDS } from '../../core/game';
+import { Shared } from '../../state/shared';
+import { aimOf, mythAura, pose, rrp, shade, shadeGrad } from './art.js';
+
 // ==HEROES== fantasy chibi heroes (no eyes: bangs, hoods and brims cover the eye line).
 // Each hero body is drawn once into a high-resolution sprite; the weapon arm is drawn live.
 const INK = 'rgba(48,30,44,.78)';
 function ink(c, w) { c.lineWidth = (w || 1.3) * 0.62; c.strokeStyle = INK; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(); }
-function fi(c, col, w) { c.fillStyle = col; c.fill(); if (SHG) { c.fillStyle = SHG; c.fill(); c.fillStyle = col; } ink(c, w); }
-let SHG = null;
+function fi(c, col, w) { c.fillStyle = col; c.fill(); if (Shared.SHG) { c.fillStyle = Shared.SHG; c.fill(); c.fillStyle = col; } ink(c, w); }
+/* moved to S (src/state/shared.ts): SHG */
 function cel(c, path, base, dark, box, extra, noLight) {
   path(); c.fillStyle = base; c.fill();
   c.save(); path(); c.clip();
@@ -246,7 +250,7 @@ function queue(c, col, ribbon) { c.beginPath(); c.moveTo(-8.6, -27); c.quadratic
 function hairWild(c, col, dark, tip) {
   const sp = [[-12, -30], [-21.5, -33], [-13.6, -36.4], [-22.5, -42.5], [-11, -41.4], [-16.5, -50.5], [-5, -44.4], [-4, -54.5], [2, -44.6], [7.4, -52.5], [7.6, -42.2], [15.4, -46.6], [11.6, -37.2], [16.4, -33], [11.8, -29]];
   c.beginPath(); c.moveTo(-11.8, -28.4); for (const [x, y] of sp) c.lineTo(x, y); c.closePath();
-  const g = c.createLinearGradient(0, -55, 0, -31); g.addColorStop(0, tip); g.addColorStop(0.38, col); g.addColorStop(1, col); c.fillStyle = g; c.fill(); if (SHG) { c.fillStyle = SHG; c.fill(); } ink(c);
+  const g = c.createLinearGradient(0, -55, 0, -31); g.addColorStop(0, tip); g.addColorStop(0.38, col); g.addColorStop(1, col); c.fillStyle = g; c.fill(); if (Shared.SHG) { c.fillStyle = Shared.SHG; c.fill(); } ink(c);
   bangs(c, col, dark, BANGS_SPIKE);
 }
 function toque(c, trim) {
@@ -359,7 +363,7 @@ function heroSprite(u) {
   if (HSPR[u.id]) return HSPR[u.id];
   const S = 6, cv = document.createElement('canvas'); cv.width = 72 * S; cv.height = 70 * S;
   const c = cv.getContext('2d'); c.scale(S, S); c.translate(36, 62);
-  const P = HEROES[u.id]; SHG = shadeGrad(c); P.draw(c, P); SHG = null;
+  const P = HEROES[u.id]; Shared.SHG = shadeGrad(c); P.draw(c, P); Shared.SHG = null;
   HSPR[u.id] = cv; return cv;
 }
 // live weapons with outlines
@@ -425,7 +429,7 @@ function drawHero(c, u, x, y, s, st) {
   c.save();
   const ang = pose(c, x, y, s * 0.92, st, 12);
   c.translate(0, -Math.abs(Math.sin(t * 3.2 + x)) * 1.2);
-  if (u.tier >= 4) { OUT = false; mythAura(c, u, t); if (u.id === 'astro') { c.save(); c.translate(0, -24); c.rotate(t * 0.8); c.strokeStyle = '#f2c14e'; c.lineWidth = 1.6; c.beginPath(); c.ellipse(0, 0, 22, 8, 0.4, 0, 7); c.stroke(); c.rotate(-t * 1.6); c.beginPath(); c.ellipse(0, 0, 20, 7, -0.6, 0, 7); c.stroke(); for (let k = 0; k < 4; k++) { const aa = t * 2 + k * 1.57; c.fillStyle = '#ffe58a'; c.beginPath(); c.arc(Math.cos(aa) * 21, Math.sin(aa) * 7.5, 1.7, 0, 7); c.fill(); } c.restore(); } }
+  if (u.tier >= 4) { Shared.OUT = false; mythAura(c, u, t); if (u.id === 'astro') { c.save(); c.translate(0, -24); c.rotate(t * 0.8); c.strokeStyle = '#f2c14e'; c.lineWidth = 1.6; c.beginPath(); c.ellipse(0, 0, 22, 8, 0.4, 0, 7); c.stroke(); c.rotate(-t * 1.6); c.beginPath(); c.ellipse(0, 0, 20, 7, -0.6, 0, 7); c.stroke(); for (let k = 0; k < 4; k++) { const aa = t * 2 + k * 1.57; c.fillStyle = '#ffe58a'; c.beginPath(); c.arc(Math.cos(aa) * 21, Math.sin(aa) * 7.5, 1.7, 0, 7); c.fill(); } c.restore(); } }
   if (st.ult > 0) { const q = st.ult; c.fillStyle = 'rgba(' + (u.tier >= 4 ? '255,215,110' : '200,150,255') + ',' + Math.min(0.7, q) + ')'; c.beginPath(); c.ellipse(0, -24, 20 + (1 - q) * 10, 30 + (1 - q) * 10, 0, 0, 7); c.fill(); }
   c.drawImage(heroSprite(u), -36, -62, 72, 70);
   if (a > 0.25 && u.id !== 'astro') { c.fillStyle = '#5a1e14'; c.beginPath(); c.ellipse(0.6, -24.6, 1.7, 1.4, 0, 0, 7); c.fill(); c.fillStyle = '#ff7b8a'; c.beginPath(); c.ellipse(0.6, -24.1, 1, 0.6, 0, 0, 7); c.fill(); }
@@ -449,3 +453,5 @@ function drawHero(c, u, x, y, s, st) {
   c.restore();
 }
 // ==HEROES END==
+
+export { HEROES, INK, cel, drawHero, fi, ink };

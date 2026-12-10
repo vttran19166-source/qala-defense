@@ -1,3 +1,6 @@
+import { INK, cel, fi, ink } from './heroes.js';
+import { aimOf, mythAura, pose, rrp } from './art.js';
+
 // ==CREATURES== golem, ember slime, lava walker, young dragon, Sun Dragon (no eyes, no horns)
 function crMouth(c, x, y, w, open, teeth, col) {
   if (open) { c.beginPath(); c.ellipse(x, y, w, w * 0.7, 0, 0, 7); fi(c, col || '#5a1e14', 0.9); c.fillStyle = '#ff7b8a'; c.beginPath(); c.ellipse(x, y + w * 0.3, w * 0.55, w * 0.3, 0, 0, 7); c.fill(); }
@@ -241,3 +244,5 @@ function drawCrystalDragon(c, u, x, y, s, st) {
   c.restore();
 }
 // ==CREATURES END==
+
+export { CD_STAGE, drawCreature, drawCrystalDragon, drawSunDragon };

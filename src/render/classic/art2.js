@@ -1,3 +1,8 @@
+import { MYTH } from '../../core/game';
+import { Shared } from '../../state/shared';
+import { aimOf, mythAura, pillText, pose, rrp } from './art.js';
+import { INK, cel, fi } from './heroes.js';
+
 // ==ART2== Tech family, armoured beasts, new Mythics, and their effects (no eyes anywhere)
 function rivets(c, pts, col) { c.fillStyle = col || 'rgba(255,255,255,.55)'; for (const [x, y] of pts) { c.beginPath(); c.arc(x, y, 0.7, 0, 7); c.fill(); } }
 function stubFeet(c, xs, col) { for (const x of xs) { c.beginPath(); rrp(c, x - 3, -3.6, 6, 3.6, 1.6); fi(c, col || '#2e2a33', 1); } }
@@ -7,7 +12,7 @@ function drawTech(c, u, x, y, s, st) {
   const t = st.t || 0, a = st.a || 0, pul = a > 0 ? Math.sin(a * Math.PI) : 0;
   c.save();
   const ang = pose(c, x, y, s, st, 13);
-  if (u.tier === MYTH) { OUT = false; mythAura(c, u, t); for (let k = 0; k < 3; k++) { const aa = t * 1.2 + k * 2.09; c.save(); c.translate(Math.cos(aa) * 22, -30 + Math.sin(aa) * 8); c.rotate(aa); c.fillStyle = '#cfe8ff'; c.fillRect(-4, -1.2, 8, 2.4); c.fillStyle = '#2b6fd6'; c.fillRect(-7, -2, 3, 4); c.fillRect(4, -2, 3, 4); c.restore(); } }
+  if (u.tier === MYTH) { Shared.OUT = false; mythAura(c, u, t); for (let k = 0; k < 3; k++) { const aa = t * 1.2 + k * 2.09; c.save(); c.translate(Math.cos(aa) * 22, -30 + Math.sin(aa) * 8); c.rotate(aa); c.fillStyle = '#cfe8ff'; c.fillRect(-4, -1.2, 8, 2.4); c.fillStyle = '#2b6fd6'; c.fillRect(-7, -2, 3, 4); c.fillRect(4, -2, 3, 4); c.restore(); } }
   c.translate(0, -Math.abs(Math.sin(t * 3 + x)) * 0.8);
   switch (u.id) {
     case 'radio': {
@@ -169,7 +174,7 @@ function drawMyth2(c, u, x, y, s, st) {
   const t = st.t || 0, a = st.a || 0, pul = a > 0 ? Math.sin(a * Math.PI) : 0;
   c.save();
   const ang = pose(c, x, y, s, st, 16);
-  OUT = false; mythAura(c, u, t);
+  Shared.OUT = false; mythAura(c, u, t);
   if (u.id === 'spirit') {
     c.translate(0, -Math.sin(t * 2.2) * 2 - 4);
     c.strokeStyle = 'rgba(140,220,255,.6)'; c.lineWidth = 1.2; for (let k = 0; k < 2; k++) { const q = (t * 0.6 + k * 0.5) % 1; c.globalAlpha = 1 - q; c.beginPath(); c.ellipse(0, 4 + Math.sin(t * 2.2) * 2, 8 + q * 14, 2.4 + q * 4, 0, 0, 7); c.stroke(); } c.globalAlpha = 1;
@@ -243,7 +248,7 @@ function drawInk(c, u, x, y, s, st) {
   const t = st.t || 0, a = st.a || 0, pul = a > 0 ? Math.sin(a * Math.PI) : 0;
   const stg = u.id === 'inkling' ? 0 : u.grow;
   c.save(); const ang = pose(c, x, y, s, st, 14);
-  if (stg >= 2) { OUT = false; mythAura(c, u, t); }
+  if (stg >= 2) { Shared.OUT = false; mythAura(c, u, t); }
   const top = ['#5a7ad8', '#4f6fd0', '#465fc4', '#3d55b8'][stg], bot = ['#1d2560', '#1a2058', '#161b4c', '#121640'][stg];
   const H = [24, 26, 36, 46][stg], W = [11, 12, 15, 19][stg];
   const wob = Math.sin(t * 3) * (stg ? 1 : 1.5);
@@ -320,3 +325,5 @@ function fx2(c, f, t, k) {
   }
 }
 // ==ART2 END==
+
+export { drawBeast2, drawInk, drawMyth2, drawTech, fx2, proj2 };

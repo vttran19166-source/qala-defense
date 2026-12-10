@@ -1,5 +1,9 @@
+import { Shared } from '../../state/shared';
+import { F, circ, ell, pillText, pth, shade } from './art.js';
+import { texture } from './foes.js';
+
 // ==STATUS== stone raiders, clear stun and slow pictures, frost/lightning hits and doom blasts
-let FTH = 0, DOOM = 0;   // FTH: which raider look the level uses, DOOM: red embers under raiders on doom maps
+/* moved to S (src/state/shared.ts): FTH, DOOM */   // FTH: which raider look the level uses, DOOM: red embers under raiders on doom maps
 const STONE_COL = ['#c9a873', '#d6ad70', '#a8735a', '#7d8894', '#5a606b'];
 const qrng = s => { s = (Math.abs(s | 0) % 2147483646) + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
 
@@ -27,17 +31,17 @@ function drawStone(c, v, r, boss, t, th) {
   const top = v ? -1.22 : -1.02, moss = th === 4 ? '#4f6a3a' : th === 3 ? '#5f8a46' : '#6f9e3f';
   if (!boss) {
     for (const [x, y, s] of [[-0.38, 0.06, 0.26], [0.05, -0.04, 0.3], [0.42, 0.08, 0.22]]) ell(c, x * r, (top + y) * r, s * r, s * r * 0.55, moss);
-    if (th === 0) { const o = OUT; OUT = false; circ(c, r * 0.12, (top - 0.16) * r, r * 0.12, '#ff8fb1'); circ(c, r * 0.12, (top - 0.16) * r, r * 0.05, '#ffe066'); OUT = o; }
+    if (th === 0) { const o = Shared.OUT; Shared.OUT = false; circ(c, r * 0.12, (top - 0.16) * r, r * 0.12, '#ff8fb1'); circ(c, r * 0.12, (top - 0.16) * r, r * 0.05, '#ffe066'); Shared.OUT = o; }
   }
   // stone brow ledge across the eye line
   c.fillStyle = dark; c.beginPath(); c.moveTo(-r * 0.98, -r * 0.4); c.quadraticCurveTo(0, -r * 0.68, r * 0.98, -r * 0.4); c.lineTo(r * 0.9, -r * 0.1); c.quadraticCurveTo(0, -r * 0.32, -r * 0.9, -r * 0.1); c.closePath(); F(c);
-  { const o = OUT; OUT = false; c.strokeStyle = lite; c.lineWidth = r * 0.07; c.beginPath(); c.moveTo(-r * 0.8, -r * 0.43); c.quadraticCurveTo(0, -r * 0.64, r * 0.8, -r * 0.43); c.stroke();
-    c.strokeStyle = '#2a1e16'; c.lineWidth = r * 0.11; c.lineCap = 'round'; c.beginPath(); c.moveTo(-r * 0.3, r * 0.38); c.quadraticCurveTo(0, r * 0.27, r * 0.3, r * 0.38); c.stroke(); OUT = o; }
+  { const o = Shared.OUT; Shared.OUT = false; c.strokeStyle = lite; c.lineWidth = r * 0.07; c.beginPath(); c.moveTo(-r * 0.8, -r * 0.43); c.quadraticCurveTo(0, -r * 0.64, r * 0.8, -r * 0.43); c.stroke();
+    c.strokeStyle = '#2a1e16'; c.lineWidth = r * 0.11; c.lineCap = 'round'; c.beginPath(); c.moveTo(-r * 0.3, r * 0.38); c.quadraticCurveTo(0, r * 0.27, r * 0.3, r * 0.38); c.stroke(); Shared.OUT = o; }
   if (boss) { // fortress crown: square stone blocks with a gold band, plus a moss mantle
     const y0 = top * r - r * 0.05;
     c.fillStyle = lite; c.beginPath(); c.rect(-r * 0.62, y0 - r * 0.28, r * 1.24, r * 0.3); F(c);
     for (const k of [-1, 0, 1]) { c.beginPath(); c.rect(k * r * 0.44 - r * 0.15, y0 - r * 0.52, r * 0.3, r * 0.26); F(c); }
-    { const o = OUT; OUT = false; c.fillStyle = '#d9a63a'; c.fillRect(-r * 0.62, y0 - r * 0.08, r * 1.24, r * 0.09); circ(c, 0, y0 - r * 0.15, r * 0.07, '#e4572e'); OUT = o; }
+    { const o = Shared.OUT; Shared.OUT = false; c.fillStyle = '#d9a63a'; c.fillRect(-r * 0.62, y0 - r * 0.08, r * 1.24, r * 0.09); circ(c, 0, y0 - r * 0.15, r * 0.07, '#e4572e'); Shared.OUT = o; }
     for (const [x, s] of [[-0.75, 0.3], [-0.3, 0.26], [0.3, 0.26], [0.75, 0.3]]) ell(c, x * r, y0 + r * 0.12, s * r, s * r * 0.5, moss);
   }
 }
@@ -51,7 +55,7 @@ function flake(c, x, y, s, col) { c.strokeStyle = col; c.lineWidth = Math.max(0.
 function zig(c, x1, y1, x2, y2, n, j, R) { c.beginPath(); c.moveTo(x1, y1); for (let i = 1; i < n; i++) { const q = i / n; c.lineTo(x1 + (x2 - x1) * q + (R() - 0.5) * j, y1 + (y2 - y1) * q + (R() - 0.5) * j); } c.lineTo(x2, y2); }
 // slowed: icy blue body, frost on top, feet stuck in ice, snowflakes drifting up
 function slowOverlay(c, r, t, e) {
-  const o = OUT; OUT = false;
+  const o = Shared.OUT; Shared.OUT = false;
   tintBody(c, r, 'rgba(95,180,255,.4)');
   c.fillStyle = 'rgba(236,248,255,.92)'; c.beginPath(); c.arc(0, 0, r * 1.04, Math.PI * 1.13, Math.PI * 1.87);
   for (let k = 6; k >= 0; k--) { const a = Math.PI * (1.13 + 0.74 * k / 6), rr = r * (k % 2 ? 0.66 : 0.84); c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
@@ -60,11 +64,11 @@ function slowOverlay(c, r, t, e) {
   c.strokeStyle = '#eaf8ff'; c.lineWidth = 1; c.stroke();
   c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-r * 0.75, r * 0.78); c.lineTo(-r * 0.5, r * 0.66); c.moveTo(r * 0.5, r * 0.64); c.lineTo(r * 0.72, r * 0.8); c.stroke();
   for (let k = 0; k < 3; k++) { const q = (t * 0.7 + k * 0.33 + (e.id || 0) * 0.17) % 1; c.globalAlpha = 1 - q; flake(c, Math.sin(k * 2.3 + t * 1.5) * r * 1.1, -r * 0.9 - q * r * 1.2, Math.max(2, r * 0.22), '#dff4ff'); }
-  c.globalAlpha = 1; OUT = o;
+  c.globalAlpha = 1; Shared.OUT = o;
 }
 // stunned: flickering yellow body, lightning crackles and dizzy stars circling the head
 function stunOverlay(c, r, t, e) {
-  const o = OUT, id = e.id || 0, fl = 0.5 + 0.5 * Math.sin(t * 38 + id); OUT = false;
+  const o = Shared.OUT, id = e.id || 0, fl = 0.5 + 0.5 * Math.sin(t * 38 + id); Shared.OUT = false;
   tintBody(c, r, 'rgba(255,226,80,' + (0.2 + 0.2 * fl) + ')');
   const R = qrng(Math.floor(t * 12) * 131 + id * 7);
   c.lineJoin = 'round'; c.lineCap = 'round';
@@ -75,7 +79,7 @@ function stunOverlay(c, r, t, e) {
   c.strokeStyle = 'rgba(255,214,0,' + (0.5 + 0.4 * fl) + ')'; c.lineWidth = 1.4; c.setLineDash([3, 3]); c.lineDashOffset = -t * 30; c.beginPath(); c.arc(0, 0, r * 1.18, 0, 7); c.stroke(); c.setLineDash([]);
   const s = Math.max(2.8, r * 0.3);
   for (let k = 0; k < 3; k++) { const a = t * 5 + k * 2.094, z = Math.sin(a); star5(c, Math.cos(a) * r * 0.95, -r * 1.42 + z * r * 0.25, s * (z > 0 ? 1 : 0.72), '#ffe14d', '#9a6a00'); }
-  OUT = o;
+  Shared.OUT = o;
 }
 // small shield, stone version: half orange (resists Physical), half blue (resists Special), stone rim
 function stoneShield(c, x, y, s) {
@@ -111,3 +115,5 @@ function fx3(c, f, t, k) {
   return false;
 }
 // ==STATUS END==
+
+export { STONE_COL, drawStone, fx3, slowOverlay, stoneShield, stunOverlay };

@@ -1,3 +1,6 @@
+import { TIERS, UIDX, UNITS } from '../../core/game';
+import { shade } from './art.js';
+
 // ==ICONS== one unique skill icon per defender: special (rarity badge), passive (green), ultimate (purple-gold)
 const ICON_CACHE = {};
 function icPath(c, pts) { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); }
@@ -86,3 +89,5 @@ function iconCanvas(id, slot) {
 }
 function iconURL(id, slot) { const cv = iconCanvas(id, slot); return cv.__url || (cv.__url = cv.toDataURL()); }
 // ==ICONS END==
+
+export { iconCanvas, iconURL };

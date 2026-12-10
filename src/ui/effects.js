@@ -1,10 +1,16 @@
+import { CH, CW, H, UIDX, UNITS, W, cellCenter, isBoss, modOf, pathPos } from '../core/game';
+import { Shared } from '../state/shared';
+import { roulPrev } from './app.js';
+import { $, ctx, cv, rr, toast } from './dom.js';
+import { drawUnit, pillText } from '../render/classic/art.js';
+
 /* ==ANIM== feedback animations: recruit trails, pop-ins, NEW tags, merges, Mythic forging, roulette flights,
    sliding moves, selling into coins, juice bursts, wave and boss banners, and optional sound effects (no music).
    Everything here is cosmetic: it never changes the game state, so it is safe in team play too. */
 const RM = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
 const ACOL = ['#ffffff', '#4fc3f7', '#c084ff', '#f2c14e', '#ff7a1a', '#ff7a1a'];   // trail colour by rarity: white Common, blue Rare, purple Epic, gold Legendary, orange Mythic
 const VFX = [];
-let uiShake = 0;
+/* moved to S (src/state/shared.ts): uiShake */
 const nowS = () => performance.now() / 1000;
 const easeOut = k => 1 - Math.pow(1 - k, 3);
 const easeBack = k => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
@@ -43,60 +49,60 @@ function squish(el) { if (!el || RM) return; el.classList.remove('squish'); void
 
 // ---------- landing: flash, pop-in, NEW tag ----------
 function land(i, opts = {}) {
-  const c = G && G.cells[i]; if (!c) return;
+  const c = Shared.G && Shared.G.cells[i]; if (!c) return;
   const u = UNITS[c.u], tier = u.tier, [x, y] = cellCenter(i), col = ACOL[tier];
   c._hide = 0; c._pop = nowS(); c._new = nowS();
   VFX.push({ k: 'flash', x, y: y + 6, col, t: 0, d: tier >= 3 ? 0.75 : 0.5, big: tier >= 3 });
   if (opts.stack) VFX.push({ k: 'txt', x, y: y - 30, s: '+1', col: '#fff', t: 0, d: 0.8 });
-  if (tier === 3 && !opts.quiet) { banner('LEGENDARY!', '#f2b705'); uiShake = Math.max(uiShake, 0.35); SFX.play('burst'); }
+  if (tier === 3 && !opts.quiet) { banner('LEGENDARY!', '#f2b705'); Shared.uiShake = Math.max(Shared.uiShake, 0.35); SFX.play('burst'); }
   else SFX.play('pop');
 }
 // a unit that will appear on tile i: hide it until the flight lands
 function flyIn(from, i, opts = {}) {
-  const c = G && G.cells[i]; if (!c) return;
+  const c = Shared.G && Shared.G.cells[i]; if (!c) return;
   const tier = UNITS[c.u].tier;
   if (!opts.stack) c._hide = 1;
   SFX.play('whoosh');
-  spark(from, tilePage(i), ACOL[tier], opts.dur || 430, () => { if (G && G.cells[i] === c) land(i, opts); else if (c) c._hide = 0; });
+  spark(from, tilePage(i), ACOL[tier], opts.dur || 430, () => { if (Shared.G && Shared.G.cells[i] === c) land(i, opts); else if (c) c._hide = 0; });
   setTimeout(() => { if (c._hide) c._hide = 0; }, (opts.dur || 430) + 600);   // never leave a unit invisible
 }
 
 // ---------- the actions ----------
 function animRecruit(i, prev, cost) {
   squish($('bRec')); floatAt(elMid($('hCoin')), '−' + cost, '#ffd36b');
-  if (i < 0 || !G.cells[i]) return;
-  const stack = !!(prev && prev.u === G.cells[i].u && G.cells[i].n > prev.n);
+  if (i < 0 || !Shared.G.cells[i]) return;
+  const stack = !!(prev && prev.u === Shared.G.cells[i].u && Shared.G.cells[i].n > prev.n);
   flyIn(elMid($('bRec')), i, { stack });
 }
 function animMerge(i, uOld, j, prev) {
   const [x, y] = cellCenter(i);
   VFX.push({ k: 'fuse', x, y, u: uOld, t: 0, d: 0.32 });
   SFX.play('fuse');
-  if (j < 0 || !G.cells[j]) return;
-  const c = G.cells[j], stack = !!(prev && prev[j] && prev[j].u === c.u && j !== i);   // joined a pair that was already there
+  if (j < 0 || !Shared.G.cells[j]) return;
+  const c = Shared.G.cells[j], stack = !!(prev && prev[j] && prev[j].u === c.u && j !== i);   // joined a pair that was already there
   if (!stack) c._hide = 1;
   setTimeout(() => {
-    if (!G || G.cells[j] !== c) { c._hide = 0; return; }
+    if (!Shared.G || Shared.G.cells[j] !== c) { c._hide = 0; return; }
     if (j === i) land(j); else { const [x2, y2] = cellCenter(j); VFX.push({ k: 'trail', x1: x, y1: y, x2, y2, col: ACOL[UNITS[c.u].tier], t: 0, d: 0.3, done: () => land(j, { stack }) }); }
   }, RM ? 0 : 320);
   setTimeout(() => { if (c._hide) c._hide = 0; }, 1400);
 }
 // ingredients fly from their tiles into the new Mythic, then a golden burst and its name
-function forgeFrom(rec) { return rec.need.map(id => { const k = G.cells.findIndex((c, j) => c && c.u === UIDX(id) && (!G.team || modOf(j) === G.me)); return k < 0 ? null : { i: k, tier: UNITS[UIDX(id)].tier }; }).filter(Boolean); }
+function forgeFrom(rec) { return rec.need.map(id => { const k = Shared.G.cells.findIndex((c, j) => c && c.u === UIDX(id) && (!Shared.G.team || modOf(j) === Shared.G.me)); return k < 0 ? null : { i: k, tier: UNITS[UIDX(id)].tier }; }).filter(Boolean); }
 function animForge(src, j) {
-  const c = G.cells[j]; if (!c) return;
+  const c = Shared.G.cells[j]; if (!c) return;
   const u = UNITS[c.u], [x2, y2] = cellCenter(j);
   c._hide = 1; let left = src.length || 1;
-  const done = () => { if (--left > 0) return; if (G.cells[j] !== c) { c._hide = 0; return; } land(j, { quiet: 1 }); VFX.push({ k: 'burst', x: x2, y: y2, t: 0, d: 0.9 }); banner(u.name.toUpperCase() + '!', '#ff9a3c'); uiShake = Math.max(uiShake, 0.45); SFX.play('burst'); };
+  const done = () => { if (--left > 0) return; if (Shared.G.cells[j] !== c) { c._hide = 0; return; } land(j, { quiet: 1 }); VFX.push({ k: 'burst', x: x2, y: y2, t: 0, d: 0.9 }); banner(u.name.toUpperCase() + '!', '#ff9a3c'); Shared.uiShake = Math.max(Shared.uiShake, 0.45); SFX.play('burst'); };
   if (!src.length) done();
   src.forEach((s, k) => { const [x1, y1] = cellCenter(s.i); VFX.push({ k: 'trail', x1, y1, x2, y2, col: ACOL[s.tier], t: -k * 0.08, d: 0.5, done }); });
   setTimeout(() => { if (c._hide) c._hide = 0; }, 1800);
 }
-function animRoulette(i) { const c = G.cells[i]; if (!c) return; const st = !!(roulPrev && roulPrev[i] && roulPrev[i].u === c.u); c._hide = 0; const w = $('wheel'), from = w && w.getBoundingClientRect().width ? elMid(w) : elMid($('bRoul')); flyIn(from, i, { dur: 520, stack: st }); }
+function animRoulette(i) { const c = Shared.G.cells[i]; if (!c) return; const st = !!(roulPrev && roulPrev[i] && roulPrev[i].u === c.u); c._hide = 0; const w = $('wheel'), from = w && w.getBoundingClientRect().width ? elMid(w) : elMid($('bRoul')); flyIn(from, i, { dur: 520, stack: st }); }
 function animMove(a, b, from, to) {
   // a was on tile `from`, b (if any) on tile `to`; after the move each slides from its old spot
   const [x1, y1] = cellCenter(from), [x2, y2] = cellCenter(to);
-  const ia = G.cells.indexOf(a), ib = b ? G.cells.indexOf(b) : -1;
+  const ia = Shared.G.cells.indexOf(a), ib = b ? Shared.G.cells.indexOf(b) : -1;
   if (a && ia >= 0) { const [xa, ya] = cellCenter(ia); a._sl = { dx: x1 - xa, dy: y1 - ya, t0: nowS() }; }
   if (b && ib >= 0) { const [xb, yb] = cellCenter(ib); b._sl = { dx: x2 - xb, dy: y2 - yb, t0: nowS() }; }
   SFX.play('slide');
@@ -110,16 +116,16 @@ function animSell(i, u, gain) {
 }
 
 // ---------- team play: a guest sees its units appear when the host's snapshot arrives ----------
-let pendRec = 0;
+/* moved to S (src/state/shared.ts): pendRec */
 function animDiff(prev) {
-  if (!G || !G.team) return;
-  G.cells.forEach((c, i) => {
-    if (!c || modOf(i) !== G.me) return;
+  if (!Shared.G || !Shared.G.team) return;
+  Shared.G.cells.forEach((c, i) => {
+    if (!c || modOf(i) !== Shared.G.me) return;
     const p = prev[i];
     const isNew = !p || p.u !== c.u, stack = p && p.u === c.u && c.n > p.n;
     if (p && p.u === c.u && UNITS[c.u].gl && (c.pw || 0) !== p.pw) glAnim(i, (c.pw || 0) > p.pw ? c.pw + 1 : p.pw + 1, (c.pw || 0) > p.pw);
     if (!isNew && !stack) return;
-    if (pendRec > 0 && performance.now() - pendRec < 3000) { pendRec = 0; flyIn(elMid($('bRec')), i, { stack }); }
+    if (Shared.pendRec > 0 && performance.now() - Shared.pendRec < 3000) { Shared.pendRec = 0; flyIn(elMid($('bRec')), i, { stack }); }
     else if (isNew) { c._pop = nowS(); c._new = nowS(); }
   });
 }
@@ -127,19 +133,19 @@ function animDiff(prev) {
 // ---------- Crystal Dragon level-ups: a blue flash on success, bigger bursts when it grows, a shatter when it fails ----------
 const GL_GROW = { 3: 'IT GROWS!', 6: 'BIGGER AND STRONGER!', 9: 'FULL SIZE!', 10: 'BLUE INFERNO!' };
 function glAnim(i, lv, ok) {
-  const c = G && G.cells[i]; if (!c) return;
+  const c = Shared.G && Shared.G.cells[i]; if (!c) return;
   const [x, y] = cellCenter(i);
   if (ok) {
     c._pop = nowS();
     VFX.push({ k: 'flash', x, y: y + 4, col: lv >= 10 ? '#4fa8ff' : '#8fe0ff', t: 0, d: lv >= 9 ? 0.9 : 0.6, big: lv >= 3 });
     VFX.push({ k: 'txt', x, y: y - 40, s: 'Lv ' + lv + '!', col: '#bfe9ff', t: 0, d: 0.9 });
-    if (GL_GROW[lv]) { banner(GL_GROW[lv], lv >= 10 ? '#4fa8ff' : '#8fe0ff', 'Crystal Dragon reached Lv ' + lv); VFX.push({ k: 'burst', x, y, t: 0, d: 0.9 }); uiShake = Math.max(uiShake, lv >= 10 ? 0.7 : 0.35); SFX.play('burst'); }
+    if (GL_GROW[lv]) { banner(GL_GROW[lv], lv >= 10 ? '#4fa8ff' : '#8fe0ff', 'Crystal Dragon reached Lv ' + lv); VFX.push({ k: 'burst', x, y, t: 0, d: 0.9 }); Shared.uiShake = Math.max(Shared.uiShake, lv >= 10 ? 0.7 : 0.35); SFX.play('burst'); }
     else SFX.play('pop');
   } else {
     VFX.push({ k: 'shatter', x, y: y - 10, t: 0, d: 0.7, seed: Math.random() * 6 });
     VFX.push({ k: 'txt', x, y: y - 40, s: 'Failed · back to Lv 1', col: '#ffb199', t: 0, d: 1.1 });
     if (lv >= 4) toast('Failed at Lv ' + lv + ': back to Lv 1');
-    uiShake = Math.max(uiShake, 0.25); SFX.play('thud');
+    Shared.uiShake = Math.max(Shared.uiShake, 0.25); SFX.play('thud');
   }
 }
 
@@ -147,11 +153,11 @@ function glAnim(i, lv, ok) {
 const JUICE = { f: ['#ff4d6d', '#ff9f1c', '#ffd23f', '#ff6b9a'], v: ['#7bd389', '#ff9f1c', '#b5e48c', '#c77dff'], r: ['#b0a89a', '#8a8174', '#cfc6b8', '#9e9486'] };
 let seenE = new Set(), seenG = null, jLast = 0;
 function trackDeaths() {
-  if (!G) return;
-  if (seenG !== G) { seenG = G; seenE = new Set(G.enemies); return; }
-  const cur = new Set(G.enemies);
+  if (!Shared.G) return;
+  if (seenG !== Shared.G) { seenG = Shared.G; seenE = new Set(Shared.G.enemies); return; }
+  const cur = new Set(Shared.G.enemies);
   for (const e of seenE) {
-    if (cur.has(e) || (e.hp > 0 && !G.mirror)) continue;
+    if (cur.has(e) || (e.hp > 0 && !Shared.G.mirror)) continue;
     const [x, y] = pathPos(e.d), pal = JUICE[e.cls] || JUICE.f, col = pal[(e.kind + (e.v || 0)) % pal.length];
     if (VFX.length < 160) VFX.push({ k: 'juice', x, y, col, big: e.boss ? 2.2 : e.mini ? 0.7 : 1, t: 0, d: e.boss ? 0.9 : 0.55, seed: Math.random() * 6 });
     if (e.split && !e.mini && VFX.length < 170) VFX.push({ k: 'crack', x, y, col, t: 0, d: 0.45 });
@@ -164,13 +170,13 @@ function trackDeaths() {
 function banner(txt, col, sub) { for (let n = VFX.length - 1; n >= 0; n--) if (VFX[n].k === 'banner') VFX.splice(n, 1); VFX.push({ k: 'banner', s: txt, sub, col, t: 0, d: 1.5 }); }   // one banner at a time
 let bwG = null, bwWave = 0;
 function trackWave() {
-  if (!G) return;
-  if (bwG !== G) { bwG = G; bwWave = G.wave; return; }
-  if (G.wave === bwWave || G.over) return;
-  bwWave = G.wave;
-  if (G.wave <= 0) return;
-  if (isBoss(G.L, G.wave)) { banner('BOSS WAVE ' + G.wave, '#ff5a3c', 'Beat it before the timer runs out'); VFX.push({ k: 'shadow', t: 0, d: 0.9 }); uiShake = Math.max(uiShake, 0.5); SFX.play('thud'); }
-  else banner('WAVE ' + G.wave, '#f0d39b');
+  if (!Shared.G) return;
+  if (bwG !== Shared.G) { bwG = Shared.G; bwWave = Shared.G.wave; return; }
+  if (Shared.G.wave === bwWave || Shared.G.over) return;
+  bwWave = Shared.G.wave;
+  if (Shared.G.wave <= 0) return;
+  if (isBoss(Shared.G.L, Shared.G.wave)) { banner('BOSS WAVE ' + Shared.G.wave, '#ff5a3c', 'Beat it before the timer runs out'); VFX.push({ k: 'shadow', t: 0, d: 0.9 }); Shared.uiShake = Math.max(Shared.uiShake, 0.5); SFX.play('thud'); }
+  else banner('WAVE ' + Shared.G.wave, '#f0d39b');
 }
 
 // ---------- drawing ----------
@@ -275,3 +281,5 @@ const SFX = {
 function sfxLabels() { for (const id of ['sfxM', 'sfxP']) { const b = $(id); if (b) b.textContent = 'Sound effects: ' + (SFX.on ? 'On' : 'Off'); } }
 document.addEventListener('pointerdown', () => { if (SFX.on) SFX.ctx(); }, { passive: true });
 /* ==ANIM END== */
+
+export { RM, SFX, animDiff, animForge, animMerge, animMove, animRecruit, animRoulette, animSell, drawNewTag, drawVFX, elMid, floatAt, forgeFrom, glAnim, nowS, sfxLabels, squish, trackDeaths, trackWave, unitAnim };
