@@ -1,0 +1,50 @@
+/* The shared context every game system gets (X). Created once per battle in makeGame.
+   - battle values: the game state g, the seeded random generator, level, players
+   - cp / curM: the player whose turn it is inside the rules (team play runs each player's part in turn)
+   - helpers: perks, ownership, unit levels, raider health per wave
+   - the functions systems call across each other (targeting, combat, waves, ...) */
+import type { Game, Level, Rnd, Unit, Enemy, Cell, GameOptions, Fx } from './types';
+
+export interface MetaState { lv: Record<string, number>; pk: Record<string, number>; own: Set<string> | null; name: string }
+
+export interface GameCtx {
+  g: Game; rnd: Rnd; li: number; L: Level; NP: number; TEAM: boolean; TH: number;
+  metas: MetaState[]; opts: GameOptions;
+  cp: number; curM: number;
+  withP<T>(p: number, f: () => T): T;
+  owns(id: string): boolean;
+  P(k: string): number; Pmax(k: string): number; pk: Record<string, number>;
+  inZone(i: number): boolean; each(f: () => void): void; ulv(u: Unit): number; hpFor(w: number): number;
+
+  // Targeting
+  live(): Enemy[];
+  near(x: number, y: number, r: number): Enemy[];
+  neigh(i: number): number[];
+  // Summoning
+  placeUnit(u: number): number;
+  randomOfTier(t: number): number;
+  hasRoom(u: number): boolean;
+  zoneHasEmpty(): boolean;
+  // Stats
+  refreshAuras(): void;
+  // Combat
+  stackKill(c: Cell, u: Unit): void;
+  hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any): void;
+  slowE(e: Enemy, f: number, t: number): void;
+  stunE(e: Enemy, t: number): void;
+  area(x: number, y: number, r: number, dmg: number, u: Unit, st?: any): void;
+  chain(first: Enemy, n: number, dmg: number, f0: number, u: Unit, col?: string): void;
+  shot(u: Unit, cx: number, cy: number, e: Enemy, big?: boolean): void;
+  special(u: Unit, c: Cell, cx: number, cy: number, best: Enemy, dmg: number): void;
+  ultimate(u: Unit, c: Cell, cx: number, cy: number, best: Enemy, dmg: number): void;
+  runCasts(dt: number): void;
+  /** false when the defender found nothing to shoot */
+  fire(c: Cell, i: number): boolean;
+  fireAll(dt: number): void;
+  SWU: number; MIDU: number;
+  swordUnit(u: Unit, n: number): Unit; midUnit(u: Unit): Unit;
+  // Waves
+  startWave(): void; markTile(p: number): void; doomTick(dt: number): void; nextWave(): void;
+  moveEnemies(dt: number): void; mirrorStep(dt: number): void;
+}
+export type { Fx };

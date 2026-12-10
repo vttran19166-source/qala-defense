@@ -1,0 +1,42 @@
+/* Stats: damage and speed multipliers (levels, perks, auras, buffs), special chance/power, unit info read-outs.
+   Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
+import { CFG, MYTH, SWORDS, UNITS, isMid, modOf } from '../data';
+import type { GameCtx } from '../context';
+
+export function createStats(X: GameCtx) {
+  const { P, g, metas, ulv, withP } = X;
+  g.richB = () => Math.min(0.3 * (metas[X.cp].pk.rich || 0) / 3, Math.floor(g.coins / 100) * P('rich'));
+  g.standB = () => g.enemies.length >= g.cap * 0.5 ? P('stand') : 0;
+  g.unitMult = u => (1 + CFG.upPct * g.up[u.tier < 2 ? 0 : 1]) * (1 + 0.015 * P('boost')) * (1 + CFG.lvPct * (ulv(u) - 1)) * (1 + P('train')) * (u.tier === MYTH ? 1 + P('myth') : 1)
+    * (1 + (u.melee ? P('melee') : P('ranged')) + g.richB() + g.standB()) * (u.melee ? 1 + CFG.melee : 1);
+  g.spChance = u => u.sp!.c! * (ulv(u) >= 5 ? 1.5 : 1);
+  g.spPower = u => ulv(u) >= 10 ? 2 : 1;
+  function refreshAuras() {
+    const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, pen: 0, crit: 0 };
+    g.cells.forEach(c => { if (!c) return; const p0 = UNITS[c.u].pas; if (!p0) return; for (const p of [p0].concat(p0.x || [])) {
+      if (p.k === 'pen') A.pen = Math.max(A.pen, p.v);
+      if (p.k === 'crit') A.crit = Math.max(A.crit, p.v);
+      if (p.k === 'fam') A.fam[p.fam] = Math.max(A.fam[p.fam] || 0, p.v);
+      if (p.k === 'famspd') A.famSpd[p.fam] = Math.max(A.famSpd[p.fam] || 0, p.v);
+      if (p.k === 'all') A.all = Math.max(A.all, p.v);
+      if (p.k === 'allspd') A.allSpd = Math.max(A.allSpd, p.v);
+      if (p.k === 'slowall') A.slowAll = Math.max(A.slowAll, p.v);
+      if (p.k === 'fams') for (const f of p.fams) A.fam[f] = Math.max(A.fam[f] || 0, p.v);
+      if (p.k === 'allbrk') A.brk = Math.max(A.brk, p.v);
+      if (p.k === 'allgauge') A.gauge = Math.max(A.gauge, p.v);
+      if (p.k === 'coin') A.coin = 1; } });
+    if (g.cells.some(c => c && c.tf)) A.all += 0.05;
+    g.cells.forEach((c, i) => { if (c) c.mid = isMid(i); });
+    g.cells.forEach((c, i) => { if (!c) return; c.ward = X.neigh(i).some(j => g.cells[j] && UNITS[g.cells[j].u].pas && UNITS[g.cells[j].u].pas!.k === 'auraspd') ? 0.1 : 0; });
+    g.cells.forEach((c, i) => { if (!c) return; c.rally = X.neigh(i).reduce((m, j) => { const q = g.cells[j] && UNITS[g.cells[j].u].pas; return q && q.k === 'aura' ? Math.max(m, q.v) : m; }, 0); });
+    g.aura = A;
+  }
+  g.buffV = () => g.buffs.reduce((a, b) => a + b.v, 0);
+  g.cellMult = (c, u) => g.unitMult(u) * (u.stack ? (1 + u.stack.per! * Math.min(c.st || 0, u.stack.n)) * (c.tf ? u.stack.tf : 1) : 1) * (u.gl ? u.gl.mul[Math.min(u.gl.max - 1, c.pw || 0)] : 1 + 0.3 * (c.pw || 0)) * (1 + (c.mid ? 0.1 : 0) + (c.rally || 0) + (g.aura.fam[u.fam] || 0) + g.aura.all + g.buffV() + (u.swords ? SWORDS[c.sword || 0].dmg : 0));
+  g.cellRate = (c, u) => u.rate * c.n * (1 + (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0) + (u.quick && c.qsT > 0 ? u.quick.v : 0));
+  g.cellInfo = i => withP(modOf(i), () => g.cellInfo0(i));
+  g.cellInfo0 = i => { const c = g.cells[i]; if (!c) return null; const u = UNITS[c.u], m = g.cellMult(c, u), dmg = u.dmg * m, rate = g.cellRate(c, u);
+    const targets = u.chain ? u.chain * 0.6 : u.splash ? 2 : 1;
+    return { dmg, rate, dps: dmg * rate, area: targets > 1, mult: m, rally: c.rally || 0, fam: g.aura.fam[u.fam] || 0, all: g.aura.all, buff: g.buffV(), spd: (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0), mana: c.mana }; };
+  return { refreshAuras };
+}

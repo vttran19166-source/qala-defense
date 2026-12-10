@@ -20,7 +20,7 @@ export interface Unit {
   dmg: number; rate: number; range: number;
   melee?: boolean | number; proj?: string; splash?: number; chain?: number;
   stun?: number[]; slow?: number[]; burn?: number[]; brk?: number[];
-  boss?: number; soak?: number[]; coin?: number | number[]; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
+  boss?: number; soak?: number[]; coin?: number[]; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
   sp?: UnitSpecial; pas?: { k?: string; d?: string; [extra: string]: any }; ult?: UnitUlt; act?: UnitAct;
   orbs?: number; lvId?: string; info?: string;
   gl?: GemLevels; glU?: Unit[];

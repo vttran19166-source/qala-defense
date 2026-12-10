@@ -20,7 +20,8 @@ Read `docs/ARCHITECTURE.md` before larger changes, and `docs/ROADMAP.md` for wha
 - Balance is protected by `tests/unit/golden.test.ts`. If it fails you changed combat or economy.
   Only update `GOLDEN` when the change is intended, and say so.
 - `src/core` is pure logic: no DOM, no drawing, no `window`. It must keep running in Node.
-- New characters: `defineUnit({...})` in `src/core/game.ts`; new ultimates or tap skills: `EXT.ults` / `EXT.acts`.
+- New characters: `defineUnit({...})` in `src/core/data.ts`; new ultimates or tap skills: `EXT.ults` / `EXT.acts`.
+- Rules live in `src/core/systems/*`; a system reaches another only through the context `X` (see `context.ts`).
 - Never ignore errors silently: log them (the error monitor in `src/debug/errors.ts` shows them).
 - Do not deploy if `npm run typecheck`, `npm test` or `npm run test:e2e` fails.
 - Ask before major architectural changes. Move legacy files into modules one at a time,

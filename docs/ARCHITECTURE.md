@@ -4,8 +4,11 @@
 ```
 index.html                 page markup and styles (menus, HUD, panels)
 src/main.ts                entry: error monitor -> perf overlay -> ui/app.js
-src/core/                  game rules, pure TypeScript (Node + browser + server)
-  game.ts                  units, recipes, levels, waves, combat, economy, makeGame(), defineUnit(), EXT
+src/core/                  game rules, pure strict TypeScript (Node + browser + server)
+  data.ts                  units, recipes, abilities, levels, config, layout, defineUnit(), EXT
+  game.ts                  makeGame(): sets up a battle, the shared context X, and the tick (g.update)
+  context.ts               GameCtx: what every system shares (game state, random, current player, helpers)
+  systems/                 Waves, Targeting, Combat, Summoning, Merging, Upgrades, Stats
   types.ts                 data model: Unit, Level, Enemy, Cell, Game, ...
 src/state/shared.ts        the few live values several modules write (current game, speed, draw settings)
 src/animations/            AnimationDefinitions (states, clips, events) + AnimationController
@@ -42,18 +45,20 @@ tests/e2e                  Playwright: battle, timestep, HD, animations, every s
    walk/run/hit/death for raiders, with priorities (death can't be interrupted), speed, facing and frame
    events ('impact', 'pop'). The renderer only reads the game state to choose states; the rules don't know
    about animation. Real sprite sheets later just provide the frames named in `AnimationDefinitions`.
+10. **Systems (Phase 3).** makeGame was one 550-line function. It is now seven systems, each created per battle
+   with a shared context X. The split was done by a compiler-based tool (references moved, logic untouched),
+   and the golden test proves battles are identical. Systems call each other through X (e.g. X.near, X.hit).
 9. **Memory on phones.** Stand-in frames are baked at the screen's real resolution and packed into atlas
    pages (2048 px); raider views and sparks are pooled. A battle uses one atlas page (~16 MB).
 5. **PixiJS loaded on demand** and only the used classes, so the Classic view starts quickly.
-6. **Strictness.** `strict` is on. `noImplicitAny` is off while legacy code is migrated; turn it on per
-   module as each is typed (core first, Phase 2).
+6. **Strictness.** `strict` and `noImplicitAny` are on for all TypeScript. The drawing/UI modules are still
+   JavaScript (not type-checked) until they are converted.
 7. **Cloudflare free plan.** Workers + static assets + SQLite Durable Objects. D1 (saves) and R2 (art)
    come in later phases; nothing paid.
 
 ## Known risks
 - **Client-side progress can be edited** (localStorage). Fixed in Phase 4 with D1 and server-checked rewards.
 - **ui/app.js is still large** (screens, HUD, input, loop in one file). Next split: HUD, menus, input, loop.
-- **Core parameters are not all typed yet** (`noImplicitAny` off for `core/game.ts`); planned with the systems split.
 - **Art pipeline**: real illustrated sprites are the biggest visual gap; the manifest is ready, the images are not.
 - **Two copies of the game**: the claude.ai artifact (solo + claude rooms) and the Cloudflare site
   (team server). Progress is per site.

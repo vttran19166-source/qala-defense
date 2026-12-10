@@ -21,10 +21,11 @@
 - [ ] Coin, sand, zap and wave-family projectiles, impact bursts and damage numbers in PixiJS (still on the 2D canvas)
 
 ## Phase 3: Gameplay
-- Move combat into systems (targeting, combat, waves, summoning, merging) behind the same `Game` API
-- Spatial grid for targeting if profiling shows the need
-- Type every core parameter (`noImplicitAny` on for core)
-- New characters and play styles via `defineUnit` / `EXT`
+- [x] Combat split into systems (Waves, Targeting, Combat, Summoning, Merging, Upgrades, Stats); same battles (golden test)
+- [x] Every core parameter typed (`noImplicitAny` on); unit tests per system
+- [ ] New characters and play styles via `defineUnit` / `EXT` (designs chosen with Vuong)
+- [ ] Split ui/app.js into HUD, menus, input and the frame loop
+- [ ] Spatial grid for targeting if profiling shows the need
 
 ## Phase 4: Progression online
 - D1: player accounts, profiles, saved progress, unlocked characters, statistics

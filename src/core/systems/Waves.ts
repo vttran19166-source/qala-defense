@@ -1,0 +1,71 @@
+/* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
+   Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
+import { CFG, FOE_CLASS, STONE, UNITS, cellCenter, isBoss, isStoneWave, modOf, pathPos, zoneCells } from '../data';
+import type { GameCtx } from '../context';
+
+export function createWaves(X: GameCtx) {
+  const { L, NP, Pmax, each, g, hpFor, li, rnd } = X;
+  function startWave() {
+    g.wave++;
+    g.waveT = 0;
+    each(() => { g.coins += CFG.waveCoins + g.wave; if (g.wave % 5 === 0) g.gems += 1; });
+    if (isBoss(L, g.wave)) {
+      const hp = hpFor(g.wave) * (CFG.bossMult + g.wave * 0.08) * (L.bossX || 1);
+      { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: 0, hp, max: hp, boss: true, spd: 38 * L.spd * (rock ? 0.75 : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0 }); }
+      g.bossT = (g.wave === L.waves ? CFG.finalTime : CFG.bossTime) + Pmax('boss');
+      g.spawnLeft = 0;
+      g.events.push('boss');
+    } else {
+      g.spawnLeft = CFG.perWave;
+      g.spawnT = 0;
+      if (isStoneWave(g.wave)) g.events.push('stones');
+    }
+  }
+  // doom bosses: every few seconds each player's zone gets one red-marked tile (stronger defenders are marked more often).
+  // After 3 seconds whatever stands on a marked tile is destroyed. Move it to an empty tile or sell it in time.
+  function markTile(p: number) {
+    const opts = zoneCells(p).filter(i => g.cells[i] && !g.marks.some(m => m.i === i));
+    if (!opts.length) return;
+    let tot = 0; const w = opts.map(i => { const v = 1 + UNITS[g.cells[i]!.u].tier; tot += v; return v; });
+    let r = rnd() * tot, k = 0; while (k < w.length - 1 && r > w[k]) { r -= w[k]; k++; }
+    g.marks.push({ i: opts[k], t: 4.5, d: 4.5 }); g.events.push('mark:' + p);   // 4.5 game seconds = 3 real seconds at the 1.5× base speed
+  }
+  function doomTick(dt: number) {
+    if (g.enemies.some(e => e.boss && e.hp > 0)) { g.markT -= dt; if (g.markT <= 0) { g.markT = L.doom!; for (let p = 0; p < NP; p++) markTile(p); } } else g.markT = 2.5;
+    for (const m of g.marks) {
+      m.t -= dt; if (m.t > 0) continue;
+      const c = g.cells[m.i], [x, y] = cellCenter(m.i);
+      if (c) { g.events.push('doom:' + modOf(m.i) + ':' + UNITS[c.u].id); g.cells[m.i] = null; g.fx.push({ k: 'doomblast', x, y, t: 0.8, d: 0.8 }); g.shake = Math.max(g.shake, 0.35); }
+      else { g.fx.push({ k: 'doommiss', x, y, t: 0.5, d: 0.5 }); g.events.push('dodge:' + modOf(m.i)); }
+    }
+    g.marks = g.marks.filter(m => m.t > 0);
+  }
+  // between waves: every 20th wave is followed by a 4-minute strategy break
+  function nextWave() {
+    if (g.wave % CFG.breakEvery === 0 && g.breakAt !== g.wave && g.wave < L.waves) { g.breakAt = g.wave; g.nBrk++; g.breakT = CFG.breakTime; g.picked = Array(NP).fill(false); g.ready = Array(NP).fill(false); g.events.push('break'); return; }
+    startWave();
+  }
+  function moveEnemies(dt: number) {
+    for (const e of g.enemies) {
+      if (e.dead) continue;
+      if (e.hitT > 0) e.hitT -= dt;
+      if (e.brkT! > 0) e.brkT! -= dt;
+      if (e.soakT > 0) e.soakT -= dt;
+      if (e.burnT! > 0) { e.burnT! -= dt; e.hp -= e.burnD * dt; }
+      if (e.slowT > 0) e.slowT -= dt;
+      if (e.stunT > 0) { e.stunT -= dt; continue; }
+      let s = e.spd * (1 - g.aura.slowAll) * (1 - Pmax('slow'));
+      if (e.slowT > 0) s *= e.slowF; else e.slowF = 1;
+      e.d += s * dt;
+    }
+  }
+  // a guest's copy: moves and shoots for smooth pictures, the host's snapshots decide everything else
+  function mirrorStep(dt: number) {
+    moveEnemies(dt); X.runCasts(dt); X.fireAll(dt);
+    for (const m of g.marks) { m.t -= dt; if (m.t <= 0 && !m.fired) { m.fired = true; const [x, y] = cellCenter(m.i); g.fx.push({ k: g.cells[m.i] ? 'doomblast' : 'doommiss', x, y, t: 0.8, d: 0.8 }); if (!g.cells[m.i]) g.events.push('dodge:' + modOf(m.i)); } }
+    for (const e of g.enemies) if (e.hp <= 0 && !e.dead) { e.dead = true; if (e.boss) { g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); } const [x, y] = pathPos(e.d); g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind }); }
+    for (const f of g.fx) f.t! -= dt;
+    g.fx = g.fx.filter(f => f.t! > 0);
+  }
+  return { startWave, markTile, doomTick, nextWave, moveEnemies, mirrorStep };
+}
