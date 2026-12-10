@@ -611,11 +611,20 @@ function pickResult(id) {
 }
 $('brkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled || !Shared.G) return; const pu = b.dataset.pu; const r = doAct('h', pu != null ? 0 : +b.dataset.pk, pu != null ? +pu : null); if (r === RES_PENDING) { Shared.brkRes = 'Rolling…'; Shared.brkKey = ''; } else if (r === -1) toast('Free a tile first'); });
 $('brkGo').onclick = () => { if (!Shared.G || !(Shared.G.breakT > 0)) return; doAct('y'); Shared.brkKey = ''; };
+// the BOSS banner that pops up over the board when a boss arrives
+function bossBanner() {
+  const el = $('bossIn'), G = Shared.G, fin = G.wave === G.L.waves;
+  $('bossInW').textContent = 'Wave ' + G.wave + (fin ? ' · final' : '');
+  $('bossInN').textContent = G.L.doom ? 'DOOM BOSS' : fin ? 'FINAL BOSS' : 'BOSS';
+  el.style.setProperty('--bc', G.L.doom ? '#d8402c' : fin ? '#8a5ad8' : '#ff6a3d');
+  el.style.setProperty('--boardH', $('cv').getBoundingClientRect().height + 'px');
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+}
 // a red full-screen flash for a Limit Break transformation
 function flashLB() { const el = document.createElement('div'); el.className = 'lbflash'; el.innerHTML = '<b>LIMIT BREAK</b>'; document.body.appendChild(el); setTimeout(() => el.remove(), 1500); }
 function onEvent(ev) {
   if (ev.startsWith('limitbreak:')) { const [, i] = ev.split(':'); const c = Shared.G.cells[+i]; if (c) toast('LIMIT BREAK: ' + UNITS[c.u].name + '!'); flashLB(); return; }
-  if (ev === 'boss') toast(Shared.G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time');
+  if (ev === 'boss') { toast(Shared.G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time'); bossBanner(); }
   else if (ev === 'bossdown') toast('Boss down! Gems earned');
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
   else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
