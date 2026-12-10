@@ -70,7 +70,7 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
     const okR = await store.fetch(new Request('https://art/sample-ok', { method: 'POST', body: '{}' })); if (okR.status !== 200) return okR;
     if (!env.AI) return err('Workers AI is not connected on this server', 503);
     const form = new FormData();
-    form.append('prompt', SAMPLE_STYLE + SAMPLES[id]); form.append('width', '768'); form.append('height', '768'); form.append('seed', String(k === '1' ? 1234 : 98765));
+    form.append('prompt', SAMPLE_STYLE + SAMPLES[id]); form.append('width', '768'); form.append('height', '768'); form.append('seed', String(Number(new URL(req.url).searchParams.get('s')) || (k === '1' ? 1234 : 98765)));   // ?s= tries another seed (the model sometimes refuses one)
     const ser = new Response(form);
     try {
       const out = await env.AI.run(MODEL, { multipart: { body: ser.body, contentType: ser.headers.get('content-type') } });
