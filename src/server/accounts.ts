@@ -1,0 +1,159 @@
+// Player accounts (Cloudflare Durable Object with SQLite storage, free plan).
+// One object per account name. It keeps:
+//   auth   password hash (PBKDF2-SHA256, random salt) and the time zone fixed at sign-up
+//   tokens hashed sign-in tokens (one per device, at most MAX_TOKENS)
+//   save   the player's progress (JSON text) and when it was last changed
+//   plays  today's battle count. The server decides the day, so changing the phone's clock does not help.
+import { DurableObject } from 'cloudflare:workers';
+
+export const PLAYS_PER_DAY = 5;
+const ITER = 100_000;            // PBKDF2 rounds (the most Workers allow)
+const MAX_TOKENS = 8;            // devices signed in at once
+const MAX_SAVE = 200 * 1024;     // bytes of progress JSON
+const LOCK_AFTER = 8, LOCK_MS = 15 * 60_000;   // wrong passwords before a 15-minute pause
+
+interface Auth { salt: string; hash: string; iter: number; tz: string; name: string; created: number }
+interface Tok { h: string; t: number; last: number }
+interface Save { p: string; upd: number }
+interface Plays { day: string; n: number }
+interface Fails { n: number; until: number }
+
+export interface AcctEnv { ACCOUNTS: DurableObjectNamespace<Account> }
+
+const enc = new TextEncoder();
+const hex = (b: ArrayBuffer | Uint8Array) => Array.from(b instanceof Uint8Array ? b : new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
+const unhex = (s: string) => new Uint8Array((s.match(/../g) || []).map(x => parseInt(x, 16)));
+async function pbkdf2(pass: string, salt: Uint8Array, iter: number): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, key, 256));
+}
+const sha = async (s: string) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+function same(a: string, b: string) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+
+/** Names: 3 to 16 letters (any language), digits, spaces, _ or -. Matching ignores case. */
+export function cleanName(n: unknown): string | null {
+  if (typeof n !== 'string') return null;
+  const s = n.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  return /^[\p{L}\p{N} _\-]{3,16}$/u.test(s) ? s : null;
+}
+export const nameKey = (n: string) => n.toLowerCase();
+
+function validTz(tz: unknown): string {
+  if (typeof tz !== 'string' || tz.length > 64) return 'UTC';
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: tz }); return tz; } catch { return 'UTC'; }
+}
+/** Today's date in the account's time zone, and milliseconds until its midnight. */
+export function dayInfo(tz: string, now = Date.now()) {
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const p: Record<string, string> = {}; for (const x of f.formatToParts(new Date(now))) p[x.type] = x.value;
+  const into = (+p.hour * 3600 + +p.minute * 60 + +p.second) * 1000 + (now % 1000);
+  return { day: `${p.year}-${p.month}-${p.day}`, resetIn: 86_400_000 - into };
+}
+
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const err = (msg: string, status: number) => json({ ok: false, error: msg }, status);
+
+export class Account extends DurableObject {
+  private get<T>(k: string) { return this.ctx.storage.get<T>(k); }
+  private put(k: string, v: unknown) { return this.ctx.storage.put(k, v); }
+
+  private async newToken(): Promise<string> {
+    const tok = hex(crypto.getRandomValues(new Uint8Array(24)));
+    const list = ((await this.get<Tok[]>('tokens')) || []).sort((a, b) => b.last - a.last).slice(0, MAX_TOKENS - 1);
+    list.unshift({ h: await sha(tok), t: Date.now(), last: Date.now() });
+    await this.put('tokens', list);
+    return tok;
+  }
+  private async checkToken(tok: string): Promise<boolean> {
+    if (!/^[0-9a-f]{48}$/.test(tok)) return false;
+    const h = await sha(tok), list = (await this.get<Tok[]>('tokens')) || [];
+    const t = list.find(x => same(x.h, h)); if (!t) return false;
+    if (Date.now() - t.last > 3600_000) { t.last = Date.now(); await this.put('tokens', list); }
+    return true;
+  }
+  private async plays(auth: Auth) {
+    const { day, resetIn } = dayInfo(auth.tz);
+    const p = (await this.get<Plays>('plays')) || { day, n: 0 };
+    const n = p.day === day ? p.n : 0;
+    return { day, n, left: Math.max(0, PLAYS_PER_DAY - n), max: PLAYS_PER_DAY, resetIn };
+  }
+  private async me(auth: Auth) {
+    const save = (await this.get<Save>('save')) || null;
+    return { ok: true, name: auth.name, tz: auth.tz, save, plays: await this.plays(auth) };
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url), op = url.pathname.replace(/^\/api\//, '');
+    let body: any = {};
+    if (req.method !== 'GET') { try { const t = await req.text(); if (t.length > MAX_SAVE + 4096) return err('Too much data', 413); body = t ? JSON.parse(t) : {}; } catch { return err('Bad request', 400); } }
+    const auth = await this.get<Auth>('auth');
+
+    if (op === 'register') {
+      if (auth) return err('That name is already taken', 409);
+      const name = cleanName(body.name), pass = body.pass;
+      if (!name) return err('Pick a name of 3 to 16 letters or digits', 400);
+      if (typeof pass !== 'string' || pass.length < 6 || pass.length > 128) return err('The password needs at least 6 characters', 400);
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const a: Auth = { salt: hex(salt), hash: await pbkdf2(pass, salt, ITER), iter: ITER, tz: validTz(body.tz), name, created: Date.now() };
+      await this.put('auth', a);
+      if (typeof body.p === 'string' && body.p.length <= MAX_SAVE) await this.put('save', { p: body.p, upd: Number(body.upd) || Date.now() } satisfies Save);
+      if (body.plays && typeof body.plays.n === 'number' && body.plays.day === dayInfo(a.tz).day) await this.put('plays', { day: body.plays.day, n: Math.min(PLAYS_PER_DAY, Math.max(0, body.plays.n | 0)) } satisfies Plays);
+      return json({ ...(await this.me(a)), token: await this.newToken() });
+    }
+    if (!auth) return err('No account with that name', 404);
+
+    if (op === 'login') {
+      const f = (await this.get<Fails>('fails')) || { n: 0, until: 0 };
+      if (f.until > Date.now()) return err('Too many wrong passwords. Try again in ' + Math.ceil((f.until - Date.now()) / 60_000) + ' minutes', 429);
+      const ok = typeof body.pass === 'string' && same(await pbkdf2(body.pass, unhex(auth.salt), auth.iter), auth.hash);
+      if (!ok) {
+        f.n++; if (f.n >= LOCK_AFTER) { f.n = 0; f.until = Date.now() + LOCK_MS; }
+        await this.put('fails', f);
+        return err('Wrong name or password', 401);
+      }
+      if (f.n) await this.put('fails', { n: 0, until: 0 });
+      return json({ ...(await this.me(auth)), token: await this.newToken() });
+    }
+
+    const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!(await this.checkToken(tok))) return err('Please sign in again', 401);
+
+    if (op === 'me' && req.method === 'GET') return json(await this.me(auth));
+    if (op === 'save' && req.method === 'PUT') {
+      if (typeof body.p !== 'string' || body.p.length > MAX_SAVE) return err('Bad save', 400);
+      const upd = Number(body.upd) || 0, cur = await this.get<Save>('save');
+      // an older copy (a second device that was offline) never overwrites newer progress
+      if (cur && cur.upd > upd && !body.force) return json({ ok: false, stale: true, save: cur }, 409);
+      await this.put('save', { p: body.p, upd } satisfies Save);
+      return json({ ok: true, upd });
+    }
+    if (op === 'play' && req.method === 'POST') {
+      const p = await this.plays(auth);
+      if (p.left <= 0) return json({ ok: false, error: 'No battles left today', plays: p }, 429);
+      await this.put('plays', { day: p.day, n: p.n + 1 } satisfies Plays);
+      return json({ ok: true, plays: { ...p, n: p.n + 1, left: p.left - 1 } });
+    }
+    if (op === 'logout' && req.method === 'POST') {
+      const h = await sha(tok), list = ((await this.get<Tok[]>('tokens')) || []).filter(x => !same(x.h, h));
+      await this.put('tokens', list);
+      return json({ ok: true });
+    }
+    return err('Not found', 404);
+  }
+}
+
+/** Routes /api/* to the right account. The account name travels in the body (sign-up, sign-in) or the x-qala-acct header. */
+export async function handleApi(req: Request, env: AcctEnv): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204 });
+  let raw: string | null = req.headers.get('x-qala-acct');
+  let fwd = req;
+  if (!raw && req.method === 'POST') {
+    const t = await req.text();
+    try { raw = JSON.parse(t).name; } catch { return err('Bad request', 400); }
+    fwd = new Request(req.url, { method: req.method, headers: req.headers, body: t });
+  } else if (raw) { try { raw = decodeURIComponent(raw); } catch { raw = null; } }
+  const name = cleanName(raw);
+  if (!name) return err('Pick a name of 3 to 16 letters or digits', 400);
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('acct:' + nameKey(name)));
+  return stub.fetch(fwd);
+}

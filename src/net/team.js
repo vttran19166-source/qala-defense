@@ -1,5 +1,6 @@
 import { LEVELS, RECIPES, UIDX, UNITS, isBoss, makeGame, modOf, setLayout } from '../core/game';
 import { NETSRV } from './netroom';
+import { ACCT } from './account';
 import { Shared } from '../state/shared';
 import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show } from '../ui/app.js';
 import { $, srand, toast } from '../ui/dom.js';
@@ -12,13 +13,29 @@ const PLAYS = {
   max: 5, day: '', n: 0, doc: null,
   today() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
   load() { try { const s = JSON.parse(localStorage.getItem('qala.plays') || '{}'); this.day = s.day || ''; this.n = s.n || 0; } catch (e) {} },
-  left() { return this.day === this.today() ? Math.max(0, this.max - this.n) : this.max; },
+  left() {
+    // signed in on the game's server: the account's count is the one that matters, on every device
+    const s = ACCT.signedIn() ? ACCT.playsLeft() : null; if (s != null) return Math.min(s, this.localLeft());
+    return this.localLeft();
+  },
+  localLeft() { return this.day === this.today() ? Math.max(0, this.max - this.n) : this.max; },
   use() {
     const t = this.today(); if (this.day !== t) { this.day = t; this.n = 0; }
     this.n++;
     try { localStorage.setItem('qala.plays', JSON.stringify({ day: this.day, n: this.n })); } catch (e) {}
     if (this.doc) this.doc.set({ day: this.day, n: this.n }).catch(() => {});
+    if (ACCT.signedIn() && ACCT.plays) {
+      const p = ACCT.plays; if (ACCT.resetIn() <= 0) { p.left = p.max; p.n = 0; p.resetIn = 86400000; ACCT.playsAt = Date.now(); }
+      p.left = Math.max(0, p.left - 1); p.n++;
+      ACCT.play().then(r => { if (!r.ok && r.error) this.denied(); }).catch(e => console.warn('Battle count not sent', e));
+    }
     renderPlays();
+  },
+  // the server says today's battles were already used (on another device): end a solo battle that just started
+  denied() {
+    renderPlays();
+    const G = Shared.G;
+    if (G && !G.team && !G.over && G.wave <= 2) { Shared.paused = true; G.over = true; G.reason = 'No battles left today'; toast('No battles left today on your account. New battles in ' + untilReset()); menu(); }
   },
   async link() {
     try {
@@ -32,7 +49,7 @@ const PLAYS = {
   }
 };
 PLAYS.load(); PLAYS.link();
-function untilReset() { const d = new Date(), m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d; const h = Math.floor(m / 3600000), mm = Math.floor(m % 3600000 / 60000); return h + 'h ' + mm + 'm'; }
+function untilReset() { const d = new Date(), m = ACCT.signedIn() && ACCT.plays ? ACCT.resetIn() : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d; const h = Math.floor(m / 3600000), mm = Math.floor(m % 3600000 / 60000); return h + 'h ' + mm + 'm'; }
 function renderPlays() {
   const el = $('plays'); if (!el) return;
   const n = PLAYS.left();

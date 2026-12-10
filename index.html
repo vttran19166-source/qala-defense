@@ -287,7 +287,9 @@ details li{margin:4px 0}
   <canvas id="hero" width="400" height="120" aria-hidden="true"></canvas>
   <p>The fruit and vegetable raiders are marching on the fort. Recruit defenders, merge three of a kind, build Mythics, and hold every gate.</p>
   <button class="big arm" id="openArm">Armory · upgrades <span class="star" id="mStars">0</span></button>
+  <button class="big" id="resumeB" hidden>Continue battle</button>
   <button class="big team" id="openTeam">Team play · up to 3</button>
+  <button class="big alt" id="openAcct" hidden>Account</button>
   <button class="big alt sfxb" id="sfxM">Sound effects: Off</button>
   <button class="big alt sfxb" id="gfxM">Graphics: HD</button>
   <p class="plays" id="plays"></p>
@@ -323,6 +325,13 @@ details li{margin:4px 0}
 
 <style>
 #armory .card{width:min(520px,100%)}
+#openAcct.acnew{background:#2f7d4f;color:#fff}
+#openAcct .acok{font-size:.75em;opacity:.8;margin-left:.3em}
+#openAcct .acok::before{content:"✓ "}
+#acMsg.bad{color:#ffb4a8}
+#acMsg:empty{display:none}
+#resumeB small{opacity:.8;margin-left:.3em}
+#acct label input{width:100%}
 .ahead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .ahead .star{font:800 20px Rubik,sans-serif;white-space:nowrap}
 .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0}
@@ -401,6 +410,26 @@ details li{margin:4px 0}
   <p class="tmmsg" id="tmMsg"></p>
   <div class="trec" id="tmRec"></div>
   <p class="tmnote">Team play works on claude.ai for signed-in players. Invite each friend to this game by name from the Share menu: the public link lets them play alone, but not join a team. Everyone needs the game open at the same time. The host's screen runs the battle, so the host should keep the game open.</p>
+</div></div>
+
+<div class="ov" id="acct"><div class="card tmc">
+  <button class="xb" id="acX" aria-label="Close">✕</button>
+  <h2>Account</h2>
+  <div id="acOut">
+    <p>Create an account to keep your progress on the game's server. It stays safe if you clear your browser, and you can carry on from any phone or computer. Today's battles count on the account too, on every device.</p>
+    <label class="tml">Name <input id="acName" maxlength="16" autocomplete="username" placeholder="3 to 16 letters"></label>
+    <label class="tml">Password <input id="acPass" type="password" maxlength="128" autocomplete="current-password" placeholder="At least 6 characters"></label>
+    <button class="big" id="acNew">Create account</button>
+    <button class="big alt" id="acIn">Sign in</button>
+    <p class="tmnote">Creating an account takes the progress on this device with it. Signing in on another device loads the account's progress there. There is no email reset yet, so write your password down somewhere safe.</p>
+  </div>
+  <div id="acOn" hidden>
+    <p>Signed in as <b id="acWho"></b></p>
+    <p id="acSaved"></p>
+    <p class="tmnote">Your name is also your name in team play.</p>
+    <button class="big alt" id="acOutB">Sign out on this device</button>
+  </div>
+  <p class="tmmsg" id="acMsg"></p>
 </div></div>
 
 <div class="ov" id="armory"><div class="card">

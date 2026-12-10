@@ -1,12 +1,15 @@
 // Qal'a Defense server (Cloudflare Worker + Durable Objects).
 // - Serves the game from ./public (static assets).
+// - /api/*  player accounts and cloud saves (see accounts.ts).
 // - /ws?room=<name>  opens a WebSocket to one room. Each room is a Durable Object.
 // The server is a relay: it tracks who is in a room and what they share about
 // themselves (presence), and passes game events between them. The host's browser
 // still runs the battle, exactly like before.
 import { DurableObject } from 'cloudflare:workers';
+import { Account, handleApi } from './accounts';
+export { Account };
 
-export interface Env { ROOMS: DurableObjectNamespace<Room>; ASSETS: Fetcher }
+export interface Env { ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ASSETS: Fetcher }
 interface PeerInfo { peer: string; p: Record<string, unknown>; t: number }
 
 const MAX_MSG = 16 * 1024;        // bytes per incoming message
@@ -24,6 +27,7 @@ export default {
       return stub.fetch(req);
     }
     if (url.pathname === '/health') return new Response('ok');
+    if (url.pathname.startsWith('/api/')) return handleApi(req, env);
     return env.ASSETS.fetch(req);
   }
 };

@@ -24,6 +24,9 @@ src/ui/                    app.js (screens, input, HUD, frame loop), effects.js 
 src/net/                   netroom.ts (WebSocket rooms), team.js (team battles: host runs, guests mirror)
 src/debug/                 error monitor, performance overlay (?perf)
 src/server/worker.ts       Cloudflare Worker: serves dist/, /health, /ws team rooms (Durable Object per room)
+src/server/accounts.ts     /api/* accounts: one Account Durable Object per name (password hash, sign-in tokens,
+                           saved progress, today's battle count in the account's time zone)
+src/net/account.ts         client side of the accounts (sign-in kept on the device, calls /api/*)
 tests/unit                 Vitest: rules, golden balance test, animation, pool, atlas packer
 tests/e2e                  Playwright: battle, timestep, HD, animations, every screen, perf overlay, 3-player team
 ```
@@ -53,13 +56,19 @@ tests/e2e                  Playwright: battle, timestep, HD, animations, every s
 5. **PixiJS loaded on demand** and only the used classes, so the Classic view starts quickly.
 6. **Strictness.** `strict` and `noImplicitAny` are on for all TypeScript. The drawing/UI modules are still
    JavaScript (not type-checked) until they are converted.
-7. **Cloudflare free plan.** Workers + static assets + SQLite Durable Objects. D1 (saves) and R2 (art)
-   come in later phases; nothing paid.
+7. **Cloudflare free plan.** Workers + static assets + SQLite Durable Objects. Accounts and saves use a
+   Durable Object per account instead of D1: no database to create by hand, and each player's data is
+   isolated and consistent. R2 (art) comes later; nothing paid.
+10. **Battle resume.** A solo battle is copied to the device every 3 s (and when the page hides), without
+   functions and short-lived effects, and rebuilt with makeGame + the copied fields. Team battles are not kept.
 
 ## Known risks
-- **Client-side progress can be edited** (localStorage). Fixed in Phase 4 with D1 and server-checked rewards.
+- **Progress is still computed in the browser.** The server keeps it and counts daily battles, so the 5-a-day
+  limit can't be cheated, but a player who knows how could still upload edited stars or gems. Next: the server
+  checks battle results and gives rewards (orbs, red orbs) itself.
+- **No password reset** yet (no email). Lost password = new account.
 - **ui/app.js is still large** (screens, HUD, input, loop in one file). Next split: HUD, menus, input, loop.
 - **Art pipeline**: real illustrated sprites are the biggest visual gap; the manifest is ready, the images are not.
 - **Two copies of the game**: the claude.ai artifact (solo + claude rooms) and the Cloudflare site
-  (team server). Progress is per site.
+  (team server + accounts). Progress is per site: the claude.ai save does not move to the Cloudflare site.
 - **Mobile GPUs**: HD mode is tested in headless Chrome only; real-device profiling is part of Phase 5.

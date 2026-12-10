@@ -4,6 +4,7 @@ import { $, cv, ctx, rr, srand, toast } from './dom.js';
 import { CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
+import { ACCT } from '../net/account';
 import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
@@ -29,8 +30,16 @@ function save() { prog.upd = Date.now(); try { localStorage.setItem(KEY, JSON.st
 // cloud save: every signed-in player's progress lives in their own private folder, so it follows them to any device
 const CLOUD = {
   doc: null, ready: false, dirty: false, busy: false, tm: 0, tries: 0,
+  srv: false, lastLink: 0,
   async link() {
+    this.lastLink = Date.now();
     try {
+      // the game's own server: progress lives in the player's account (see net/account.ts)
+      if (ACCT.signedIn() && await ACCT.available()) {
+        const me = await ACCT.me();
+        if (!me) { this.srv = false; this.ready = false; acctUI(); if (!ACCT.signedIn()) toast('Please sign in again to keep saving online'); return; }
+        this.fromServer(me, false); return;
+      }
       if (!window.claude || !window.claude.use) return;
       const user = await window.claude.use('user'), db = await window.claude.use('db'); if (!user || !db) return;
       const id = await user.id(); if (!id) return;
@@ -40,9 +49,8 @@ const CLOUD = {
       if (snap && snap.exists) {
         const d = snap.data(), c = d && d.p ? JSON.parse(d.p) : null; cloudUpd = (c && c.upd) || 0;
         if (c && c.unlocked && cloudUpd > loadUpd) {   // the cloud has newer progress than this device had when it opened
-          prog = normProg(c); try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {}
+          adoptProg(c);
           this.doc = doc; this.ready = true; this.dirty = false;
-          if ($('menu').classList.contains('on')) menu(); else if ($('armory').classList.contains('on')) renderArmory();
           return;
         }
       } else if (!snap || (snap.metadata && snap.metadata.fromCache)) { if (++this.tries < 3) setTimeout(() => this.link(), 20000); return; }
@@ -50,15 +58,95 @@ const CLOUD = {
       if (this.dirty || (prog.upd || 0) > cloudUpd) this.push();
     } catch (e) { if (++this.tries < 3) setTimeout(() => this.link(), 20000); }
   },
+  /** after signing in or opening the game: take the account's progress when it is newer (or when asked to) */
+  fromServer(me, preferServer) {
+    const s = me.save; let c = null;
+    try { c = s && s.p ? JSON.parse(s.p) : null; } catch (e) { console.warn('Bad cloud save', e); }
+    this.srv = true; this.doc = null; this.ready = true;
+    if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) adoptProg(c);
+    else if (!c || (prog.upd || 0) > (s.upd || 0) || this.dirty) this.push();
+    renderPlays(); acctUI();
+  },
   push() { if (!this.ready) { this.dirty = true; return; } clearTimeout(this.tm); this.tm = setTimeout(() => this.write(), 1500); },
   async write() {
     if (this.busy) { this.push(); return; }
     this.busy = true; this.dirty = false;
-    try { await this.doc.set({ p: JSON.stringify(prog), upd: prog.upd || 0 }); } catch (e) { this.dirty = true; }
+    try {
+      if (this.srv) {
+        if (!ACCT.signedIn()) { this.srv = false; this.ready = false; }
+        else {
+          const r = await ACCT.save(JSON.stringify(prog), prog.upd || 0);
+          if (r.stale) { const c = JSON.parse(r.stale.p); if (c && c.unlocked) { adoptProg(c); toast('Loaded newer progress saved from your other device'); } }
+          else if (!r.ok) throw new Error('save refused');
+          acctUI();
+        }
+      } else if (this.doc) await this.doc.set({ p: JSON.stringify(prog), upd: prog.upd || 0 });
+    } catch (e) { console.warn('Cloud save failed, will retry', e); this.dirty = true; clearTimeout(this.tm); this.tm = setTimeout(() => this.write(), 15000); }
     this.busy = false;
   }
 };
+function adoptProg(c) {
+  prog = normProg(c); try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {}
+  if ($('menu').classList.contains('on')) menu(); else if ($('armory').classList.contains('on')) renderArmory();
+}
 CLOUD.link();
+// coming back to the game: pick up progress saved on another device, and today's battles
+document.addEventListener('visibilitychange', () => { if (!document.hidden && CLOUD.srv && Date.now() - CLOUD.lastLink > 30000 && !(Shared.G && !Shared.G.over && !$('menu').classList.contains('on'))) CLOUD.link(); });
+
+/* ---------- account (only on the game's own server) ---------- */
+function acctUI() {
+  const b = $('openAcct'); if (!b) return;
+  ACCT.available().then(on => {
+    b.hidden = !on; if (!on) return;
+    const inn = ACCT.signedIn();
+    b.innerHTML = inn ? 'Account · ' + esc(ACCT.name()) + ' <span class="acok">saved online</span>' : 'Save online · create account';
+    b.classList.toggle('alt', inn); b.classList.toggle('acnew', !inn);
+    $('acOut').hidden = inn; $('acOn').hidden = !inn;
+    if (inn) {
+      $('acWho').textContent = ACCT.name();
+      $('acSaved').textContent = ACCT.lastSaved ? 'Last saved online at ' + new Date(ACCT.lastSaved).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' : 'Your progress is kept on the server.';
+      const t = $('tmName'); if (t) { t.value = ACCT.name(); t.readOnly = true; }
+    } else { const t = $('tmName'); if (t) t.readOnly = false; }
+  });
+}
+function acMsg(t, bad) { const m = $('acMsg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
+function acBusy(v) { for (const id of ['acNew', 'acIn', 'acOutB']) $(id).disabled = v; }
+function localPlays() { const d = new Date(), pad = n => String(n).padStart(2, '0'); return { day: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), n: PLAYS.max - PLAYS.left() }; }
+$('openAcct').onclick = () => { acMsg(''); acctUI(); show('acct'); };
+$('acX').onclick = () => menu();
+$('acNew').onclick = async () => {
+  const name = $('acName').value, pass = $('acPass').value;
+  if (pass.length < 6) return acMsg('The password needs at least 6 characters.', 1);
+  acBusy(true); acMsg('Creating your account…');
+  try {
+    if (!prog.upd) prog.upd = Date.now();
+    const r = await ACCT.register(name, pass, JSON.stringify(prog), prog.upd, localPlays());
+    if (!r.ok) return acMsg(r.error || 'Could not create the account.', 1);
+    $('acPass').value = ''; CLOUD.fromServer(r, false); ACCT.lastSaved = Date.now();
+    acMsg('Account created. Your progress is now saved online.'); acctUI();
+  } catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
+  finally { acBusy(false); }
+};
+$('acIn').onclick = async () => {
+  const name = $('acName').value, pass = $('acPass').value;
+  acBusy(true); acMsg('Signing in…');
+  try {
+    const r = await ACCT.login(name, pass);
+    if (!r.ok) return acMsg(r.error || 'Could not sign in.', 1);
+    $('acPass').value = '';
+    CLOUD.fromServer(r, !!(r.save && r.save.p));
+    acMsg(r.save && r.save.p ? 'Signed in. Your account\'s progress is loaded on this device.' : 'Signed in. This device\'s progress is now saved to your account.'); acctUI();
+  } catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
+  finally { acBusy(false); }
+};
+$('acOutB').onclick = async () => {
+  acBusy(true);
+  try { if (CLOUD.dirty || CLOUD.tm) { clearTimeout(CLOUD.tm); await CLOUD.write(); } await ACCT.logout(); }
+  finally { acBusy(false); }
+  CLOUD.srv = false; CLOUD.ready = false;
+  acMsg('Signed out. Your progress stays in your account; this device keeps a copy too.'); acctUI(); renderPlays();
+};
+acctUI();
 if (isNew) setTimeout(() => { if (prog.giftM && isNew) toast('Welcome! Your free Mythic: ' + UNITS[UIDX(prog.giftM)].name); }, 1200);
 
 // fort tree: row k unlocks after clearing ROWGATE[k]; each node also needs the one above it
@@ -163,7 +251,7 @@ function renderTeamRec() {
   const rows = LEVELS.map((L, i) => { const r = prog.trec[i]; return r ? `<div><b>${esc(L.name)}</b> · ${r.won ? 'Cleared!' : 'Wave ' + r.w} · ${esc(r.names.join(', '))} · ${esc(r.d)}</div>` : ''; }).join('');
   $('tmRec').innerHTML = '<h3>Team records</h3>' + (rows || '<div>No team battles yet. Your best team result on each level shows here.</div>');
 }
-function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team']) $(o).classList.toggle('on', o === id); }
+function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team', 'acct']) $(o).classList.toggle('on', o === id); }
 
 /* ---------- menu ---------- */
 function menu() {
@@ -173,7 +261,9 @@ function menu() {
     const st = b === 'W' ? 'Cleared' : b ? 'Best wave ' + b : lock ? 'Locked' : 'New';
     return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><small>${L.waves} waves · max ${L.cap} on road<br>Raiders: ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
   }).join('');
-  $('mStars').textContent = prog.stars; renderPlays();
+  $('mStars').textContent = prog.stars; renderPlays(); acctUI();
+  const sb = savedBattle(), rb = $('resumeB');
+  rb.hidden = !sb; if (sb) rb.innerHTML = 'Continue battle · ' + esc(LEVELS[sb.li].name) + ' <small>wave ' + sb.w + '</small>';
   if (TEAMN !== 1) { setLayout(1); fit(); } document.body.classList.remove('teamplay'); if ($('teamBar')) $('teamBar').hidden = true;
   closeSheets(); show('menu');
 }
@@ -293,17 +383,49 @@ const SKY = [null,
   ,`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#0c0204'/><stop offset='.4' stop-color='#4a0a12'/><stop offset='.62' stop-color='#9a1a1a'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><path d='M40 0 L60 90 L45 150 L70 230' stroke='#ffd0c0' stroke-width='3' fill='none' opacity='.55'/><path d='M330 0 L310 70 L335 120' stroke='#ffd0c0' stroke-width='2' fill='none' opacity='.45'/><path d='M60 400 V300 H80 V285 H95 V300 H115 V285 H130 V300 H150 V250 H170 V235 H185 V250 H215 V235 H230 V250 H250 V300 H270 V285 H285 V300 H305 V285 H320 V300 H340 V400Z' fill='#160406'/><path d='M0 420 L400 410 V700 H0Z' fill='#260808'/></svg>`
 ];
 function setTheme(li) { if (typeof HD !== 'undefined' && HD.ready) HD.level(); Shared.THEME = li; Shared.FTH = LEVELS[li] ? LEVELS[li].ft : 0; Shared.DOOM = LEVELS[li] && LEVELS[li].doom ? 1 : 0; const st = $('stage'); st.style.backgroundImage = SKY[li] ? 'url("data:image/svg+xml,' + encodeURIComponent(SKY[li]) + '")' : ''; Shared.boardCv = null; }
+/* ---------- battle resume: a solo battle is kept on this device, so a reload or a closed tab can carry on ---------- */
+const BKEY = 'qala.battle.v1';
+// computed or per-player fields that makeGame rebuilds (the coins, gems... accessors read g.pl), plus short-lived effects
+const BSKIP = new Set(['L', 'casts', 'fx', 'events', 'src', 'coins', 'gems', 'cost', 'up', 'boostT', 'boostCd', 'boostDur', 'luck', 'rl']);
+function saveBattle() {
+  const G = Shared.G; if (!G || G.team || G.mirror) return;
+  if (G.over) return clearBattle();
+  try {
+    const o = {}; for (const k of Object.keys(G)) { const v = G[k]; if (typeof v === 'function' || BSKIP.has(k)) continue; o[k] = v; }
+    localStorage.setItem(BKEY, JSON.stringify({ v: 1, li: G.li, at: Date.now(), w: G.wave, s: o }));
+  } catch (e) { console.warn('Could not keep the battle', e); }
+}
+function clearBattle() { try { localStorage.removeItem(BKEY); } catch (e) {} }
+function savedBattle() {
+  try { const b = JSON.parse(localStorage.getItem(BKEY) || 'null'); if (b && b.v === 1 && LEVELS[b.li] && b.s && Date.now() - b.at < 36 * 3600e3) return b; } catch (e) {}
+  return null;
+}
+function resumeBattle() {
+  const b = savedBattle(); if (!b) return menu();
+  if (TEAMN !== 1) { setLayout(1); fit(); }
+  setTheme(b.li);
+  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own });
+  Object.assign(G, b.s); G.casts = []; G.fx = []; G.events = []; G.src = null;
+  Shared.G = G; Shared.sel = -1; Shared.paused = true;
+  document.body.classList.remove('teamplay'); renderTeamBar();
+  $('hLv').textContent = (b.li + 1) + '. ' + G.L.name;
+  closeSheets(); show('pause'); toast('Battle restored at wave ' + G.wave);
+}
+setInterval(saveBattle, 3000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveBattle(); });
+window.addEventListener('pagehide', saveBattle);
+$('resumeB').onclick = resumeBattle;
 function start(i) {
   if (PLAYS.left() <= 0) { toast('No battles left today. New battles in ' + untilReset()); return; }
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(i);
   Shared.G = makeGame(i, null, { lv: prog.lv, pk: prog.pk, own: prog.own }); Shared.sel = -1; Shared.paused = false; show(null);
-  PLAYS.use(); document.body.classList.remove('teamplay'); renderTeamBar();
+  clearBattle(); PLAYS.use(); document.body.classList.remove('teamplay'); renderTeamBar(); saveBattle();
   $('hLv').textContent = (i + 1) + '. ' + Shared.G.L.name;
   closeSheets(); toast('Wave 1 is coming');
 }
 function finish() {
-  Shared.paused = true; closeSheets();
+  Shared.paused = true; closeSheets(); clearBattle();
   $('brk').classList.remove('on');
   if (Shared.G.team) { setTimeout(() => NET.leave(), 1500); }
   const i = Shared.G.li;
@@ -338,7 +460,7 @@ $('eRetry').onclick = () => start(Shared.G.li);
 $('eMenu').onclick = menu;
 $('bPause').onclick = () => { if (!Shared.G || Shared.G.over) return; if (Shared.G.team) return toast('Team battles cannot be paused'); Shared.paused = true; show('pause'); };
 $('pGo').onclick = () => { Shared.paused = false; show(null); last = performance.now(); };
-$('pQuit').onclick = menu;
+$('pQuit').onclick = () => { clearBattle(); menu(); };
 $('sfxP').onclick = () => SFX.set(!SFX.on); $('sfxM').onclick = () => SFX.set(!SFX.on);
 $('gfxP').onclick = $('gfxM').onclick = () => { if (HD.failed) return toast('HD graphics are not supported on this device'); HD.setOn(!HD.want); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && Shared.G && !Shared.G.team && !Shared.G.over && !Shared.paused) { Shared.paused = true; show('pause'); } });

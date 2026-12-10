@@ -28,8 +28,12 @@
 - [ ] Spatial grid for targeting if profiling shows the need
 
 ## Phase 4: Progression online
-- D1: player accounts, profiles, saved progress, unlocked characters, statistics
-- Server-checked rewards (battle results, orbs, daily battles) so progress can't be edited
+- [x] Player accounts and saved progress on the server (Account Durable Object), any device
+- [x] Daily battles counted by the server
+- [x] Solo battles survive a reload (kept on the device)
+- [ ] Server-checked rewards (battle results, orbs, red orbs) so progress can't be edited
+- [ ] Account levels (needed for Red Sands), profiles, statistics
+- [ ] Password reset or recovery code
 - Leaderboard groundwork
 
 ## Phase 5: Polish
