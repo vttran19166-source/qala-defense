@@ -194,7 +194,18 @@ const ROWGATE = [-1, 0, 1, 2];               // fort tree row 2 opens after Oasi
 const BUYGATE = [-1, -1, -1, 0, 0, 1];        // Rares any time, Epics and Legendaries after Oasis Gate, most grand Mythics after Dune Road
 const L1_MYTH = ['astro', 'chef'];            // these two grand Mythics open after Oasis Gate too
 const gateOf = u => { const rc = RECIPES.find(r => r.m === u.id); return rc && (rc.easy || rc.grow) ? EASYGATE : L1_MYTH.includes(u.id) ? 0 : BUYGATE[u.tier]; };
-const EASYGATE = 0;   // easy Mythics and the Ink open after Oasis Gate
+const EASYGATE = 0;   // easy Mythics open after Oasis Gate
+// Stronger Mythics open later: clear the map, or reach the account level, whichever comes first.
+// [map index to clear, account level]. Not listed: the normal gate above.
+const MYTH_GATE = {
+  blaze: [1, 8], colossus: [1, 8], sunarch: [1, 8], sat: [1, 8], keeper: [1, 8], sundragon: [1, 8],   // after Dune Road or level 8
+  falcon: [2, 15], stormdrg: [2, 15], wanderer: [2, 15], ink1: [2, 15],                                // after Rock Canyon or level 15
+  breaker: [3, 25], jewel: [3, 25],                                                                     // after Storm Plains or level 25: the strongest
+};
+const acctLv = () => levelInfo(prog.xp).lv;
+// open: the map is cleared or the account level reached. Locked text names both ways in.
+const gateOpen = u => { const m = MYTH_GATE[u.id]; return m ? cleared(m[0]) || acctLv() >= m[1] : cleared(gateOf(u)); };
+const gateName = u => { const m = MYTH_GATE[u.id]; return m ? LEVELS[m[0]].name + ' or Lv ' + m[1] : LEVELS[gateOf(u)].name; };
 // Mythics are bought with gems, not stars. Choose wisely: one bought Mythic can be refunded every 3 days.
 const GPRICE = { roc: 30, clock: 30, spirit: 30, tortoise: 30, ink1: 45, keeper: 60, astro: 60, colossus: 60, sundragon: 60, sat: 60, chef: 60, storm: 30, sunarch: 60, jewel: 60, wanderer: 60, breaker: 60 };
 UNITS.forEach(u => { if (u.orbs && !GPRICE[u.id]) GPRICE[u.id] = u.orbs; });   // orb prices of characters added with defineUnit
@@ -325,7 +336,7 @@ function renderArmory() {
   if (tab === 'u') {
     const sections = FAMILIES.map(f => ({ h: `<h3 class="tierh fam-${f.k}"><i class="famdot"></i>${f.name} family${famRole(f)}</h3>`, ids: f.ids }))
       .concat([{ h: `<h3 class="tierh myh">Easy Mythics</h3><p class="myp">No Legendary needed. Supports: stronger than Legendaries, and each buffs the whole team or weakens the raiders.</p>`, ids: RECIPES.filter(r => r.easy).map(r => r.m) },
-        { h: `<h3 class="tierh myh">Grand Mythics</h3><p class="myp">Need a Legendary. Every recipe mixes three different families. Star Astronomer and Grand Chef open after Oasis Gate.</p>`, ids: RECIPES.filter(r => !r.easy && !r.grow && r.m !== 'keeper').map(r => r.m) },
+        { h: `<h3 class="tierh myh">Grand Mythics</h3><p class="myp">Need a Legendary. Every recipe mixes three different families. Star Astronomer and Grand Chef open after Oasis Gate; stronger ones open after later maps or a higher account level, whichever comes first.</p>`, ids: RECIPES.filter(r => !r.easy && !r.grow && r.m !== 'keeper').map(r => r.m) },
         { h: `<h3 class="tierh myh">Special Mythics</h3><p class="myp">Their own rules: the living ink grows when you merge it, the Sword Keeper draws random swords.</p>`, ids: ['ink1', 'keeper'] },
         { h: `<h3 class="tierh myh">Team Mythic</h3><p class="myp">Only in 3-player team battles: when the three players hold the Sun, Crystal and Storm Dragon (one each), all three tap Triple Bond and the dragons fuse.</p>`, ids: ['tridragon'] }]);
     // compact tile: picture, name, level and one small button; tapping it opens the full details
@@ -335,7 +346,7 @@ function renderArmory() {
       if (u.team) btn = '<button class="gate" disabled>Team only</button>';
       else if (!has) {
         const g = gateOf(u), pv = prevInFam(u);
-        btn = !cleared(g) ? `<button class="gate" disabled title="Clear ${LEVELS[g].name} to unlock">${LEVELS[g].name}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>${GPRICE[u.id]} ●</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>${PRICE[u.id]} ★</button>`;
+        btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateName(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>${GPRICE[u.id]} ●</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>${PRICE[u.id]} ★</button>`;
       } else btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : '▲ ' + cost + ' ★'}</button>`;
       return `<div class="ut ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}" title="${u.name}">${hasLB(u.grow ? 'ink3' : u.id) ? '<span class="lbb" title="Has a Limit Break form">LB</span>' : ''}${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><b class="${/^\S{10,}$/.test(u.name) ? 'ln' : ''}">${u.name}</b><small>${has ? 'Lv ' + lv : T.name}</small>${btn}</div>`; };
 $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
@@ -365,7 +376,7 @@ function unitBtns(u, i) {
   if (u.team) return '<button class="gate" disabled>Team only: made by a Triple Bond of three dragons</button>';
   if (!has) {
     const g = gateOf(u), pv = prevInFam(u);
-    return !cleared(g) ? `<button class="gate" disabled>Clear ${LEVELS[g].name} to unlock</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars${prog.stars < PRICE[u.id] ? ' (you have ' + prog.stars + ')' : ''}</button>`;
+    return !gateOpen(u) ? `<button class="gate" disabled>${MYTH_GATE[u.id] ? 'Clear ' + LEVELS[MYTH_GATE[u.id][0]].name + ' or reach account level ' + MYTH_GATE[u.id][1] : 'Clear ' + LEVELS[g].name + ' to unlock'}</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars${prog.stars < PRICE[u.id] ? ' (you have ' + prog.stars + ')' : ''}</button>`;
   }
   let b = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'Max level' : 'Level up to ' + (lv + 1) + ' · ' + cost + ' stars'}</button>`;
   if (isGemBuy(u) && !STARTER.includes(u.id) && prog.giftM !== u.id) { const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id], wait = refundLeft(); b += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + back + (gem ? ' orbs' : ' stars') + ' back'}</button>`; }
@@ -462,7 +473,7 @@ function armAct(e) {
     if (!confirmRefund(u, back)) return; prog.own = prog.own.filter(x => x !== u.id); delete prog.paid[u.id]; if (gem) prog.gems += back; else prog.stars += back; prog.refundAt = Date.now(); save(); renderArmory(); toast(u.name + ' refunded · +' + back + (gem ? ' orbs' : ' stars')); return; }
   const bb = e.target.closest('button[data-buy]');
   if (bb) { const u = UNITS[+bb.dataset.buy], rc = recOf(u.id), gem = isGemBuy(u), price = gem ? GPRICE[u.id] : PRICE[u.id];
-    if (!owned(u.id) && cleared(gateOf(u)) && !(prevInFam(u) && !owned(prevInFam(u))) && (gem ? prog.gems : prog.stars) >= price) { if (gem) { prog.gems -= price; prog.paid[u.id] = price; } else prog.stars -= price; prog.own.push(u.id); save(); renderArmory(); } return; }
+    if (!owned(u.id) && gateOpen(u) && !(prevInFam(u) && !owned(prevInFam(u))) && (gem ? prog.gems : prog.stars) >= price) { if (gem) { prog.gems -= price; prog.paid[u.id] = price; } else prog.stars -= price; prog.own.push(u.id); save(); renderArmory(); } return; }
   const b = e.target.closest('button[data-up]'); if (!b) return;
   const u = UNITS[+b.dataset.up], lv = ulvl(u), cost = upCostStars(u, lv);
   if (!owned(u.id) || lv >= 10 || prog.stars < cost) return;
