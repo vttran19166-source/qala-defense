@@ -70,6 +70,11 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
   astro: 'Now in the middle of its attack: the owl spreads its wings wide and flings a glowing golden star to the right, a burst of little stars shooting out, its cap still covering the top of its face.',
   colossus: 'Now in the middle of its attack: both giant iron fists raised and slammed down onto the ground in front of it, cracked ground and a ring of dust, steam blasting from its chimneys.',
 };
+// wind-up poses (before the hit), made from the same picture the game uses for that character
+export const SAMPLE_WINDUP: Record<string, string> = {
+  colossus: 'Now winding up for its attack: both giant iron fists raised high above its helmet head, ready to slam them down, one heavy foot lifted off the ground, steam puffing from its chimneys.',
+  astro: 'Now winding up for its attack: still sitting on its wooden stool next to the brass telescope, both wings raised high, a glowing golden star gathering above its wings.',
+};
 // the same picture with the weapon taken out: the game cuts the weapon out of the main picture by comparing the two,
 // so the weapon that swings is exactly the one in the main picture
 export const SAMPLE_NOWEAP: Record<string, string> = {
@@ -100,7 +105,7 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
   const m = /^img\/([a-z0-9_]{2,24})\/(\d{1,16})$/.exec(path);
   if (m && req.method === 'GET') return store.fetch(new Request('https://art/img/' + m[1] + '/' + m[2]));
   if (path === 'status' && req.method === 'GET') return json({ ok: true, ai: !!env.AI, model: MODEL, samples: await (await store.fetch(new Request('https://art/sample-info'))).json() });
-  const sm = /^sample\/([a-z0-9]{2,16})\/([12]|atk|noweap|s1|satk|snoweap)$/.exec(path);
+  const sm = /^sample\/([a-z0-9]{2,16})\/([12]|atk|noweap|s1|satk|snoweap|wup|swup)$/.exec(path);
   if (sm && req.method === 'GET') {
     const id = sm[1], k = sm[2]; if (!SAMPLES[id]) return err('Unknown sample', 404);
     const redo = new URL(req.url).searchParams.get('redo') === '1';   // make it again (replaces the kept picture)
@@ -110,12 +115,13 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
     if (!env.AI) return err('Workers AI is not connected on this server', 503);
     const form = new FormData();
     if ((k === 'noweap' || k === 'snoweap') && !SAMPLE_NOWEAP[id]) return err('No weapon to take out', 404);
-    if (k !== '1' && k !== '2') {   // made from another picture: version 1 (atk, noweap, s1) or the simple picture (satk, snoweap)
-      const from = k === 'satk' || k === 'snoweap' ? 's1' : '1';
+    if ((k === 'wup' || k === 'swup') && !SAMPLE_WINDUP[id]) return err('No wind-up pose for this one', 404);
+    if (k !== '1' && k !== '2') {   // made from another picture: version 1 (atk, noweap, wup, s1) or the simple picture (satk, snoweap, swup)
+      const from = k === 'satk' || k === 'snoweap' || k === 'swup' ? 's1' : '1';
       const base = await store.fetch(new Request('https://art/sample-get/' + id + '/' + from));
       if (base.status !== 200) return json({ ok: false, error: 'Make ' + from + ' first' });
       form.append('input_image_0', new Blob([await base.arrayBuffer()], { type: base.headers.get('content-type') || 'image/png' }), 'ref.png');
-      form.append('prompt', k === 'noweap' || k === 'snoweap' ? noWeapPrompt(SAMPLE_NOWEAP[id]) : k === 's1' ? SIMPLE : k === 'satk' ? SIMPLE_SAME + SAMPLE_ATTACKS[id] + ' Plain flat pure white background, full body, facing right.' : SAMPLE_SAME + SAMPLE_ATTACKS[id] + ' ' + SAMPLE_STYLE);
+      form.append('prompt', k === 'wup' || k === 'swup' ? (k === 'swup' ? SIMPLE_SAME : SAMPLE_SAME) + SAMPLE_WINDUP[id] + ' Plain flat pure white background, full body, facing right.' : k === 'noweap' || k === 'snoweap' ? noWeapPrompt(SAMPLE_NOWEAP[id]) : k === 's1' ? SIMPLE : k === 'satk' ? SIMPLE_SAME + SAMPLE_ATTACKS[id] + ' Plain flat pure white background, full body, facing right.' : SAMPLE_SAME + SAMPLE_ATTACKS[id] + ' ' + SAMPLE_STYLE);
     } else form.append('prompt', SAMPLE_STYLE + SAMPLES[id]);
     form.append('width', '768'); form.append('height', '768'); form.append('seed', String(Number(new URL(req.url).searchParams.get('s')) || (k === '1' ? 1234 : 98765)));   // ?s= tries another seed (the model sometimes refuses one)
     const ser = new Response(form);
