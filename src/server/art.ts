@@ -48,8 +48,9 @@ export const SAMPLES: Record<string, string> = {
     + 'giant stone gauntlets made of rough grey mountain rock, with glowing orange cracks like cooling lava running through them. A big boulder sits on one '
     + 'shoulder as armour, strapped on with thick rope. He wears a sleeveless vest of overlapping slate stone plates and a wide red sash belt with a gold buckle. '
     + 'Wild black hair tied up in a tall topknot with a gold ring and a thick shaggy fringe that falls over his eyes and completely hides the upper half of his '
-    + 'face (no eyes visible at all), a thick black beard and a big confident grin. He rests a huge two-handed war hammer on his other shoulder: its head is a chunk of dark mountain rock with the same glowing orange '
-    + 'cracks, bound to a thick wooden handle with rope and gold bands.',
+    + 'face (no eyes visible at all), a thick black beard and a big confident grin. He grips a huge two-handed war hammer with BOTH hands in front of his '
+    + 'belly, the handle held diagonally across his body and the hammer head raised up in front of him to the right, ready to strike (not on his back): '
+    + 'its head is a chunk of dark mountain rock with the same glowing orange cracks, bound to a thick wooden handle with rope and gold bands.',
   chef: 'Grand Chef, the crying one: a round-bellied chef sitting on a wooden crate, a tall white chef hat pulled down so its brim covers the upper half of his face, '
     + 'curly brown hair sticking out at the sides, a thick moustache, mouth wobbling as if crying, big comic tears running down his round cheeks from under the hat, '
     + 'white apron and red neck scarf, stirring a big steaming copper pot with a ladle, half-chopped onions next to the pot.',
