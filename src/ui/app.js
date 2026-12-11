@@ -319,7 +319,7 @@ function renderArmory() {
   $('ulist').hidden = tab !== 'u'; $('tree').hidden = tab !== 't'; $('gems').hidden = tab !== 'g';
   if (tab === 'g') renderGems();
   if (tab === 'u') {
-    const sections = FAMILIES.map(f => ({ h: `<h3 class="tierh">${f.name} family</h3>`, ids: f.ids }))
+    const sections = FAMILIES.map(f => ({ h: `<h3 class="tierh fam-${f.k}"><i class="famdot"></i>${f.name} family${famRole(f)}</h3>`, ids: f.ids }))
       .concat([{ h: `<h3 class="tierh myh">Easy Mythics</h3><p class="myp">No Legendary needed. Supports: stronger than Legendaries, and each buffs the whole team or weakens the raiders.</p>`, ids: RECIPES.filter(r => r.easy).map(r => r.m) },
         { h: `<h3 class="tierh myh">Grand Mythics</h3><p class="myp">Need a Legendary. Every recipe mixes three different families. Star Astronomer and Grand Chef open after Oasis Gate.</p>`, ids: RECIPES.filter(r => !r.easy && !r.grow && r.m !== 'keeper').map(r => r.m) },
         { h: `<h3 class="tierh myh">Special Mythics</h3><p class="myp">Their own rules: the living ink grows when you merge it, the Sword Keeper draws random swords.</p>`, ids: ['ink1', 'keeper'] },
@@ -804,6 +804,12 @@ function openSel(i) {
   selLive();
 }
 const DT_COL = { p: '#ff9a3a', s: '#7fb8ff', b: '#d6a8ff' };
+// what a whole family has in common, read from the data (nothing is shown for a mixed family)
+const famRole = f => { const us = f.ids.map(id => UNITS[UIDX(id)]).filter(Boolean), all = fn => us.length > 0 && us.every(fn), parts = [];
+  if (all(u => u.melee)) parts.push('close combat'); else if (all(u => !u.melee)) parts.push('long range');
+  if (all(u => u.dt === 'p')) parts.push('physical'); else if (all(u => u.dt === 's')) parts.push('special');
+  if (all(u => u.cc === 'stun')) parts.push('stun'); else if (all(u => u.cc === 'slow')) parts.push('slow');
+  return parts.length ? ` <small class="famrole">${parts.join(' · ')}</small>` : ''; };
 const dtTag = u => `<span class="dt dt-${u.dt}">${DT_NAME[u.dt]}</span>`;
 const ccTag = u => (u.sup ? ' <span class="dt cc-sup">Support</span>' : '') + (u.cc === 'stun' ? ' <span class="dt cc-stun">Stun</span>' : u.cc === 'slow' ? ' <span class="dt cc-slow">Slow</span>' : '');
 const ccHint = u => (u.cc === 'stun' ? ' Stunner: stunned raiders stop in place.' : u.cc === 'slow' ? ' Slower: slowed raiders walk much slower.' : '') + (u.sup ? ' Support: buffs the team or weakens the raiders (see its passive).' : '') + (u.melee ? ' Close combat: +20% damage for its short reach.' : '');
