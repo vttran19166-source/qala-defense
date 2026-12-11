@@ -155,10 +155,11 @@ const FROM_REF = 'Redraw the character in the reference picture as a polished mo
   + 'the same face covering, the same clothes and colours, the same weapon(s) in the same hands. No eyes anywhere: keep the face exactly as covered or '
   + 'blank as in the reference. No horns. ';
 // group style: copy the look of a reference character of the same family, so a family looks like one set
-const GROUP_STYLE = 'Draw a character in EXACTLY the art style of the first reference picture: the same simple chunky proportions (big head, short body), '
+const GROUP_STYLE = 'Draw a character in EXACTLY the art style of the first reference picture: the same cute chibi proportions: a very big round head as big as the whole body, only about two heads tall in total, '
+  + 'a short stubby body and short stubby legs, small hands, exactly as small and round as the character in the first reference picture (a strong rare character is NOT taller, it keeps the same chibi build), '
   + 'the same thick black outline, the same flat colours with only 3 or 4 shades per part, the same small amount of detail. Full body, facing right, plain flat '
   + 'pure white background, no ground shadow, no text. No eyes anywhere (the face is blank or covered), no horns. ';
-const GROUP_SAME = 'The same character in the same simple style as the reference picture: same outline, flat colours, same face (no eyes), same clothes and weapon. ';
+const GROUP_SAME = 'The same character in the same simple chibi style as the reference picture: same big head and short stubby body (about two heads tall), same outline, flat colours, same face (no eyes), same clothes and weapon. ';
 const SIMPLE_SAME = 'The same character in the same simple chunky style as the reference picture: same thick black outline, flat colours, same face '
   + '(upper face still hidden, no eyes), same clothes and weapon. ';
 const SAMPLE_SAME = 'The same character as in the reference picture: same body, same face (the upper face still hidden exactly as in the reference, no eyes), same clothes, colours and art style. ';
