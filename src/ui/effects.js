@@ -246,6 +246,7 @@ function unitAnim(c, x, y) {
   let dx = 0, dy = 0, sc = 1;
   if (c._sl) { const k = (nowS() - c._sl.t0) / 0.22; if (k >= 1 || RM) c._sl = null; else { const e = 1 - easeOut(k); dx = c._sl.dx * e; dy = c._sl.dy * e; } }
   if (c._pop) { const k = (nowS() - c._pop) / 0.42; if (k >= 1 || RM) c._pop = 0; else sc = Math.max(0.05, easeBack(k)); }
+  if (c._drag) { dx += c._drag.dx; dy += c._drag.dy; sc *= 1.12; }   // held by a finger (drag to move, app.js)
   return { x: x + dx, y: y + dy, sc };
 }
 function drawNewTag(c, x, y, t, tier) {

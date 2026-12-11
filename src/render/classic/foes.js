@@ -11,8 +11,23 @@ const FOE_NAMES = [
   ['Chili Lancer', 'Pepper Soldier', 'Corn Knight', 'Broccoli Brute'],
   ['Coconut Sentry', 'Artichoke Knight', 'Durian Crusher', 'Iron Pumpkin']
 ];
-function foeMouth(c, x, y, w, fangs, open) {
+// mood: 0 open and fanged (as before), 1 clenched teeth, 2 a frown, 3 a lopsided smirk. Raiders of one level differ in mood.
+function foeMouth(c, x, y, w, fangs, open, mood) {
   const o = Shared.OUT; Shared.OUT = false;
+  if (mood) {
+    if (mood === 1) {
+      c.fillStyle = '#3a0f0c'; c.beginPath(); c.roundRect ? c.roundRect(x - w * 0.8, y - w * 0.2, w * 1.6, w * 0.62, w * 0.18) : c.rect(x - w * 0.8, y - w * 0.2, w * 1.6, w * 0.62); c.fill();
+      c.fillStyle = '#fff8ee'; for (let i = 0; i < 4; i++) c.fillRect(x - w * 0.68 + i * w * 0.35, y - w * 0.1, w * 0.3, w * 0.42);
+      c.fillStyle = '#3a0f0c'; c.fillRect(x - w * 0.7, y + w * 0.08, w * 1.4, Math.max(0.6, w * 0.07));
+    } else {
+      c.strokeStyle = '#3a0f0c'; c.lineWidth = Math.max(1, w * 0.26); c.lineCap = 'round'; c.beginPath();
+      if (mood === 2) c.arc(x, y + w * 0.75, w * 0.7, Math.PI + 0.6, Math.PI * 2 - 0.6);
+      else { c.moveTo(x - w * 0.6, y + w * 0.15); c.quadraticCurveTo(x + w * 0.15, y + w * 0.5, x + w * 0.7, y - w * 0.2); }
+      c.stroke();
+      if (fangs) { c.fillStyle = '#fff8ee'; const fy = mood === 2 ? y + w * 0.12 : y + w * 0.22; for (const sx of [-0.34, 0.3]) { c.beginPath(); c.moveTo(x + sx * w - w * 0.11, fy); c.lineTo(x + sx * w + w * 0.11, fy); c.lineTo(x + sx * w, fy - w * 0.3); c.closePath(); c.fill(); } }
+    }
+    Shared.OUT = o; return;
+  }
   c.fillStyle = '#3a0f0c'; c.beginPath(); c.moveTo(x - w, y - w * 0.1); c.quadraticCurveTo(x, y - w * (0.55 + open * 0.2), x + w, y - w * 0.1); c.quadraticCurveTo(x + w * 0.7, y + w * (0.55 + open * 0.5), x, y + w * (0.6 + open * 0.5)); c.quadraticCurveTo(x - w * 0.7, y + w * (0.55 + open * 0.5), x - w, y - w * 0.1); c.fill();
   c.fillStyle = '#c94a5a'; c.beginPath(); c.ellipse(x, y + w * (0.38 + open * 0.3), w * 0.42, w * 0.16, 0, 0, 7); c.fill();
   c.fillStyle = '#fff8ee';
@@ -51,6 +66,7 @@ function spear(c, r) { c.save(); c.translate(r * 1.12, r * 0.4); c.rotate(-0.25)
 function crown(c, r) { c.fillStyle = '#f2c14e'; pth(c, [-r * 0.55, -r * 1.05, -r * 0.55, -r * 1.45, -r * 0.28, -r * 1.22, 0, -r * 1.55, r * 0.28, -r * 1.22, r * 0.55, -r * 1.45, r * 0.55, -r * 1.05]); F(c); const o = Shared.OUT; Shared.OUT = false; circ(c, 0, -r * 1.2, r * 0.07, '#e4572e'); Shared.OUT = o; }
 function texture(c, r, fn) { c.save(); c.clip(); const o = Shared.OUT; Shared.OUT = false; fn(); Shared.OUT = o; c.restore(); }
 
+const MOOD = (kind, v, boss) => boss ? 0 : [0, 1, 3, 2][(kind + (v ? 2 : 0)) % 4];
 function drawFoe(c, kind, v, r, boss, t, th) {
   const lf = '#3f9b3a', s2 = v ? 0.9 : 1;
   const bossGear = () => { if (boss) crown(c, r); };
@@ -64,7 +80,7 @@ function drawFoe(c, kind, v, r, boss, t, th) {
     else { circ(c, 0, 0, r * 1.08, shade('#d9c38a', s2)); c.beginPath(); c.arc(0, 0, r * 1.06, 0, 7); texture(c, r, () => { c.strokeStyle = 'rgba(120,140,80,.55)'; c.lineWidth = r * 0.06; for (let k = -4; k <= 4; k++) { c.beginPath(); c.moveTo(k * r * 0.3 - r, -r); c.lineTo(k * r * 0.3 + r, r); c.stroke(); c.beginPath(); c.moveTo(k * r * 0.3 + r, -r); c.lineTo(k * r * 0.3 - r, r); c.stroke(); } });
       c.fillStyle = '#7a4a2a'; pth(c, [-r * 0.9, r * 0.2, r * 0.9, r * 0.2, r * 0.75, r * 0.85, -r * 0.75, r * 0.85]); F(c); }
     shine(c, r); bandana(c, r, band, kind === 0 ? 1.12 : 1.04);
-    foeMouth(c, 0, r * 0.38, r * (kind >= 2 ? 0.46 : 0.38), kind >= 2, boss ? 0.6 : 0);
+    foeMouth(c, 0, r * 0.38, r * (kind >= 2 ? 0.46 : 0.38), kind >= 2, boss ? 0.6 : 0, MOOD(kind, v, boss));
     if (kind >= 1) foeArm(c, 1, r, '#b9874f');
     if (kind >= 2) club(c, r, '#8a5a2b');
     bossGear(); return;
@@ -78,7 +94,7 @@ function drawFoe(c, kind, v, r, boss, t, th) {
     else { c.fillStyle = shade('#a0522d', s2); c.beginPath(); c.moveTo(-r * 1.15, 0); c.quadraticCurveTo(-r * 1.1, -r * 0.95, 0, -r * 0.92); c.quadraticCurveTo(r * 1.15, -r * 0.95, r * 1.15, r * 0.05); c.quadraticCurveTo(r * 1.1, r * 1.0, 0, r * 0.98); c.quadraticCurveTo(-r * 1.2, r * 0.95, -r * 1.15, 0); c.closePath(); F(c);
       c.fillStyle = '#8f8576'; for (const [x, y, s] of [[-0.6, 0.45, 0.3], [0.55, 0.5, 0.32], [0, 0.75, 0.26]]) { c.beginPath(); c.ellipse(x * r, y * r, s * r, s * r * 0.75, 0, 0, 7); F(c); } }
     shine(c, r); rockCap(c, r * (kind === 0 ? 0.92 : 1)); if (kind >= 1) rockPads(c, r);
-    foeMouth(c, 0, r * 0.32, r * (kind >= 2 ? 0.48 : 0.38), kind >= 1, boss ? 0.6 : 0);
+    foeMouth(c, 0, r * 0.32, r * (kind >= 2 ? 0.48 : 0.38), kind >= 1, boss ? 0.6 : 0, MOOD(kind, v, boss));
     if (kind >= 2) foeArm(c, 1, r, '#8f8576', '#7d7466');
     if (kind >= 3 || boss) club(c, r, '#8f8576');
     bossGear(); return;
@@ -93,7 +109,7 @@ function drawFoe(c, kind, v, r, boss, t, th) {
     else { c.fillStyle = '#9ccc65'; c.beginPath(); c.rect(-r * 0.35, r * 0.1, r * 0.7, r * 0.95); F(c); for (const [x, y, s] of [[-0.75, -0.25, 0.5], [0.75, -0.25, 0.5], [-0.4, -0.75, 0.55], [0.4, -0.75, 0.55], [0, -0.35, 0.6], [0, -1.05, 0.45]]) circ(c, x * r, y * r, s * r, shade('#2e7d32', s2 * (0.95 + y * -0.05)));
       chestPlate(c, r, '#8c959d', '#f2c14e'); }
     shine(c, r); ironHelm(c, r * (kind === 0 ? 0.85 : 1), '#8c959d', '#22305e', kind >= 3 || boss ? '#2b8fd6' : null);
-    foeMouth(c, 0, r * (kind >= 3 ? 0.05 : 0.32), r * (kind >= 2 ? 0.46 : 0.36), kind >= 1, boss ? 0.6 : 0);
+    foeMouth(c, 0, r * (kind >= 3 ? 0.05 : 0.32), r * (kind >= 2 ? 0.46 : 0.36), kind >= 1, boss ? 0.6 : 0, MOOD(kind, v, boss));
     if (kind >= 1) foeArm(c, 1, r, '#5a6270', '#8c959d');
     if (kind >= 2) spear(c, r);
     bossGear(); return;
@@ -107,7 +123,7 @@ function drawFoe(c, kind, v, r, boss, t, th) {
   else { ell(c, -r * 0.5, 0, r * 0.62, r * 0.9, shade('#c65a14', s2)); ell(c, r * 0.5, 0, r * 0.62, r * 0.9, shade('#c65a14', s2)); ell(c, 0, 0, r * 0.62, r * 0.95, shade('#d96a1e', s2)); }
   shine(c, r); spikedPads(c, r, iron, gold); chestPlate(c, r, iron, gold);
   ironHelm(c, r * (kind === 0 ? 0.92 : 1.02), '#4a515e', gold, kind >= 2 || boss ? '#c0392b' : null);
-  foeMouth(c, 0, r * 0.06, r * 0.44, true, boss ? 0.7 : 0.2);
+  foeMouth(c, 0, r * 0.06, r * 0.44, true, boss ? 0.7 : 0.2, MOOD(kind, v, boss));
   foeArm(c, 1, r, '#2e333c', iron);
   if (kind >= 2 || boss) club(c, r, null, '#5a6270'); else spear(c, r);
   bossGear();

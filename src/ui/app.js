@@ -5,11 +5,13 @@ import { $, cv, ctx, rr, srand, toast } from './dom.js';
 import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
+import { Head } from '../render/headroom.js';
+import { Persona } from '../render/persona.js';
 import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
 import { RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
 import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
-import { drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
+import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
 import { drawLBForm, hasLB, lbName, LB_FORMS } from '../render/classic/limitbreak.js';
 import { RM, SFX, animForge, animMerge, animMove, animRecruit, animRoulette, animSell, drawNewTag, drawVFX, elMid, floatAt, forgeFrom, glAnim, nowS, sfxLabels, squish, trackDeaths, trackWave, unitAnim } from './effects.js';
@@ -402,7 +404,7 @@ function unitDetail(i) {
     const x = 110, y = 118, g = c2.createRadialGradient(x, y - 10, 8, x, y - 10, 90); g.addColorStop(0, 'rgba(255,46,46,.45)'); g.addColorStop(1, 'rgba(255,46,46,0)');
     c2.fillStyle = g; c2.beginPath(); c2.ellipse(x, y - 10, 90, 84, 0, 0, 7); c2.fill();
     c2.strokeStyle = 'rgba(255,46,46,.95)'; c2.lineWidth = 3; c2.beginPath(); c2.ellipse(x, y + 40, 48, 14, 0, 0, 7); c2.stroke();
-    c2.save(); c2.shadowColor = 'rgba(255,40,40,.9)'; c2.shadowBlur = 24; drawLBForm(c2, L, x, y, { t: 1.3, ang: 0, a: 0, melee: L.melee, sp: 0, ult: 0, ...F.base }); c2.restore();
+    c2.save(); c2.shadowColor = 'rgba(255,40,40,.9)'; c2.shadowBlur = 24; drawLBPreview(c2, L, x, y, { t: 1.3, ang: 0, a: 0, melee: L.melee, sp: 0, ult: 0, ...F.base }); c2.restore();
   }
   const g2 = $('udP').getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); drawUnit(g2, u, 42, 84, u.tier === MYTH ? 1.25 : 1.6, { t: 0, ang: 0, a: 0 });
   for (const c of $('udB').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], 0.85);
@@ -840,8 +842,42 @@ $('sSell').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, 
 $('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
 $('sRf').addEventListener('click', e => { const b = e.target.closest('[data-rf]'); if (!b || Shared.sel < 0) return; const to = +b.dataset.rf, r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? 'Reinforcements on the way to ' + Shared.G.names[to] + ' for 20 seconds!' : 'No empty tile in that field'); });
 $('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || Shared.sel < 0) return; const r = doAct('g', Shared.sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + Shared.G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });
+// DRAG TO MOVE. Press one of your own defenders and drag: it follows the finger and, dropped on another tile of your field,
+// swaps places with it. That is the same 'w' action as selecting it and tapping that tile, so no rule changes. A press that
+// does not move is a tap and opens the defender's info when the finger lifts.
+const DRAG = { i: -1, id: -1, x0: 0, y0: 0, on: false, over: -1, c: null };
+const DRAG_START = 9, DRAG_LIFT = 0.42;   // px a finger may wobble before it counts as a drag; how far above the finger the defender is held (tiles)
+const boardXY = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / cv._s, (e.clientY - r.top) / cv._s]; };
+function dragStop(back) {   // let go without a move: the defender glides home
+  const c = DRAG.c; if (c && c._drag) { if (back && Shared.G && Shared.G.cells[DRAG.i] === c) c._sl = { dx: c._drag.dx, dy: c._drag.dy, t0: nowS() }; c._drag = null; }
+  try { cv.releasePointerCapture(DRAG.id); } catch (err) {}
+  DRAG.i = -1; DRAG.id = -1; DRAG.on = false; DRAG.over = -1; DRAG.c = null;
+}
+cv.addEventListener('pointermove', e => {
+  if (DRAG.i < 0 || e.pointerId !== DRAG.id) return;
+  if (!Shared.G || Shared.G.over || Shared.G.cells[DRAG.i] !== DRAG.c) return dragStop(false);
+  const [x, y] = boardXY(e);
+  if (!DRAG.on) { if (Math.hypot(x - DRAG.x0, y - DRAG.y0) * cv._s < DRAG_START) return; DRAG.on = true; closeSheets(); }
+  const [cx, cy] = cellCenter(DRAG.i);
+  DRAG.c._drag = { dx: x - cx, dy: y - cy - (e.pointerType === 'mouse' ? 0 : CH * DRAG_LIFT) }; DRAG.c._sl = null; DRAG.over = cellAt(x, y);
+});
+cv.addEventListener('pointerup', e => {
+  if (DRAG.i < 0 || e.pointerId !== DRAG.id) return;
+  const from = DRAG.i, a = DRAG.c, held = Shared.G && !Shared.G.over && Shared.G.cells[from] === a;
+  if (!DRAG.on) { dragStop(false); if (held) openSel(from); return; }   // a tap: its info
+  const [x, y] = boardXY(e), to = cellAt(x, y), at = a._drag;
+  if (!held || to < 0 || to === from) return dragStop(true);
+  if (modOf(to) !== modOf(from)) { dragStop(true); if (Shared.G.team) toast('That zone belongs to ' + Shared.G.names[modOf(to)]); return; }
+  const b = Shared.G.cells[to]; dragStop(false); doAct('w', from, to);
+  const ia = Shared.G.cells.indexOf(a);
+  if (ia >= 0 && ia !== from) { animMove(a, b, from, to); const [xa, ya] = cellCenter(ia), [xf, yf] = cellCenter(from); if (at) a._sl = { dx: xf + at.dx - xa, dy: yf + at.dy - ya, t0: nowS() }; }   // it glides from where the finger let go
+  else if (at && Shared.G.cells[from] === a) a._sl = { dx: at.dx, dy: at.dy, t0: nowS() };   // team guest: the host moves it a moment later
+});
+cv.addEventListener('pointercancel', e => { if (e.pointerId === DRAG.id) dragStop(true); });
+cv.addEventListener('lostpointercapture', e => { if (e.pointerId === DRAG.id && DRAG.i >= 0) dragStop(true); });
 cv.addEventListener('pointerdown', e => {
   if (!Shared.G || Shared.G.over) return;
+  if (DRAG.i >= 0) return;   // a second finger while one is holding a defender
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / cv._s, y = (e.clientY - r.top) / cv._s;
   const i = cellAt(x, y);
@@ -849,7 +885,10 @@ cv.addEventListener('pointerdown', e => {
   if (Shared.G.team && modOf(i) !== Shared.G.me) { if (Shared.G.cells[i]) { openSel(i); } else { closeSheets(); toast('That zone belongs to ' + Shared.G.names[modOf(i)]); } return; }
   if (Shared.sel >= 0 && Shared.sel !== i && modOf(Shared.sel) === modOf(i)) { const a = Shared.G.cells[Shared.sel], b = Shared.G.cells[i], from = Shared.sel; doAct('w', Shared.sel, i); if (a && Shared.G.cells.indexOf(a) >= 0 && Shared.G.cells.indexOf(a) !== from) animMove(a, b, from, i); closeSheets(); return; }
   if (Shared.sel === i) return closeSheets();
-  if (Shared.G.cells[i]) openSel(i);
+  if (Shared.G.cells[i]) {   // wait for the finger: a tap opens the info, a drag moves the defender
+    DRAG.i = i; DRAG.id = e.pointerId; DRAG.x0 = x; DRAG.y0 = y; DRAG.on = false; DRAG.over = i; DRAG.c = Shared.G.cells[i];
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  }
 });
 
 /* ---------- board drawing ---------- */
@@ -1093,7 +1132,7 @@ function boostBadges(c, u, x, y, t) {
 }
 function units(t) {
   if (!HD.on) Shared.G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); if (c.lb) lbRing(A.x, A.y, t, i); else rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
-  Shared.G.cells.forEach((c, i) => {
+  const one = (c, i) => {
     if (!c) return;
     if (c._seen == null) { c._seen = 1; if (!c._hide && !c._pop && Shared.G.t > 0.5) c._pop = nowS(); }
     if (c._hide) return;
@@ -1112,6 +1151,7 @@ function units(t) {
     }
     if (u.stack) pillText(ctx, u.lbOf ? 'Hunt +' + ((c.st || 0) * 0.3).toFixed(1) + '%' : c.tf ? (ACCT.lbu.includes('wanderer') ? 'SAND KING · ' + Math.min(200, c.tfk || 0) + '/200' : 'SAND KING') : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
     boostBadges(c, u, x, y, t);
+    Persona.draw(ctx, u, c, x, y, t, i);   // its ground effect and the mood over its head (render/persona.js)
     if (u.act && u.act.k === 'empower' && c.pw) pillText(ctx, 'Lv ' + c.pw, x + CW / 2 - 14, y - CH / 2 + 10, '#c084ff', 7.5, null, true);
     if (u.gl) pillText(ctx, 'Lv ' + ((c.pw || 0) + 1), x + CW / 2 - 14, y - CH / 2 + 10, (c.pw || 0) >= 9 ? '#7fd0ff' : '#bfe9ff', 7.5, null, true);
     if (u.act) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, cd = (c.actCd || 0) > 0; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); ctx.fillStyle = cd ? '#8a7a6a' : u.act.k === 'levelup' ? '#4fa8ff' : u.act.k === 'empower' ? '#c084ff' : '#ffb347'; rr(bx, by, bw * Math.min(1, u.act.k === 'levelup' ? ((c.pw || 0) + 1) / u.gl.max : u.act.k === 'empower' ? (c.pw || 0) / u.act.max : cd ? 1 - c.actCd / u.act.cd : u.act.free ? 1 : c.mana / 100), 3, 1.5); ctx.fill();
@@ -1126,7 +1166,15 @@ function units(t) {
     if (mg && !c._mbS) { c._mbS = 1; c._mb = nowS(); } else if (!mg) c._mbS = 0;
     if (mg) { const k = c._mb ? (nowS() - c._mb) / 0.7 : 1, b = k < 1 && !RM ? Math.abs(Math.sin(k * Math.PI * 3)) * 8 * (1 - k) : 0; pillText(ctx, 'MERGE', x, y + 24 - b, '#7cff9b', 8.5); }
     if (i === Shared.sel) { coverage(u, x, y); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, u.range, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 3; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 8); ctx.stroke(); }
-  });
+  };
+  Shared.G.cells.forEach((c, i) => { if (!(c && c._drag)) one(c, i); });
+  if (DRAG.on && DRAG.c && Shared.G.cells[DRAG.i] === DRAG.c) {   // drag to move: the tile it would land on and its reach from there, then the held defender on top
+    const j = DRAG.over, u = UNITS[DRAG.c.u];
+    if (j >= 0) { const [x, y] = cellCenter(j), ok = j !== DRAG.i && modOf(j) === modOf(DRAG.i);
+      ctx.save(); if (ok) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, u.range, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.strokeStyle = ok ? '#f2b705' : j === DRAG.i ? 'rgba(255,255,255,.55)' : '#ff6a4a'; ctx.lineWidth = 3; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 8); ctx.stroke(); ctx.restore(); }
+    one(DRAG.c, DRAG.i);
+  }
 }
 const RGB = TIERS.map(T => { const n = parseInt(T.color.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].join(','); });
 // ---- Limit Break look: a red ring on the tile, a pulsing red aura behind the body, embers rising.
@@ -1247,6 +1295,7 @@ function loop(now) {
     const shx = sh ? (Math.random() - 0.5) * sh : 0, shy = sh ? (Math.random() - 0.5) * sh : 0;
     if (sh) ctx.translate(shx, shy);
     const es = Shared.G.enemies.filter(e => !e.dead).sort((a, b) => pathPos(drawD(a))[1] - pathPos(drawD(b))[1]);
+    Head.begin(cv, dpr, shx, shy);   // the see-through strip above the board, where a boss's head shows on the top road
     if (HD.on) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); HD.render(t, dt, shx * cv._s, shy * cv._s); for (const e of es) drawEnemyOverlay(ctx, e, t); }
     else { board(); for (const e of es) drawEnemy(ctx, e, t); }
     units(t);

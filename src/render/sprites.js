@@ -1,0 +1,217 @@
+/* Illustrated character art.
+   Every character has a picture: public/assets/units/<id>/<id>.webp, transparent, feet 82% down the frame.
+   Limit Break forms are <id>_lb, transformed forms <id>_tf, bosses live in assets/enemies. The list is UNIT_ART in
+   src/assets/AssetManifest.ts. A character whose picture has not loaded keeps its old drawing.
+
+   POSES. A character can also have <id>_act.webp, a strip of three more drawings of it at the same scale:
+   a second idle stance, an attack wind-up and the strike (UNIT_ACT lists who has one). With the first picture that
+   makes four poses, so arms, legs and weapons really move: it shifts between the two idle stances while it
+   waits, and plays wind-up then strike each time it attacks. Strips load the first time a character is drawn in
+   battle. A character without a strip stays on its one picture and is moved as a whole (see motion).
+   A boss's strip holds the other step of its walk, a roar and a dizzy stance instead (boss.js picks among them).
+
+   SIZE. Frames differ in how much of them the figure fills, so ART_BOX (src/assets/ArtBox.ts) holds each
+   figure's measured height and half width. All characters therefore stand the same height at the same scale,
+   and a portrait is shrunk until the whole figure is inside its card. */
+import { UNIT_ACT, UNIT_ART, unitActPath, unitArtPath } from '../assets/AssetManifest';
+import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
+
+const IMG = new Map();      // key -> picture
+const ACT = new Map();      // key -> strip of three more poses, once loaded
+const ACT_SET = new Set(UNIT_ACT), asked = new Set();
+const waiters = [], actWaiters = [];
+let left = 0, started = false;
+
+const H_STD = 68;           // how tall a fighter stands on the board at scale 1, in board units
+const FEET = 0.82;          // the feet line, as a share of the frame's height
+// Characters that are meant to look small next to a fighter (1 = fighter height).
+const SIZE = { inkling: 0.5, ink1: 0.66, ink2: 0.92, fox: 0.9, radio: 0.9, tv: 0.94, stone: 0.95, golem: 0.95, spirit: 0.95 };
+
+// How each character moves. p: people who strike, r: shooters and throwers, b: beasts, t: gadgets,
+// h: heavy bodies, f: floaters and flyers, j: jelly (the small ink forms).
+const KIND = {
+  sword: 'p', twin: 'p', master: 'p', lance: 'p', blaze: 'p', wanderer: 'p', wanderer_tf: 'p', keeper: 'p', chef: 'p',
+  stone: 'r', xbow: 'r', musket: 'r', rifle: 'r', storm: 'r', sunarch: 'r', caravan: 'r', astro: 'r', falcon: 'r',
+  fox: 'b', camel: 'b', lion: 'b', tiger: 'b',
+  radio: 't', speaker: 't', tv: 't', pc: 't', sat: 't',
+  golem: 'h', lava: 'h', crystal: 'h', colossus: 'h', breaker: 'h', tortoise: 'h', clock: 'h', ink2: 'h', ink3: 'h',
+  tridragon: 'h',   // the Tri-Crown Dragon stands on the ground
+  spirit: 'f', roc: 'f', dragon: 'f', sundragon: 'f', jewel: 'f', stormdrg: 'f', ink1: 'j', inkling: 'j',
+};
+const kindOf = key => KIND[key.replace(/_lb$/, '')] || 'p';
+// idle: how often it shifts between its two stances, in shifts a second
+const TEMPO = { p: 1.15, r: 1.0, b: 1.3, t: 1.6, h: 0.85, f: 1.1, j: 1.9 };
+const WIND = 0.1, STRIKE = 0.34;   // an attack: wind-up for the first tenth of a second, strike until 0.34 s
+// PERSONALITY. A Mythic shows its mood in how it holds and moves itself while it waits (brief: posture and animation
+// speed, never eyes). mood() adds that to the standing movement; persona.js draws the small things around the figure.
+const MOOD = { astro: 'sleepy', wanderer: 'sad', falcon: 'calm', colossus: 'grumpy', sunarch: 'nervous', sundragon: 'playful', jewel: 'vain', sat: 'busy', blaze: 'restless', chef: 'sniff', breaker: 'flex' };
+// how fast a character with poses shifts between its two stances, when its mood sets the pace (shifts a second)
+const PACE = { astro: 0.45, wanderer: 0.5, falcon: 0.5, colossus: 0.65, sunarch: 2.5, sat: 2.3, blaze: 2, sundragon: 1.6, jewel: 0.7,
+  clock: 0.6, spirit: 0.45, tortoise: 0.4, keeper: 0.5, storm: 1.7, caravan: 1.4, wanderer_lb: 0.5, wanderer_tf: 0.9, stormdrg: 0.7, tridragon: 0.8 };   // the patient, the moody, the steady, the careful, the impatient, the coin flipper
+function mood(key, t, seed, o) {
+  const m = MOOD[key.replace(/_(lb|tf)$/, '')]; if (!m) return;
+  const ph = (seed || 0) * 0.37;
+  if (m === 'sleepy') {            // nods off slowly, wakes with a jolt, ruffles
+    const u = (t / 3.2 + ph) % 1;
+    if (u < 0.72) { const d = u / 0.72; o.rot += 0.11 * d * d; o.dy += 1.3 * d; }
+    else if (u < 0.8) { const j = (u - 0.72) / 0.08; o.rot += 0.11 * (1 - j); o.dy += 1.3 - 4.5 * Math.sin(Math.PI * j); }
+    else { const r = (u - 0.8) / 0.2; o.rot += 0.035 * Math.sin(r * 34) * (1 - r); o.sx *= 1 + 0.03 * Math.sin(r * 34) * (1 - r); }
+  } else if (m === 'sad') { const s = Math.sin(Math.PI * ((t / 3.4 + ph) % 1)); o.sy *= 1 - 0.04 * s; o.rot += 0.045 * s; o.dy += s; }   // a slow sigh
+  else if (m === 'calm') { o.sx = 1 + (o.sx - 1) * 0.3; o.sy = 1 + (o.sy - 1) * 0.3; o.rot *= 0.3; o.dx *= 0.3; }                        // stands still
+  else if (m === 'grumpy') {       // a heavy stomp
+    const u = (t / 2.6 + ph) % 1;
+    if (u < 0.12) o.dy -= 3.2 * Math.sin(Math.PI * u / 0.12);
+    else if (u < 0.3) { const g = 1 - (u - 0.12) / 0.18; o.sy *= 1 - 0.07 * g; o.sx *= 1 + 0.06 * g; }
+    o.rot += 0.012 * Math.sin(t * 17 + ph);   // a grumbling rattle
+  } else if (m === 'nervous') {    // jitters, and glances the other way
+    o.dx += 0.7 * Math.sin(t * 23 + ph * 9); o.dy += 0.4 * Math.sin(t * 31 + ph * 5);
+    const u = (t / 2.2 + ph) % 1; if (u > 0.82) o.turn = -1;
+  } else if (m === 'playful') {    // rolls right round
+    const u = (t / 3 + ph) % 1;
+    if (u < 0.24) { const q = u / 0.24, e = q * q * (3 - 2 * q); o.rot += 6.2832 * e; o.dy -= 6 * Math.sin(Math.PI * q); }
+  } else if (m === 'vain') { o.sy *= 1 + 0.028 * Math.sin(t * 1.4 + ph); o.rot -= 0.035; }                                                // slow breathing, chin up
+  else if (m === 'busy') { o.rot += 0.03 * Math.sin(t * 9 + ph); o.dy += 0.8 * Math.sin(t * 13 + ph); }                                   // never quiet
+  else if (m === 'restless') { o.dx += 1.6 * Math.sin(t * 4.3 + ph); o.rot += 0.05 * Math.sin(t * 5.1 + ph); }                            // never stands still
+  else if (m === 'sniff') { const u = (t / 2.1 + ph) % 1; if (u < 0.22) o.dy += 1.6 * Math.abs(Math.sin(u / 0.22 * 6.2832)); }            // two quick sniffs
+  else if (m === 'flex') { const u = (t / 2.4 + ph) % 1; if (u < 0.22) { const f = Math.sin(Math.PI * u / 0.22); o.sx *= 1 + 0.07 * f; o.sy *= 1 + 0.05 * f; } }   // shows off
+}
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const settle = fn => { try { fn(); } catch (e) { console.error('[art] refresh failed', e); } };
+
+export const Sprites = {
+  on: true,
+  has(key) { return this.on && IMG.has(key); },
+  /** does this character have its extra poses (loaded or not yet) */
+  hasAct(key) { return ACT_SET.has(key); },
+  /** are its extra poses loaded and ready to draw */
+  actReady(key) { return ACT.has(key); },
+  /** [height above the feet line, half width] of the figure, as shares of its frame's height */
+  box(key) { return ART_BOX[key] || DEFAULT_BOX; },
+  /** the height in board units of the frame of `key` drawn at scale s (the figure itself stands H_STD * s tall) */
+  dim(key, s) { return H_STD * s * (SIZE[key] || 1) / this.box(key)[0]; },
+  /** The scale at which a fighter stands `fill` of a tile tall (tile: tw by th board units). A character that is meant to
+      look small (SIZE) comes out smaller, and a wide one (a beast, a golem) is held to that share of the tile's width. */
+  fitScale(key, fill, tw, th) {
+    const [top, half] = this.box(key), sz = SIZE[key] || 1;
+    return Math.min(fill * th / H_STD, fill * tw * top / (2 * half * H_STD * sz));
+  },
+  /** called once when every picture has been tried (loaded or failed), so caches can rebuild */
+  onReady(fn) { if (started && left === 0) fn(); else waiters.push(fn); },
+  /** called each time a character's extra poses arrive */
+  onAct(fn) { actWaiters.push(fn); },
+  load() {
+    if (started || typeof Image === 'undefined') return;
+    started = true; left = UNIT_ART.length;
+    const done = () => { if (--left === 0) for (const fn of waiters.splice(0)) settle(fn); };
+    for (const key of UNIT_ART) {
+      const im = new Image();
+      im.decoding = 'async'; im.src = unitArtPath(key);
+      im.decode().then(() => { IMG.set(key, im); done(); }, e => { console.error('[art] could not load', key, e); done(); });
+    }
+  },
+  /** fetch a character's extra poses (once); until they arrive it stays on its first picture */
+  need(key) {
+    if (!ACT_SET.has(key) || asked.has(key) || typeof Image === 'undefined') return;
+    asked.add(key);
+    const im = new Image();
+    im.decoding = 'async'; im.src = unitActPath(key);
+    im.decode().then(() => { ACT.set(key, im); for (const fn of actWaiters) settle(fn); }, e => console.error('[art] could not load the poses of', key, e));
+  },
+  /** Which drawing to show: 0 first idle stance, 1 second idle stance, 2 wind-up, 3 strike.
+      t: seconds; seed: differs per tile so neighbours are out of step; at: seconds since its attack began, or null. */
+  poseAt(key, t, seed, at) {
+    if (!ACT_SET.has(key)) return 0;
+    if (at != null && at >= 0 && at < STRIKE) return at < WIND ? 2 : 3;
+    return Math.floor(t * (PACE[key] || TEMPO[kindOf(key)]) + (seed || 0) * 0.61) & 1;
+  },
+  /** Movement of the whole figure: offsets in px at scale 1 (dx is toward the way it faces), a lean in radians, and
+      a stretch. A character with poses moves less here, because its drawings already do the moving. */
+  motion(key, t, seed, at) {
+    const k = kindOf(key), ph = (seed || 0) * 1.7, o = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 }, posed = ACT_SET.has(key);
+    if (posed) {
+      // a soft bounce in step with the change of stance: the change falls mid-bounce, where the eye expects movement
+      const b = Math.sin(Math.PI * (t * (PACE[key] || TEMPO[k]) + (seed || 0) * 0.61));
+      o.sy = 1 + 0.022 * b; o.sx = 1 - 0.012 * b;
+      if (k === 'f') o.dy = -2 + 2 * Math.sin(t * 1.9 + ph);
+      if (k === 'j') { const h = Math.abs(b); o.dy = -2.6 * h; }
+      if (at == null || at < 0 || at >= STRIKE) { mood(key, t, seed, o); return o; }
+      if (at < WIND) { const r = at / WIND; o.dx -= 2.2 * r; o.rot -= 0.035 * r; o.sy *= 1 + 0.03 * r; }       // gather
+      else { const g = 1 - (at - WIND) / (STRIKE - WIND), e = g * g; o.dx += 5 * e; o.rot += 0.05 * e; o.sx *= 1 + 0.05 * e; o.sy *= 1 - 0.035 * e; if (k === 'b') o.dy -= 5 * Math.sin(Math.PI * (1 - g)); }
+      return o;
+    }
+    const s1 = Math.sin(t * 2.1 + ph), s2 = Math.sin(t * 1.3 + ph * 0.7);
+    // standing: each kind breathes, sways, hums or hovers in its own way
+    if (k === 'p') { o.sy = 1 + 0.02 * s1; o.sx = 1 - 0.009 * s1; o.rot = 0.02 * s2; o.dx = 0.8 * s2; }
+    else if (k === 'r') { o.sy = 1 + 0.016 * s1; o.sx = 1 - 0.007 * s1; o.rot = 0.013 * s2; }
+    else if (k === 'b') { o.sy = 1 + 0.03 * s1; o.sx = 1 - 0.015 * s1; o.rot = 0.022 * Math.sin(t * 3.4 + ph); o.dx = s2; }
+    else if (k === 't') { o.dy = 0.4 * Math.sin(t * 9 + ph) + 0.7 * s2; o.rot = 0.014 * Math.sin(t * 7.1 + ph); o.sy = 1 + 0.012 * s1; }
+    else if (k === 'h') { const b = Math.sin(t * 1.25 + ph); o.sy = 1 + 0.026 * b; o.sx = 1 - 0.013 * b; o.rot = 0.01 * s2; }
+    else if (k === 'f') { o.dy = -2.6 + 2.6 * Math.sin(t * 1.9 + ph); o.rot = 0.035 * s2; o.sy = 1 + 0.014 * s1; }
+    else { const h = Math.abs(Math.sin(t * 2.6 + ph)); o.dy = -3.4 * h; o.sy = 0.93 + 0.13 * h; o.sx = 1.06 - 0.1 * h; }
+    if (at == null || at < 0) { mood(key, t, seed, o); return o; }
+    // attacking
+    if (k === 'p') {           // lean back, strike forward, recover
+      const u = at / 0.36; if (u >= 1) return o;
+      if (u < 0.22) { const b = u / 0.22; o.dx -= 4 * b; o.rot -= 0.1 * b; }
+      else if (u < 0.45) { const f = (u - 0.22) / 0.23; o.dx += -4 + 14 * f; o.rot += -0.1 + 0.27 * f; o.sx *= 1 + 0.07 * f; o.sy *= 1 - 0.03 * f; }
+      else { const g = 1 - (u - 0.45) / 0.55, e = g * g; o.dx += 10 * e; o.rot += 0.17 * e; o.sx *= 1 + 0.07 * e; }
+    } else if (k === 'r') {    // the shot kicks back, then settles
+      const u = at / 0.32; if (u >= 1) return o; const kick = Math.exp(-u * 5) * (1 - u);
+      o.dx -= 5.5 * kick; o.rot -= 0.08 * kick; o.sy *= 1 - 0.035 * kick; o.sx *= 1 + 0.02 * kick;
+    } else if (k === 'b') {    // a short pounce
+      const u = at / 0.4; if (u >= 1) return o; const a = Math.sin(Math.PI * u);
+      o.dx += 8 * a; o.dy -= 8 * a; o.rot += 0.13 * Math.sin(2 * Math.PI * u) * (1 - u * 0.4); o.sx *= 1 + 0.06 * a;
+    } else if (k === 't') {    // a pulse and a shake
+      const u = at / 0.32; if (u >= 1) return o; const d = Math.exp(-u * 4) * (1 - u), w = 1 + 0.1 * d * Math.cos(u * 18);
+      o.sx *= w; o.sy *= w; o.dx += 1.6 * d * Math.sin(u * 40);
+    } else if (k === 'h') {    // rise, slam down, squash
+      const u = at / 0.46; if (u >= 1) return o;
+      if (u < 0.35) { const r = u / 0.35; o.dy -= 7 * r; o.sy *= 1 + 0.06 * r; o.rot -= 0.05 * r; }
+      else if (u < 0.5) { const f = (u - 0.35) / 0.15; o.dy -= 7 * (1 - f); o.rot += -0.05 + 0.13 * f; o.dx += 3 * f; }
+      else { const g = 1 - (u - 0.5) / 0.5, e = g * g; o.sy *= 1 - 0.11 * e; o.sx *= 1 + 0.09 * e; o.rot += 0.08 * e; o.dx += 3 * e; }
+    } else if (k === 'f') {    // dip forward and breathe out
+      const u = at / 0.38; if (u >= 1) return o; const a = Math.sin(Math.PI * u);
+      o.dx += 5.5 * a; o.rot += 0.1 * a; o.sx *= 1 + 0.06 * a; o.dy += 1.5 * a;
+    } else {                   // squash and spring
+      const u = at / 0.34; if (u >= 1) return o; const w = Math.sin(2 * Math.PI * u) * (1 - u);
+      o.sy *= 1 - 0.2 * w; o.sx *= 1 + 0.16 * w; o.dx += 3 * clamp01(1 - u) * Math.sin(Math.PI * u);
+    }
+    return o;
+  },
+  /** Draw one figure with its feet at (x, y). Returns false when there is no picture, so the caller draws the old art.
+      st.t, st.a: time and attack progress, used to pick the pose and the movement.
+      st.pose: draw exactly this pose (the HD renderer bakes each pose once and picks per frame).
+      st.still: draw it at rest (the HD renderer moves the whole view itself).
+      st.glow: 0..1, a white flash over the figure (a boss being struck).
+      st.nofit: allow it to reach past the canvas edge (a boss on the top road). Otherwise a figure that would be
+                cut off by its own canvas is drawn smaller, so a card always shows the whole character. */
+  draw(c, key, x, y, s, st) {
+    if (!this.on) return false;
+    let im = IMG.get(key); if (!im) return false;
+    st = st || {};
+    const seed = x * 0.37 + y * 0.11, at = st.a > 0 ? (1 - st.a) * 0.36 : null;
+    let pose = st.pose != null ? st.pose : st.still ? 0 : this.poseAt(key, st.t || 0, seed, at), sxp = 0, sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+    if (pose > 0) { const strip = ACT.get(key); if (strip) { sw = (strip.naturalWidth || strip.width) / 3; sh = strip.naturalHeight || strip.height; sxp = (pose - 1) * sw; im = strip; } else { this.need(key); pose = 0; } }
+    const [top, half] = this.box(key);
+    let d = this.dim(key, s);
+    if (!st.nofit && c.getTransform) {   // keep the whole figure inside its canvas
+      const m = c.getTransform(), k = Math.hypot(m.a, m.b) || 1, fx = m.a * x + m.c * y + m.e, fy = m.b * x + m.d * y + m.f;
+      const roomUp = fy - 2, roomSide = Math.min(fx, c.canvas.width - fx) - 2;
+      const f = Math.min(1, roomUp / (top * d * k * 1.03), roomSide / (half * d * k));
+      if (f > 0.2 && f < 1) d *= f;
+    }
+    const m = st.still ? null : this.motion(key, st.t || 0, seed, at), w = d * sw / sh;
+    const fl = (!st.still && st.ang != null && Math.cos(st.ang) < -0.05 ? -1 : 1) * (m && m.turn ? m.turn : 1);   // pictures face right; turn to aim left (a nervous one glances back)
+    c.save();
+    if (m) {
+      // (no ground shadow under characters: the owner's rule since 11 Dec)
+      c.translate(x + m.dx * s * fl, y + m.dy * s); c.rotate(m.rot * fl); c.scale(m.sx * fl, m.sy);
+    } else c.translate(x, y);
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    c.drawImage(im, sxp, 0, sw, sh, -w / 2, -d * FEET, w, d);
+    if (st.glow > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha *= Math.min(1, st.glow); c.drawImage(im, sxp, 0, sw, sh, -w / 2, -d * FEET, w, d); }
+    c.restore();
+    return true;
+  },
+};
+Sprites.load();

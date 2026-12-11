@@ -1,0 +1,371 @@
+/* ==SKIN== one visual language for every screen.
+   Material: glazed enamel on a deep teal ground. Shapes are rounded and calm; depth comes from a soft lip and a
+   short drop, not from a thick black line. Each surface is outlined in a darker shade of its own colour.
+   ROLES  gold = the one main action on a screen · teal glass = every other action · sand = "selected" · orange = special.
+   TYPE   Lalezar for names, titles and button labels; Rubik for everything else. No outlined lettering.
+   PANELS one material: deep teal, a thin dark rim, a hairline of sand inside, plain text on it (no boxes inside boxes).
+   This file loads after the page's own styles and only restyles; it moves nothing and renames nothing.
+   Selectors start with "html body" so they win over the page's rules of the same weight. */
+:root{
+  --k-ol:#2b1d12;--k-ink:#3a2410;--k-sand:#f5e7c8;--k-sand2:#e2ca97;--k-tan:#c9a46b;--k-teal:#2f9a9b;--k-teal2:#237d83;
+  --k-deep:#17535d;--k-deep2:#11434c;--k-gold:#ffe07a;--k-gold2:#f6b525;--k-orange:#f79563;--k-orange2:#e2622c;--k-cream:#fff8ea;
+  --k-rim:#082a30;            /* outline of teal and panel surfaces */
+  --k-rim-gold:#8a5a06;--k-rim-sand:#7c5f2e;--k-rim-orange:#7a2e12;
+  --k-line:rgba(245,231,200,.14);--k-mut:#a9cdd0;--k-well:rgba(6,26,31,.42);
+  --k-coral:#f0674a;--k-gem:#5fd3ee;--k-leaf:#63c57c;
+  --k-press:cubic-bezier(.3,1.5,.5,1);
+}
+
+/* ---------- buttons: one shape, one press ---------- */
+html body .big,html body .sb,html body [role=tab],html body #brkGo,html body .lvl{border:2px solid var(--k-rim);text-shadow:none;transition:transform .1s var(--k-press),box-shadow .1s,filter .15s}
+html body .big,html body .sb,html body #brkGo{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.16),0 2px 0 var(--k-rim-gold),0 6px 12px rgba(0,0,0,.2)}
+html body .big:active,html body .sb:active,html body #brkGo:active{transform:translateY(2px);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.16),0 0 0 var(--k-rim-gold),0 2px 5px rgba(0,0,0,.2)}
+html body .big:disabled,html body .sb:disabled,html body #brkGo:disabled{opacity:1;filter:saturate(.3) brightness(.86)}
+/* gold: the one main action */
+html body .big,html body .sb,html body #brkGo{background:linear-gradient(180deg,var(--k-gold),var(--k-gold2));border-color:var(--k-rim-gold);color:var(--k-ink)}
+html body .big{min-height:52px;border-radius:15px;font:21px/1.05 Lalezar,serif;letter-spacing:.2px;margin-top:10px}
+html body .sb{min-height:44px;border-radius:13px;font:16.5px/1.05 Lalezar,serif;letter-spacing:.2px;padding:2px 13px 0}
+html body .sb *,html body .big small{color:inherit!important;text-shadow:none}
+/* teal glass: every other action */
+html body .big.alt,html body .big.team,html body .big.arm,html body .sb.ac,html body #end .card .big:not(#eNext):not(.gold),html body #pause .card .big:not(#pGo){background:linear-gradient(180deg,#22707a,#195a64);border-color:var(--k-rim);color:var(--k-sand);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.2),inset 0 -3px 0 rgba(0,0,0,.18),0 2px 0 var(--k-rim),0 6px 12px rgba(0,0,0,.18)}
+html body .big.alt:active,html body .big.team:active,html body .big.arm:active,html body .sb.ac:active{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.2),inset 0 -1px 0 rgba(0,0,0,.18),0 0 0 var(--k-rim),0 2px 5px rgba(0,0,0,.18)}
+/* sand: selected, and the quiet "sell" */
+html body #sSell{background:linear-gradient(180deg,var(--k-sand),var(--k-sand2));border-color:var(--k-rim-sand);color:var(--k-ink);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(0,0,0,.12),0 2px 0 var(--k-rim-sand),0 6px 12px rgba(0,0,0,.18)}
+/* orange: special */
+html body .sb.lbbtn,html body .sb.m{background:linear-gradient(180deg,var(--k-orange),var(--k-orange2));border-color:var(--k-rim-orange);color:var(--k-cream);text-shadow:0 1px 0 rgba(90,30,8,.5);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 0 -3px 0 rgba(0,0,0,.16),0 2px 0 var(--k-rim-orange),0 6px 12px rgba(0,0,0,.2)}
+html body .big .star{color:inherit}
+/* the close button: a quiet round well in the corner */
+html body .xb{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;border:1.5px solid var(--k-line);background:var(--k-well);color:var(--k-sand);font:600 14px/1 Rubik,sans-serif;box-shadow:none;display:grid;place-items:center;transition:transform .1s var(--k-press),background .15s}
+html body .xb:active{transform:scale(.9);background:rgba(6,26,31,.7)}
+
+/* ---------- tabs ---------- */
+html body [role=tab]{background:var(--k-well);border-color:var(--k-rim);color:var(--k-sand);border-radius:13px;font:16.5px/1 Lalezar,serif;min-height:44px;letter-spacing:.2px;box-shadow:none}
+html body [role=tab]:active{transform:translateY(1px)}
+html body [role=tab][aria-selected=true],html body [role=tab].on{background:linear-gradient(180deg,var(--k-sand),var(--k-sand2));border-color:var(--k-rim-sand);color:var(--k-ink);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),0 2px 0 var(--k-rim-sand)}
+
+/* ---------- panels: cards and in-battle sheets share one material ---------- */
+html body .card{background:linear-gradient(180deg,var(--k-deep),var(--k-deep2));border-radius:22px;border:0;box-shadow:0 0 0 2px var(--k-rim),inset 0 0 0 1px var(--k-line),0 18px 40px rgba(0,0,0,.4)}
+html body .ov{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+html body .card h1,html body .card h2{font-family:Lalezar,serif;color:var(--k-sand);text-shadow:none;letter-spacing:.3px}
+
+/* ---------- no boxes inside boxes: small explanatory text is plain text on its panel ---------- */
+html body .sab p,html body .sst .sbon,html body .shd small,html body .ur small,html body .uc small,html body .node small,html body .card>p,html body .card li,html body .fdh small,html body .shx small{background:none;border-radius:0;padding:0}
+html body .card>p{color:var(--k-mut);line-height:1.45}
+
+/* ================= BATTLE: top bar ================= */
+html body .cb,html body .rb,html body #hud .plq b{text-shadow:none}
+html body #hud{grid-template-columns:minmax(0,1fr) auto auto;gap:8px 10px;padding:8px 4px 6px;align-items:center}
+html body #hud .hl{gap:6px}
+html body #hud .lv{font:600 12.5px/1.1 Rubik,sans-serif;letter-spacing:.2px;color:var(--k-mut);background:none;border:0;box-shadow:none;padding:0 2px}
+html body #hud .res{gap:6px}
+html body #hud .res span{display:inline-flex;flex-direction:row;align-items:center;gap:5px;height:28px;padding:0 10px 0 7px;white-space:nowrap;border-radius:999px;border:1.5px solid var(--k-line);background:var(--k-well);color:var(--k-sand);font:800 14.5px/1 Rubik,sans-serif;font-variant-numeric:tabular-nums}
+html body #hud .res span::before{flex:none;margin:0;vertical-align:0}
+html body #hud .coin::before{width:15px;height:15px;background:radial-gradient(circle at 35% 32%,#fff6c4,#f6b525 58%,#b97a06);box-shadow:0 0 0 1.5px #8a5a06}
+html body #hud .gem::before{width:10px;height:10px;margin:0 2px;background:linear-gradient(135deg,#c9f6ff,#49c5e4 60%,#1b88a6);box-shadow:0 0 0 1.5px #126f86}
+html body #hud .plq{min-width:112px;padding:6px 14px 7px;text-align:center;background:var(--k-well);border:1.5px solid var(--k-line);border-radius:18px;box-shadow:none}
+html body #hud .plq .wv{font:600 11.5px/1 Rubik,sans-serif;letter-spacing:.3px;text-transform:none;color:var(--k-mut);background:none;border-radius:0;padding:0;margin:0 auto 3px}
+html body #hud .plq b{font:29px/1 Lalezar,serif;letter-spacing:.5px;color:var(--k-sand)}
+html body #hud .plq small{font:600 11px/1.2 Rubik,sans-serif;color:var(--k-mut);margin-top:1px}
+html body #hud .hr{gap:8px}
+html body .rb{width:42px;height:42px;border-radius:50%;border:2px solid var(--k-rim);background:linear-gradient(180deg,#1f6b75,#16555f);color:var(--k-sand);font:17px/1 Lalezar,serif;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.2),inset 0 -2px 0 rgba(0,0,0,.2),0 2px 0 var(--k-rim);transition:transform .1s var(--k-press),box-shadow .1s}
+html body .rb:active{transform:translateY(2px) scale(.96);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.2),0 0 0 var(--k-rim)}
+html body #raid{height:22px;margin:4px 2px 0;gap:8px}
+html body #raid .ri{left:0;width:24px;height:24px;border:2px solid var(--k-rim);box-shadow:none}
+html body #bar{height:10px;margin-left:16px;border:0;border-radius:999px;background:rgba(6,26,31,.6);box-shadow:inset 0 0 0 1.5px var(--k-line);overflow:hidden}
+html body #bar i{background:linear-gradient(90deg,#f6a05c,var(--k-coral));border-radius:999px;transition:width .25s}
+html body #hEn{position:static;flex:none;min-width:58px;text-align:right;font:700 12.5px/1 Rubik,sans-serif;letter-spacing:0;color:var(--k-sand);text-shadow:none;font-variant-numeric:tabular-nums}
+
+/* ================= BATTLE: bottom buttons. One gold action, four quiet tools ================= */
+html body #ctl{grid-template-columns:1fr 1.45fr 1fr;gap:8px;padding:10px 4px 12px;align-items:stretch}
+html body .cb{border:2px solid var(--k-rim);border-radius:16px;color:var(--k-sand);font:17px/1 Lalezar,serif;letter-spacing:.2px;background:linear-gradient(180deg,#1f6b75,#16555f);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.18),inset 0 -3px 0 rgba(0,0,0,.2),0 2px 0 var(--k-rim),0 6px 12px rgba(0,0,0,.18);padding:6px 6px 8px;transition:transform .1s var(--k-press),box-shadow .1s,filter .15s}
+html body .cb small{font:600 11.5px/1.2 Rubik,sans-serif;color:var(--k-mut);text-shadow:none;margin-top:3px}
+html body .cb:active{transform:translateY(2px);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(0,0,0,.2),0 0 0 var(--k-rim),0 2px 5px rgba(0,0,0,.18)}
+html body .cb:disabled{opacity:1;filter:saturate(.3) brightness(.85)}
+html body .cb.side{min-height:80px;justify-content:flex-end;padding-top:42px;background-repeat:no-repeat;background-position:50% 10px,0 0;background-size:30px 30px,auto}
+html body #bMyth,html body #bRoul,html body #bMyth.rdy{background-repeat:no-repeat;background-position:50% 10px,0 0;background-size:30px 30px,auto}
+html body #bMyth{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 3l14.7 8.5v17L20 37 5.3 28.5v-17z' fill='%23ffb648' stroke='%23a85a08' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M20 11l2.8 5.9 6.4.7-4.8 4.4 1.3 6.3L20 25.1l-5.7 3.2 1.3-6.3-4.8-4.4 6.4-.7z' fill='%23fff6dc'/%3E%3C/svg%3E"),linear-gradient(180deg,#1f6b75,#16555f)}
+html body #bRoul{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M11 7h18l8 10-17 18L3 17z' fill='%235fd3ee' stroke='%23126f86' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M11 7h18l-4 10H15z' fill='%23b9f1fb'/%3E%3Cpath d='M3 17h34M15 7l-4 10 9 18 9-18-4-10' fill='none' stroke='%23126f86' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E"),linear-gradient(180deg,#1f6b75,#16555f)}
+html body #bMyth.rdy{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 3l14.7 8.5v17L20 37 5.3 28.5v-17z' fill='%23fff3cf' stroke='%23a85a08' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M20 11l2.8 5.9 6.4.7-4.8 4.4 1.3 6.3L20 25.1l-5.7 3.2 1.3-6.3-4.8-4.4 6.4-.7z' fill='%23f07a1f'/%3E%3C/svg%3E"),linear-gradient(180deg,#ffbb62,#ee7c27);border-color:var(--k-rim-orange);color:#3a1600;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 -3px 0 rgba(0,0,0,.14),0 2px 0 var(--k-rim-orange),0 6px 12px rgba(0,0,0,.2);animation:kready 1.1s ease-in-out infinite alternate}
+html body #bMyth.rdy small{color:#5a2406}
+@keyframes kready{from{filter:brightness(1)}to{filter:brightness(1.12)}}
+html body #bRec{min-height:80px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:28px/1 Lalezar,serif;color:var(--k-ink);text-shadow:0 1px 0 rgba(255,255,255,.5);background:linear-gradient(180deg,#ffe78c,#fbc437 55%,#f3aa1e);border:2px solid var(--k-rim-gold);box-shadow:inset 0 2px 0 rgba(255,255,255,.65),inset 0 -4px 0 rgba(160,92,0,.28),0 2px 0 var(--k-rim-gold),0 8px 16px rgba(0,0,0,.25)}
+html body #bRec:active{transform:translateY(2px);box-shadow:inset 0 2px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(160,92,0,.28),0 0 0 var(--k-rim-gold),0 3px 6px rgba(0,0,0,.22)}
+html body #bRec small{display:inline-flex;align-items:center;margin:0;padding:4px 12px 4px 9px;border-radius:999px;background:rgba(58,36,16,.9);color:#fff3d0;font:700 13.5px/1 Rubik,sans-serif}
+html body #bRec:disabled{filter:saturate(.35) brightness(.9)}
+html body .cb.low{min-height:48px;font-size:16.5px}
+html body #bMergeAll{background:linear-gradient(180deg,#1f6b75,#16555f);color:var(--k-sand)}
+html body #bMergeAll small{color:var(--k-mut);opacity:1}
+html body #bUpg{background:linear-gradient(180deg,#1f6b75,#16555f);gap:9px}
+html body #bUpg.rdy{background:linear-gradient(180deg,#247a80,#196069)}
+html body #bUpg::before{width:24px;height:24px;border:0;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 4l5.5 6.5h-3.3V16H7.8v-5.5H4.5z' fill='%23fff'/%3E%3C/svg%3E") center/15px no-repeat,var(--k-leaf);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
+html body #bUpg.rdy::before{animation:kdot 1.1s ease-in-out infinite alternate}
+@keyframes kdot{from{box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),0 0 0 0 rgba(99,197,124,.55)}to{box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),0 0 0 6px rgba(99,197,124,0)}}
+html body #bBoost{background:linear-gradient(180deg,var(--k-orange),var(--k-orange2));border-color:var(--k-rim-orange);color:var(--k-cream)}
+html body #bBoost small{color:#ffe9d6}
+
+/* ================= BATTLE: the panels the buttons open ================= */
+html body .sheet,html body #roul,html body #brk{background:linear-gradient(180deg,var(--k-deep),var(--k-deep2));border:2px solid var(--k-rim);border-radius:18px;padding:12px 12px 13px;box-shadow:inset 0 0 0 1px var(--k-line),0 12px 26px rgba(0,0,0,.38)}
+html body .sheet.on,html body #brk.on{animation:ksheet .22s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes ksheet{from{opacity:0;transform:translateY(-10px) scale(.985)}to{opacity:1;transform:none}}
+html body #roul{padding-top:12px;overflow-y:auto}
+html body #roul::before{display:none}
+html body .sheet .xb{position:absolute;top:9px;right:9px;z-index:2}
+html body .shx,html body .shd{padding-right:46px}
+html body .shx b,html body .shd b,html body #roul .shx b{font:21px/1.1 Lalezar,serif;letter-spacing:.2px;color:var(--k-sand)}
+html body .shx small,html body .shd small,html body #roul .shx small{display:block;margin:3px 0 0;background:none;color:var(--k-mut);font:500 12.5px/1.4 Rubik,sans-serif}
+/* upgrades: one row per upgrade, a hairline between them */
+html body .ur{gap:12px;padding:11px 0;border-top:1px solid var(--k-line)}
+html body .shx+.ur{margin-top:10px}
+html body .ur b{font:800 14.5px/1.25 Rubik,sans-serif;color:var(--k-sand)}
+html body .ur small{margin-top:2px;color:var(--k-mut);font-size:12px;line-height:1.35}
+html body .ur .sb{min-width:98px;min-height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 10px 3px}
+html body .ur .sb small{margin:0;font:700 11.5px/1 Rubik,sans-serif;opacity:.78}
+html body .odds{height:6px;border-radius:999px;margin:7px 0 5px;background:rgba(6,26,31,.6)}
+/* roulette: three calm cards */
+html body #wheel{border-color:var(--k-sand2)}
+html body #wheel::after{background:var(--k-deep2);border-color:var(--k-sand2)}
+html body #roul>div[style]{right:54px;top:9px}
+html body #roul .shx small{margin-right:62px}
+html body #roul .opts{gap:8px;margin-top:8px}
+html body #roul .opts button.md{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;justify-content:stretch;gap:7px;min-height:0;padding:11px 4px 12px;border-radius:14px;background:var(--k-well);border:1.5px solid var(--k-line);transition:transform .1s var(--k-press),background .15s}
+html body #roul .opts button.md:active{transform:translateY(2px) scale(.98);background:rgba(6,26,31,.62)}
+html body #roul .opts button.md:disabled{opacity:1;filter:saturate(.3) brightness(.8)}
+html body .md .pc{font:700 12px/1 Rubik,sans-serif;color:var(--k-mut);background:none;padding:0}
+html body .md .mdi{width:50px;height:50px;border:2px solid rgba(0,0,0,.4);box-shadow:inset 0 0 0 3px rgba(255,255,255,.3),inset 0 -4px 0 rgba(0,0,0,.2);background-size:26px 26px}
+html body .md em{font:15.5px/1 Lalezar,serif;color:var(--k-sand)}
+html body .md .cost{min-width:0;padding:5px 11px 4px;border:1.5px solid var(--k-rim-gold);border-radius:999px;background:linear-gradient(180deg,var(--k-gold),var(--k-gold2));color:var(--k-ink);font:800 13.5px/1 Rubik,sans-serif;box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+html body .md .cost::before{width:8px;height:8px;margin-right:7px;box-shadow:0 0 0 1px #126f86}
+/* forge and unit panel */
+html body .fc{border-radius:12px}
+html body .fd{gap:8px}
+html body .sst{gap:6px;margin-top:8px}
+html body .sst div{background:var(--k-well);border-radius:11px;padding:6px 7px;min-width:0}
+html body .sst small{font-size:10.5px;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--k-mut)}
+html body .sst b{font:800 14.5px/1.3 Rubik,sans-serif;color:var(--k-sand)}
+html body .sst .sbon{background:none;padding:0}
+html body .sbt small{color:var(--k-mut)}
+html body .chip{border-radius:11px}
+html body .cdet{background:var(--k-well);border-left:3px solid var(--k-gold2);border-radius:10px}
+/* strategy break */
+html body #brk .bh b{font:20px/1 Lalezar,serif;color:var(--k-sand)}
+html body #brk .bh span{background:var(--k-well);border-radius:999px;padding:4px 11px;font:800 13px/1 Rubik,sans-serif;color:var(--k-sand)}
+html body #brk small{background:none;padding:0;margin-top:6px;color:var(--k-mut)}
+html body #brkGo{min-height:40px;border-radius:12px;font:16px/1 Lalezar,serif;padding:0 14px}
+/* toast */
+html body #toast{background:rgba(8,35,41,.95);border:1.5px solid var(--k-line);color:var(--k-sand);font:700 13.5px/1.2 Rubik,sans-serif;padding:9px 16px;box-shadow:0 8px 18px rgba(0,0,0,.3);transform:translateX(-50%) translateY(6px);transition:opacity .2s,transform .22s var(--k-press)}
+html body #toast.on{transform:translateX(-50%)}
+/* pause and end: the main action in gold, the rest quiet */
+html body #pause .card,html body #end .card{animation:ksheet .24s cubic-bezier(.2,.9,.3,1.15)}
+html body #end .card:has(#eNext[style*="none"]) #eRetry{background:linear-gradient(180deg,var(--k-gold),var(--k-gold2));border-color:var(--k-rim-gold);color:var(--k-ink);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.16),0 2px 0 var(--k-rim-gold),0 6px 12px rgba(0,0,0,.2)}
+/* a tap answers: the pressed control gives a small bounce (feel.js adds .k-pop), a counter that changes gives a tick (.k-bump) */
+html body .k-pop{animation:kpop .26s var(--k-press)}
+@keyframes kpop{0%{transform:scale(.95)}60%{transform:scale(1.035)}100%{transform:none}}
+html body .k-bump{animation:kbump .22s var(--k-press)}
+@keyframes kbump{0%{transform:scale(1)}45%{transform:scale(1.16)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){html body .sheet.on,html body #brk.on,html body #pause .card,html body #end .card,html body .k-pop,html body .k-bump,html body #bMyth.rdy,html body #bUpg.rdy::before{animation:none!important}}
+
+/* ---------- level cards ---------- */
+html body .lvl{background:linear-gradient(180deg,#1d626c,#15505a);border-radius:16px}
+html body .lvl:disabled{opacity:1;filter:saturate(.45) brightness(.78)}
+html body .lvl .n{background:linear-gradient(180deg,var(--k-sand),var(--k-sand2));color:var(--k-ink);border:2px solid var(--k-rim);border-radius:12px;box-shadow:0 2px 0 var(--k-rim);font-family:Lalezar,serif}
+html body #lvls.hub-pulse .lvl:not(:disabled){animation:kpulse .9s ease-out 1}
+@keyframes kpulse{0%{filter:brightness(1.5)}100%{filter:none}}
+
+/* ---------- main menu: the courtyard ---------- */
+html body.has-hub #menu #hero{display:none}
+#hub{position:relative;aspect-ratio:4/3;margin:8px 0 12px;border:2px solid var(--k-rim);border-radius:18px;overflow:hidden;background:#e7c88f;box-shadow:0 3px 0 var(--k-rim);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#hub .hub-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+html body #hub .hub-b{all:unset;position:absolute;transform:translate(-50%,-100%);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s;z-index:1}
+#hub .hub-b>img{display:block;width:100%;pointer-events:none;filter:drop-shadow(0 4px 0 rgba(43,29,18,.28))}
+html body #hub .hub-gate{left:50%;top:47%;width:30%}
+html body #hub .hub-arm{left:18%;top:68%;width:33%;z-index:2}
+html body #hub .hub-team{left:82.5%;top:68%;width:31%;z-index:2}
+html body #hub .hub-b:active{transform:translate(-50%,-100%) scale(.96)}
+html body #hub .hub-b.hit{animation:khit .28s ease-out}
+@keyframes khit{0%{transform:translate(-50%,-100%) scale(1)}40%{transform:translate(-50%,-100%) scale(1.07,.94)}100%{transform:translate(-50%,-100%) scale(1)}}
+#hub .hub-l{position:absolute;left:50%;top:100%;transform:translate(-50%,-9px);white-space:nowrap;font:15px/1 Lalezar,serif;letter-spacing:.3px;color:var(--k-ink);background:linear-gradient(180deg,var(--k-sand),var(--k-sand2));border:2px solid var(--k-rim);border-radius:10px;padding:4px 9px 2px;box-shadow:0 2px 0 var(--k-rim);display:flex;align-items:center;gap:5px}
+#hub .hub-l .star{color:var(--k-ink);font:inherit}
+#hub .hub-me{position:absolute;width:31%;transform:translate(-50%,-82%) scale(var(--s,1));z-index:3;pointer-events:none;transition-property:left,top;transition-timing-function:linear;transition-duration:0s}
+#hub .hub-me img{display:block;width:100%;filter:drop-shadow(0 3px 0 rgba(43,29,18,.3));animation:kbreathe 2.6s ease-in-out infinite;transform-origin:50% 82%}
+#hub .hub-me.flip img{scale:-1 1}
+#hub .hub-me.walk img{animation:kwalk .26s ease-in-out infinite}
+#hub .hub-me.hop img{animation:khop .28s ease-in forwards}
+@keyframes kbreathe{50%{transform:scaleY(1.025) rotate(.6deg)}}
+@keyframes kwalk{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-7%) rotate(3deg)}}
+@keyframes khop{0%{transform:translateY(0) scale(1)}45%{transform:translateY(-34%) scale(1.02,1.06)}100%{transform:translateY(-12%) scale(.35);opacity:0}}
+/* sound and graphics sit side by side under the scene */
+html body #menu .sfxb{float:left;width:calc(50% - 5px);min-height:46px;font-size:15.5px}
+html body #menu #gfxM{margin-left:10px}
+html body #menu #plays{clear:both;padding-top:12px}
+
+@media (prefers-reduced-motion:reduce){#hub .hub-me img,html body #hub .hub-b.hit,html body #lvls.hub-pulse .lvl{animation:none!important}}
+
+/* ---------- fort tree: readable nodes, locked ones stay legible ---------- */
+html body .br{background:rgba(8,32,38,.5);border:2px solid var(--k-rim);border-radius:16px;padding:10px 8px 12px}
+html body .br h3{color:var(--k-sand);text-shadow:0 2px 0 var(--k-ol)}
+html body .br .node{background:linear-gradient(180deg,#22707a,#195761);border:2px solid var(--k-rim);border-radius:12px;box-shadow:0 2px 0 var(--k-rim);opacity:1}
+html body .br .node b{color:var(--k-cream)}
+html body .br .node small{color:#d6ecee}
+html body .br .node.lock{opacity:1;filter:saturate(.45) brightness(.86)}
+html body .br .node.max{border-color:#7a5a06;box-shadow:0 0 0 2px var(--k-gold2),0 2px 0 var(--k-rim)}
+html body .br .node .pips i{box-shadow:0 0 0 1.5px var(--k-ol)}
+html body .br .node button{border:2px solid var(--k-rim);border-radius:10px;box-shadow:0 2px 0 var(--k-rim);background:linear-gradient(180deg,var(--k-gold),var(--k-gold2));color:var(--k-ink);font:15px/1.05 Lalezar,serif;opacity:1}
+html body .br .node button:disabled{background:linear-gradient(180deg,#b9c9c6,#9fb3b1);color:#27413f;opacity:1}
+html body .br .node button:not(:disabled):active{transform:translateY(2px);box-shadow:0 1px 0 var(--k-ol)}
+
+/* ---------- a boss arrives: its name across the board. The page has #bossIn (wave on top, "BOSS" below, opened by
+   app.js); boss.js puts the boss's own name in the big line. On an older page boss.js adds the element itself. ---------- */
+html body #bossIn{position:absolute;left:50%;bottom:calc(8px + var(--boardH,220px)*.5);z-index:4;pointer-events:none;display:grid;justify-items:center;opacity:0;white-space:nowrap;transform:translate(-50%,50%) scale(.6)}
+html body #bossIn i{font:700 11.5px/1 Rubik,sans-serif;font-style:normal;letter-spacing:1.5px;text-transform:uppercase;color:var(--k-sand);background:var(--k-rim);padding:6px 13px 5px;border-radius:10px 10px 0 0}
+html body #bossIn b{font:400 29px/1 Lalezar,serif;letter-spacing:.4px;color:var(--k-cream);background:var(--bc,#ff6a3d);background:linear-gradient(180deg,var(--bc,#ff6a3d),color-mix(in srgb,var(--bc,#ff6a3d) 74%,#000));border:2px solid color-mix(in srgb,var(--bc,#ff6a3d) 42%,#000);border-radius:15px;padding:10px 22px 5px;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 0 -3px 0 rgba(0,0,0,.16),0 10px 22px rgba(0,0,0,.35);text-shadow:0 2px 0 rgba(0,0,0,.35)}
+html body #bossIn.go{animation:kboss 2.2s cubic-bezier(.2,.9,.25,1) forwards}
+@keyframes kboss{0%{opacity:0;transform:translate(-50%,50%) scale(.6)}9%{opacity:1;transform:translate(-50%,50%) scale(1.1)}15%{transform:translate(-50%,50%) scale(1)}82%{opacity:1;transform:translate(-50%,50%) scale(1)}100%{opacity:0;transform:translate(-50%,50%) scale(1.05)}}
+@keyframes kbossr{0%,100%{opacity:0}10%,82%{opacity:1}}
+@media (prefers-reduced-motion:reduce){html body #bossIn{transform:translate(-50%,50%)}html body #bossIn.go{animation:kbossr 2.2s linear forwards}}
+
+/* ---------- Armory header: what you hold, as two proper counters ---------- */
+html body .ahead>span{display:flex;gap:8px;align-items:center}
+html body .ahead .star,html body .ahead .gemc,html body .ahead .redc{display:inline-flex;align-items:center;gap:6px;min-width:56px;padding:3px 12px 3px 4px;border:2px solid var(--k-rim);border-radius:999px;background:linear-gradient(180deg,var(--k-sand),var(--k-sand2));box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 2px 0 var(--k-rim);color:var(--k-ink);font:800 17px/1 Rubik,sans-serif;text-shadow:none}
+html body .ahead .redc[hidden]{display:none}
+html body .ahead .star::before,html body .ahead .gemc::before,html body .ahead .redc::before{content:"";flex:none;box-sizing:border-box;width:25px;height:25px;margin:0;border-radius:50%;border:2px solid var(--k-rim);box-shadow:none}
+html body .ahead .star::before{content:"\2605";display:grid;place-items:center;background:linear-gradient(180deg,#5a3a1c,#3a2410);color:var(--k-gold);font-size:14px;line-height:1}
+html body .ahead .gemc::before{background:radial-gradient(circle at 34% 30%,#f6e6ff 0 15%,#c084ff 16% 60%,#7a3fd0 61%)}
+html body .ahead .redc::before{background:radial-gradient(circle at 34% 30%,#ffe0d8 0 15%,#f0503f 16% 60%,#a01818 61%)}
+html body #armory .card>p,html body #armory .gtrade{font-size:12.5px;line-height:1.4}
+
+/* ---------- fort tree: each branch is a path you climb, one clear row per step ---------- */
+html body .br{display:flex;flex-direction:column;gap:10px;counter-reset:step;padding:10px 10px 12px}
+html body .br h3{margin:0 0 1px;font-size:22px;text-align:left}
+html body .br .node{counter-increment:step;display:grid;grid-template-columns:34px minmax(0,1fr) 98px;grid-template-areas:"n name btn" "n desc btn" "n pips btn";column-gap:10px;row-gap:1px;align-items:center;justify-content:normal;text-align:left;padding:8px}
+html body .br .node::before{content:counter(step);grid-area:n;box-sizing:border-box;width:32px;height:32px;padding-top:3px;display:grid;place-items:center;border-radius:50%;border:2px solid var(--k-rim);background:linear-gradient(180deg,var(--k-sand),var(--k-sand2));color:var(--k-ink);font:20px/1 Lalezar,serif;box-shadow:0 2px 0 var(--k-ol)}
+html body .br .node:not(:last-child)::after{left:21px;right:auto;top:auto;bottom:-13px;width:10px;height:13px;box-sizing:border-box;background:var(--k-tan);border:solid var(--k-ol);border-width:0 2.5px;transform:none;z-index:1}
+html body .br .node b{grid-area:name;font-size:14.5px;line-height:1.15}
+html body .br .node small{grid-area:desc;margin:1px 0 2px;font-size:11.5px;line-height:1.3}
+html body .br .node .pips{grid-area:pips;justify-content:flex-start;margin:2px 0 0}
+html body .br .node .pips i{width:9px;height:9px}
+html body .br .node button{grid-area:btn;width:100%;min-height:44px;padding:4px 6px;font-size:12px;line-height:1.15}
+html body .br .node.max::before{background:linear-gradient(180deg,var(--k-gold),var(--k-gold2))}
+html body .br .node.lock::before{background:linear-gradient(180deg,#b9c9c6,#9fb3b1);color:#27413f}
+
+/* ---------- level cards: the boss of each level looks out of its card ---------- */
+html body .lvl{position:relative;overflow:hidden;grid-template-columns:auto minmax(0,1fr);align-items:start;min-height:104px;padding:10px 96px 10px 12px}
+html body .lvl::after{content:"";position:absolute;right:4px;bottom:-4px;width:88px;height:88px;background:var(--bossimg,none) center bottom/contain no-repeat;pointer-events:none}
+html body .lvl[data-i="0"]{--bossimg:var(--boss0);--lc1:#9fe0a4;--lc2:#57b673}
+html body .lvl[data-i="1"]{--bossimg:var(--boss1);--lc1:#ffd98a;--lc2:#f0a93b}
+html body .lvl[data-i="2"]{--bossimg:var(--boss2);--lc1:#ffae84;--lc2:#e0683a}
+html body .lvl[data-i="3"]{--bossimg:var(--boss3);--lc1:#b3d2f3;--lc2:#6c98d6}
+html body .lvl[data-i="4"]{--bossimg:var(--boss4);--lc1:#cdbef0;--lc2:#8a74d0}
+html body .lvl[data-i="5"]{--bossimg:var(--boss2)}html body .lvl[data-i="6"]{--bossimg:var(--boss3)}html body .lvl[data-i="7"]{--bossimg:var(--boss4)}
+html body .lvl:disabled::after{filter:brightness(0);opacity:.42}
+html body .lvl:not(.doom) .n{background:linear-gradient(180deg,var(--lc1,var(--k-sand)) 0 50%,var(--lc2,var(--k-sand2)) 50% 100%)}
+html body .lvl .n{align-self:start;margin-top:1px}
+html body .lvl b{font:400 21px/1.05 Lalezar,serif;letter-spacing:.3px;color:var(--k-cream)}
+html body .lvl small{display:block;margin-top:3px;font-size:12px;line-height:1.4;color:#cfe6e8}
+html body .lvl .st{position:absolute;right:7px;top:7px;z-index:1;padding:3px 9px 2px;border-radius:999px;background:var(--k-ol);color:var(--k-gold);font-size:11.5px;line-height:1.2}
+
+/* ---------- a long explanation folded behind one line (in the page for "How to play" and the Armory; hub.js wraps the team text) ---------- */
+html body .k-fold{margin:8px 0 10px;padding:0;border:1.5px solid var(--k-line);border-radius:14px;background:var(--k-well);overflow:hidden}
+html body .k-fold summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 14px;font:700 14px/1.2 Rubik,sans-serif;color:var(--k-sand)}
+html body .k-fold summary::-webkit-details-marker{display:none}
+html body .k-fold summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--k-mut);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+html body .k-fold[open] summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+html body .k-fold summary:focus-visible{outline:3px solid var(--k-gold);outline-offset:-3px}
+html body .k-fold>p,html body .k-fold>ul{margin:0;padding:2px 14px 12px 30px;font-size:13px;line-height:1.5;color:var(--k-mut)}
+html body .k-fold>p{padding-left:14px}
+html body .k-fold li{background:none;padding:0;margin:0 0 5px}
+
+/* ---------- NOTHING SCROLLS INSIDE A PANEL ----------
+   A panel used to be capped at the strip of sky above the board and scrolled inside (roulette, Mythic forge, upgrades, the
+   defender's own panel). Now each one is laid out tight enough to show whole and may reach as far down as it needs. On a
+   short screen, such as a phone inside the Claude app, the top bar and the bottom buttons give up some height, so a panel
+   still ends above the tiles. */
+html body #stage .sheet{top:5px;max-height:calc(100% - 10px)!important;padding:8px 10px 9px}
+html body #stage .sheet .xb{top:5px;right:5px;width:32px;height:32px}
+html body #upg .shx,html body #forge .shx{display:flex;align-items:baseline;gap:8px;padding-right:38px}
+html body #upg .shx small,html body #forge .shx small{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* upgrades: three tight rows; the odds line runs under the whole first row */
+html body #upg.on{gap:0}
+html body #upg .ur{padding:6px 0;gap:2px 10px}
+html body #upg .shx+.ur{margin-top:6px}
+html body #upg .ur b{font-size:13.5px;line-height:1.2}
+html body #upg .ur small{font-size:11.5px;line-height:1.3;margin-top:1px}
+html body #upg .ur .sb{min-width:86px;min-height:40px;padding:3px 8px 2px}
+html body #upg .odds{height:6px;margin:4px 0 0}
+html body #upg #oddsTxt{white-space:nowrap;font-size:11px;letter-spacing:-.15px;margin-top:3px}
+/* roulette: shorter cards */
+html body #roul.on{gap:5px}
+html body #roul .shx small{font-size:11.5px;line-height:1.25;margin-right:56px}
+html body #roul .opts{margin-top:2px;gap:6px}
+html body #roul .opts button.md{gap:4px;padding:7px 4px 8px}
+html body #roul .md .mdi{width:40px;height:40px;background-size:21px 21px}
+html body #roul .md em{font-size:14.5px}
+html body #roul .md .cost{padding:4px 10px 3px;font-size:12.5px}
+/* Mythic forge: one row to pick from, then the recipe and its button */
+html body #forge.on{gap:5px}
+html body #forge .fl{gap:5px;padding:1px 1px 3px;scrollbar-width:none}
+html body #forge .fl::-webkit-scrollbar{display:none}
+html body #forge .fc{width:44px;height:46px}
+html body #forge .fc canvas{width:40px;height:42px}
+html body #forge .fd{gap:5px}
+html body #forge .fdh{gap:7px;align-items:flex-start}
+html body #forge .fdh canvas{width:40px;height:43px}
+html body #forge .fdh b{font-size:16.5px}
+html body #forge .fdh small{font-size:11.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+html body #forge .ing{width:58px;padding:1px 2px 3px}
+html body #forge .ing canvas{width:36px;height:39px}
+html body #forge .ing small{font-size:10px!important;line-height:1.05;max-height:21px;overflow:hidden}
+html body #forge #fBuild{min-height:36px;font-size:15px}
+/* the defender's own panel */
+html body #sel.on{gap:5px}
+html body #sel .shd b{font-size:18px}
+html body #sel .shd small{font-size:11.5px}
+html body #sel .sst{margin-top:0;gap:4px 5px}
+html body #sel .sst div{padding:3px 7px 4px}
+html body #sel .sst b{font-size:13.5px;line-height:1.2}
+html body #sel .sst .sbon{font-size:11px;line-height:1.2}
+html body #sel .sbt{gap:6px}
+html body #sel .sbt small{font-size:11px;line-height:1.2}
+html body #sel .sbt .sb{min-height:38px}
+html body #sel .myr{gap:3px}
+html body #sel .myline{gap:4px}
+html body #sel .chips{gap:4px}
+html body #sel .chip{min-height:30px;padding:2px 7px 2px 2px;font-size:11.5px}
+html body #sel .chip img{width:24px;height:24px}
+html body #sel .cdet{padding:5px 8px;font-size:12px;line-height:1.35}
+/* a short screen: the top bar and the bottom buttons give up height to the panels */
+@media (max-height:760px){
+  html body #hud{padding:5px 4px 3px;gap:4px 10px}
+  html body #hud .plq{padding:4px 12px 5px;border-radius:15px}
+  html body #hud .plq .wv{margin-bottom:2px;font-size:11px}
+  html body #hud .plq b{font-size:23px}
+  html body #hud .plq small{font-size:10.5px;margin-top:0}
+  html body #hud .res span{height:25px}
+  html body .rb{width:38px;height:38px;font-size:15.5px}
+  html body #raid{height:18px;margin-top:2px}
+  html body #ctl{gap:6px;padding:6px 2px 7px}
+  html body #ctl #bRec{min-height:78px;font-size:23px}
+  html body #ctl #bRec small{margin-top:4px;font-size:13px}
+  html body #ctl .cb.side{min-height:78px}
+  html body #ctl .cb.low,html body #ctl #bUpg{min-height:40px}
+}
+/* forge: the three ingredients on the left, the button beside them (the result is already named above) */
+html body #forge .fd{grid-template-columns:minmax(0,1fr) auto;align-items:stretch}
+html body #forge .fdh{grid-column:1/-1}
+html body #forge .rec{justify-content:flex-start;gap:3px}
+html body #forge .rec .ing.out,html body #forge .rec .ing.out~*,html body #forge .rec .pl:last-of-type{display:none}
+html body #forge .rec .pl{font-size:16px}
+html body #forge #fBuild{width:92px;min-height:0;padding:4px 6px;font-size:13.5px;line-height:1.15;white-space:normal}
+html body #sel .mini{width:29px;height:31px}
+html body #sel .myline>b{font-size:14.5px}
+html body #sel .shd b{font-size:17px}
+/* ---------- the Armory's detail sheet: tighter rows, a smaller Limit Break stage, so there is less to scroll ---------- */
+html body .udc{padding:10px 11px 11px}
+html body .udc .row{margin:4px 0;padding:5px 8px;font-size:12.5px;line-height:1.35;gap:7px}
+html body .udc .row img{width:28px;height:28px}
+html body .udc .stt{margin:6px 0;gap:5px}
+html body .udc .stt div{padding:4px 7px}
+html body .udc #udLB{display:block;width:auto;max-width:100%;max-height:150px;margin:2px auto 0}
+html body .udc .lbrow .lbfold{margin:0 0 6px;border-color:rgba(255,120,90,.45);background:rgba(120,20,10,.18)}
+html body .udc .lbrow .lbfold summary{color:#ffb9a3;min-height:40px}
+html body .udc .lbrow .lbfold>*:not(summary){margin-left:10px;margin-right:10px}
+html body .udc .lbrow .lbfold>small{display:block;margin-bottom:6px}

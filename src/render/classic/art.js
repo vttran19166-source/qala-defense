@@ -1,6 +1,6 @@
 import { drawLBForm, hasLB } from './limitbreak.js';
 import { drawD } from '../interp';
-import { H, MYTH, UIDX, UNITS, W, pathPos } from '../../core/game';
+import { CH, CW, H, MYTH, UIDX, UNITS, W, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { HEROES, drawHero } from './heroes.js';
 import { drawAi, hasAi } from './aiart.js';
@@ -9,6 +9,8 @@ import { drawBeast2, drawInk, drawMyth2, drawTech, fx2, proj2 } from './art2.js'
 import { STONE_COL, drawStone, fx3, slowOverlay, stoneShield, stunOverlay } from './status.js';
 import { drawFoe } from './foes.js';
 import { iconCanvas } from './icons.js';
+import { Sprites } from '../sprites.js';
+import { bossAbove, bossAt, bossBar, bossGeo, bossKey, bossRing, bossSeen, bossWalk, drawBoss } from '../boss.js';
 
 // ==ART== characters (faces without eyes), fruit & vegetable enemies, attack effects
 const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524'];
@@ -449,9 +451,10 @@ function drawMythic(c, u, x, y, s, st) {
 }
 
 function drawUnit(c, u, x, y, s, st) {
-  if (hasAi(u.id)) return drawAi(c, u, x, y, s, st);   // AI picture with code-made life (aiart.js)
-  if (HEROES[u.id]) return drawHero(c, u, x, y, s, st);
+  if (hasAi(u.id)) return drawAi(c, u, x, y, s, st);   // the owner's Art Lab picture, when he has chosen one (aiart.js); it wins over the bundled picture
+  if (HEROES[u.id]) return Sprites.draw(c, u.id, x, y, s, st) || drawHero(c, u, x, y, s, st);   // bundled picture when it has loaded
   if (u.tier === 4) { c.save(); c.translate(x, y); c.scale(s, s); const o = Shared.OUT; Shared.OUT = false; mythAura(c, u, st.t || 0); Shared.OUT = o; c.restore(); }
+  if (Sprites.draw(c, u.id, x, y, s, st)) return;
   SHD = true; Shared.SHG = shadeGrad(c);
   try {
     if (u.id === 'sundragon') return drawSunDragon(c, u, x, y, s, st);
@@ -468,12 +471,50 @@ function drawUnit(c, u, x, y, s, st) {
     return drawObject(c, u, x, y, s, st);
   } finally { SHD = false; Shared.SHG = null; }
 }
+// HOW BIG A PICTURE STANDS ON ITS TILE. The owner's rule (aiart.js, 11 Dec): every non-Mythic is much smaller than any
+// Mythic. So the families stand at a little over half a tile and grow a little with each rarity, a Mythic fills most of
+// its tile, and a Limit Break form is the most impressive at about one tile. Every tile keeps space around its figure.
+// (Effects may leave the tile; the figure does not.)
+const FILL = [0.56, 0.58, 0.61, 0.65, 0.69, 0.88];   // share of the tile's height, Common .. Mythic
+const FILL_LB = 1.0, FILL_TF = 0.93;
+const FILL_ID = { breaker: 1.0, colossus: 0.96 };       // the two heaviest: a hammer bigger than its owner, and the widest body of all
+const STACK = [1, 1, 0.8, 0.72];                     // two or three on one tile stand smaller
+const STACK_POS = [null, [[0, 0]], [[-12, 1], [12, 1]], [[0, -9], [-14, 4], [14, 4]]];
+function unitFill(u, st) {
+  if (u.summon) return 0.84;                                       // the Inkling: half a fighter (see SIZE in sprites.js)
+  if (u.grow) return [0, 0.84, 0.82, 0.9][u.grow];                 // living ink grows: drop, brute, titan
+  if (u.gl) return [0.52, 0.62, 0.72, 0.79, 0.84][CD_STAGE((st && st.lv) || 1)];   // the Crystal Dragon grows with its power
+  if (u.id === 'tridragon') return FILL_LB;                          // three dragons in one: as large as a Limit Break form
+  if (FILL_ID[u.id]) return FILL_ID[u.id];
+  return /_tf$/.test(u.id) ? FILL_TF : FILL[u.tier] || 0.76;
+}
+/** the scale a picture of `u` is drawn at when n of it share a tile; 0 when it has no picture. st: { lb, tf, lv } */
+export function groupScale(u, n, st) {
+  if (u.lbOf) { st = { ...st, lb: 1 }; u = UNITS[UIDX(u.lbOf)]; }
+  if (st && st.lb && Sprites.has(u.id + '_lb')) return Sprites.fitScale(u.id + '_lb', FILL_LB, CW, CH);
+  if (st && st.tf && Sprites.has(u.id + '_tf')) u = { ...u, id: u.id + '_tf' };
+  return Sprites.has(u.id) ? Sprites.fitScale(u.id, unitFill(u, st), CW, CH) * (STACK[n] || 1) : 0;
+}
+/** The Armory's Limit Break preview: the form's picture standing on the ring at (x, y + 40), a little larger than on the
+    board; the drawn form when there is no picture. Same arguments as drawLBForm. */
+export function drawLBPreview(c, u, x, y, st) {
+  const key = u.id + '_lb';
+  if (Sprites.has(key) && Sprites.draw(c, key, x, y + 40, Sprites.fitScale(key, 1.7, CW, CH), { ...st, lb: 1 })) return true;
+  return drawLBForm(c, u, x, y, st);
+}
 // group of 1-3 figures on a tile
 function drawGroup(c, u, n, cx, cy, st) {
   if (u.lbOf) { st = { ...st, lb: 1 }; u = UNITS[UIDX(u.lbOf)]; }   // a Limit Break unit is drawn as its base Mythic's form
+  if (st.lb && Sprites.draw(c, u.id + '_lb', cx, cy + 22, Sprites.fitScale(u.id + '_lb', FILL_LB, CW, CH), st)) return;   // Limit Break picture
   if (st.lb && hasLB(u.id)) return drawLBForm(c, u, cx, cy, st);   // Limit Break: its new form
   if (st.tf && typeof HEROES !== 'undefined' && HEROES[u.id + '_tf']) u = { ...u, id: u.id + '_tf' };
   const myth = u.tier === MYTH;
+  const spr = Sprites.has(u.id);
+  if (spr) {   // a picture: sized to its tile
+    const s = Sprites.fitScale(u.id, unitFill(u, st), CW, CH) * (STACK[n] || 1);
+    (STACK_POS[n] || STACK_POS[1]).forEach(([dx, dy], k) => drawUnit(c, u, cx + dx, cy + 22 + dy, s, { ...st, t: (st.t || 0) + k * 0.7, a: Math.max(0, (st.a || 0) - k * 0.08) }));
+    return;
+  }
   const pos = n === 1 ? [[0, 0]] : n === 2 ? [[-14, 1], [14, 1]] : [[0, -6], [-15, 4], [15, 4]];
   const big = (u.summon ? 0.9 : u.grow ? [0, 1.1, 1.38, 1.7][u.grow] : myth ? (n === 1 ? 1.55 : 1.05) : 1 + u.tier * 0.03 + (u.id === 'tiger' || u.id === 'rifle' || u.id === 'pc' ? 0.06 : 0)) * (u.gl ? [0.72, 0.9, 1.08, 1.24, 1.26][CD_STAGE(st.lv || 1)] : 1);
   const sc = (n === 1 ? 1.12 : n === 2 ? 0.92 : 0.84) * big * (u.fam === 'beast' && u.id !== 'tiger' ? 0.95 : 1);
@@ -484,6 +525,18 @@ function mouth(c, x, y, w, kind) {
   const o = Shared.OUT; Shared.OUT = false;
   if (kind === 'smile') { c.strokeStyle = '#4a1a10'; c.lineWidth = Math.max(1, w * 0.28); c.lineCap = 'round'; c.beginPath(); c.arc(x, y - w * 0.35, w * 0.55, 0.5, Math.PI - 0.5); c.stroke(); }
   else if (kind === 'o') { ell(c, x, y, w * 0.32, w * 0.4, '#4a1a10'); ell(c, x, y + w * 0.14, w * 0.2, w * 0.14, '#ff7b8a'); }
+  // not every raider grins: a flat line (unimpressed), a frown (grumpy), clenched teeth (angry), a lopsided smirk (smug)
+  else if (kind === 'flat' || kind === 'frown' || kind === 'smirk') {
+    c.strokeStyle = '#4a1a10'; c.lineWidth = Math.max(1, w * 0.28); c.lineCap = 'round'; c.beginPath();
+    if (kind === 'flat') { c.moveTo(x - w * 0.5, y); c.lineTo(x + w * 0.5, y); }
+    else if (kind === 'frown') c.arc(x, y + w * 0.6, w * 0.6, Math.PI + 0.55, Math.PI * 2 - 0.55);
+    else { c.moveTo(x - w * 0.5, y + w * 0.05); c.quadraticCurveTo(x + w * 0.15, y + w * 0.4, x + w * 0.62, y - w * 0.32); }
+    c.stroke();
+  } else if (kind === 'grit') {
+    c.fillStyle = '#4a1a10'; rrp(c, x - w * 0.66, y - w * 0.32, w * 1.32, w * 0.66, w * 0.2); c.fill();
+    c.fillStyle = '#fff'; for (let k = 0; k < 4; k++) { rrp(c, x - w * 0.56 + k * w * 0.29, y - w * 0.22, w * 0.25, w * 0.46, w * 0.06); c.fill(); }
+    c.fillStyle = '#4a1a10'; c.fillRect(x - w * 0.58, y - w * 0.03, w * 1.16, Math.max(0.6, w * 0.07));
+  }
   else if (kind === 'teeth') {
     c.fillStyle = '#4a1a10'; c.beginPath(); c.arc(x, y - w * 0.25, w * 0.62, 0.12, Math.PI - 0.12); c.closePath(); c.fill();
     ell(c, x, y + w * 0.12, w * 0.3, w * 0.13, '#ff7b8a');
@@ -514,17 +567,17 @@ function fruit(c, kind, v, r, boss, t) {
     c.fillStyle = '#f08a24'; c.beginPath(); c.moveTo(-r * 0.75, -r * 0.6); c.quadraticCurveTo(0, -r * 0.9, r * 0.75, -r * 0.6); c.lineTo(0, r * 1.3); c.closePath(); F(c);
     for (let k = 0; k < 3; k++) ln(c, -r * 0.4 + k * 0.1 * r, -r * 0.1 + k * r * 0.35, -r * 0.1 + k * 0.1 * r, -r * 0.05 + k * r * 0.35, '#c96a12', 1);
     ell(c, -r * 0.3, -r * 1.25, r * 0.15, r * 0.4, leaf, -0.4); ell(c, r * 0.3, -r * 1.25, r * 0.15, r * 0.4, leaf, 0.4);
-    helmet(c, r * 0.95); cheeks(c, r * 0.8, -0.05); mouth(c, 0, r * 0.05, r * 0.38, 'teeth');
+    helmet(c, r * 0.95); cheeks(c, r * 0.8, -0.05); mouth(c, 0, r * 0.05, r * 0.38, 'grit');
   } else if (kind === 1) { // eggplant brawler
     ell(c, 0, r * 0.1, r * 0.8, r * 1.05, '#6b3a8f'); ell(c, -r * 0.3, -r * 0.2, r * 0.2, r * 0.4, '#8f5bb5');
     earPair(c, r * 0.85, '#55306f');
     c.fillStyle = leaf; pth(c, [-r * 0.7, -r * 0.65, r * 0.7, -r * 0.65, r * 0.4, -r * 1.0, 0, -r * 0.85, -r * 0.4, -r * 1.0]); F(c);
-    shine(c, r); cheeks(c, r * 0.85, 0.2); mouth(c, 0, r * 0.25, r * 0.42, 'teeth');
+    shine(c, r); cheeks(c, r * 0.85, 0.2); mouth(c, 0, r * 0.25, r * 0.42, 'flat');
   } else if (kind === 2 && v === 0) { // pumpkin brute
     ell(c, -r * 0.45, 0, r * 0.6, r * 0.85, '#e07b1d'); ell(c, r * 0.45, 0, r * 0.6, r * 0.85, '#e07b1d'); ell(c, 0, 0, r * 0.6, r * 0.9, '#f0912f');
     earPair(c, r * 1.05, '#c4651a');
     c.fillStyle = '#5b3a1a'; c.fillRect(-r * 0.1, -r * 1.15, r * 0.2, r * 0.35);
-    shine(c, r); cheeks(c, r, -0.15); armorPlate(c, r * 0.9); mouth(c, 0, -0.1 * r, r * 0.5, 'big');
+    shine(c, r); cheeks(c, r, -0.15); armorPlate(c, r * 0.9); mouth(c, 0, -0.02 * r, r * 0.42, 'frown');
   } else if (kind === 2) { // potato tank
     ell(c, 0, 0, r * 1.0, r * 0.85, '#b9874f'); for (const [a, b] of [[-0.5, -0.4], [0.4, 0.3], [0.6, -0.3]]) circ(c, a * r, b * r, r * 0.08, '#8e6334');
     earPair(c, r * 0.9, '#9c6f3c');
@@ -539,7 +592,7 @@ function fruit(c, kind, v, r, boss, t) {
     circ(c, 0, 0, r * 1.05, '#2f8f3a'); c.strokeStyle = '#1f6b28'; c.lineWidth = r * 0.14; for (let k = -1; k <= 1; k++) { c.beginPath(); c.ellipse(k * r * 0.45, 0, r * 0.18, r * 0.95, 0, 0, 7); c.stroke(); }
     ell(c, -r * 1.05, -r * 0.35, r * 0.4, r * 0.28, '#9aa3ab'); ell(c, r * 1.05, -r * 0.35, r * 0.4, r * 0.28, '#9aa3ab');
     helmet(c, r * 1.05, '#8c959d');
-    shine(c, r); cheeks(c, r, 0.1); mouth(c, 0, r * 0.2, r * 0.55, 'big');
+    shine(c, r); cheeks(c, r, 0.1); mouth(c, 0, r * 0.2, r * 0.5, 'smirk');
   }
   if (boss) { // boss crown-helm and spiked armor collar
     c.fillStyle = '#f2b705'; pth(c, [-r * 0.55, -r * 1.05, -r * 0.35, -r * 1.45, -r * 0.12, -r * 1.12, 0, -r * 1.55, r * 0.12, -r * 1.12, r * 0.35, -r * 1.45, r * 0.55, -r * 1.05]); F(c);
@@ -565,31 +618,43 @@ function zigzag(f) {
   f._zz = out; f._zs = step; return out;
 }
 function drawEnemy(c, e, t) {
-  const [x, y] = pathPos(drawD(e)), stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0;
+  let [x, y] = pathPos(drawD(e)); const stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0;
   const r = (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + Shared.FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1);
-  const hop = stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
+  // an illustrated boss (boss.js): taller than the road is wide, so it has its own walk, ring, bar and place
+  const bk = bossKey(e), bw = bk ? bossWalk(e, t, drawD(e), slow, stun) : null, bg = bk ? bossGeo(bk, r) : null;
+  if (bk) { [x, y] = bossAt(bk, x, y, r); bossSeen(e, bk); }
+  const hop = bw ? bw.hop : stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
+  const jx = stun ? Math.sin(t * 55 + (e.id || 0)) * 0.9 : 0, jr = stun ? Math.sin(t * 7 + (e.id || 0)) * (bk ? 0.05 : 0.13) : 0, glow = e.hitT > 0 ? Math.min(0.75, e.hitT * 4) : 0;
   c.save(); c.translate(x, y);
   if (Shared.DOOM) { const q = 0.5 + 0.5 * Math.sin(t * 4 + e.d * 0.1); ell(c, 0, r * 0.95, r * 1.25, r * 0.45, 'rgba(255,60,30,' + (0.18 + 0.14 * q) + ')'); }
-  ell(c, 0, r * 0.95, r * 0.9, r * 0.3, 'rgba(60,40,15,.3)');
-  if (slow) ell(c, 0, r * 0.98, r * 1.2, r * 0.4, 'rgba(170,225,255,.6)');
+  ell(c, 0, r * 0.95, bg ? bg.hw * 0.82 : r * 0.9, bg ? bg.hw * 0.24 : r * 0.3, 'rgba(60,40,15,.3)');
+  if (bk) bossRing(c, bk, r, t);
+  if (slow) ell(c, 0, r * 0.98, bg ? bg.hw * 1.05 : r * 1.2, bg ? bg.hw * 0.34 : r * 0.4, 'rgba(170,225,255,.6)');
   c.translate(0, -hop);
-  if (stun) { c.translate(Math.sin(t * 55 + (e.id || 0)) * 0.9, 0); c.rotate(Math.sin(t * 7 + (e.id || 0)) * 0.13); }
+  if (stun) { c.translate(jx, 0); c.rotate(jr); }
+  if (bk) drawBoss(c, bk, r, bw, glow);
+  else {
   const foot = stone ? shade(STONE_COL[Shared.FTH] || STONE_COL[0], 0.55) : '#4a3520';
   ell(c, -r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot); ell(c, r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot);
   Shared.OUT = true; Shared.OUTW = e.boss ? 1.6 : 1.2;
   if (stone) drawStone(c, e.v, r, e.boss, t, Shared.FTH); else if (Shared.FTH > 0) drawFoe(c, e.kind, e.v, r, e.boss, t, Shared.FTH); else fruit(c, e.kind, e.v, r, e.boss, t);
   Shared.OUT = false;
   if (e.hitT > 0) { c.globalAlpha = e.hitT * 4; circ(c, 0, 0, r * 1.05, '#fff'); c.globalAlpha = 1; }
+  }
+  if (bk) { c.save(); c.translate(0, bg.feet - bg.h * 0.5); c.scale(bg.h * 0.4 / r, bg.h * 0.4 / r); }   // status marks sit on its body, at its size
   if (e.split) splitMark(c, r, t, e);
   else if (e.mini) { c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1; c.beginPath(); c.moveTo(r * 0.15, -r * 0.95); c.lineTo(-r * 0.1, -r * 0.45); c.lineTo(r * 0.12, -r * 0.1); c.stroke(); }
   if (slow) slowOverlay(c, r, t, e);
   if (stun) stunOverlay(c, r, t, e);
   if (e.brkT > 0) { ln(c, -r * 0.5, -r * 0.2, r * 0.1, r * 0.3, '#3b2a1a', 1.2); ln(c, r * 0.1, r * 0.3, r * 0.4, -r * 0.1, '#3b2a1a', 1.2); }
+  if (bk) c.restore();
   c.restore();
-  if (e.boss) { c.strokeStyle = '#e4572e'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y - 2, r + 8 + Math.sin(t * 6) * 1.5, 0, 7); c.stroke(); }
-  if (e.boss) { const w = 58, top = y - r - 34; c.fillStyle = 'rgba(0,0,0,.6)'; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2 - 2, top - 2, w + 4, 9, 4) : c.rect(x - w / 2 - 2, top - 2, w + 4, 9); c.fill(); c.fillStyle = '#e4572e'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 5); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 1.6);
+  if (bk) { bossAbove(bk, x + jx, y - hop, r, bw, glow, jr); bossBar(c, e, bk, x, y - hop, r, fmtHp(e.hp) + ' / ' + fmtHp(e.max)); }
+  if (e.boss && !bk) { c.strokeStyle = '#e4572e'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y - 2, r + 8 + Math.sin(t * 6) * 1.5, 0, 7); c.stroke(); }
+  if (e.boss && !bk) { const w = 58, top = y - r - 34; c.fillStyle = 'rgba(0,0,0,.6)'; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2 - 2, top - 2, w + 4, 9, 4) : c.rect(x - w / 2 - 2, top - 2, w + 4, 9); c.fill(); c.fillStyle = '#e4572e'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 5); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 1.6);
     const txt = fmtHp(e.hp) + ' / ' + fmtHp(e.max); c.font = '800 9.5px Rubik,sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#1d1216'; c.strokeText(txt, x, top - 4); c.fillStyle = '#fff'; c.fillText(txt, x, top - 4); }
-  if (e.cls === 'r') stoneShield(c, x + r * 0.85, y - r * 0.75, e.boss ? 1.6 : 1); else if (e.cls) defShield(c, x + r * 0.85, y - r * 0.75, e.cls, e.boss ? 1.6 : 1);
+  { const sx = bk ? x + bg.hw * 0.8 : x + r * 0.85, sy = bk ? Math.max(14, y + bg.feet - bg.h * 0.7) : y - r * 0.75, ss = bk ? 2 : e.boss ? 1.6 : 1;
+    if (e.cls === 'r') stoneShield(c, sx, sy, ss); else if (e.cls) defShield(c, sx, sy, e.cls, ss); }
   if (!e.boss && e.hp < e.max) { const w = 18, top = y - r - 12; c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x - w / 2, top, w, 4); c.fillStyle = '#7cc576'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 4); }
   if (e.burnT > 0) for (let k = 0; k < 2; k++) { const q = (t * 2 + k * 0.5) % 1; c.fillStyle = 'rgba(255,' + (120 + q * 80) + ',40,' + (1 - q) + ')'; c.beginPath(); c.arc(x + (k ? 3 : -3), y - r * 0.6 - q * 8, 2 * (1 - q) + 0.6, 0, 7); c.fill(); }
 }

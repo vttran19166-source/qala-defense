@@ -2,3 +2,6 @@
 import './debug/errors';
 import './debug/perf';
 import './ui/app.js';
+import './ui/skin.css';   // one visual language for every screen (after the page's own styles)
+import './ui/hub.js';
+import './ui/feel.js';     // interactive main menu

@@ -41,6 +41,37 @@ export const MANIFEST = {
   } as Record<string, AssetEntry>,
 };
 
+/** Characters whose finished picture is in public/assets/units/<id>/ (512 px WebP, feet at 82% of the height).
+    `_lb` is a Limit Break form, `_tf` a transformed form. Add an id here when its picture is in the folder:
+    src/render/sprites.js loads it and the game draws it instead of the old drawing. */
+export const UNIT_ART: readonly string[] = [
+  'sword', 'twin', 'master', 'lance', 'stone', 'xbow', 'musket', 'rifle', 'fox', 'camel', 'lion', 'tiger',
+  'radio', 'speaker', 'tv', 'pc', 'golem', 'lava', 'crystal', 'dragon',
+  'roc', 'clock', 'spirit', 'tortoise', 'storm', 'caravan',
+  'blaze', 'astro', 'colossus', 'sundragon', 'sat', 'chef', 'sunarch', 'jewel', 'wanderer', 'breaker',
+  'ink1', 'ink2', 'ink3', 'inkling', 'keeper',
+  'jewel_lb', 'keeper_lb', 'ink3_lb', 'wanderer_lb', 'chef_lb', 'wanderer_tf', 'falcon',
+  'stormdrg', 'tridragon',
+  // bosses, one per raider theme (0 Oasis melon, 1 Dune citrus, 2 Canyon carrot, 3 Storm pepper, 4 Citadel eggplant) and the
+  // Boulder King of the stone boss waves: assets/enemies/<key>.webp
+  'boss0', 'boss1', 'boss2', 'boss3', 'boss4', 'boss_stone',
+];
+// Characters that also have <id>_act.webp: a strip of three more poses (second idle stance, wind-up, strike).
+export const UNIT_ACT: readonly string[] = [
+  'sword', 'stone', 'fox', 'radio', 'golem', 'xbow', 'twin', 'camel', 'musket', 'master', 'lion', 'lance', 'rifle',
+  'breaker', 'chef', 'astro', 'colossus',
+  'sat', 'sunarch', 'sundragon', 'jewel',
+  'blaze', 'wanderer', 'falcon',
+  'jewel_lb', 'ink3_lb', 'ink1', 'ink2', 'ink3', 'inkling',
+  'tiger', 'speaker', 'tv', 'pc', 'lava', 'crystal', 'dragon',
+  'roc', 'clock', 'spirit', 'tortoise', 'keeper', 'storm', 'caravan',
+  'wanderer_tf', 'keeper_lb', 'wanderer_lb', 'chef_lb', 'stormdrg', 'tridragon',
+  // bosses: the other step of the walk, a roar, a dizzy stance (see src/render/boss.js)
+  'boss0', 'boss1', 'boss2', 'boss3', 'boss4', 'boss_stone',
+];
+export const unitArtPath = (key: string) => MANIFEST.basePath + (key.startsWith('boss') ? 'enemies/' + key : 'units/' + key.replace(/_(lb|tf)$/, '') + '/' + key) + '.webp';
+export const unitActPath = (key: string) => unitArtPath(key).replace(/\.webp$/, '_act.webp');
+
 /** Characters can point at a different art key (e.g. a shared sheet); default is unit.<id>. */
 export const CHARACTER_ART: Record<string, string> = {};
 export const artKeyFor = (unitId: string) => CHARACTER_ART[unitId] || 'unit.' + unitId;
