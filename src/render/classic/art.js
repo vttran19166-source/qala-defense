@@ -502,6 +502,30 @@ export function drawLBPreview(c, u, x, y, st) {
   if (Sprites.has(key) && Sprites.draw(c, key, x, y + 40, Sprites.fitScale(key, 1.7, CW, CH), { ...st, lb: 1 })) return true;
   return drawLBForm(c, u, x, y, st);
 }
+// The Crystal Dragon's levels, visible: Lv 1 small; Lv 3 bigger; Lv 6 a cold blue glow; Lv 9 crystal shards orbit it;
+// Lv 10 blue flames burn round its feet. The size step comes from unitFill; this adds the rest (behind, then in front).
+function crystalStage(c, u, x, y, s, stg, t, back) {
+  const h = Sprites.dim(u.id, s) * Sprites.box(u.id)[0], w = h * 0.55;
+  c.save();
+  if (back && stg >= 1) {   // a crystal ring on the ground from Lv 3, wider each level
+    c.strokeStyle = 'rgba(150,225,255,' + (0.35 + stg * 0.12) + ')'; c.lineWidth = Math.max(1, h * 0.03); c.beginPath(); c.ellipse(x, y - h * 0.02, w * (0.7 + stg * 0.08), h * 0.09, 0, 0, 7); c.stroke();
+  }
+  if (back && stg >= 4) {   // Lv 10: blue flames behind and round the feet
+    for (let i = 0; i < 7; i++) {
+      const fx = x + (i - 3) * w * 0.26, fl = h * (0.26 + 0.12 * Math.sin(t * 7 + i * 1.7)) * (1 - Math.abs(i - 3) * 0.12), g = c.createLinearGradient(fx, y, fx, y - fl);
+      g.addColorStop(0, 'rgba(70,150,255,.9)'); g.addColorStop(0.55, 'rgba(120,215,255,.65)'); g.addColorStop(1, 'rgba(200,245,255,0)');
+      c.fillStyle = g; c.beginPath(); c.moveTo(fx - w * 0.13, y); c.quadraticCurveTo(fx - w * 0.1, y - fl * 0.6, fx, y - fl); c.quadraticCurveTo(fx + w * 0.1, y - fl * 0.6, fx + w * 0.13, y); c.closePath(); c.fill();
+    }
+  }
+  if (!back && stg >= 3) {   // Lv 9 and 10: small crystal shards circling it
+    for (let i = 0; i < 4; i++) {
+      const a = t * 1.6 + i * Math.PI / 2, px = x + Math.cos(a) * w * 0.85, py = y - h * 0.55 + Math.sin(a) * h * 0.12, r = h * 0.05;
+      c.fillStyle = 'rgba(190,240,255,.95)'; c.strokeStyle = 'rgba(40,110,170,.9)'; c.lineWidth = Math.max(0.6, r * 0.25);
+      c.beginPath(); c.moveTo(px, py - r * 1.5); c.lineTo(px + r, py); c.lineTo(px, py + r * 1.5); c.lineTo(px - r, py); c.closePath(); c.fill(); c.stroke();
+    }
+  }
+  c.restore();
+}
 // group of 1-3 figures on a tile
 function drawGroup(c, u, n, cx, cy, st) {
   if (u.lbOf) { st = { ...st, lb: 1 }; u = UNITS[UIDX(u.lbOf)]; }   // a Limit Break unit is drawn as its base Mythic's form
@@ -512,7 +536,12 @@ function drawGroup(c, u, n, cx, cy, st) {
   const spr = Sprites.has(u.id);
   if (spr) {   // a picture: sized to its tile
     const s = Sprites.fitScale(u.id, unitFill(u, st), CW, CH) * (STACK[n] || 1);
+    const stg = u.gl ? CD_STAGE(st.lv || 1) : -1;
+    if (stg >= 0) crystalStage(c, u, cx, cy + 22, s, stg, st.t || 0, true);
+    if (stg >= 2) { c.save(); c.shadowColor = 'rgba(110,205,255,.95)'; c.shadowBlur = [0, 0, 6, 10, 14][stg] * Math.abs(c.getTransform().a); }
     (STACK_POS[n] || STACK_POS[1]).forEach(([dx, dy], k) => drawUnit(c, u, cx + dx, cy + 22 + dy, s, { ...st, t: (st.t || 0) + k * 0.7, a: Math.max(0, (st.a || 0) - k * 0.08) }));
+    if (stg >= 2) c.restore();
+    if (stg >= 0) crystalStage(c, u, cx, cy + 22, s, stg, st.t || 0, false);
     return;
   }
   const pos = n === 1 ? [[0, 0]] : n === 2 ? [[-14, 1], [14, 1]] : [[0, -6], [-15, 4], [15, 4]];

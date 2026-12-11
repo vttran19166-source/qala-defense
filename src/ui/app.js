@@ -387,7 +387,7 @@ function formsOf(u) {
   return F.length > 1 ? F : [];
 }
 function formCard(F, k, lv) {
-  const f = F[k], b = F[0], u = f.u.dt ? f.u : { ...f.u, dt: b.u.dt, cc: b.u.cc }, up = (a, z) => a > z * 1.001 ? ' class="up"' : '';
+  const f = F[k], b = F[0], ref = UNITS[UIDX(f.u.id)] || b.u, u = f.u.dt ? f.u : { ...f.u, dt: ref.dt, cc: ref.cc }, up = (a, z) => a > z * 1.001 ? ' class="up"' : '';
   const dmg = u.dmg * f.m * (1 + CFG.lvPct * (lv - 1)), dmg0 = b.u.dmg * b.m * (1 + CFG.lvPct * (lv - 1));
   const ab = [['sp', 'Skill', u.sp], ['pas', 'Passive', u.pas], ['ult', 'Ultimate', u.ult], ['act', 'Tap skill', u.act]].filter(r => r[2])
     .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
@@ -400,6 +400,7 @@ function paintForm(f) {
   const cv = $('udFP'); if (!cv) return; const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 84, 84);
   if (f.lb) { g.save(); g.translate(42, 42); g.scale(0.62, 0.62); g.translate(-110, -105); g.shadowColor = 'rgba(255,40,40,.9)'; g.shadowBlur = 18;
     const B = UNITS[UIDX(f.lb)]; drawLBPreview(g, B, 110, 118, { t: 1.3, ang: 0, a: 0, melee: B.melee, sp: 0, ult: 0, ...(LB_FORMS[f.lb] || {}).base }); g.restore(); return; }
+  if (f.lv) { g.save(); g.translate(42, 80); g.scale(1.35, 1.35); drawGroup(g, UNITS[UIDX(f.u.id)], 1, 0, -22, { t: 0.4, ang: 0, a: 0, lv: f.lv }); g.restore(); return; }   // Crystal Dragon: its size and level effects as on the board
   const u = f.tf ? { ...f.u, id: f.u.id + '_tf' } : f.u;
   drawUnit(g, u, 42, 80, u.tier === MYTH ? 1.15 : 1.5, { t: 0, ang: 0, a: 0, tf: f.tf, lv: f.lv || 1 });
 }
