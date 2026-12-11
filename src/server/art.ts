@@ -103,7 +103,7 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
 export const SAMPLE_WINDUP: Record<string, string> = {
   cresca: 'Now charging: the crescent scimitar raised high over his head with both hands.',
   crescb: 'Now charging: the halberd pulled back at his side, ready to thrust.',
-  stone: 'Now charging: leaning back, his right arm pulled back high behind his head holding the round grey stone, ready to throw.',
+  stone: 'Now charging: leaning back a little, his right arm raised up and back beside his head, the round grey stone clearly visible in his right hand above his shoulder (not hidden behind his head), the brown leather pouch still on his hip, ready to throw.',
   sword: 'Now charging: crouching low and pulling the dagger back behind him, ready to lunge.',
   twin: 'Now charging: crouched, both blades crossed in front of his chest, ready to strike.',
   lance: 'Now charging: the lance pulled back at his side, shield raised, leaning back ready to thrust.',
