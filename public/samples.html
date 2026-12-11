@@ -6,7 +6,7 @@ body{margin:0;background:#0f4c5c;color:#fff8ea;font:15px/1.4 system-ui,sans-seri
 h1{font-size:20px;margin:4px 0 4px}p{margin:0 0 12px;opacity:.85}
 .g{display:grid;gap:12px}.c{background:#13606f;border:2px solid #f2b705;border-radius:14px;padding:10px}
 .c h2{font-size:16px;margin:0 0 2px}.c small{display:block;opacity:.8;margin-bottom:8px}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.lb{font-size:11px;opacity:.8;text-align:center}
 .im{aspect-ratio:1;background:#fff;border-radius:10px;display:grid;place-items:center;color:#0f4c5c;font-weight:700;overflow:hidden;text-align:center;padding:6px}
 .im img{width:100%;height:100%;object-fit:contain;display:block}
 </style></head><body>
@@ -18,8 +18,9 @@ const S = [['breaker', 'Mountain Breaker', 'the show-off'], ['chef', 'Grand Chef
 const g = document.getElementById('g'), jobs = [];
 for (const [id, n, d] of S) {
   const c = document.createElement('div'); c.className = 'c';
-  c.innerHTML = `<h2>${n}</h2><small>${d}</small><div class="row"><div class="im" id="${id}1">waiting…</div><div class="im" id="${id}2">waiting…</div></div>`;
-  g.appendChild(c); jobs.push([id, 1], [id, 2]);
+  c.innerHTML = `<h2>${n}</h2><small>${d}</small><div class="row"><div class="im" id="${id}1">waiting…</div><div class="im" id="${id}2">waiting…</div><div class="im" id="${id}atk">waiting…</div></div>
+    <div class="row lb"><span>Version 1 (in the game)</span><span>Version 2</span><span>Attack pose</span></div>`;
+  g.appendChild(c); jobs.push([id, 1], [id, 2], [id, 'atk']);
 }
 (async () => { for (const [id, k] of jobs) {   // one at a time
   const el = document.getElementById(id + k); el.textContent = 'making the picture…';
