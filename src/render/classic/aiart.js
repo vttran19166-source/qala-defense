@@ -3,6 +3,7 @@
 // the hit (attack-pose picture, squash, ground slam / swing trail / star burst), then the recovery.
 // The pictures come from /api/art/sample/<id>/(1|atk). Their white background is removed here in the browser.
 import { Shared } from '../../state/shared';
+import { Sprites } from '../sprites';
 
 // which characters use AI pictures, and how they attack
 const AI = {
@@ -182,7 +183,8 @@ async function loadAiArt() {
     if (PICS.size) window.dispatchEvent(new Event('qala:art'));
   } catch (e) { console.error('[art] AI pictures could not load', e); }
 }
-const hasAi = id => PICS.has(id) && !Shared.aiArtOff;
+// the bundled Figma pictures (sprites.js) are the game's art now; an Art Lab picture is only used for a unit that has none
+const hasAi = id => PICS.has(id) && !Shared.aiArtOff && !Sprites.hasAct(id);
 
 const ease = q => q * q * (3 - 2 * q);
 /** size on the board (height, max width) in board units; a tile is 66 x 64. RULE: every non-Mythic is much smaller than
