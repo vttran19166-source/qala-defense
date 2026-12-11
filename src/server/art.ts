@@ -47,8 +47,8 @@ export const SAMPLES: Record<string, string> = {
   mtnbreaker: 'Mountain Breaker, the show-off strongman of the mountains: short and very broad, a tiny head on huge shoulders. Both forearms are covered by '
     + 'giant stone gauntlets made of rough grey mountain rock, with glowing orange cracks like cooling lava running through them. A big boulder sits on one '
     + 'shoulder as armour, strapped on with thick rope. He wears a sleeveless vest of overlapping slate stone plates and a wide red sash belt with a gold buckle. '
-    + 'Wild black hair tied up in a tall topknot with a gold ring, a thick fringe that completely hides the upper half of his face, a thick black beard and a '
-    + 'big confident grin. He rests a huge two-handed war hammer on his other shoulder: its head is a chunk of dark mountain rock with the same glowing orange '
+    + 'Wild black hair tied up in a tall topknot with a gold ring and a thick shaggy fringe that falls over his eyes and completely hides the upper half of his '
+    + 'face (no eyes visible at all), a thick black beard and a big confident grin. He rests a huge two-handed war hammer on his other shoulder: its head is a chunk of dark mountain rock with the same glowing orange '
     + 'cracks, bound to a thick wooden handle with rope and gold bands.',
   chef: 'Grand Chef, the crying one: a round-bellied chef sitting on a wooden crate, a tall white chef hat pulled down so its brim covers the upper half of his face, '
     + 'curly brown hair sticking out at the sides, a thick moustache, mouth wobbling as if crying, big comic tears running down his round cheeks from under the hat, '
@@ -57,7 +57,7 @@ export const SAMPLES: Record<string, string> = {
     + 'with little gold star patterns, a floppy dark-blue sleeping cap with a gold star tassel that has slipped down over the top of its face and covers where the eyes would be, '
     + 'small yellow beak open in a big yawn, little "zzz" stars floating up.',
   colossus: 'Iron Colossus, the grumpy giant: a massive bulky steam-powered iron golem, much wider than it is tall, huge shoulders, barrel chest, giant riveted fists, '
-    + 'thick stumpy legs, a tiny head sunk between the shoulders with a flat face plate that has only a horizontal vent grille (no eyes, no lights on the face), '
+    + 'thick stumpy legs, a tiny round iron helmet head sunk between the shoulders with a flat dark face plate that has only a horizontal vent grille (no eyes, no lights on the face), '
     + 'steel grey with rust-orange patches and rivets, two chimneys on its back puffing white steam, arms crossed grumpily.',
 };
 
@@ -84,7 +84,9 @@ const SIMPLE = 'Redraw this exact character as a small mobile game unit sprite i
   + '(about two heads tall), a very thick solid black outline around every shape, flat bright colours with only one darker shade for shadows, '
   + 'no texture, no fine detail, no gradients, a bold silhouette that reads at a tiny size, like the cute unit sprites of random-defense mobile games. '
   + 'Keep the same character: same colours, outfit, weapon and personality. Full body, facing right, plain flat pure white background, no ground, no shadow, '
-  + 'no text. No eyes anywhere: the upper face stays hidden exactly as in the reference (or is simply blank). No horns. ';
+  + 'no text. Keep the face exactly as in the reference: the same beard, moustache, mouth and expression, the same headwear, helmet or face plate. '
+  + 'No eyes anywhere: the upper face stays covered exactly as in the reference (by the hair fringe, hat, cap or helmet); if the reference shows eyes, '
+  + 'let the hair fringe or headwear fall over them instead. Never leave a blank, empty face. No horns. ';
 const SIMPLE_SAME = 'The same character in the same simple chunky style as the reference picture: same thick black outline, flat colours, same face '
   + '(upper face still hidden, no eyes), same clothes and weapon. ';
 const SAMPLE_SAME = 'The same character as in the reference picture: same body, same face (the upper face still hidden exactly as in the reference, no eyes), same clothes, colours and art style. ';
@@ -100,8 +102,9 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
   const sm = /^sample\/([a-z0-9]{2,16})\/([12]|atk|noweap|s1|satk|snoweap)$/.exec(path);
   if (sm && req.method === 'GET') {
     const id = sm[1], k = sm[2]; if (!SAMPLES[id]) return err('Unknown sample', 404);
-    const have = await store.fetch(new Request('https://art/sample-get/' + id + '/' + k));
-    if (have.status === 200) return have;
+    const redo = new URL(req.url).searchParams.get('redo') === '1';   // make it again (replaces the kept picture)
+    const have = redo ? null : await store.fetch(new Request('https://art/sample-get/' + id + '/' + k));
+    if (have && have.status === 200) return have;
     const okR = await store.fetch(new Request('https://art/sample-ok', { method: 'POST', body: '{}' })); if (okR.status !== 200) return okR;
     if (!env.AI) return err('Workers AI is not connected on this server', 503);
     const form = new FormData();
