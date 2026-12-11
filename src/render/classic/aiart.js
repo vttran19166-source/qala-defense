@@ -8,10 +8,10 @@ import { Shared } from '../../state/shared';
 const AI = {
   // weapon: the weapon is cut out of the main picture and swings around the hands. win/hit: angle of the weapon's head
   // (from the hands) at the top of the wind-up and at the end of the hit, in radians (0 = forward, -pi/2 = straight up)
-  breaker: { src: 'mtnbreaker', kind: 'slam', h: 56, weapon: { win: -2.3, hit: 0.75 } },
-  chef: { src: 'chef', kind: 'swing', h: 52, weapon: { win: -2.5, hit: 0.15 } },
-  astro: { src: 'astro', kind: 'cast', h: 52 },
-  colossus: { src: 'colossus', kind: 'slam', h: 58, heavy: 1 },
+  breaker: { src: 'mtnbreaker', set: '', kind: 'slam', h: 46, weapon: { win: -2.3, hit: 0.75, grip: [0.5, 0.56] } },   // grip: between his two hands (fraction of the picture)
+  chef: { src: 'chef', set: 's', kind: 'swing', h: 44, weapon: { win: -2.5, hit: 0.15 } },
+  astro: { src: 'astro', set: 's', kind: 'cast', h: 44 },
+  colossus: { src: 'colossus', set: '', kind: 'slam', h: 48, heavy: 1 },
 };
 const PICS = new Map();   // unit id -> { idle, atk } canvases (background removed, cropped, feet at the bottom)
 
@@ -21,7 +21,7 @@ function cutOut(img, max = 360) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(img, 0, 0, w, h);
   const d = c.getImageData(0, 0, w, h), p = d.data, seen = new Uint8Array(w * h), st = [];
-  const bgish = i => { const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2]; return r > 222 && g > 222 && b > 222 && Math.max(r, g, b) - Math.min(r, g, b) < 26; };
+  const bgish = i => { const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2]; return r > 178 && g > 178 && b > 178 && Math.max(r, g, b) - Math.min(r, g, b) < 22; };
   for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x);
   for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
   while (st.length) {
@@ -43,12 +43,12 @@ function cutOut(img, max = 360) {
   return out;
 }
 /** the main picture and the same picture without the weapon -> body, weapon (cut from the main picture), grip, head */
-function splitWeapon(orig, nowp, max = 360) {
+function splitWeapon(orig, nowp, max = 360, gripF = null) {
   const k = Math.min(1, max / Math.max(orig.width, orig.height)), w = Math.round(orig.width * k), h = Math.round(orig.height * k);
   const px = img => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(img, 0, 0, w, h); return c.getImageData(0, 0, w, h); };
   const O = px(orig), N = px(nowp), o = O.data, n = N.data, W = w * h;
   const fg = d => { const bg = new Uint8Array(W), st = [], p = d.data;
-    const bgish = i => p[i * 4] > 222 && p[i * 4 + 1] > 222 && p[i * 4 + 2] > 222 && Math.max(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) - Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) < 26;
+    const bgish = i => p[i * 4] > 178 && p[i * 4 + 1] > 178 && p[i * 4 + 2] > 178 && Math.max(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) - Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) < 22;
     for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
     while (st.length) { const i = st.pop(); if (bg[i] || !bgish(i)) continue; bg[i] = 1; const x = i % w; if (x > 0) st.push(i - 1); if (x < w - 1) st.push(i + 1); if (i >= w) st.push(i - w); if (i < W - w) st.push(i + w); }
     return bg.map(v => 1 - v); };
@@ -73,7 +73,13 @@ function splitWeapon(orig, nowp, max = 360) {
   const far = (ax, ay) => { let bx = ax, by = ay, bd = -1; for (let i = 0; i < W; i++) if (wp[i]) { const x = i % w, y = (i - x) / w, d = (x - ax) ** 2 + (y - ay) ** 2; if (d > bd) { bd = d; bx = x; by = y; } } return [bx, by, bd]; };
   const [hx, hy] = far(cx, cy), [tx, ty, td] = far(hx, hy);
   if (td < 400) return null;
-  const gx = tx + (hx - tx) * 0.12, gy = ty + (hy - ty) * 0.12;
+  // keep only what lies along the weapon: near the line from handle end to head, or around the head itself
+  // (drops bits of arms and clothes that came out slightly different in the picture without the weapon)
+  { const L = Math.sqrt(td), ux = (hx - tx) / L, uy = (hy - ty) / L;
+    for (let i = 0; i < W; i++) if (wp[i]) { const x = i % w, y = (i - x) / w, along = (x - tx) * ux + (y - ty) * uy, off = Math.abs(-(x - tx) * uy + (y - ty) * ux);
+      if (!(off < L * 0.075 || Math.hypot(x - hx, y - hy) < L * 0.3)) wp[i] = 0; } }
+  // the hands: given for the character (checked by eye), else a little in from the handle end
+  const gx = gripF ? gripF[0] * w : tx + (hx - tx) * 0.12, gy = gripF ? gripF[1] * h : ty + (hy - ty) * 0.12;
   // crop box: body (picture without the weapon) plus the weapon
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let i = 0; i < W; i++) if (fN[i] || wp[i]) { const x = i % w, y = (i - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -98,13 +104,13 @@ async function loadAiArt() {
     if (Shared.aiArtOff) return;
     const st = await (await fetch('/api/art/status')).json(), made = new Set(((st.samples || {}).made || []).map(k => k.replace('sample:', '')));
     await Promise.all(Object.entries(AI).map(async ([id, A]) => {
-      // the simple chunky style (s1, satk, snoweap) when it exists, otherwise the first set (1, atk, noweap)
-      const sp0 = made.has(A.src + '/s1') ? 's' : '', K = { idle: sp0 ? 's1' : '1', atk: sp0 + 'atk', noweap: sp0 + 'noweap' };
+      // set 's': the simple redraw (s1, satk, snoweap); set '': the main picture (1, atk, noweap), chosen per character
+      const sp0 = A.set === 's' && made.has(A.src + '/s1') ? 's' : '', K = { idle: sp0 ? 's1' : '1', atk: sp0 + 'atk', noweap: sp0 + 'noweap' };
       if (!made.has(A.src + '/' + K.idle)) return;
       const url = key => '/api/art/sample/' + A.src + '/' + key;
       if (A.weapon && made.has(A.src + '/' + K.noweap)) {   // the weapon swings: cut it out of the main picture
         const [o, nw] = await Promise.all([loadBitmap(url(K.idle)), loadBitmap(url(K.noweap))]);
-        const sp = o && nw ? splitWeapon(o, nw) : null;
+        const sp = o && nw ? splitWeapon(o, nw, 360, A.weapon.grip) : null;
         if (sp) { PICS.set(id, { idle: sp.body, atk: sp.body, ...sp }); return; }
         console.warn('[art] could not cut the weapon out for ' + id + '; using the attack pose instead');
       }
@@ -135,13 +141,14 @@ function drawAi(c, u, x, y, s, st) {
   } else {   // recovery
     const q = ease((p - 0.8) / 0.2); img = q < 0.5 ? P.atk : P.idle; rot = 0.04 * (1 - q); dx = 2 * (1 - q);
   }
-  const H = A.h * s, k = H / img.height, W = img.width * k;
+  const H0 = A.h * s, k = Math.min(H0 / img.height, 56 * s / img.width), H = img.height * k, W = img.width * k;   // about 3/4 of a tile
   // weapon swing: angle of the weapon from its picture angle, through the wind-up and the hit
   let wr = 0, headW = null;
   if (P.weapon) {
     const a0 = Math.atan2(P.head[1] - P.grip[1], P.head[0] - P.grip[0]), nrm = v => Math.atan2(Math.sin(v), Math.cos(v));
-    let dW = nrm(A.weapon.win - a0); if (dW > 0.2) dW -= Math.PI * 2;          // wind-up: backwards (up and behind)
-    let dH = nrm(A.weapon.hit - a0); while (dH < dW + 0.6) dH += Math.PI * 2;   // the hit: forwards, past the start
+    const dW = nrm(A.weapon.win - a0);                                                   // wind-up: the short way to up-and-behind
+    let arc = A.weapon.hit - A.weapon.win; while (arc <= 0) arc += Math.PI * 2;          // the hit: forwards over the top, never backwards
+    const dH = dW + arc;
     if (p < 0) wr = 0.06 * Math.sin(t * 2.4 + 1);
     else if (p < 0.25) wr = dW * ease(Math.min(1, p / 0.12));
     else if (p < 0.8) wr = dW + (dH - dW) * ease(Math.min(1, (p - 0.25) / 0.12));
