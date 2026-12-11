@@ -40,6 +40,8 @@ const SAMPLE_STYLE = 'Single character for a cute, polished mobile tower defense
   + 'plain flat pure white background, no ground, no shadow, no text, no logo, no frame. Strict rules: the character has NO eyes anywhere (the upper face '
   + 'is hidden as described, or simply blank), no horns, no halo, no wings on people. ';
 export const SAMPLES: Record<string, string> = {
+  crescA: 'Crescent Blademaster: a stocky desert swordsman in a plain white head wrap that also covers the upper face, a short sand-coloured robe with a green sash, simple brown boots, holding a big curved crescent-moon shaped scimitar with both hands.',
+  crescB: 'Crescent Guard: a stocky guard in a plain round iron helmet topped by a small golden crescent, the helmet rim shading the upper face, a simple green tunic with a brown belt, holding a long halberd whose blade is shaped like a golden crescent moon.',
   // batch 1 (Blade family): redrawn from their current in-game drawing (uploaded as the reference), keeping every item they have
   sword: 'Bandit: a cheeky bald desert bandit with a black cloth band tied over his eyes (the band covers where the eyes are), a cocky little grin, a plain cream tunic with a small patch, brown trousers and boots, a small curved dagger in his right hand.',
   twin: 'Twin Blade: a quick fighter in a rounded dark navy hood with a soft cloth flap at the back (nothing pointed on top, no ears, no horns), the hood shadow hides the upper face but a small calm mouth shows, a dark teal scarf, dark navy clothes with a belt and crossed straps, and TWO short curved blades, one held in each hand, both clearly visible.',
@@ -69,6 +71,8 @@ export const SAMPLES: Record<string, string> = {
 
 // attack poses: made from the chosen sample (version 1) as the reference picture, so it stays the same character
 export const SAMPLE_ATTACKS: Record<string, string> = {
+  crescA: 'Now hitting: the big crescent scimitar slashed down in front of him, a white slash arc.',
+  crescB: 'Now hitting: the crescent halberd thrust forward to the right, a small flash at the blade.',
   sword: 'Now hitting: stabbing the dagger forward at full stretch, a small white slash spark at the dagger tip.',
   twin: 'Now hitting: both blades slashing forward in a big X, two white slash streaks in front of him.',
   master: 'Now hitting: the katana slashed down in front of him in a fast diagonal cut, a white slash arc.',
@@ -81,6 +85,8 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
 };
 // wind-up poses (before the hit), made from the same picture the game uses for that character
 export const SAMPLE_WINDUP: Record<string, string> = {
+  crescA: 'Now charging: the crescent scimitar raised high over his head with both hands.',
+  crescB: 'Now charging: the halberd pulled back at his side, ready to thrust.',
   sword: 'Now charging: crouching low and pulling the dagger back behind him, ready to lunge.',
   twin: 'Now charging: crouched, both blades crossed in front of his chest, ready to strike.',
   lance: 'Now charging: the lance pulled back at his side, shield raised, leaning back ready to thrust.',
@@ -89,6 +95,8 @@ export const SAMPLE_WINDUP: Record<string, string> = {
 };
 // swing poses (between the wind-up and the hit): the middle of the motion
 export const SAMPLE_SWING: Record<string, string> = {
+  crescA: 'Now swinging: the crescent scimitar coming down in front of him, motion lines.',
+  crescB: 'Now swinging: stepping forward, the halberd thrusting forward halfway, motion lines.',
   sword: 'Now swinging: lunging forward, the dagger sweeping in front of him, motion lines.',
   twin: 'Now swinging: spinning, both blades sweeping out to the sides, motion lines.',
   lance: 'Now swinging: stepping forward with the lance thrusting forward halfway, motion lines.',
@@ -98,6 +106,8 @@ export const SAMPLE_SWING: Record<string, string> = {
 // the same picture with the weapon taken out: the game cuts the weapon out of the main picture by comparing the two,
 // so the weapon that swings is exactly the one in the main picture
 export const SAMPLE_NOWEAP: Record<string, string> = {
+  crescA: 'the big crescent scimitar',
+  crescB: 'the crescent halberd',
   master: 'the katana',
   lance: 'the long lance (golden spear tip and dark wooden shaft); keep the shield, the cape and the golden crescent on the helmet',
   breaker: 'the giant stone war hammer',
@@ -122,6 +132,11 @@ const FROM_REF = 'Redraw the character in the reference picture as a polished mo
   + 'facing right, plain flat pure white background, no ground shadow, no text. Keep everything the reference has and add nothing new: the same headwear, '
   + 'the same face covering, the same clothes and colours, the same weapon(s) in the same hands. No eyes anywhere: keep the face exactly as covered or '
   + 'blank as in the reference. No horns. ';
+// group style: copy the look of a reference character of the same family, so a family looks like one set
+const GROUP_STYLE = 'Draw a character in EXACTLY the art style of the first reference picture: the same simple chunky proportions (big head, short body), '
+  + 'the same thick black outline, the same flat colours with only 3 or 4 shades per part, the same small amount of detail. Full body, facing right, plain flat '
+  + 'pure white background, no ground shadow, no text. No eyes anywhere (the face is blank or covered), no horns. ';
+const GROUP_SAME = 'The same character in the same simple style as the reference picture: same outline, flat colours, same face (no eyes), same clothes and weapon. ';
 const SIMPLE_SAME = 'The same character in the same simple chunky style as the reference picture: same thick black outline, flat colours, same face '
   + '(upper face still hidden, no eyes), same clothes and weapon. ';
 const SAMPLE_SAME = 'The same character as in the reference picture: same body, same face (the upper face still hidden exactly as in the reference, no eyes), same clothes, colours and art style. ';
@@ -140,7 +155,7 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
     const buf = await req.arrayBuffer(); if (buf.byteLength < 200 || buf.byteLength > 900_000) return err('Bad picture');
     const r = await store.fetch(new Request('https://art/ref-put/' + rm[1], { method: 'POST', body: buf })); return r;
   }
-  const sm = /^sample\/([a-z0-9]{2,16})\/([12]|atk|noweap|s1|satk|snoweap|wup|swup|swg|sswg)$/.exec(path);
+  const sm = /^sample\/([a-z0-9]{2,16})\/([12]|atk|noweap|s1|satk|snoweap|wup|swup|swg|sswg|g1|gatk|gnoweap|gwup|gswg)$/.exec(path);
   if (sm && req.method === 'GET') {
     const id = sm[1], k = sm[2]; if (!SAMPLES[id]) return err('Unknown sample', 404);
     const redo = new URL(req.url).searchParams.get('redo') === '1';   // make it again (replaces the kept picture)
@@ -152,7 +167,23 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
     if ((k === 'noweap' || k === 'snoweap') && !SAMPLE_NOWEAP[id]) return err('No weapon to take out', 404);
     if ((k === 'wup' || k === 'swup') && !SAMPLE_WINDUP[id]) return err('No wind-up pose for this one', 404);
     if ((k === 'swg' || k === 'sswg') && !SAMPLE_SWING[id]) return err('No swing pose for this one', 404);
-    if (k !== '1' && k !== '2') {   // made from another picture: version 1 (atk, noweap, wup, s1) or the simple picture (satk, snoweap, swup)
+    const q = new URL(req.url).searchParams;
+    if (k[0] === 'g') {   // group style: drawn exactly in the style of the family's simplest member (the Bandit by default)
+      const pic = async (sid: string, key: string) => { const r = await store.fetch(new Request('https://art/sample-get/' + sid + '/' + key)); return r.status === 200 ? new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') || 'image/png' }) : null; };
+      if (k === 'g1') {
+        const style = await pic(q.get('style') || 'sword', '1'); if (!style) return json({ ok: false, error: 'No style picture' });
+        form.append('input_image_0', style, 'style.png');
+        const ident = q.get('noid') === '1' ? null : (await pic(id, 's1')) || (await pic(id, '1'));
+        if (ident) form.append('input_image_1', ident, 'who.png');
+        form.append('prompt', GROUP_STYLE + (ident ? 'Draw the character from the second reference picture (keep all of its items and colours). ' : '') + SAMPLES[id]);
+      } else {
+        const base = await pic(id, 'g1'); if (!base) return json({ ok: false, error: 'Make g1 first' });
+        form.append('input_image_0', base, 'ref.png');
+        const what = k === 'gatk' ? SAMPLE_ATTACKS[id] : k === 'gwup' ? SAMPLE_WINDUP[id] : k === 'gswg' ? SAMPLE_SWING[id] : null;
+        if (k === 'gnoweap') { if (!SAMPLE_NOWEAP[id]) return err('No weapon to take out', 404); form.append('prompt', noWeapPrompt(SAMPLE_NOWEAP[id])); }
+        else { if (!what) return err('No pose for this one', 404); form.append('prompt', GROUP_SAME + what + ' Plain flat pure white background, full body, facing right.'); }
+      }
+    } else if (k !== '1' && k !== '2') {   // made from another picture: version 1 (atk, noweap, wup, s1) or the simple picture (satk, snoweap, swup)
       const from = k === 'satk' || k === 'snoweap' || k === 'swup' || k === 'sswg' ? 's1' : '1';
       const base = await store.fetch(new Request('https://art/sample-get/' + id + '/' + from));
       if (base.status !== 200) return json({ ok: false, error: 'Make ' + from + ' first' });
