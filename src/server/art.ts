@@ -36,7 +36,7 @@ async function whoIs(req: Request, env: ArtEnv): Promise<string | null> {
 // Sample designs: four characters made once with the picture model so the owner can judge the look before the
 // Art Lab is used for real. Each picture is made on the first visit and then kept (8 sample makes a day at most).
 const SAMPLE_STYLE = 'Single character for a cute, polished mobile tower defense game in the style of Lucky Defense and Brawl Stars: chunky chibi proportions, '
-  + 'thick dark outline, clean cel shading, bright saturated colours, full body, standing on nothing, centred, three-quarter view facing right, '
+  + 'thick dark outline, clean cel shading with at most 3 or 4 shades per part, bright saturated colours, full body, standing on nothing, centred, three-quarter view facing right, '
   + 'plain flat pure white background, no ground, no shadow, no text, no logo, no frame. Strict rules: the character has NO eyes anywhere (the upper face '
   + 'is hidden as described, or simply blank), no horns, no halo, no wings on people. ';
 export const SAMPLES: Record<string, string> = {
@@ -111,7 +111,7 @@ const noWeapPrompt = (w: string) => 'Edit this picture: remove ' + w + ' complet
 const SIMPLE = 'Redraw this exact character as a small mobile game unit sprite in a very simple, chunky chibi style: a big head and a short stubby body '
   + '(about two heads tall), a very thick solid black outline around every shape, flat bright colours with only one darker shade for shadows, '
   + 'no texture, no fine detail, no gradients, a bold silhouette that reads at a tiny size, like the cute unit sprites of random-defense mobile games. '
-  + 'Simplify busy details (armour plates, lacing, rivets, patterns, grilles) into a few big clean shapes. '
+  + 'Simplify busy details (armour plates, lacing, rivets, patterns, grilles) into a few big clean shapes, with at most 3 or 4 shades per part (an arm, a leg, the helmet, the weapon). '
   + 'Keep the same character: same colours, outfit, weapon and personality. Full body, facing right, plain flat pure white background, no ground, no shadow, '
   + 'no text. Keep the face exactly as in the reference: the same beard, moustache, mouth and expression, the same headwear, helmet or face plate. '
   + 'No eyes anywhere: the upper face stays covered exactly as in the reference (by the hair fringe, hat, cap or helmet); if the reference shows eyes, '
