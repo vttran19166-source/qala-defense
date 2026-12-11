@@ -111,6 +111,7 @@ const noWeapPrompt = (w: string) => 'Edit this picture: remove ' + w + ' complet
 const SIMPLE = 'Redraw this exact character as a small mobile game unit sprite in a very simple, chunky chibi style: a big head and a short stubby body '
   + '(about two heads tall), a very thick solid black outline around every shape, flat bright colours with only one darker shade for shadows, '
   + 'no texture, no fine detail, no gradients, a bold silhouette that reads at a tiny size, like the cute unit sprites of random-defense mobile games. '
+  + 'Simplify busy details (armour plates, lacing, rivets, patterns, grilles) into a few big clean shapes. '
   + 'Keep the same character: same colours, outfit, weapon and personality. Full body, facing right, plain flat pure white background, no ground, no shadow, '
   + 'no text. Keep the face exactly as in the reference: the same beard, moustache, mouth and expression, the same headwear, helmet or face plate. '
   + 'No eyes anywhere: the upper face stays covered exactly as in the reference (by the hair fringe, hat, cap or helmet); if the reference shows eyes, '
