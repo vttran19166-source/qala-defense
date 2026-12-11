@@ -1298,7 +1298,7 @@ function boostGlow(t) {
 function hud() {
   const L = Shared.G.L, boss = Shared.G.enemies.find(e => e.boss);
   $('hWv').textContent = 'Wave ' + Shared.G.wave + (L.endless ? '' : '/' + L.waves);
-  { const w = Shared.G.wave + 1, nx = Shared.G.over || (!L.endless && w > L.waves) ? '' : isBoss(w) ? 'boss' : isStoneWave(w) ? 'stones' : w >= SPLIT.from ? 'split' : 'raid';   // next-wave icon
+  { const w = Shared.G.wave + 1, nx = Shared.G.over || (!L.endless && w > L.waves) ? '' : isBoss(L, w) ? 'boss' : isStoneWave(w) ? 'stones' : w >= SPLIT.from ? 'split' : 'raid';   // next-wave icon
     if ($('hNx').dataset.k !== nx) { $('hNx').dataset.k = nx; $('hNx').className = 'nx ' + nx; $('hNx').textContent = nx ? 'Next: ' + { boss: 'BOSS', stones: 'stones', split: 'splitters', raid: 'raiders' }[nx] : ''; } }
   $('hCoin').textContent = Shared.G.coins; $('hGem').textContent = Shared.G.gems;
   { // wave plaque: a big countdown and what it counts down to
