@@ -19,8 +19,10 @@ const g = document.getElementById('g'), jobs = [];
 for (const [id, n, d] of S) {
   const c = document.createElement('div'); c.className = 'c';
   c.innerHTML = `<h2>${n}</h2><small>${d}</small><div class="row"><div class="im" id="${id}1">waiting…</div><div class="im" id="${id}2">waiting…</div><div class="im" id="${id}atk">waiting…</div></div>
-    <div class="row lb"><span>Version 1 (in the game)</span><span>Version 2</span><span>Attack pose</span></div>`;
-  g.appendChild(c); jobs.push([id, 1], [id, 2], [id, 'atk']);
+    <div class="row lb"><span>Version 1</span><span>Version 2</span><span>Attack pose</span></div>
+    <div class="row"><div class="im" id="${id}s1">waiting…</div><div class="im" id="${id}satk">waiting…</div><div class="im" id="${id}snoweap">${id === 'breaker' || id === 'chef' ? 'waiting…' : '—'}</div></div>
+    <div class="row lb"><span>Simple style (in the game)</span><span>Simple attack pose</span><span>${id === 'breaker' || id === 'chef' ? 'Without the weapon' : ''}</span></div>`;
+  g.appendChild(c); jobs.push([id, 1], [id, 2], [id, 'atk'], [id, 's1'], [id, 'satk']); if (id === 'breaker' || id === 'chef') jobs.push([id, 'snoweap']);
 }
 (async () => { for (const [id, k] of jobs) {   // one at a time
   const el = document.getElementById(id + k); el.textContent = 'making the picture…';

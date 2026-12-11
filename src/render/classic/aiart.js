@@ -98,15 +98,18 @@ async function loadAiArt() {
     if (Shared.aiArtOff) return;
     const st = await (await fetch('/api/art/status')).json(), made = new Set(((st.samples || {}).made || []).map(k => k.replace('sample:', '')));
     await Promise.all(Object.entries(AI).map(async ([id, A]) => {
-      if (!made.has(A.src + '/1')) return;
-      if (A.weapon && made.has(A.src + '/noweap')) {   // the weapon swings: cut it out of the main picture
-        const [o, nw] = await Promise.all([loadBitmap('/api/art/sample/' + A.src + '/1'), loadBitmap('/api/art/sample/' + A.src + '/noweap')]);
+      // the simple chunky style (s1, satk, snoweap) when it exists, otherwise the first set (1, atk, noweap)
+      const sp0 = made.has(A.src + '/s1') ? 's' : '', K = { idle: sp0 ? 's1' : '1', atk: sp0 + 'atk', noweap: sp0 + 'noweap' };
+      if (!made.has(A.src + '/' + K.idle)) return;
+      const url = key => '/api/art/sample/' + A.src + '/' + key;
+      if (A.weapon && made.has(A.src + '/' + K.noweap)) {   // the weapon swings: cut it out of the main picture
+        const [o, nw] = await Promise.all([loadBitmap(url(K.idle)), loadBitmap(url(K.noweap))]);
         const sp = o && nw ? splitWeapon(o, nw) : null;
         if (sp) { PICS.set(id, { idle: sp.body, atk: sp.body, ...sp }); return; }
         console.warn('[art] could not cut the weapon out for ' + id + '; using the attack pose instead');
       }
-      const idle = await loadPic('/api/art/sample/' + A.src + '/1'); if (!idle) return;
-      const atk = made.has(A.src + '/atk') ? await loadPic('/api/art/sample/' + A.src + '/atk') : null;
+      const idle = await loadPic(url(K.idle)); if (!idle) return;
+      const atk = made.has(A.src + '/' + K.atk) ? await loadPic(url(K.atk)) : null;
       PICS.set(id, { idle, atk: atk || idle });
     }));
     if (PICS.size) window.dispatchEvent(new Event('qala:art'));
