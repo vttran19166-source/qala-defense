@@ -50,11 +50,7 @@ function build() {
   };
   adopt(arm, 'hub-arm', 'hub-armory.webp', 'Armory ');
   adopt(team, 'hub-team', 'hub-team.webp', 'Team play');
-  $('hubGate').onclick = () => go($('hubGate'), () => {
-    const l = $('lvls'); if (!l) return;
-    l.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' });
-    l.classList.remove('hub-pulse'); void l.offsetWidth; l.classList.add('hub-pulse');
-  });
+  $('hubGate').onclick = () => go($('hubGate'), () => { const b = $('openMaps'); if (b) b.click(); });   // Battle: the map list pop-up
   document.body.classList.add('has-hub');
 }
 

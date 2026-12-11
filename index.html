@@ -65,6 +65,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #udF .fhd{display:flex;gap:8px;align-items:center}#udF .fhd canvas{width:84px;height:84px;flex:none;border-radius:12px;background:radial-gradient(circle at 50% 70%,rgba(255,255,255,.18),transparent 65%)}
 #udF .freq{display:block;color:#ffe9b0;margin-bottom:4px}
 #aiM{display:none!important}
+#menu .card{position:relative}.setb{position:absolute;right:14px;top:14px;width:40px;height:40px;border-radius:50%;font-size:20px;line-height:1;background:rgba(0,0,0,.25);border:1.5px solid rgba(255,255,255,.18);color:var(--sand)}
+#maps .card h2,#setOv .card h2{margin:4px 44px 8px 0}#maps .card,#setOv .card{position:relative}#maps .xb,#setOv .xb{position:absolute;top:12px;right:12px}
+#aLvl{cursor:pointer}
+#setOv .sfxb{width:100%!important;float:none!important;margin:8px 0 0!important}
 .role{display:inline-block;font-weight:800;font-size:.92em;border-radius:6px;padding:0 6px;background:#5a3a12;color:#ffd98a}
 #hTm.urgent{animation:urg .5s infinite alternate}@keyframes urg{from{transform:scale(1)}to{transform:scale(1.12)}}
 #hEn.warn{color:#ffb347!important}#hEn.crit{display:inline-block;color:#ff4b3b!important;animation:urg .4s infinite alternate}
@@ -317,17 +321,19 @@ details li{margin:4px 0}
   <h1>Qal'a Defense</h1>
   <canvas id="hero" width="400" height="120" aria-hidden="true"></canvas>
   <div class="albar" id="aLvl"></div>
-  <p>The fruit and vegetable raiders are marching on the fort. Recruit defenders, merge three of a kind, build Mythics, and hold every gate.</p>
+  <button class="setb" id="openSet" aria-label="Settings">⚙</button>
+  <button id="openMaps" hidden>Battle</button>
   <button class="big arm" id="openArm">Armory · upgrades <span class="star" id="mStars">0</span></button>
   <button class="big" id="resumeB" hidden>Continue battle</button>
   <button class="big team" id="openTeam">Team play · up to 3</button>
-  <button class="big alt" id="openAcct" hidden>Account</button>
-  <div class="rscard" id="rsCard" hidden></div>
-  <button class="big alt sfxb" id="sfxM">Sound effects: Off</button>
-  <button class="big alt sfxb" id="gfxM">Graphics: HD</button>
-  <button class="big alt sfxb" id="aiM">AI character art: On</button>
+</div></div>
+<!-- Battle: the map list, Red Sands and how to play, opened from the Battle gate on the start screen -->
+<div class="ov" id="maps"><div class="card">
+  <button class="xb" id="mapsX" aria-label="Close">✕</button>
+  <h2>Choose a map</h2>
   <p class="plays" id="plays"></p>
   <div id="lvls"></div>
+  <div class="rscard" id="rsCard" hidden></div>
   <details class="k-fold"><summary>How to play</summary><ul>
     <li>Raiders loop around the road. If the road holds too many at once, you lose.</li>
     <li><b>Recruit</b> places a random defender. Each recruit costs 1 coin more.</li>
@@ -355,6 +361,15 @@ details li{margin:4px 0}
     <li>Every battle earns stars. In the <b>Armory</b>, buy new defenders, level them up (+25% damage per level), and grow the fort tree. Tree rows open as you clear levels.</li>
     <li>Harder levels cannot be won with a starter garrison: each one needs stronger levels and better defenders.</li>
   </ul></details>
+</div></div>
+<!-- Settings: sound, graphics and your account, behind the gear on the start screen -->
+<div class="ov" id="setOv"><div class="card">
+  <button class="xb" id="setX" aria-label="Close">✕</button>
+  <h2>Settings</h2>
+  <button class="big alt sfxb" id="sfxM">Sound effects: Off</button>
+  <button class="big alt sfxb" id="gfxM">Graphics: HD</button>
+  <button class="big alt sfxb" id="aiM">AI character art: On</button>
+  <button class="big alt" id="openAcct" hidden>Account</button>
 </div></div>
 
 <style>

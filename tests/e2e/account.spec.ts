@@ -9,12 +9,16 @@ test('accounts: create, save online, load on a second device, daily battles coun
   // device A: play a little, then create an account
   const a = await browser.newContext(); const pa = await a.newPage(); const errA = watchErrors(pa, 'A ');
   await pa.goto('/');
+  await pa.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await expect(pa.locator('#openAcct')).toBeVisible();
+  await pa.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await expect(pa.locator('#openAcct')).toContainText('create account');
   await pa.evaluate(() => { const s = JSON.parse(localStorage.getItem('qala.progress.v2')!); s.stars = 4321; s.upd = Date.now(); localStorage.setItem('qala.progress.v2', JSON.stringify(s)); });
   await pa.reload();
+  await pa.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await pa.locator('#lvls .lvl').first().click(); await pa.waitForTimeout(500);   // battle 1 (counted on this device before the account exists)
   await pa.click('#bPause'); await pa.click('#pQuit');
+  await pa.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await pa.click('#openAcct');
   await pa.fill('#acName', name); await pa.fill('#acPass', pass);
   await pa.click('#acNew');
@@ -25,6 +29,7 @@ test('accounts: create, save online, load on a second device, daily battles coun
   expect(dup).toBe(409);
   // progress changes are pushed online
   await pa.click('#acX');
+  await pa.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await pa.locator('#lvls .lvl').first().click(); await pa.waitForTimeout(500);   // battle 2, counted on the account
   await pa.evaluate(() => { const w = window as any; w.__qala.G.over = true; });
   await pa.waitForTimeout(2500);
@@ -35,6 +40,7 @@ test('accounts: create, save online, load on a second device, daily battles coun
   const b = await browser.newContext(); const pb = await b.newPage(); const errB = watchErrors(pb, 'B ');
   await pb.goto('/');
   expect((await progOf(pb)).stars).toBe(0);
+  await pb.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await pb.click('#openAcct');
   await pb.fill('#acName', name); await pb.fill('#acPass', 'wrong-pass');
   await pb.click('#acIn');
@@ -46,7 +52,8 @@ test('accounts: create, save online, load on a second device, daily battles coun
   await expect(pb.locator('#plays')).toContainText('3/5');   // 1 before the account + 1 after = 2 used
 
   // use up the rest on B; the server refuses a 6th battle even if a device's own count is wiped
-  for (let k = 0; k < 3; k++) { await pb.locator('#lvls .lvl').first().click(); await pb.waitForTimeout(400); await pb.click('#bPause'); await pb.click('#pQuit'); }
+  await pb.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
+  for (let k = 0; k < 3; k++) { await pb.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click()); await pb.locator('#lvls .lvl').first().click(); await pb.waitForTimeout(400); await pb.click('#bPause'); await pb.click('#pQuit'); }
   await expect(pb.locator('#plays')).toContainText('0/5');
   const sixth = await pb.evaluate(async () => {
     const a = JSON.parse(localStorage.getItem('qala.acct')!);
@@ -59,7 +66,9 @@ test('accounts: create, save online, load on a second device, daily battles coun
   await expect(pa.locator('#plays')).toContainText('0/5');
 
   // signing out keeps the device copy
+  await pb.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await pb.click('#openAcct'); await pb.click('#acOutB');
+  await pb.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await expect(pb.locator('#openAcct')).toContainText('create account');
   expect((await progOf(pb)).stars).toBe(starsA);
   expect(errA.concat(errB)).toEqual([]);
@@ -69,6 +78,7 @@ test('accounts: create, save online, load on a second device, daily battles coun
 test('a solo battle survives a reload and carries on', async ({ page }) => {
   const errs = watchErrors(page);
   await page.goto('/');
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls .lvl').first().click();
   for (let k = 0; k < 6; k++) { await page.click('#bRec').catch(() => {}); await page.waitForTimeout(250); }
   await page.waitForTimeout(9000);

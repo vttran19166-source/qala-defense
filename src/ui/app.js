@@ -119,8 +119,8 @@ function acctUI() {
     if (inn) {
       $('acWho').textContent = ACCT.name();
       $('acSaved').textContent = ACCT.lastSaved ? 'Last saved online at ' + new Date(ACCT.lastSaved).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' : 'Your progress is kept on the server.';
-      const t = $('tmName'); if (t) { t.value = ACCT.name(); t.readOnly = true; }
-    } else { const t = $('tmName'); if (t) t.readOnly = false; }
+      const t = $('tmName'); if (t) { t.value = ACCT.name(); t.readOnly = true; t.closest('label').hidden = true; }   // team play uses your account name
+    } else { const t = $('tmName'); if (t) { t.readOnly = false; t.closest('label').hidden = false; } }
   });
 }
 function acMsg(t, bad) { const m = $('acMsg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
@@ -268,7 +268,11 @@ function renderTeamRec() {
   const rows = LEVELS.map((L, i) => { const r = prog.trec[i]; return r ? `<div><b>${esc(L.name)}</b> · ${r.won ? 'Cleared!' : 'Wave ' + r.w} · ${esc(r.names.join(', '))} · ${esc(r.d)}</div>` : ''; }).join('');
   $('tmRec').innerHTML = '<h3>Team records</h3>' + (rows || '<div>No team battles yet. Your best team result on each level shows here.</div>');
 }
-function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team', 'acct']) $(o).classList.toggle('on', o === id); }
+function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team', 'acct', 'maps', 'setOv']) $(o).classList.toggle('on', o === id); }
+// the start screen only holds the courtyard and your level: Battle opens the map list, the gear opens the settings
+$('openMaps').onclick = () => show('maps'); $('mapsX').onclick = () => menu();
+$('openSet').onclick = () => show('setOv'); $('setX').onclick = () => menu();
+$('aLvl').onclick = () => $('openAcct').click();   // tap your level bar: your account
 
 /* ---------- menu ---------- */
 function menu() {

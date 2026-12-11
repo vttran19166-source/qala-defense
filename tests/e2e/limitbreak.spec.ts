@@ -16,6 +16,7 @@ test('Limit Break: button when the condition is met, transformation, Armory unlo
   await page.click('#udX'); await page.click('#aBack');
   // battle: pretend the form is unlocked on this account, then give the Sword Keeper the Sun Sword
   await page.evaluate(() => { (window as any).__qala.ACCT.lbu = ['keeper']; });
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls .lvl').first().click(); await page.waitForTimeout(500);
   const i = await page.evaluate(() => { const q = (window as any).__qala, G = q.G; G.cells[4] = { u: q.UIDX('keeper'), n: 1, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, sword: 3 }; return 4; });
   await page.evaluate(i => (window as any).__qala.G.canLB(i), i).then(ok => expect(ok).toBe(true));

@@ -8,6 +8,7 @@ test('every screen and panel opens without errors', async ({ page }) => {
   await page.click('#openArm'); await page.waitForTimeout(600);
   await expect(page.locator('#armory')).toBeVisible();
   await page.click('#aBack'); await page.waitForTimeout(400);
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls button, #lvls .lvl').first().click();
   await page.waitForTimeout(600);
   await page.evaluate(() => { const G = (window as any).__qala.G; G.coins = 3000; G.gems = 40; });

@@ -4,8 +4,11 @@ import { watchErrors, state } from './helpers';
 test('menu loads and a battle runs', async ({ page }) => {
   const errs = watchErrors(page);
   await page.goto('/');
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await expect(page.locator('#lvls button, #lvls .lvl').first()).toBeVisible();
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   expect(await page.locator('#lvls button, #lvls .lvl').count()).toBe(8);
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls button, #lvls .lvl').first().click();
   await page.waitForTimeout(800);
   for (let k = 0; k < 6; k++) { await page.click('#bRec').catch(() => {}); await page.waitForTimeout(300); }
@@ -20,6 +23,7 @@ test('menu loads and a battle runs', async ({ page }) => {
 
 test('fixed timestep: game speed does not depend on frame rate', async ({ page }) => {
   await page.goto('/');
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls button, #lvls .lvl').first().click();
   await page.waitForTimeout(500);
   // measure game time over ~3 s of real time, normal and with the main thread made slow
@@ -35,6 +39,7 @@ test('fixed timestep: game speed does not depend on frame rate', async ({ page }
 test('HD graphics (PixiJS) load on demand and switch back to Classic', async ({ page }) => {
   const errs = watchErrors(page);
   await page.goto('/');
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls button, #lvls .lvl').first().click();
   await page.waitForFunction(() => !!(window as any).PIXI, null, { timeout: 30_000 });
   const hd = page.locator('#hdcv');

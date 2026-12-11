@@ -6,6 +6,7 @@ import { watchErrors } from './helpers';
 test('HD animations: attacks, hits, deaths, pooled views', async ({ page }) => {
   const errs = watchErrors(page);
   await page.goto('/');
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls button, #lvls .lvl').first().click();
   await page.waitForFunction(() => (window as any).__qala.HD.on, null, { timeout: 30_000 });
   await page.evaluate(() => { const G = (window as any).__qala.G; G.coins = 4000; });

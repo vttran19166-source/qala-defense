@@ -9,14 +9,15 @@ import { animDiff } from '../ui/effects.js';
 
 /* ==TEAM== daily plays, team lobby and networked play (host runs the game, guests follow its snapshots) */
 
-// ---------- 5 plays a day, kept per account when the page can store data, else on this device ----------
+// ---------- 5 plays a day per account (counted by the server); only without an account on this device ----------
 const PLAYS = {
   max: 5, day: '', n: 0, doc: null,
   today() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
   load() { try { const s = JSON.parse(localStorage.getItem('qala.plays') || '{}'); this.day = s.day || ''; this.n = s.n || 0; } catch (e) {} },
   left() {
     // signed in on the game's server: the account's count is the one that matters, on every device
-    const s = ACCT.signedIn() ? ACCT.playsLeft() : null; if (s != null) return Math.min(s, this.localLeft());
+    // per account, not per device: a friend signing in on a phone someone else already played on keeps their own 5
+    const s = ACCT.signedIn() ? ACCT.playsLeft() : null; if (s != null) return s;
     return this.localLeft();
   },
   localLeft() { return this.day === this.today() ? Math.max(0, this.max - this.n) : this.max; },

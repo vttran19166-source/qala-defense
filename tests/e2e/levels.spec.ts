@@ -9,6 +9,7 @@ test('account level: battle XP, level-up reward and the menu bar', async ({ page
   await page.reload();
   await expect(page.locator('#aLvl')).toContainText('Level 1');
   await expect(page.locator('#aLvl')).toContainText('480 / 500 XP');
+  await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls .lvl').first().click();
   await page.waitForTimeout(600);
   await page.evaluate(() => { const G = (window as any).__qala.G; G.wave = 3; G.over = true; G.reason = 'test'; });
