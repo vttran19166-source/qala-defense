@@ -99,6 +99,7 @@ export const SAMPLE_SWING: Record<string, string> = {
 // so the weapon that swings is exactly the one in the main picture
 export const SAMPLE_NOWEAP: Record<string, string> = {
   master: 'the katana',
+  lance: 'the long lance (golden spear tip and dark wooden shaft); keep the shield, the cape and the golden crescent on the helmet',
   breaker: 'the giant stone war hammer',
   mtnbreaker: 'the huge rock war hammer with its wooden handle (keep the stone gauntlets on his arms)',
   chef: 'the ladle',
