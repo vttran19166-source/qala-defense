@@ -40,8 +40,8 @@ const SAMPLE_STYLE = 'Single character for a cute, polished mobile tower defense
   + 'plain flat pure white background, no ground, no shadow, no text, no logo, no frame. Strict rules: the character has NO eyes anywhere (the upper face '
   + 'is hidden as described, or simply blank), no horns, no halo, no wings on people. ';
 export const SAMPLES: Record<string, string> = {
-  crescA: 'Crescent Blademaster: a stocky desert swordsman in a plain white head wrap that also covers the upper face, a short sand-coloured robe with a green sash, simple brown boots, holding a big curved crescent-moon shaped scimitar with both hands.',
-  crescB: 'Crescent Guard: a stocky guard in a plain round iron helmet topped by a small golden crescent, the helmet rim shading the upper face, a simple green tunic with a brown belt, holding a long halberd whose blade is shaped like a golden crescent moon.',
+  cresca: 'Crescent Blademaster: a stocky desert swordsman in a plain white head wrap that also covers the upper face, a short sand-coloured robe with a green sash, simple brown boots, holding a big curved crescent-moon shaped scimitar with both hands.',
+  crescb: 'Crescent Guard: a stocky guard in a plain round iron helmet topped by a small golden crescent, the helmet rim shading the upper face, a simple green tunic with a brown belt, holding a long halberd whose blade is shaped like a golden crescent moon.',
   // batch 1 (Blade family): redrawn from their current in-game drawing (uploaded as the reference), keeping every item they have
   sword: 'Bandit: a cheeky bald desert bandit with a black cloth band tied over his eyes (the band covers where the eyes are), a cocky little grin, a plain cream tunic with a small patch, brown trousers and boots, a small curved dagger in his right hand.',
   twin: 'Twin Blade: a quick fighter in a rounded dark navy hood with a soft cloth flap at the back (nothing pointed on top, no ears, no horns), the hood shadow hides the upper face but a small calm mouth shows, a dark teal scarf, dark navy clothes with a belt and crossed straps, and TWO short curved blades, one held in each hand, both clearly visible.',
@@ -71,8 +71,8 @@ export const SAMPLES: Record<string, string> = {
 
 // attack poses: made from the chosen sample (version 1) as the reference picture, so it stays the same character
 export const SAMPLE_ATTACKS: Record<string, string> = {
-  crescA: 'Now hitting: the big crescent scimitar slashed down in front of him, a white slash arc.',
-  crescB: 'Now hitting: the crescent halberd thrust forward to the right, a small flash at the blade.',
+  cresca: 'Now hitting: the big crescent scimitar slashed down in front of him, a white slash arc.',
+  crescb: 'Now hitting: the crescent halberd thrust forward to the right, a small flash at the blade.',
   sword: 'Now hitting: stabbing the dagger forward at full stretch, a small white slash spark at the dagger tip.',
   twin: 'Now hitting: both blades slashing forward in a big X, two white slash streaks in front of him.',
   master: 'Now hitting: the katana slashed down in front of him in a fast diagonal cut, a white slash arc.',
@@ -85,8 +85,8 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
 };
 // wind-up poses (before the hit), made from the same picture the game uses for that character
 export const SAMPLE_WINDUP: Record<string, string> = {
-  crescA: 'Now charging: the crescent scimitar raised high over his head with both hands.',
-  crescB: 'Now charging: the halberd pulled back at his side, ready to thrust.',
+  cresca: 'Now charging: the crescent scimitar raised high over his head with both hands.',
+  crescb: 'Now charging: the halberd pulled back at his side, ready to thrust.',
   sword: 'Now charging: crouching low and pulling the dagger back behind him, ready to lunge.',
   twin: 'Now charging: crouched, both blades crossed in front of his chest, ready to strike.',
   lance: 'Now charging: the lance pulled back at his side, shield raised, leaning back ready to thrust.',
@@ -95,8 +95,8 @@ export const SAMPLE_WINDUP: Record<string, string> = {
 };
 // swing poses (between the wind-up and the hit): the middle of the motion
 export const SAMPLE_SWING: Record<string, string> = {
-  crescA: 'Now swinging: the crescent scimitar coming down in front of him, motion lines.',
-  crescB: 'Now swinging: stepping forward, the halberd thrusting forward halfway, motion lines.',
+  cresca: 'Now swinging: the crescent scimitar coming down in front of him, motion lines.',
+  crescb: 'Now swinging: stepping forward, the halberd thrusting forward halfway, motion lines.',
   sword: 'Now swinging: lunging forward, the dagger sweeping in front of him, motion lines.',
   twin: 'Now swinging: spinning, both blades sweeping out to the sides, motion lines.',
   lance: 'Now swinging: stepping forward with the lance thrusting forward halfway, motion lines.',
@@ -106,8 +106,8 @@ export const SAMPLE_SWING: Record<string, string> = {
 // the same picture with the weapon taken out: the game cuts the weapon out of the main picture by comparing the two,
 // so the weapon that swings is exactly the one in the main picture
 export const SAMPLE_NOWEAP: Record<string, string> = {
-  crescA: 'the big crescent scimitar',
-  crescB: 'the crescent halberd',
+  cresca: 'the big crescent scimitar',
+  crescb: 'the crescent halberd',
   master: 'the katana',
   lance: 'the long lance (golden spear tip and dark wooden shaft); keep the shield, the cape and the golden crescent on the helmet',
   breaker: 'the giant stone war hammer',
