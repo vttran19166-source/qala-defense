@@ -1,3 +1,4 @@
+import { loadAiArt, PICS as AIPICS, cutOut } from '../render/classic/aiart.js';
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
@@ -583,6 +584,11 @@ $('bPause').onclick = () => { if (!Shared.G || Shared.G.over) return; if (Shared
 $('pGo').onclick = () => { Shared.paused = false; show(null); last = performance.now(); };
 $('pQuit').onclick = () => { if (Shared.G && Shared.G.rs && !Shared.G.over) { Shared.G.over = true; Shared.G.reason = 'You ended the run'; finish(); return; } clearBattle(); menu(); };
 $('sfxP').onclick = () => SFX.set(!SFX.on); $('sfxM').onclick = () => SFX.set(!SFX.on);
+// AI character art (Art Lab pictures) on/off, kept on this device
+try { Shared.aiArtOff = localStorage.getItem('qala.aiart') === 'off'; } catch (e) { console.error(e); }
+const aiLbl = () => { $('aiM').textContent = 'AI character art: ' + (Shared.aiArtOff ? 'Off' : 'On'); };
+aiLbl(); loadAiArt();
+$('aiM').onclick = () => { Shared.aiArtOff = !Shared.aiArtOff; try { localStorage.setItem('qala.aiart', Shared.aiArtOff ? 'off' : 'on'); } catch (e) { console.error(e); } aiLbl(); if (!Shared.aiArtOff) loadAiArt(); window.dispatchEvent(new Event('qala:art')); toast(Shared.aiArtOff ? 'Drawn characters' : 'AI pictures for the characters that have one'); };
 $('gfxP').onclick = $('gfxM').onclick = () => { if (HD.failed) return toast('HD graphics are not supported on this device'); HD.setOn(!HD.want); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && Shared.G && !Shared.G.team && !Shared.G.over && !Shared.paused) { Shared.paused = true; show('pause'); } });
 
@@ -1262,7 +1268,7 @@ function loop(now) {
 }
 fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
+window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
 requestAnimationFrame(loop);
 
 export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, qalaGate, roulPrev, roulResult, setTheme, show, teamOverlay };

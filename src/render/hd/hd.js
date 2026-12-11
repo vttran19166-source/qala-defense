@@ -47,6 +47,8 @@ const HDA = {
   clear(prefix) { for (const [k, t] of this.tex) if (!prefix || k.startsWith(prefix)) { try { t.destroy(!t._atlas); } catch (e) { console.error('[HD] texture cleanup', e); } this.tex.delete(k); } }
 };
 
+// AI pictures arrived or were switched: bake the unit frames again
+window.addEventListener('qala:art', () => HDA.clear('unit.'));
 // ---------- stand-in textures baked from the current drawings ----------
 const UB = { w: 170, h: 170, ox: 85, oy: 140 };      // unit bake box, feet at (ox, oy)
 const EB = { w: 72, h: 72, ox: 36, oy: 40 };          // raider bake box, body centre at (ox, oy)

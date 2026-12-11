@@ -3,6 +3,7 @@ import { drawD } from '../interp';
 import { H, MYTH, UIDX, UNITS, W, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { HEROES, drawHero } from './heroes.js';
+import { drawAi, hasAi } from './aiart.js';
 import { CD_STAGE, drawCreature, drawCrystalDragon, drawStormDragon, drawSunDragon, drawTriDragon } from './creatures.js';
 import { drawBeast2, drawInk, drawMyth2, drawTech, fx2, proj2 } from './art2.js';
 import { STONE_COL, drawStone, fx3, slowOverlay, stoneShield, stunOverlay } from './status.js';
@@ -448,6 +449,7 @@ function drawMythic(c, u, x, y, s, st) {
 }
 
 function drawUnit(c, u, x, y, s, st) {
+  if (hasAi(u.id)) return drawAi(c, u, x, y, s, st);   // AI picture with code-made life (aiart.js)
   if (HEROES[u.id]) return drawHero(c, u, x, y, s, st);
   if (u.tier === 4) { c.save(); c.translate(x, y); c.scale(s, s); const o = Shared.OUT; Shared.OUT = false; mythAura(c, u, st.t || 0); Shared.OUT = o; c.restore(); }
   SHD = true; Shared.SHG = shadeGrad(c);

@@ -1,0 +1,124 @@
+// AI-made character pictures (Art Lab samples) drawn in place of the code drawings, with life added in code:
+// idle breathing and personality touches, and an attack in three beats: wind-up (rest picture leans back and rises),
+// the hit (attack-pose picture, squash, ground slam / swing trail / star burst), then the recovery.
+// The pictures come from /api/art/sample/<id>/(1|atk). Their white background is removed here in the browser.
+import { Shared } from '../../state/shared';
+
+// which characters use AI pictures, and how they attack
+const AI = {
+  breaker: { src: 'breaker', kind: 'slam', h: 56 },
+  chef: { src: 'chef', kind: 'swing', h: 52 },
+  astro: { src: 'astro', kind: 'cast', h: 52 },
+  colossus: { src: 'colossus', kind: 'slam', h: 58, heavy: 1 },
+};
+const PICS = new Map();   // unit id -> { idle, atk } canvases (background removed, cropped, feet at the bottom)
+
+/** remove the flat white background (flood fill from the edges), soften the edge, crop to the character */
+function cutOut(img, max = 360) {
+  const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(img, 0, 0, w, h);
+  const d = c.getImageData(0, 0, w, h), p = d.data, seen = new Uint8Array(w * h), st = [];
+  const bgish = i => { const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2]; return r > 222 && g > 222 && b > 222 && Math.max(r, g, b) - Math.min(r, g, b) < 26; };
+  for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
+  while (st.length) {
+    const i = st.pop(); if (seen[i] || !bgish(i)) continue; seen[i] = 1; p[i * 4 + 3] = 0;
+    const x = i % w; if (x > 0) st.push(i - 1); if (x < w - 1) st.push(i + 1); if (i >= w) st.push(i - w); if (i < w * (h - 1)) st.push(i + w);
+  }
+  // soft edge: light pixels next to the removed background become partly see-through
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i]) continue; const x = i % w;
+    const nb = (x > 0 && seen[i - 1]) || (x < w - 1 && seen[i + 1]) || (i >= w && seen[i - w]) || (i < w * (h - 1) && seen[i + w]);
+    if (!nb) continue; const l = (p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 3; if (l > 170) p[i * 4 + 3] = Math.max(0, Math.min(255, (255 - l) * 3));
+  }
+  c.putImageData(d, 0, 0);
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
+async function loadPic(url) {
+  const r = await fetch(url); if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) return null;
+  const bmp = await createImageBitmap(await r.blob()); return cutOut(bmp);
+}
+/** load the pictures that exist (never asks the server to make new ones), then let the HD view rebake its frames */
+async function loadAiArt() {
+  try {
+    if (Shared.aiArtOff) return;
+    const st = await (await fetch('/api/art/status')).json(), made = new Set(((st.samples || {}).made || []).map(k => k.replace('sample:', '')));
+    await Promise.all(Object.entries(AI).map(async ([id, A]) => {
+      if (!made.has(A.src + '/1')) return;
+      const idle = await loadPic('/api/art/sample/' + A.src + '/1'); if (!idle) return;
+      const atk = made.has(A.src + '/atk') ? await loadPic('/api/art/sample/' + A.src + '/atk') : null;
+      PICS.set(id, { idle, atk: atk || idle });
+    }));
+    if (PICS.size) window.dispatchEvent(new Event('qala:art'));
+  } catch (e) { console.error('[art] AI pictures could not load', e); }
+}
+const hasAi = id => PICS.has(id) && !Shared.aiArtOff;
+
+const ease = q => q * q * (3 - 2 * q);
+/** draw an AI-picture character: feet at (x, y). st: { a: attack 1 (start) -> 0, t, ang } like the drawn ones */
+function drawAi(c, u, x, y, s, st) {
+  const A = AI[u.id], P = PICS.get(u.id), t = st.t || 0, a = st.a || 0, p = a > 0 ? 1 - a : -1;
+  const flip = Math.cos(st.ang || 0) < -0.3 ? -1 : 1;
+  let img = P.idle, rot = 0, dx = 0, dy = 0, sx = 1, sy = 1, fx = null;
+  if (p < 0) {   // idle: breathing, a small bob and personality
+    const b = Math.sin(t * 2.4); sy = 1 + 0.025 * b; sx = 1 - 0.012 * b; dy = -0.8 * (b + 1);
+    if (u.id === 'breaker' && (t % 3.2) > 2.6) { const q = Math.sin(((t % 3.2) - 2.6) / 0.6 * Math.PI); sx += 0.05 * q; sy -= 0.02 * q; }   // flex
+    if (u.id === 'colossus') rot = Math.sin(t * 0.9) * 0.015;
+  } else if (p < 0.25) {   // wind-up: lean back and rise (full lean almost at once, so it reads even in a fast attack)
+    const q = ease(Math.min(1, p / 0.1)); rot = -0.26 * q; dy = -8 * q; sy = 1 + 0.08 * q; sx = 1 - 0.06 * q; dx = -3 * q;
+  } else if (p < 0.8) {   // the hit: attack pose, squash, lunge forward, effect
+    const q = (p - 0.25) / 0.55, k = 1 - ease(Math.min(1, q * 1.4));
+    img = P.atk; rot = 0.1 * k; dx = 6 * k; sx = 1 + 0.14 * k; sy = 1 - 0.11 * k; fx = q;
+  } else {   // recovery
+    const q = ease((p - 0.8) / 0.2); img = q < 0.5 ? P.atk : P.idle; rot = 0.04 * (1 - q); dx = 2 * (1 - q);
+  }
+  const H = A.h * s, k = H / img.height, W = img.width * k;
+  c.save(); c.translate(x, y);
+  // shadow
+  c.fillStyle = 'rgba(30,18,8,.28)'; c.beginPath(); c.ellipse(0, 1, Math.min(W * 0.42, 26 * s), 5 * s, 0, 0, 7); c.fill();
+  if (fx != null) attackFx(c, A, fx, s, flip);
+  c.save(); c.scale(flip, 1); c.translate(dx * s, dy * s); c.rotate(rot); c.scale(sx, sy);
+  c.drawImage(img, -W / 2, -H, W, H);
+  c.restore();
+  if (p < 0) idleExtras(c, u.id, t, s, H, flip);
+  c.restore();
+}
+function attackFx(c, A, q, s, flip) {
+  const e = 1 - q * q;
+  if (A.kind === 'slam') {   // shockwave ring, dust and cracks where the blow lands
+    const cx = 14 * s * flip, r = (14 + 30 * q) * s * (A.heavy ? 1.3 : 1);
+    c.strokeStyle = 'rgba(255,240,200,' + 0.85 * e + ')'; c.lineWidth = 4 * s * e + 0.5; c.beginPath(); c.ellipse(cx, 0, r, r * 0.32, 0, 0, 7); c.stroke();
+    c.fillStyle = 'rgba(255,230,160,' + 0.5 * e + ')'; c.beginPath(); c.ellipse(cx, -2 * s, r * 0.55, r * 0.2, 0, 0, 7); c.fill();
+    c.fillStyle = 'rgba(170,140,100,' + 0.85 * e + ')';
+    for (let i = 0; i < 7; i++) { const an = Math.PI + (i / 6) * Math.PI, rr = r * 0.8; c.beginPath(); c.arc(cx + Math.cos(an) * rr, Math.sin(an) * rr * 0.45 - 3 * s * q, (3.5 + 4 * q) * s, 0, 7); c.fill(); }
+    c.fillStyle = 'rgba(120,95,60,' + e + ')'; for (let i = 0; i < 5; i++) { const an = -2.6 + i * 0.55, d = (8 + 26 * q) * s; c.fillRect(cx + Math.cos(an) * d, -4 * s + Math.sin(an) * d * 0.9 + q * q * 14 * s, 3 * s, 3 * s); }   // flying rocks
+    c.strokeStyle = 'rgba(60,40,20,' + 0.8 * e + ')'; c.lineWidth = 1.4 * s;
+    for (const an of [-0.4, 0.3, 1.1, 2.6]) { c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx + Math.cos(an) * 14 * s, Math.sin(an) * 4 * s); c.lineTo(cx + Math.cos(an) * 22 * s, Math.sin(an) * 7 * s); c.stroke(); }
+  } else if (A.kind === 'swing') {   // a wide arc trail with soup drops
+    c.strokeStyle = 'rgba(255,255,255,' + 0.9 * e + ')'; c.lineWidth = 8 * s * e + 1; c.lineCap = 'round';
+    c.beginPath(); c.arc(0, -26 * s, 28 * s, -1.6 * flip, (-1.6 + 2.2 * Math.min(1, q * 2)) * flip, flip < 0); c.stroke();
+    c.fillStyle = 'rgba(240,160,60,' + e + ')'; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc((20 + i * 6 + q * 14) * s * flip, (-22 + i * 5 + q * q * 18) * s, 2.2 * s, 0, 7); c.fill(); }
+  } else {   // cast: a burst of little stars
+    c.fillStyle = 'rgba(255,230,140,' + 0.45 * e + ')'; c.beginPath(); c.arc(16 * s * flip, -30 * s, (10 + 16 * q) * s, 0, 7); c.fill();
+    for (let i = 0; i < 10; i++) { const an = i * 0.628 + q, rr = (8 + 34 * q) * s; star(c, 16 * s * flip + Math.cos(an) * rr, -30 * s + Math.sin(an) * rr, 4 * s * e + 0.8, 'rgba(255,214,90,' + e + ')'); }
+  }
+}
+function star(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 10; i++) { const an = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } c.closePath(); c.fill(); }
+function idleExtras(c, id, t, s, H, flip) {
+  if (id === 'chef') {   // tears from the onions
+    for (let i = 0; i < 2; i++) { const q = ((t * 0.9 + i * 0.5) % 1); c.fillStyle = 'rgba(120,200,255,' + (1 - q) + ')'; c.beginPath(); c.ellipse((i ? 5 : -3) * s * flip, -H * 0.62 + q * 12 * s, 1.4 * s, 2 * s, 0, 0, 7); c.fill(); }
+  } else if (id === 'astro') {   // sleepy zzz
+    c.fillStyle = 'rgba(255,230,140,.9)'; c.font = '800 ' + Math.round(7 * s) + 'px Rubik,sans-serif';
+    for (let i = 0; i < 2; i++) { const q = (t * 0.5 + i * 0.5) % 1; c.globalAlpha = 1 - q; c.fillText('z', (8 + q * 8 + i * 4) * s * flip, -H - q * 12 * s); }
+    c.globalAlpha = 1;
+  } else if (id === 'colossus') {   // steam from the chimneys
+    for (let i = 0; i < 3; i++) { const q = (t * 0.7 + i / 3) % 1; c.fillStyle = 'rgba(240,240,240,' + 0.6 * (1 - q) + ')'; c.beginPath(); c.arc((-6 + i * 3) * s * flip, -H + 2 * s - q * 16 * s, (2.5 + q * 4) * s, 0, 7); c.fill(); }
+  }
+}
+export { AI, PICS, drawAi, hasAi, loadAiArt, cutOut };
