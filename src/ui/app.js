@@ -373,17 +373,17 @@ function formsOf(u) {
   const F = [], base = u.lvId ? UNITS[UIDX(u.lvId)] : u;
   if (base.stack) {
     F.push({ n: base.name, u: base, m: 1, req: 'Starting form. Each raider it finishes adds +' + +(base.stack.per * 100).toFixed(1) + '% damage' });
-    F.push({ n: base.tfU.name, u: base.tfU, m: base.stack.tf, req: 'Defeat ' + base.stack.n + ' raiders in one battle. It then transforms for the rest of the battle' });
+    F.push({ n: base.tfU.name, tf: 1, u: base.tfU, m: base.stack.tf, req: 'Defeat ' + base.stack.n + ' raiders in one battle. It then transforms for the rest of the battle' });
   } else if (base.grow) {
     F.push({ n: 'Ink Drop', u: UNITS[UIDX('ink1')], m: 1, req: 'Forged from its recipe' });
     F.push({ n: 'Ink Brute', u: UNITS[UIDX('ink2')], m: 1, req: 'Tap Merge with a second Ink Drop' });
     F.push({ n: 'Ink Titan', u: UNITS[UIDX('ink3')], m: 1, req: 'Tap Merge with a second Ink Brute' });
     F.push({ n: 'Inkling', u: UNITS[UIDX('inkling')], m: 1, req: 'Spawned by the Ink Titan, with 30% of its attack' });
   } else if (base.gl) {
-    for (const L of [1, 3, 6, 9, 10]) F.push({ n: 'Lv ' + L, u: base.glU[glStage(L - 1)], m: base.gl.mul[L - 1], req: L === 1 ? 'Starting form' : 'Feed it battle gems up to Lv ' + L + '. A failed try sends it back to Lv 1' });
+    for (const L of [1, 3, 6, 9, 10]) F.push({ n: 'Lv ' + L, lv: L, u: base.glU[glStage(L - 1)], m: base.gl.mul[L - 1], req: L === 1 ? 'Starting form' : 'Feed it battle gems up to Lv ' + L + '. A failed try sends it back to Lv 1' });
   } else F.push({ n: base.name, u: base, m: 1, req: 'Normal form' });
   const lbId = base.grow ? 'ink3' : base.id;
-  if (hasLB(lbId) && LB_UNIT[lbId]) { const L = UNITS[UIDX(LB_UNIT[lbId])]; F.push({ n: L.name, lb: 1, u: L, m: 1, req: 'Limit Break: ' + LB_WHEN[lbId] + '. Unlock: Armory level 10 and 50 red orbs' }); }
+  if (hasLB(lbId) && LB_UNIT[lbId]) { const L = UNITS[UIDX(LB_UNIT[lbId])]; F.push({ n: L.name, lb: lbId, u: L, m: 1, req: 'Limit Break: ' + LB_WHEN[lbId] + '. Unlock: Armory level 10 and 50 red orbs' }); }
   return F.length > 1 ? F : [];
 }
 function formCard(F, k, lv) {
@@ -391,9 +391,17 @@ function formCard(F, k, lv) {
   const dmg = u.dmg * f.m * (1 + CFG.lvPct * (lv - 1)), dmg0 = b.u.dmg * b.m * (1 + CFG.lvPct * (lv - 1));
   const ab = [['sp', 'Skill', u.sp], ['pas', 'Passive', u.pas], ['ult', 'Ultimate', u.ult], ['act', 'Tap skill', u.act]].filter(r => r[2])
     .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
-  return `<small class="freq">${esc(f.req)}.</small>
+  return `<div class="fhd"><canvas id="udFP" width="168" height="168"></canvas><small class="freq">${esc(f.req)}.</small></div>
     <div class="stt"><div><small>Damage / hit</small><b${up(dmg, dmg0)}>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b${up(u.rate, b.u.rate)}>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b${up(u.range, b.u.range)}>${reachW(u)}</b></div><div><small>Area</small><b${up(u.splash || 0, b.u.splash || 0)}>${u.splash ? u.splash : 'single'}</b></div></div>
     <small>${dtTag(u)}${ccTag(u)} ${vsTag(u)}</small>${ab}`;
+}
+// the picture of one form: the Sand King and Limit Break forms have their own designs
+function paintForm(f) {
+  const cv = $('udFP'); if (!cv) return; const g = cv.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 84, 84);
+  if (f.lb) { g.save(); g.translate(42, 42); g.scale(0.62, 0.62); g.translate(-110, -105); g.shadowColor = 'rgba(255,40,40,.9)'; g.shadowBlur = 18;
+    const B = UNITS[UIDX(f.lb)]; drawLBPreview(g, B, 110, 118, { t: 1.3, ang: 0, a: 0, melee: B.melee, sp: 0, ult: 0, ...(LB_FORMS[f.lb] || {}).base }); g.restore(); return; }
+  const u = f.tf ? { ...f.u, id: f.u.id + '_tf' } : f.u;
+  drawUnit(g, u, 42, 80, u.tier === MYTH ? 1.15 : 1.5, { t: 0, ang: 0, a: 0, tf: f.tf, lv: f.lv || 1 });
 }
 function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = RECIPES.filter(r => r.need.includes(u.id));
@@ -428,7 +436,8 @@ function unitDetail(i) {
   }
   h += '<div class="uda">' + unitBtns(u, i) + '</div>';
   $('udB').innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
-  for (const b of document.querySelectorAll('#udB .fsw button')) b.onclick = () => { for (const o of document.querySelectorAll('#udB .fsw button')) o.classList.toggle('on', o === b); $('udF').innerHTML = formCard(formsOf(u), +b.dataset.fk, lv); };
+  for (const b of document.querySelectorAll('#udB .fsw button')) b.onclick = () => { for (const o of document.querySelectorAll('#udB .fsw button')) o.classList.toggle('on', o === b); $('udF').innerHTML = formCard(formsOf(u), +b.dataset.fk, lv); paintForm(formsOf(u)[+b.dataset.fk]); };
+  if ($('udFP')) paintForm(formsOf(u)[0]);
   if ($('udLB')) {
     const L = UNITS[UIDX(lbId)], F = LB_FORMS[lbId], c2 = $('udLB').getContext('2d'); c2.setTransform(2, 0, 0, 2, 0, 0); c2.translate(110, 105); c2.scale(1.45, 1.45); c2.translate(-110, -105);   // forms are drawn board-sized: show them bigger here
     const x = 110, y = 118, g = c2.createRadialGradient(x, y - 10, 8, x, y - 10, 90); g.addColorStop(0, 'rgba(255,46,46,.45)'); g.addColorStop(1, 'rgba(255,46,46,0)');
