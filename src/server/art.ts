@@ -40,12 +40,13 @@ const SAMPLE_STYLE = 'Single character for a cute, polished mobile tower defense
   + 'plain flat pure white background, no ground, no shadow, no text, no logo, no frame. Strict rules: the character has NO eyes anywhere (the upper face '
   + 'is hidden as described, or simply blank), no horns, no halo, no wings on people. ';
 export const SAMPLES: Record<string, string> = {
+  knight: 'Desert Knight: a stocky knight in a plain rounded steel helmet with a full face guard that covers the whole face (no slits, no eyes), steel armour under a sand-coloured tabard with a dark red border, a dark red cape, a round steel shield on his left arm and a straight longsword in his right hand. No green, no crescent.',
   cresca: 'Crescent Blademaster, a proud legendary desert swordsman: a tall white turban with a golden crescent pin, pulled low so it covers the upper face, a long flowing green cape, a white robe with gold trim and a green sash, holding a huge crescent-moon shaped scimitar with a golden edge in both hands.',
   crescb: 'Crescent Guardian, a proud legendary desert guardian: a tall rounded silver helmet with a small golden crescent on top and a chain-mail veil that covers the whole face, a long green cape, a white tabard with a golden crescent emblem, holding a long golden halberd whose blade is shaped like a crescent moon.',
   // batch 1 (Blade family): redrawn from their current in-game drawing (uploaded as the reference), keeping every item they have
   sword: 'Bandit: a cheeky bald desert bandit with a black cloth band tied over his eyes (the band covers where the eyes are), a cocky little grin, a plain cream tunic with a small patch, brown trousers and boots, a small curved dagger in his right hand.',
   twin: 'Twin Blade: a quick fighter in a rounded dark navy hood with a soft cloth flap at the back (nothing pointed on top, no ears, no horns), the hood shadow hides the upper face but a small calm mouth shows, a dark teal scarf, dark navy clothes with a belt and crossed straps, and TWO short curved blades, one held in each hand, both clearly visible.',
-  master: 'Samurai: a samurai in a dark blue kabuto helmet with a gold-and-red crest and a small red banner flag on his back, a red face guard grille covering his face, dark blue lamellar armour with red lacing, a katana held out in his right hand.',
+  master: 'Samurai: a samurai in a very dark navy, almost black kabuto helmet with a gold-and-red crest and a small dark red banner flag on his back, a dark red face guard grille covering his face, very dark navy armour with deep dark red lacing, a katana held out in his right hand.',
   lance: 'Crescent Knight: a noble knight with a round silver helmet topped by a small golden crescent, white and gold armour, a green cape, a round green shield with a golden crescent on his left arm, and a long lance with a golden tip in his right hand; his face shows only a small mouth, no eyes.',
   breaker: 'Mountain Breaker, the show-off: a short stocky desert strongman with huge bare muscular arms with visible veins, a tiny head and short legs, '
     + 'a big confident grin showing teeth, short messy black hair whose thick fringe falls over and completely hides the upper half of his face, thick black beard, '
@@ -71,6 +72,7 @@ export const SAMPLES: Record<string, string> = {
 
 // attack poses: made from the chosen sample (version 1) as the reference picture, so it stays the same character
 export const SAMPLE_ATTACKS: Record<string, string> = {
+  knight: 'Now hitting: the longsword slashed down in front of him, a white slash arc, shield held up.',
   cresca: 'Now hitting: the big crescent scimitar slashed down in front of him, a white slash arc.',
   crescb: 'Now hitting: the crescent halberd thrust forward to the right, a small flash at the blade.',
   sword: 'Now hitting: stabbing the dagger forward at full stretch, a small white slash spark at the dagger tip.',
@@ -106,6 +108,7 @@ export const SAMPLE_SWING: Record<string, string> = {
 // the same picture with the weapon taken out: the game cuts the weapon out of the main picture by comparing the two,
 // so the weapon that swings is exactly the one in the main picture
 export const SAMPLE_NOWEAP: Record<string, string> = {
+  knight: 'the longsword (keep the shield)',
   cresca: 'the big crescent scimitar',
   crescb: 'the crescent halberd',
   master: 'the katana',
