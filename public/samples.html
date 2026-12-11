@@ -14,7 +14,7 @@ h1{font-size:20px;margin:4px 0 4px}p{margin:0 0 12px;opacity:.85}
 <p>Four characters made by the picture model (Cloudflare Workers AI), two versions each. The first visit makes them, so each picture can take up to a minute; after that they load at once.</p>
 <div class="g" id="g"></div>
 <script>
-const S = [['mtnbreaker', 'Mountain Breaker (new design)', 'the show-off of the mountains: stone gauntlets, boulder armour, topknot'], ['breaker', 'Mountain Breaker (first design)', 'the show-off'], ['chef', 'Grand Chef', 'the crying one'], ['astro', 'Star Astronomer', 'the sleepy owl'], ['colossus', 'Iron Colossus', 'the bulky grumpy golem']];
+const S = [['sword', 'Bandit (batch 1)', 'redrawn from his current look'], ['twin', 'Twin Blade (batch 1)', 'redrawn from his current look'], ['master', 'Samurai (batch 1)', 'redrawn from his current look'], ['lance', 'Crescent Knight (batch 1)', 'redrawn from his current look'], ['mtnbreaker', 'Mountain Breaker (new design)', 'the show-off of the mountains: stone gauntlets, boulder armour, topknot'], ['breaker', 'Mountain Breaker (first design)', 'the show-off'], ['chef', 'Grand Chef', 'the crying one'], ['astro', 'Star Astronomer', 'the sleepy owl'], ['colossus', 'Iron Colossus', 'the bulky grumpy golem']];
 const g = document.getElementById('g'), jobs = [];
 for (const [id, n, d] of S) {
   const c = document.createElement('div'); c.className = 'c';

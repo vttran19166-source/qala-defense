@@ -6,5 +6,5 @@ test('art lab endpoints and the samples page', async ({ page, request }) => {
   expect((await request.get('/api/art/sample/nobody/1')).status()).toBe(404);
   expect((await request.post('/api/art/claim', { data: {} })).status()).toBe(401);
   await page.goto('/samples.html');
-  await expect(page.locator('.c')).toHaveCount(5);
+  await expect(page.locator('.c')).toHaveCount(9);
 });

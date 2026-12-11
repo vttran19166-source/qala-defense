@@ -40,6 +40,11 @@ const SAMPLE_STYLE = 'Single character for a cute, polished mobile tower defense
   + 'plain flat pure white background, no ground, no shadow, no text, no logo, no frame. Strict rules: the character has NO eyes anywhere (the upper face '
   + 'is hidden as described, or simply blank), no horns, no halo, no wings on people. ';
 export const SAMPLES: Record<string, string> = {
+  // batch 1 (Blade family): redrawn from their current in-game drawing (uploaded as the reference), keeping every item they have
+  sword: 'Bandit: a cheeky bald desert bandit with a black cloth band tied over his eyes (the band covers where the eyes are), a cocky little grin, a plain cream tunic with a small patch, brown trousers and boots, a small curved dagger in his right hand.',
+  twin: 'Twin Blade: a quick fighter in a dark navy hood with spiky dark tips, the hood shadow hides the whole upper face, a dark teal scarf, dark clothes with a belt and crossed straps, one short curved blade in each hand.',
+  master: 'Samurai: a samurai in a dark blue kabuto helmet with a gold-and-red crest and a small red banner flag on his back, a red face guard grille covering his face, dark blue lamellar armour with red lacing, a katana held out in his right hand.',
+  lance: 'Crescent Knight: a noble knight with a round silver helmet topped by a small golden crescent, white and gold armour, a green cape, a round green shield with a golden crescent on his left arm, and a long lance with a golden tip in his right hand; his face shows only a small mouth, no eyes.',
   breaker: 'Mountain Breaker, the show-off: a short stocky desert strongman with huge bare muscular arms with visible veins, a tiny head and short legs, '
     + 'a big confident grin showing teeth, short messy black hair whose thick fringe falls over and completely hides the upper half of his face, thick black beard, '
     + 'sleeveless dark-brown leather vest and stone-grey trousers, a giant stone war hammer resting on one shoulder like a toy while he flexes his other bicep.',
@@ -64,6 +69,10 @@ export const SAMPLES: Record<string, string> = {
 
 // attack poses: made from the chosen sample (version 1) as the reference picture, so it stays the same character
 export const SAMPLE_ATTACKS: Record<string, string> = {
+  sword: 'Now hitting: stabbing the dagger forward at full stretch, a small white slash spark at the dagger tip.',
+  twin: 'Now hitting: both blades slashing forward in a big X, two white slash streaks in front of him.',
+  master: 'Now hitting: the katana slashed down in front of him in a fast diagonal cut, a white slash arc.',
+  lance: 'Now hitting: the lance fully thrust forward to the right, a burst of golden light at its tip, shield held up.',
   breaker: 'Now in the middle of his attack: both hands gripping the giant stone war hammer, smashing it down onto the ground in front of him to the right, body leaning forward, rocks and dust bursting up where the hammer hits.',
   mtnbreaker: 'Now in the middle of his attack: both stone-gauntleted hands gripping the huge rock war hammer, smashing it down onto the ground in front of him to the right, body leaning forward, rocks, dust and orange sparks bursting up where the hammer hits.',
   chef: 'Now in the middle of his attack: leaning forward from his crate and swinging his big ladle in a wide arc to the right, a splash of hot soup flying off the ladle, tears still on his cheeks.',
@@ -72,17 +81,24 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
 };
 // wind-up poses (before the hit), made from the same picture the game uses for that character
 export const SAMPLE_WINDUP: Record<string, string> = {
+  sword: 'Now charging: crouching low and pulling the dagger back behind him, ready to lunge.',
+  twin: 'Now charging: crouched, both blades crossed in front of his chest, ready to strike.',
+  lance: 'Now charging: the lance pulled back at his side, shield raised, leaning back ready to thrust.',
   colossus: 'Now winding up for its attack: both giant iron fists raised high above its helmet head, ready to slam them down, one heavy foot lifted off the ground, steam puffing from its chimneys.',
   astro: 'Now winding up for its attack: still sitting on its wooden stool next to the brass telescope, both wings raised high, a glowing golden star gathering above its wings.',
 };
 // swing poses (between the wind-up and the hit): the middle of the motion
 export const SAMPLE_SWING: Record<string, string> = {
+  sword: 'Now swinging: lunging forward, the dagger sweeping in front of him, motion lines.',
+  twin: 'Now swinging: spinning, both blades sweeping out to the sides, motion lines.',
+  lance: 'Now swinging: stepping forward with the lance thrusting forward halfway, motion lines.',
   colossus: 'Now in the middle of its attack swing: both giant iron fists coming down hard in front of its chest, halfway between raised high and hitting the ground, the body bent forward, steam blasting from its chimneys, speed lines behind the fists.',
   astro: 'Now in the middle of its attack: still sitting on its wooden stool next to the brass telescope, one wing swinging forward to throw a glowing golden star, the star just leaving the wing tip, speed lines behind the wing.',
 };
 // the same picture with the weapon taken out: the game cuts the weapon out of the main picture by comparing the two,
 // so the weapon that swings is exactly the one in the main picture
 export const SAMPLE_NOWEAP: Record<string, string> = {
+  master: 'the katana',
   breaker: 'the giant stone war hammer',
   mtnbreaker: 'the huge rock war hammer with its wooden handle (keep the stone gauntlets on his arms)',
   chef: 'the ladle',
@@ -98,6 +114,12 @@ const SIMPLE = 'Redraw this exact character as a small mobile game unit sprite i
   + 'no text. Keep the face exactly as in the reference: the same beard, moustache, mouth and expression, the same headwear, helmet or face plate. '
   + 'No eyes anywhere: the upper face stays covered exactly as in the reference (by the hair fringe, hat, cap or helmet); if the reference shows eyes, '
   + 'let the hair fringe or headwear fall over them instead. Never leave a blank, empty face. No horns. ';
+// redraw from the current in-game drawing (reference picture uploaded once per character)
+const FROM_REF = 'Redraw the character in the reference picture as a polished mobile game unit in a simple, chunky cartoon style: a big head and a short '
+  + 'stubby body, a thick solid black outline, flat bright colours with one darker shade, a little more detail and charm than the reference, full body, '
+  + 'facing right, plain flat pure white background, no ground shadow, no text. Keep everything the reference has and add nothing new: the same headwear, '
+  + 'the same face covering, the same clothes and colours, the same weapon(s) in the same hands. No eyes anywhere: keep the face exactly as covered or '
+  + 'blank as in the reference. No horns. ';
 const SIMPLE_SAME = 'The same character in the same simple chunky style as the reference picture: same thick black outline, flat colours, same face '
   + '(upper face still hidden, no eyes), same clothes and weapon. ';
 const SAMPLE_SAME = 'The same character as in the reference picture: same body, same face (the upper face still hidden exactly as in the reference, no eyes), same clothes, colours and art style. ';
@@ -110,6 +132,12 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
   const m = /^img\/([a-z0-9_]{2,24})\/(\d{1,16})$/.exec(path);
   if (m && req.method === 'GET') return store.fetch(new Request('https://art/img/' + m[1] + '/' + m[2]));
   if (path === 'status' && req.method === 'GET') return json({ ok: true, ai: !!env.AI, model: MODEL, samples: await (await store.fetch(new Request('https://art/sample-info'))).json() });
+  const rm = /^sample-ref\/([a-z0-9]{2,16})$/.exec(path);
+  if (rm && req.method === 'POST') {   // the character's current drawing, uploaded once, used as the reference for version 1
+    if (!SAMPLES[rm[1]]) return err('Unknown sample', 404);
+    const buf = await req.arrayBuffer(); if (buf.byteLength < 200 || buf.byteLength > 900_000) return err('Bad picture');
+    const r = await store.fetch(new Request('https://art/ref-put/' + rm[1], { method: 'POST', body: buf })); return r;
+  }
   const sm = /^sample\/([a-z0-9]{2,16})\/([12]|atk|noweap|s1|satk|snoweap|wup|swup|swg|sswg)$/.exec(path);
   if (sm && req.method === 'GET') {
     const id = sm[1], k = sm[2]; if (!SAMPLES[id]) return err('Unknown sample', 404);
@@ -128,7 +156,11 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
       if (base.status !== 200) return json({ ok: false, error: 'Make ' + from + ' first' });
       form.append('input_image_0', new Blob([await base.arrayBuffer()], { type: base.headers.get('content-type') || 'image/png' }), 'ref.png');
       form.append('prompt', k === 'swg' || k === 'sswg' ? (k === 'sswg' ? SIMPLE_SAME : SAMPLE_SAME) + SAMPLE_SWING[id] + ' Plain flat pure white background, full body, facing right.' : k === 'wup' || k === 'swup' ? (k === 'swup' ? SIMPLE_SAME : SAMPLE_SAME) + SAMPLE_WINDUP[id] + ' Plain flat pure white background, full body, facing right.' : k === 'noweap' || k === 'snoweap' ? noWeapPrompt(SAMPLE_NOWEAP[id]) : k === 's1' ? SIMPLE : k === 'satk' ? SIMPLE_SAME + SAMPLE_ATTACKS[id] + ' Plain flat pure white background, full body, facing right.' : SAMPLE_SAME + SAMPLE_ATTACKS[id] + ' ' + SAMPLE_STYLE);
-    } else form.append('prompt', SAMPLE_STYLE + SAMPLES[id]);
+    } else {
+      const ref = await store.fetch(new Request('https://art/ref-get/' + id));
+      if (ref.status === 200) { form.append('input_image_0', new Blob([await ref.arrayBuffer()], { type: 'image/png' }), 'ref.png'); form.append('prompt', FROM_REF + SAMPLES[id]); }
+      else form.append('prompt', SAMPLE_STYLE + SAMPLES[id]);
+    }
     form.append('width', '768'); form.append('height', '768'); form.append('seed', String(Number(new URL(req.url).searchParams.get('s')) || (k === '1' ? 1234 : 98765)));   // ?s= tries another seed (the model sometimes refuses one)
     const ser = new Response(form);
     try {
@@ -183,6 +215,8 @@ export class ArtStore extends DurableObject<ArtEnv> {
       if (!b) return new Response('Not found', { status: 404 });
       return new Response(b64ToBytes(b), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable' } });
     }
+    if (op.startsWith('ref-get/')) { const b = await this.get<ArrayBuffer>('ref:' + op.slice(8)); return b ? new Response(b, { headers: { 'content-type': 'image/png' } }) : new Response('none', { status: 404 }); }
+    if (op.startsWith('ref-put/')) { const k = 'ref:' + op.slice(8); if (await this.get(k)) return err('A reference is already kept for this character', 409); await this.put(k, await req.arrayBuffer()); return json({ ok: true }); }
     if (op.startsWith('sample-get/')) {
       const b = await this.get<string>('sample:' + op.slice(11));
       return b ? new Response(b64ToBytes(b), { headers: { 'content-type': sniff(b), 'cache-control': 'public, max-age=3600' } }) : new Response('Not made yet', { status: 404 });
