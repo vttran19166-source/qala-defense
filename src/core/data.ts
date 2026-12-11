@@ -292,7 +292,7 @@ const NEXT_TIER = (t: number) => t === 0 ? 2 : t + 1;
 const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance', 'blaze'];
 const PRICE: Record<string, number> = { stormdrg: 500, falcon: 500, camel: 120, speaker: 120, musket: 260, lion: 260, tv: 260, rifle: 380, tiger: 380, pc: 380, dragon: 380, roc: 240, clock: 240, spirit: 240, tortoise: 240, ink1: 320, keeper: 500, astro: 500, colossus: 500, sundragon: 500, sat: 500, chef: 500, storm: 240, sunarch: 500, caravan: 240, jewel: 500, wanderer: 500, breaker: 500 };
 const LEVELS: Level[] = [
-  { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0 , units: 45 },
+  { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0 , units: 25 },
   { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05 , units: 42 },
   { name: 'Rock Canyon', waves: 70, hp: 52, cap: 95, spd: 1.1 , units: 38 },
   { name: 'Storm Plains', waves: 80, hp: 62, cap: 90, spd: 1.15 , units: 32 },
