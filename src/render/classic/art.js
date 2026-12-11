@@ -164,7 +164,7 @@ function pose(c, x, y, s, st, shadowW) {
   c.translate(x, y); c.scale(s, s);
   if (st.melee && a > 0) { const k = Math.sin(a * Math.PI) * 7; c.translate(Math.cos(ang) * k, Math.sin(ang) * k * 0.5); }
   else if (a > 0) c.translate(-Math.cos(ang) * a * 2, 0);
-  Shared.OUT = false; ell(c, 0, 0, shadowW || 11, 3.2, 'rgba(50,30,10,.28)');
+  Shared.OUT = false;   // (no ground shadow under characters)
   if (flip) { c.scale(-1, 1); ang = Math.PI - ang; }
   if (st.sp > 0) { c.fillStyle = 'rgba(255,240,170,' + st.sp * 0.8 + ')'; c.beginPath(); c.arc(0, -16, 22, 0, 7); c.fill(); }
   return ang;

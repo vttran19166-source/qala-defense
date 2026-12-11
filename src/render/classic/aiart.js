@@ -105,7 +105,7 @@ async function loadAiArt() {
     const st = await (await fetch('/api/art/status')).json(), made = new Set(((st.samples || {}).made || []).map(k => k.replace('sample:', '')));
     await Promise.all(Object.entries(AI).map(async ([id, A]) => {
       // set 's': the simple redraw (s1, satk, snoweap); set '': the main picture (1, atk, noweap), chosen per character
-      const sp0 = A.set === 's' && made.has(A.src + '/s1') ? 's' : '', K = { idle: sp0 ? 's1' : '1', atk: sp0 + 'atk', noweap: sp0 + 'noweap' };
+      const sp0 = A.set === 's' && made.has(A.src + '/s1') ? 's' : '', K = { idle: sp0 ? 's1' : '1', atk: sp0 + 'atk', noweap: sp0 + 'noweap', wup: sp0 + 'wup', swg: sp0 + 'swg' };
       if (!made.has(A.src + '/' + K.idle)) return;
       const url = key => '/api/art/sample/' + A.src + '/' + key;
       if (A.weapon && made.has(A.src + '/' + K.noweap)) {   // the weapon swings: cut it out of the main picture
@@ -116,7 +116,9 @@ async function loadAiArt() {
       }
       const idle = await loadPic(url(K.idle)); if (!idle) return;
       const atk = made.has(A.src + '/' + K.atk) ? await loadPic(url(K.atk)) : null;
-      PICS.set(id, { idle, atk: atk || idle });
+      const wup = made.has(A.src + '/' + K.wup) ? await loadPic(url(K.wup)) : null;   // arms / leg / wings raised before the hit
+      const swg = made.has(A.src + '/' + K.swg) ? await loadPic(url(K.swg)) : null;   // the middle of the motion
+      PICS.set(id, { idle, atk: atk || idle, wup, swg }); return;
     }));
     if (PICS.size) window.dispatchEvent(new Event('qala:art'));
   } catch (e) { console.error('[art] AI pictures could not load', e); }
@@ -129,19 +131,17 @@ function drawAi(c, u, x, y, s, st) {
   const A = AI[u.id], P = PICS.get(u.id), t = st.t || 0, a = st.a || 0, p = a > 0 ? 1 - a : -1;
   const flip = Math.cos(st.ang || 0) < -0.3 ? -1 : 1;
   let img = P.idle, rot = 0, dx = 0, dy = 0, sx = 1, sy = 1, fx = null;
-  if (p < 0) {   // idle: breathing, a small bob and personality
+  // Attacks are 4 frames: 1 neutral stand, 2 charging (wind-up), 3 swing / shot, 4 hit. The body never tilts: the pose
+  // pictures (or the weapon) carry the motion; the body only breathes and gives a small squash on the hit.
+  const F = p < 0 ? 1 : p < 0.25 ? 2 : p < 0.4 ? 3 : 4;
+  if (F === 1) {   // neutral stand: breathing, a small bob and personality
     const b = Math.sin(t * 2.4); sy = 1 + 0.025 * b; sx = 1 - 0.012 * b; dy = -0.8 * (b + 1);
     if (u.id === 'breaker' && (t % 3.2) > 2.6) { const q = Math.sin(((t % 3.2) - 2.6) / 0.6 * Math.PI); sx += 0.05 * q; sy -= 0.02 * q; }   // flex
-    if (u.id === 'colossus') rot = Math.sin(t * 0.9) * 0.015;
-  } else if (p < 0.25) {   // wind-up: lean back and rise (full lean almost at once, so it reads even in a fast attack)
-    const q = ease(Math.min(1, p / 0.1)); rot = -0.26 * q; dy = -8 * q; sy = 1 + 0.08 * q; sx = 1 - 0.06 * q; dx = -3 * q;
-  } else if (p < 0.8) {   // the hit: attack pose, squash, lunge forward, effect
-    const q = (p - 0.25) / 0.55, k = 1 - ease(Math.min(1, q * 1.4));
-    img = P.atk; rot = 0.1 * k; dx = 6 * k; sx = 1 + 0.14 * k; sy = 1 - 0.11 * k; fx = q;
-  } else {   // recovery
-    const q = ease((p - 0.8) / 0.2); img = q < 0.5 ? P.atk : P.idle; rot = 0.04 * (1 - q); dx = 2 * (1 - q);
-  }
-  const H0 = A.h * s, k = Math.min(H0 / img.height, 56 * s / img.width), H = img.height * k, W = img.width * k;   // about 3/4 of a tile
+  } else if (F === 2) { if (P.wup) img = P.wup; sy = 1.02; sx = 0.99; }        // charging
+  else if (F === 3) { img = P.swg || P.atk; }                                    // swing / shot
+  else { const q = (p - 0.4) / 0.6, k = 1 - ease(Math.min(1, q * 2.5)); img = P.atk; sx = 1 + 0.05 * k; sy = 1 - 0.04 * k; fx = q; }   // hit
+  // one scale for every pose, taken from the rest picture (about 3/4 of a tile), so raised arms don't shrink the body
+  const H0 = A.h * s, k = Math.min(H0 / P.idle.height, 56 * s / P.idle.width), H = img.height * k, W = img.width * k;
   // weapon swing: angle of the weapon from its picture angle, through the wind-up and the hit
   let wr = 0, headW = null;
   if (P.weapon) {
@@ -149,16 +149,11 @@ function drawAi(c, u, x, y, s, st) {
     const dW = nrm(A.weapon.win - a0);                                                   // wind-up: the short way to up-and-behind
     let arc = A.weapon.hit - A.weapon.win; while (arc <= 0) arc += Math.PI * 2;          // the hit: forwards over the top, never backwards
     const dH = dW + arc;
-    if (p < 0) wr = 0.06 * Math.sin(t * 2.4 + 1);
-    else if (p < 0.25) wr = dW * ease(Math.min(1, p / 0.12));
-    else if (p < 0.8) wr = dW + (dH - dW) * ease(Math.min(1, (p - 0.25) / 0.12));
-    else wr = dH * (1 - ease((p - 0.8) / 0.2));
+    wr = F === 1 ? 0.06 * Math.sin(t * 2.4 + 1) : F === 2 ? dW : F === 3 ? dW + (dH - dW) * 0.68 : dH;   // weapon: up and back, over the top, down
     if (fx != null) { const r = Math.hypot(P.head[0] - P.grip[0], P.head[1] - P.grip[1]) * k, an = a0 + wr; headW = [(-W / 2 + P.grip[0] * k + Math.cos(an) * r) * flip + dx * s * flip, -H + P.grip[1] * k + Math.sin(an) * r];
       if (A.kind === 'swing') fx = { q: fx, gx: (-W / 2 + P.grip[0] * k) * flip, gy: -H + P.grip[1] * k, r, a1: a0 + dW, a2: a0 + wr, flip }; }
   }
   c.save(); c.translate(x, y);
-  // shadow
-  c.fillStyle = 'rgba(30,18,8,.28)'; c.beginPath(); c.ellipse(0, 1, Math.min(W * 0.42, 26 * s), 5 * s, 0, 0, 7); c.fill();
   if (fx != null) attackFx(c, A, fx, s, flip, headW);
   c.save(); c.scale(flip, 1); c.translate(dx * s, dy * s); c.rotate(rot); c.scale(sx, sy);
   c.drawImage(img, -W / 2, -H, W, H);

@@ -28,7 +28,7 @@ export const UNIT_ANIMS: AnimSet = {
   initial: 'idle',
   clips: {
     idle: { frames: [0, 1, 2, 3], fps: 6, loop: true, priority: 0 },
-    attack: { frames: [4, 5, 6], fps: 18, loop: false, next: 'idle', events: { 1: 'impact' }, priority: 1 },
+    attack: { frames: [4, 4, 5, 6, 6, 6], fps: 18, loop: false, next: 'idle', events: { 3: 'impact' }, priority: 1 },   // charging, swing, hit (the hit is held longest)
     special: { frames: [4, 4, 5, 5, 6, 6], fps: 12, loop: false, next: 'idle', events: { 3: 'impact' }, priority: 2 },
   },
 };

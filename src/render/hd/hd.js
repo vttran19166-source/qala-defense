@@ -5,6 +5,7 @@ import { defShield, drawGroup, ell, fmtHp, fruit, ln, shade, splitMark, projPose
 import { STONE_COL, drawStone, slowOverlay, stoneShield, stunOverlay } from '../classic/status.js';
 import { drawFoe } from '../classic/foes.js';
 import { BOARDS, RGB, pulses, qalaGate, teamOverlay } from '../../ui/app.js';
+import { hasAi } from '../classic/aiart.js';
 import { $, cv, srand } from '../../ui/dom.js';
 import { unitAnim } from '../../ui/effects.js';
 import { MANIFEST, readyFiles } from '../../assets/AssetManifest';
@@ -56,7 +57,7 @@ function texUnit(c, frame) {
   const u = UNITS[c.u], lv = (c.pw || 0) + 1, stg = u.gl ? CD_STAGE(lv) : 0;
   const key = 'unit.' + u.id + '|' + c.n + '|' + stg + '|' + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + frame + (c.lb ? '|lb' : '');
   return HDA.get(key, () => HDA.bake(UB.w, UB.h, g => {
-    const atk = frame >= 4 ? [0.92, 0.6, 0.25][frame - 4] : 0;
+    const atk = frame >= 4 ? [0.9, 0.7, 0.45][frame - 4] : 0;   // attack frames: 4 charging, 5 swing / shot, 6 hit
     if (c.lb) { g.shadowColor = 'rgba(255,40,40,.95)'; g.shadowBlur = 10 * BK; }   // Limit Break: red glow along the outline
     drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { lb: c.lb, t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
   }, 0, true));
@@ -303,9 +304,10 @@ HD.render = function (t, dt, sx, sy) {
     v.body.texture = texUnit(c, frame);
     v.special = Math.max(0, v.special - dt * 1.6);
     const sc = A.sc * (p ? 1 + p.t * 0.5 : 1) / (v.body.texture._r || BK), flip = v.anim.facing, br = 1 + 0.018 * Math.sin(t * 3 + i);
-    v.body.visible = v.glow.visible = v.shadow.visible = true;
+    v.body.visible = v.glow.visible = true; v.shadow.visible = false;   // no ground shadow under characters
     v.body.x = A.x; v.body.y = A.y + 18; v.body.zIndex = A.y + 18;
-    v.body.scale.set(sc * flip * (1 + 0.05 * swing + 0.06 * v.special), sc * br * (1 - 0.04 * swing + 0.06 * v.special));
+    const sw2 = hasAi(u.id) ? 0 : swing;   // AI pictures: the frames carry the motion, no extra body squash
+    v.body.scale.set(sc * flip * (1 + 0.05 * sw2 + 0.06 * v.special), sc * br * (1 - 0.04 * sw2 + 0.06 * v.special));
     v.aura.visible = !!c.lb;
     if (c.lb) { const p = 0.7 + 0.3 * Math.sin(t * 4 + i); v.aura.x = A.x; v.aura.y = A.y - 6; v.aura.zIndex = v.body.zIndex - 0.5; v.aura.alpha = p; v.aura.scale.set(A.sc / (v.aura.texture._r || 2) * (1.12 + 0.1 * p)); if (Math.random() < dt * 5) spawnSparks(A.x + (Math.random() - 0.5) * 30, A.y + 6, 0xff5a3a, 1); }
     v.glow.texture = texSimple(c.lb ? 'fx.glow.lb' : 'fx.glow.' + u.tier); v.glow.x = A.x; v.glow.y = A.y + 20; v.glow.alpha = Math.min(1, 0.8 + 0.2 * Math.sin(t * 3 + i) + v.special * 0.6); v.glow.scale.set(A.sc / 3 * (1 + v.special * 0.35));
