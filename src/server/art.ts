@@ -40,8 +40,8 @@ const SAMPLE_STYLE = 'Single character for a cute, polished mobile tower defense
   + 'plain flat pure white background, no ground, no shadow, no text, no logo, no frame. Strict rules: the character has NO eyes anywhere (the upper face '
   + 'is hidden as described, or simply blank), no horns, no halo, no wings on people. ';
 export const SAMPLES: Record<string, string> = {
-  cresca: 'Crescent Blademaster: a stocky desert swordsman in a plain white head wrap that also covers the upper face, a short sand-coloured robe with a green sash, simple brown boots, holding a big curved crescent-moon shaped scimitar with both hands.',
-  crescb: 'Crescent Guard: a stocky guard in a plain round iron helmet topped by a small golden crescent, the helmet rim shading the upper face, a simple green tunic with a brown belt, holding a long halberd whose blade is shaped like a golden crescent moon.',
+  cresca: 'Crescent Blademaster, a proud legendary desert swordsman: a tall white turban with a golden crescent pin, pulled low so it covers the upper face, a long flowing green cape, a white robe with gold trim and a green sash, holding a huge crescent-moon shaped scimitar with a golden edge in both hands.',
+  crescb: 'Crescent Guardian, a proud legendary desert guardian: a tall rounded silver helmet with a small golden crescent on top and a chain-mail veil that covers the whole face, a long green cape, a white tabard with a golden crescent emblem, holding a long golden halberd whose blade is shaped like a crescent moon.',
   // batch 1 (Blade family): redrawn from their current in-game drawing (uploaded as the reference), keeping every item they have
   sword: 'Bandit: a cheeky bald desert bandit with a black cloth band tied over his eyes (the band covers where the eyes are), a cocky little grin, a plain cream tunic with a small patch, brown trousers and boots, a small curved dagger in his right hand.',
   twin: 'Twin Blade: a quick fighter in a rounded dark navy hood with a soft cloth flap at the back (nothing pointed on top, no ears, no horns), the hood shadow hides the upper face but a small calm mouth shows, a dark teal scarf, dark navy clothes with a belt and crossed straps, and TWO short curved blades, one held in each hand, both clearly visible.',
@@ -171,7 +171,7 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
     if (k[0] === 'g') {   // group style: drawn exactly in the style of the family's simplest member (the Bandit by default)
       const pic = async (sid: string, key: string) => { const r = await store.fetch(new Request('https://art/sample-get/' + sid + '/' + key)); return r.status === 200 ? new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') || 'image/png' }) : null; };
       if (k === 'g1') {
-        const style = await pic(q.get('style') || 'sword', '1'); if (!style) return json({ ok: false, error: 'No style picture' });
+        const style = await pic(q.get('style') || 'sword', q.get('skey') || '1'); if (!style) return json({ ok: false, error: 'No style picture' });
         form.append('input_image_0', style, 'style.png');
         const ident = q.get('noid') === '1' ? null : (await pic(id, 's1')) || (await pic(id, '1'));
         if (ident) form.append('input_image_1', ident, 'who.png');
