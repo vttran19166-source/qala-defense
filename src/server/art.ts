@@ -226,7 +226,7 @@ export class ArtStore extends DurableObject<ArtEnv> {
     if (op === 'sample-err') { const d: any = await req.json().catch(() => ({})); await this.put('sampleErr', String(d.m || '').slice(0, 500)); return json({ ok: true }); }
     if (op === 'sample-ok') {
       const day = new Date().toISOString().slice(0, 10), u = (await this.get<{ day: string; n: number }>('samples')) || { day, n: 0 };
-      const n = u.day === day ? u.n : 0; if (n >= 40) return err('No more sample pictures today', 429);
+      const n = u.day === day ? u.n : 0; if (n >= 120) return err('No more sample pictures today', 429);
       await this.put('samples', { day, n: n + 1 }); return json({ ok: true });
     }
     const body: any = await req.json().catch(() => ({}));
