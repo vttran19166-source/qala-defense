@@ -80,3 +80,22 @@ Workers AI allowance (10,000 neurons) covers about 90 pictures a day; generation
 public samples page). Chosen pictures live in the `ArtStore` Durable Object (SQLite, migration v3). The Workers AI
 binding only works against Cloudflare, so local `wrangler dev` and the browser tests use `wrangler.local.jsonc`
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
+
+## Mythic balance
+
+Roles live in `ROLE` / `ROLES` (`src/core/data.ts`) and show on the unit screen; the rule is in `CLAUDE.md`.
+Damage per second = damage per hit × attacks per second, without crits. "Peak" counts the Crystal Dragon at Lv 10 (×9),
+the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 (+25% per level, ×3.25).
+
+| Unit | Role | Level 1 | Peak at level 10 |
+| --- | --- | --- | --- |
+| Prism Crystal Dragon (LB) | Grower, hardest to get | 6,500 | 21,100 |
+| Feast Master (LB) | Rapid Striker, hard (+20%) | 4,500 | 14,600 |
+| Dune Emperor (LB) | Grower | 1,650 | 13,400 |
+| Crystal Dragon | Grower | 375 | 11,000 |
+| Ronin of a Thousand Swords (LB) | Rapid Striker | 3,000 | 9,750 |
+| Ink Kraken (LB) | Grower / area | 2,990 | 9,700 |
+| Normal Mythics | all roles | 450–1,000 | 1,500–3,200 |
+
+Unit limits per player: Oasis Gate 25, Dune Road 24, Rock Canyon 23, Storm Plains 22, Iron Citadel 20, Ember Wadi 21,
+Black Dunes 20, The Last Qal'a 20, Red Sands 22.

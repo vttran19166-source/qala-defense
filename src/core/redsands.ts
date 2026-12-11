@@ -4,7 +4,7 @@
 import type { Level } from './types';
 
 /** the level record for Red Sands (endless: the last wave is never reached) */
-export const RED_SANDS: Level = { name: 'Red Sands', waves: 1e9, hp: 35, cap: 90, spd: 1.2, endless: 1, ft: 1, units: 30 };
+export const RED_SANDS: Level = { name: 'Red Sands', waves: 1e9, hp: 35, cap: 90, spd: 1.2, endless: 1, ft: 1, units: 22 };
 /** per-level tables (raider kinds, stone and splitter chances) borrow this normal level's row */
 export const RS_BASE = 4;
 export const RS_THEME = 5;                 // the red sky of Ember Wadi

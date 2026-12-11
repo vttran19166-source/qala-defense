@@ -97,7 +97,7 @@ const UNITS: Unit[] = [
   // archers (added later; kept at the end so saved games keep their unit numbers)
   { id: 'storm', fam: 'myth', name: 'Storm Archer', tier: 5, easy: 1, sup: 1, dmg: 400, rate: 1.2, range: 215, proj: 'zap', chain: 4, stun: [0.12, 0.6], info: 'Support and stunner: lightning arrows jump to 4 raiders', sp: { n: 'Thunder Arrows', c: 0.12, k: 'multi', cnt: 3, m: 1.6, d: '3 lightning arrows at 1.6×' } },
   { id: 'jewel', fam: 'myth', name: 'Crystal Dragon', tier: 5, dmg: 300, rate: 1.25, range: 160, proj: 'icebreath', splash: 40,
-    gl: { max: 10, cost: 1, rate: [0.95, 0.87, 0.79, 0.71, 0.63, 0.54, 0.46, 0.38, 0.30], mul: [1, 1.3, 1.7, 2.2, 2.8, 3.6, 4.6, 6, 8, 13],
+    gl: { max: 10, cost: 1, rate: [0.95, 0.87, 0.79, 0.71, 0.63, 0.54, 0.46, 0.38, 0.30], mul: [1, 1.3, 1.7, 2.2, 2.8, 3.6, 4.6, 5.6, 7, 9],
       stages: [{ range: 160, splash: 40 }, { range: 175, splash: 50 }, { range: 190, splash: 60 }, { range: 205, splash: 72 }, { range: 225, splash: 90, proj: 'bluefire', burn: [0.6, 3] }] },
     info: 'A small gem dragon. Feed it battle gems to level it up (Lv 1 to 10). Each try can fail, and a failure sends it back to Lv 1. At Lv 10 it bursts into blue flames and is the strongest unit in the game', sp: { n: 'Shard Spray', c: 0.12, k: 'multi', cnt: 3, m: 1.5, d: '3 crystal shards at 1.5×' } },
   { id: 'wanderer', fam: 'myth', name: 'Sand Wanderer', tier: 5, dmg: 240, rate: 1.3, range: 140, melee: 1, stack: { n: 120, per: 0.005, tf: 3.5, range: 175, splash: 65 }, info: 'Weak at first. Every raider he finishes makes him stronger; at 120 he becomes the Sand King', sp: { n: 'Twin Cut', c: 0.14, k: 'flurry', cnt: 2, m: 1, d: '2 extra quick cuts' } },
@@ -106,27 +106,27 @@ const UNITS: Unit[] = [
   { id: 'sunarch', fam: 'myth', name: 'Sun Archer', tier: 5, dmg: 560, rate: 1.1, range: 240, proj: 'sunarrow', splash: 55, burn: [0.3, 2], info: 'Golden longbow: sun arrows splash and burn', sp: { n: 'Sunburst', c: 0.13, k: 'area', r: 85, m: 2.6, d: '2.6× burst of sunlight around the target' } },
   // Limit Break forms (design doc "Limit Break, Red Sands and account levels"): unlocked with red orbs, earned in battle.
   // Damage per hit is the doc's number at level 1; each form levels with its base Mythic in the Armory.
-  { id: 'keeper_x', lbOf: 'keeper', fam: 'myth', name: 'Ronin of a Thousand Swords', tier: 5, dmg: 1000, rate: 1.5, range: 140, melee: 1, splash: 40, burn: [0.3, 2], swCrit: [0.3, 3], info: 'The Sword Keeper after years of wandering, the Sun Sword raised overhead',
+  { id: 'keeper_x', lbOf: 'keeper', fam: 'myth', name: 'Ronin of a Thousand Swords', tier: 5, dmg: 2000, rate: 1.5, range: 140, melee: 1, splash: 40, burn: [0.3, 2], swCrit: [0.3, 3], info: 'The Sword Keeper after years of wandering, the Sun Sword raised overhead',
     sp: { n: 'Thousand Edges', c: 0.15, k: 'swords', cnt: 8, m: 2, d: '8 flying swords at 2×; each has a 30% chance to hit for 3× more' },
     pas: { n: "Ronin's Guard", d: 'Allies on neighbouring tiles deal +20% damage. His sword stays the Sun Sword', k: 'aura', v: 0.2 },
     ult: { n: 'Sunfall', d: 'A giant blade falls: 5× damage with burn to everything near the target', g: 10, k: 'inferno', m: 5, r: 130 },
     act: { n: 'Rain of Blades', d: 'Tap: a sword falls on every raider on the road for 1.5×. 60s cooldown', free: 1, cd: 60, k: 'flare', m: 1.5 } },
-  { id: 'ink3_x', lbOf: 'ink3', fam: 'myth', name: 'Ink Kraken', tier: 5, dmg: 1050, rate: 1.3, range: 200, melee: 1, splash: 70, slow: [0.4, 2], info: 'The Ink Titan reshaped as a great ink kraken',
+  { id: 'ink3_x', lbOf: 'ink3', fam: 'myth', name: 'Ink Kraken', tier: 5, dmg: 2300, rate: 1.3, range: 200, melee: 1, splash: 70, slow: [0.4, 2], info: 'The Ink Titan reshaped as a great ink kraken',
     sp: { n: 'Ink Tide', c: 0.14, k: 'area', r: 90, m: 4, d: 'A 4× ink wave around the target' },
     pas: { n: 'Deep Ink', d: 'Team: every raider takes +30% damage and moves 25% slower. Reabsorbed Inklings keep adding their damage', k: 'allbrk', v: 0.3, x: [{ k: 'slowall', v: 0.25 }] },
     ult: { n: 'Abyssal Surge', d: 'Crashes every raider in reach: 6× damage and a 1.5s stun', g: 8, k: 'bluescreen', m: 6, s: 1.5 },
     act: { n: 'Ink Twins', d: 'Tap: 2 Inklings appear on empty tiles next to it. 45s cooldown', free: 1, cd: 45, k: 'spawn', cnt: 2 } },
-  { id: 'wanderer_x', lbOf: 'wanderer', fam: 'myth', name: 'Dune Emperor', tier: 5, dmg: 2700, rate: 1.5, range: 175, melee: 1, splash: 40, stack: { n: 500, per: 0.003, tf: 1, range: 175, splash: 40 }, info: 'The Sand King risen to emperor',
+  { id: 'wanderer_x', lbOf: 'wanderer', fam: 'myth', name: 'Dune Emperor', tier: 5, dmg: 1100, rate: 1.5, range: 175, melee: 1, splash: 40, stack: { n: 500, per: 0.003, tf: 1, range: 175, splash: 40 }, info: 'The Sand King risen to emperor',
     sp: { n: 'Sand Blades', c: 0.14, k: 'multi', cnt: 6, m: 2, d: '6 sand cuts at 2× through the raiders closest to the gate' },
     pas: { n: 'Endless Hunt', d: 'Each finishing blow: +0.3% damage, up to +150% (500 raiders). Team: all allies deal +10% damage', k: 'all', v: 0.1 },
     ult: { n: 'Great Sandstorm', d: '2× damage to every raider on the board', g: 11, k: 'nova', m: 2 },
     act: { n: 'Mirage Step', d: 'Tap: for 6s every blow hits every raider in reach. 45s cooldown', free: 1, cd: 45, k: 'mirage', t: 6 } },
-  { id: 'jewel_x', lbOf: 'jewel', fam: 'myth', name: 'Prism Crystal Dragon', tier: 5, dmg: 6500, rate: 1.3, range: 225, proj: 'bluefire', splash: 55, burn: [0.6, 3], info: 'The Crystal Dragon past Level 10, splitting light into every colour',
+  { id: 'jewel_x', lbOf: 'jewel', fam: 'myth', name: 'Prism Crystal Dragon', tier: 5, dmg: 5000, rate: 1.3, range: 225, proj: 'bluefire', splash: 55, burn: [0.6, 3], info: 'The Crystal Dragon past Level 10, splitting light into every colour',
     sp: { n: 'Prism Beam', c: 0.13, k: 'multi', cnt: 5, m: 3, d: '5 prism beams at 3×' },
     pas: { n: 'Unbreakable', d: 'It can never fall back a level. 25% chance to deal 3× damage', k: 'critc', c: 0.25, m: 3 },
     ult: { n: 'Blue Inferno', d: 'Blue fire rains on every raider on the board: 3× damage', g: 12, k: 'nova', m: 3 },
     act: { n: 'Diamond Hide', d: 'Tap: all allies deal +30% damage for 8s. 60s cooldown', free: 1, cd: 60, k: 'rally', v: 0.3, t: 8 } },
-  { id: 'chef_x', lbOf: 'chef', fam: 'myth', name: 'Feast Master', tier: 5, dmg: 650, rate: 1.7, range: 130, melee: 1, splash: 50, tip: { every: 8, c: 0.5, gems: 1 }, info: 'The Grand Chef in royal dress, his pot full',
+  { id: 'chef_x', lbOf: 'chef', fam: 'myth', name: 'Feast Master', tier: 5, dmg: 2650, rate: 1.7, range: 130, melee: 1, splash: 50, tip: { every: 8, c: 0.5, gems: 1 }, info: 'The Grand Chef in royal dress, his pot full',
     sp: { n: 'Grand Dice', c: 0.16, k: 'flurry', cnt: 8, m: 1.5, d: '8 lightning-fast chops at 1.5×' },
     pas: { n: "Master's Tip", d: '30% chance to deal 3× damage. Every 8 raiders he defeats, 50% chance of +1 gem', k: 'critc', c: 0.3, m: 3 },
     ult: { n: 'Royal Banquet', d: 'Chops through up to 15 raiders at 8× each, then every ally attacks 20% faster for 6s', g: 10, k: 'banquet', cnt: 15, m: 8, v: 0.2, t: 6 },
@@ -225,7 +225,7 @@ const ABIL: Record<string, Partial<Unit>> = {
   chef: { pas: { n: 'Sharp Knives', d: '15% chance to deal 3× damage. Chef\'s Tip: every 10 raiders he defeats, 40% chance of +1 gem', k: 'critc', c: 0.15, m: 3 }, tip: { every: 10, c: 0.4, gems: 1 }, act: { n: 'Into the Pot', d: 'Limit Break only: tap to put a Beast family defender from a neighbouring tile into his pot. Once Fennec Fox, War Camel, Desert Lion and White Tiger are all in, the Feast Master can wake', free: 1, cd: 0, k: 'pot' }, ult: { n: 'Fruit Salad', d: 'Chops through up to 10 raiders at 6× each', g: 9, k: 'chop', cnt: 10, m: 6 } },
   storm: { act: { n: 'Lightning Strike', d: 'Tap: a bolt hits the toughest raider for 15× and stuns it 1.5s. 35s cooldown', free: 1, cd: 35, k: 'strike', m: 15, s: 1.5 }, pas: { n: 'Thunder Drum', d: 'Team: Blade and Beast allies deal +15% damage', k: 'fams', fams: ['blade', 'beast'], v: 0.15 }, ult: { n: 'Thunderstorm', d: 'Lightning leaps through up to 8 raiders: 5× damage and a 1s stun each', g: 10, k: 'bolts', cnt: 8, m: 5, s: 1 } },
   sunarch: { pas: { n: 'Golden Aim', d: '20% chance to deal 2.5× damage', k: 'critc', c: 0.2, m: 2.5 }, ult: { n: 'Rain of Light', d: '10 sun arrows fall along the road at 5× each, with splash', g: 10, k: 'stars', cnt: 10, m: 5 }, act: { n: 'Sunrise Call', d: 'Tap: it and allies on the 4 tiles touching it attack 50% faster for 8s. 40s cooldown', free: 1, cd: 40, k: 'haste', v: 0.5, t: 8 } },
-  jewel: { pas: { n: 'Crystal Heart', d: 'Damage by level: Lv 2 ×1.3, Lv 3 ×1.7 (grows bigger), Lv 6 ×3.6 (bigger and stronger), Lv 9 ×8 (its biggest), Lv 10 ×13 with blue flames that burn' }, ult: { n: 'Prism Breath', d: 'Crystal breath cuts through up to 8 raiders at 5× each', g: 10, k: 'chop', cnt: 8, m: 5 }, act: { n: 'Level up', d: 'Tap to spend 1 battle gem on a level-up try. Success chance falls from 95% (Lv 1→2) to 30% (Lv 9→10). If a try fails, the dragon drops back to Lv 1', k: 'levelup' } },
+  jewel: { pas: { n: 'Crystal Heart', d: 'Damage by level: Lv 2 ×1.3, Lv 3 ×1.7 (grows bigger), Lv 6 ×3.6 (bigger and stronger), Lv 9 ×7 (its biggest), Lv 10 ×9 with blue flames that burn' }, ult: { n: 'Prism Breath', d: 'Crystal breath cuts through up to 8 raiders at 5× each', g: 10, k: 'chop', cnt: 8, m: 5 }, act: { n: 'Level up', d: 'Tap to spend 1 battle gem on a level-up try. Success chance falls from 95% (Lv 1→2) to 30% (Lv 9→10). If a try fails, the dragon drops back to Lv 1', k: 'levelup' } },
   wanderer: { pas: { n: 'Hunter\'s Path', d: 'Each finishing blow: +0.5% damage. At 120 he transforms into the Sand King: 3.5× damage, wider sweeps, and all allies deal +5% damage' }, ult: { n: 'Sand Vortex', d: 'Cuts through up to 6 raiders at 4× each', g: 8, k: 'chop', cnt: 6, m: 4 } },
   breaker: { pas: { n: 'Crushing Weight', d: '+100% damage to bosses. Shockwave: each blow travels along the ground, so he reaches much further than other close fighters' }, ult: { n: 'Landslide', d: 'Every raider on the road takes 3×', g: 30, k: 'allhit', m: 3 }, act: { n: 'Earthquake', d: 'Tap: stuns every raider for 2s (bosses 1s). 60s cooldown', free: 1, cd: 60, k: 'freeze', s: 2 } }
 };
@@ -255,6 +255,23 @@ const DMGTYPE: Record<string, string> = { sword: 'p', stone: 'p', fox: 'p', gole
   radio: 's', speaker: 's', tv: 's', pc: 's', camel: 's', dragon: 's', roc: 's', clock: 's', spirit: 's', astro: 's', sundragon: 's', sat: 's', ink1: 's', ink2: 's', ink3: 's', inkling: 's', ink3_x: 's', keeper_x: 'b', wanderer_x: 'p', jewel_x: 'b', chef_x: 'p', falcon: 'p', stormdrg: 's', tridragon: 'b',
   lava: 'b', crystal: 'b', blaze: 'b', keeper: 'b', storm: 's', caravan: 's', sunarch: 'b', jewel: 'b', wanderer: 'p', breaker: 'p' };
 UNITS.forEach(u => { u.dt = DMGTYPE[u.id] || 'p'; });
+/** Mythic roles: what each Mythic is for. A Limit Break keeps its Mythic's role and follows LB_RULE (CLAUDE.md). */
+export const ROLES: Record<string, { n: string; d: string }> = {
+  boss: { n: 'Boss Breaker', d: 'slow, huge hits, bonus against bosses, weak against swarms' },
+  rapid: { n: 'Rapid Striker', d: 'many fast hits and crits, mostly one target' },
+  area: { n: 'Area Crusher', d: 'splash and burn, clears crowds' },
+  grow: { n: 'Grower', d: 'starts weak and grows during the battle, through risk or time' },
+  ctrl: { n: 'Controller', d: 'stuns, freezes, slows and pushes raiders back' },
+  sup: { n: 'Supporter', d: 'boosts the team, weakens raiders or earns coins' },
+};
+export const ROLE: Record<string, string> = {
+  breaker: 'boss', falcon: 'boss', sat: 'boss',
+  chef: 'rapid', sunarch: 'rapid', keeper: 'rapid',
+  blaze: 'area', colossus: 'area', sundragon: 'area', tridragon: 'area',
+  jewel: 'grow', wanderer: 'grow', ink1: 'grow', ink2: 'grow', ink3: 'grow', inkling: 'grow',
+  clock: 'ctrl', storm: 'ctrl', stormdrg: 'ctrl', roc: 'ctrl', spirit: 'ctrl',
+  astro: 'sup', tortoise: 'sup', caravan: 'sup',
+};
 const DT_NAME = { p: 'Physical', s: 'Special', b: 'Physical + Special' };
 // crowd control roles: stunners stop raiders, slowers make them walk slower. Control units deal less damage.
 const CC: Record<string, string> = { stormdrg: 'stun', tridragon: 'stun', radio: 'stun', speaker: 'stun', tv: 'stun', pc: 'stun', crystal: 'stun', dragon: 'stun', clock: 'stun', colossus: 'stun', sat: 'stun', ink3: 'stun', storm: 'stun',
@@ -293,14 +310,14 @@ const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lav
 const PRICE: Record<string, number> = { stormdrg: 500, falcon: 500, camel: 120, speaker: 120, musket: 260, lion: 260, tv: 260, rifle: 380, tiger: 380, pc: 380, dragon: 380, roc: 240, clock: 240, spirit: 240, tortoise: 240, ink1: 320, keeper: 500, astro: 500, colossus: 500, sundragon: 500, sat: 500, chef: 500, storm: 240, sunarch: 500, caravan: 240, jewel: 500, wanderer: 500, breaker: 500 };
 const LEVELS: Level[] = [
   { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0 , units: 25 },
-  { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05 , units: 42 },
-  { name: 'Rock Canyon', waves: 70, hp: 52, cap: 95, spd: 1.1 , units: 38 },
-  { name: 'Storm Plains', waves: 80, hp: 62, cap: 90, spd: 1.15 , units: 32 },
-  { name: 'Iron Citadel', waves: 100, hp: 35, cap: 90, spd: 1.2 , units: 28 },
+  { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05 , units: 24 },
+  { name: 'Rock Canyon', waves: 70, hp: 52, cap: 95, spd: 1.1 , units: 23 },
+  { name: 'Storm Plains', waves: 80, hp: 62, cap: 90, spd: 1.15 , units: 22 },
+  { name: 'Iron Citadel', waves: 100, hp: 35, cap: 90, spd: 1.2 , units: 20 },
   // doom maps: nearly impossible for now. Their bosses mark a tile red; whatever still stands there after 3s is destroyed
-  { name: 'Ember Wadi', waves: 100, hp: 60, cap: 85, spd: 1.25, ft: 2, doom: 7 , units: 30 },
-  { name: 'Black Dunes', waves: 120, hp: 90, cap: 85, spd: 1.3, ft: 3, doom: 6 , units: 28 },
-  { name: "The Last Qal'a", waves: 150, hp: 130, cap: 80, spd: 1.35, ft: 4, doom: 5 , units: 26 }
+  { name: 'Ember Wadi', waves: 100, hp: 60, cap: 85, spd: 1.25, ft: 2, doom: 7 , units: 21 },
+  { name: 'Black Dunes', waves: 120, hp: 90, cap: 85, spd: 1.3, ft: 3, doom: 6 , units: 20 },
+  { name: "The Last Qal'a", waves: 150, hp: 130, cap: 80, spd: 1.35, ft: 4, doom: 5 , units: 20 }
 ];
 LEVELS.forEach((L, i) => { if (L.ft == null) L.ft = i; });   // units: how many defenders one player may have on the field (every unit counts as 1, Mythics too)
 const CFG = {

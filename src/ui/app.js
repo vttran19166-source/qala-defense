@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, isStoneWave, SPLIT, glStage, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
 import { Head } from '../render/headroom.js';
@@ -393,7 +393,7 @@ function formCard(F, k, lv) {
     .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
   return `<div class="fhd"><canvas id="udFP" width="168" height="168"></canvas><small class="freq">${esc(f.req)}.</small></div>
     <div class="stt"><div><small>Damage / hit</small><b${up(dmg, dmg0)}>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b${up(u.rate, b.u.rate)}>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b${up(u.range, b.u.range)}>${reachW(u)}</b></div><div><small>Area</small><b${up(u.splash || 0, b.u.splash || 0)}>${u.splash ? u.splash : 'single'}</b></div></div>
-    <small>${dtTag(u)}${ccTag(u)} ${vsTag(u)}</small>${ab}`;
+    <small>${dtTag(u)}${ccTag(u)} ${vsTag(u)} ${roleTag(u)}</small>${ab}`;
 }
 // the picture of one form: the Sand King and Limit Break forms have their own designs
 function paintForm(f) {
@@ -408,7 +408,7 @@ function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = RECIPES.filter(r => r.need.includes(u.id));
   const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
   const dmg = u.dmg * (1 + CFG.lvPct * (lv - 1));
-  let h = `<div class="udh" style="--tc:${T.color}"><canvas width="168" height="184" id="udP"></canvas><div><b>${u.name}</b><small>${T.name} · ${u.melee ? 'Melee' : 'Ranged'} · ${rangeName(u)}</small><small>${dtTag(u)}${ccTag(u)} ${dtHint(u.dt)}.${ccHint(u)}</small><small>${has ? 'Level ' + lv + '/10' : 'Not owned yet'}</small></div></div>
+  let h = `<div class="udh" style="--tc:${T.color}"><canvas width="168" height="184" id="udP"></canvas><div><b>${u.name}</b><small>${T.name} · ${u.melee ? 'Melee' : 'Ranged'} · ${rangeName(u)}</small>${roleOf(u) ? `<small>${roleTag(u)} ${esc(roleOf(u).d)}.</small>` : ''}<small>${dtTag(u)}${ccTag(u)} ${dtHint(u.dt)}.${ccHint(u)}</small><small>${has ? 'Level ' + lv + '/10' : 'Not owned yet'}</small></div></div>
     <div class="stt"><div><small>Damage / hit</small><b>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div></div>
     <div class="row">${u.info}.${u.splash ? ' Hits a small area.' : ''}${u.stun && !u.cc ? ' Can stun.' : ''}${u.slow && !u.cc ? ' Slows raiders.' : ''}</div>
     <div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>`;
@@ -812,7 +812,7 @@ function openSel(i) {
   Shared.sel = i; const c = Shared.G.cells[i], u = UNITS[c.u], T = TIERS[u.tier];
   $('sN').textContent = u.name + ' ×' + c.n + ' · Lv ' + ulvl(u);
   $('sN').style.color = T.color;
-  $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged') + ' · ') + dtTag(u) + ccTag(u); + ' ' + vsTag(u);
+  $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged') + ' · ') + dtTag(u) + ccTag(u) + ' ' + vsTag(u) + ' ' + roleTag(u);
   const pct = Math.round(Shared.G.spChance(u) * 100);
   const chips = [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]];
   if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
@@ -859,6 +859,9 @@ const dtTag = u => `<span class="dt dt-${u.dt}">${DT_NAME[u.dt]}</span>`;
 const ccTag = u => (u.sup ? ' <span class="dt cc-sup">Support</span>' : '') + (u.cc === 'stun' ? ' <span class="dt cc-stun">Stun</span>' : u.cc === 'slow' ? ' <span class="dt cc-slow">Slow</span>' : '');
 const ccHint = u => (u.cc === 'stun' ? ' Stunner: stunned raiders stop in place.' : u.cc === 'slow' ? ' Slower: slowed raiders walk much slower.' : '') + (u.sup ? ' Support: buffs the team or weakens the raiders (see its passive).' : '') + (u.melee ? ' Close combat: +20% damage for its short reach.' : '');
 // short 'Strong vs' tag: Physical beats fruits, Special beats vegetables, both is even
+// a Mythic's role (Boss Breaker, Rapid Striker, …); a Limit Break keeps its Mythic's role
+const roleOf = u => ROLES[ROLE[u.lbOf || u.id]];
+const roleTag = u => { const r = roleOf(u); return r ? `<span class="role">${r.n}</span>` : ''; };
 const vsTag = u => `<span class="foe ${u.dt === 'p' ? 'f' : u.dt === 's' ? 'v' : ''}">Strong vs ${u.dt === 'p' ? 'fruits' : u.dt === 's' ? 'vegetables' : 'both'}</span>`;
 const dtHint = dt => dt === 'p' ? 'Strong against fruits, weaker against vegetables' : dt === 's' ? 'Strong against vegetables, weaker against fruits' : 'Even against fruits and vegetables';
 function showChip(k) {

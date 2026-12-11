@@ -16,6 +16,17 @@ Read `docs/ARCHITECTURE.md` before larger changes, and `docs/ROADMAP.md` for wha
 - `npm run server`: build + run the Worker locally (`wrangler dev`, http://127.0.0.1:8787)
 - `npm run deploy`: build + `wrangler deploy` (or push to GitHub with Cloudflare Workers Builds)
 
+## Mythic roles and Limit Break strength (always)
+- Every Mythic has one role in `ROLE` (`src/core/data.ts`): Boss Breaker (slow, huge hits, bonus against bosses),
+  Rapid Striker (fast hits and crits, one target), Area Crusher (splash, burn), Grower (starts weak, grows in battle),
+  Controller (stun, freeze, slow, push back) or Supporter (team boosts, weaker raiders, coins). A new Mythic gets a role.
+- Normal Mythics stay in one band: about 450–1,000 damage per second at level 1 (Growers start lower and end higher).
+- A Limit Break keeps its Mythic's role. Damage roles (Boss Breaker, Rapid Striker, Area Crusher, Grower): about 5× the
+  normal form's damage per second, Area Crushers a bit lower per target. Controllers and Supporters: about 2–2.5×
+  damage plus their effect about 1.5× stronger. Harder to unlock (a costly or lucky condition): +20%.
+- The Prism Crystal Dragon is the deliberate top (hardest to get); no other Limit Break goes above it.
+- Check new numbers against the table in `docs/ARCHITECTURE.md` (Mythic balance) before release.
+
 ## Rules for changes
 - Balance is protected by `tests/unit/golden.test.ts`. If it fails you changed combat or economy.
   Only update `GOLDEN` when the change is intended, and say so.
