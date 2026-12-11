@@ -44,6 +44,19 @@ export const SAMPLES: Record<string, string> = {
   cresca: 'Crescent Blademaster, a proud legendary desert swordsman: a tall white turban with a golden crescent pin, pulled low so it covers the upper face, a long flowing green cape, a white robe with gold trim and a green sash, holding a huge crescent-moon shaped scimitar with a golden edge in both hands.',
   crescb: 'Crescent Guardian, a proud legendary desert guardian: a tall rounded silver helmet with a small golden crescent on top and a chain-mail veil that covers the whole face, a long green cape, a white tabard with a golden crescent emblem, holding a long golden halberd whose blade is shaped like a crescent moon.',
   // batch 1 (Blade family): redrawn from their current in-game drawing (uploaded as the reference), keeping every item they have
+  // batch 2: Shot family (the Stone Thrower is the simplest and sets the family style)
+  stone: 'Stone Thrower: a scruffy little village boy with a big mop of dark brown curly hair that falls over the top of his face and covers where the eyes are, '
+    + 'a cheeky grin, a plain sand-coloured tunic with a rope belt, a small brown leather pouch of pebbles on his hip, brown trousers and simple sandals, '
+    + 'holding one round grey stone in his right hand at his side.',
+  xbow: 'Crossbowman: a sturdy soldier in a round steel kettle helmet with a wide brim pulled down low over his eyes (the brim hides the upper face), messy brown hair at the sides, '
+    + 'a blue quilted padded tunic with a cream collar, a brown leather belt with a small quiver of bolts, brown trousers and boots, '
+    + 'holding a wooden crossbow with both hands, pointed forward to the right at chest height.',
+  musket: 'Musketeer: a proud soldier in a black three-cornered hat pulled low over his eyes (the hat hides the upper face), a thick brown moustache, a short brown ponytail, '
+    + 'a navy blue long coat with gold buttons and gold shoulder pads, a red sash across the chest, white trousers and black boots, '
+    + 'holding a long wooden musket with a steel barrel with both hands, pointed forward to the right at hip level.',
+  rifle: 'Heavy Rifleman: a big broad marksman in a dark maroon long coat with gold trim and a short dark cape, long white hair down his back, '
+    + 'a wide-brimmed dark brown hat pulled low over his eyes (the brim hides the upper face), a leather bandolier of gold bullets across his chest, dark trousers and heavy boots, '
+    + 'holding a huge heavy long-barrelled dark rifle with both hands, pointed forward to the right at hip level.',
   sword: 'Bandit: a cheeky bald desert bandit with a black cloth band tied over his eyes (the band covers where the eyes are), a cocky little grin, a plain cream tunic with a small patch, brown trousers and boots, a small curved dagger in his right hand.',
   twin: 'Twin Blade: a quick fighter in a rounded dark navy hood with a soft cloth flap at the back (nothing pointed on top, no ears, no horns), the hood shadow hides the upper face but a small calm mouth shows, a dark teal scarf, dark navy clothes with a belt and crossed straps, and TWO short curved blades, one held in each hand, both clearly visible.',
   master: 'Samurai: a samurai in a very dark navy, almost black kabuto helmet with a gold-and-red crest and a small dark red banner flag on his back, a dark red face guard grille covering his face, very dark navy armour with deep dark red lacing, a katana held out in his right hand.',
@@ -75,6 +88,7 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
   knight: 'Now hitting: the longsword slashed down in front of him, a white slash arc, shield held up.',
   cresca: 'Now hitting: the big crescent scimitar slashed down in front of him, a white slash arc.',
   crescb: 'Now hitting: the crescent halberd thrust forward to the right, a small flash at the blade.',
+  stone: 'Now hitting: his right arm stretched forward after the throw, hand open and empty, the stone just flying away from his hand to the right with small speed lines.',
   sword: 'Now hitting: stabbing the dagger forward at full stretch, a small white slash spark at the dagger tip.',
   twin: 'Now hitting: both blades slashing forward in a big X, two white slash streaks in front of him.',
   master: 'Now hitting: the katana slashed down in front of him in a fast diagonal cut, a white slash arc.',
@@ -89,6 +103,7 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
 export const SAMPLE_WINDUP: Record<string, string> = {
   cresca: 'Now charging: the crescent scimitar raised high over his head with both hands.',
   crescb: 'Now charging: the halberd pulled back at his side, ready to thrust.',
+  stone: 'Now charging: leaning back, his right arm pulled back high behind his head holding the round grey stone, ready to throw.',
   sword: 'Now charging: crouching low and pulling the dagger back behind him, ready to lunge.',
   twin: 'Now charging: crouched, both blades crossed in front of his chest, ready to strike.',
   lance: 'Now charging: the lance pulled back at his side, shield raised, leaning back ready to thrust.',
@@ -99,6 +114,7 @@ export const SAMPLE_WINDUP: Record<string, string> = {
 export const SAMPLE_SWING: Record<string, string> = {
   cresca: 'Now swinging: the crescent scimitar coming down in front of him, motion lines.',
   crescb: 'Now swinging: stepping forward, the halberd thrusting forward halfway, motion lines.',
+  stone: 'Now throwing: stepping forward, his right arm swinging forward over his shoulder, still holding the round grey stone, motion lines.',
   sword: 'Now swinging: lunging forward, the dagger sweeping in front of him, motion lines.',
   twin: 'Now swinging: spinning, both blades sweeping out to the sides, motion lines.',
   lance: 'Now swinging: stepping forward with the lance thrusting forward halfway, motion lines.',
@@ -112,6 +128,9 @@ export const SAMPLE_NOWEAP: Record<string, string> = {
   cresca: 'the big crescent scimitar',
   crescb: 'the crescent halberd',
   master: 'the katana',
+  xbow: 'the crossbow',
+  musket: 'the musket',
+  rifle: 'the big rifle',
   lance: 'the long lance (golden spear tip and dark wooden shaft); keep the shield, the cape and the golden crescent on the helmet',
   breaker: 'the giant stone war hammer',
   mtnbreaker: 'the huge rock war hammer with its wooden handle (keep the stone gauntlets on his arms)',
