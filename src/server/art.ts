@@ -45,16 +45,16 @@ export const SAMPLES: Record<string, string> = {
   crescb: 'Crescent Guardian, a proud legendary desert guardian: a tall rounded silver helmet with a small golden crescent on top and a chain-mail veil that covers the whole face, a long green cape, a white tabard with a golden crescent emblem, holding a long golden halberd whose blade is shaped like a crescent moon.',
   // batch 1 (Blade family): redrawn from their current in-game drawing (uploaded as the reference), keeping every item they have
   // batch 2: Shot family (the Stone Thrower is the simplest and sets the family style)
-  stone: 'Stone Thrower: a scruffy little village boy with a big mop of dark brown curly hair that falls over the top of his face and covers where the eyes are, '
+  stone: 'Stone Thrower: a small friendly goblin with smooth green skin, big long pointy ears, a round button nose and a cheeky smile (cute, not scary: no horns, no fangs, no claws), a scruffy little goblin with a big mop of dark brown curly hair that falls over the top of his face and covers where the eyes are, '
     + 'a cheeky grin, a plain sand-coloured tunic with a rope belt, a small brown leather pouch of pebbles on his hip, brown trousers and simple sandals, '
     + 'holding one round grey stone in his right hand at his side.',
-  xbow: 'Crossbowman: a sturdy soldier in a round steel kettle helmet with a wide brim pulled down low over his eyes (the brim hides the upper face), messy brown hair at the sides, '
+  xbow: 'Crossbowman: a small friendly goblin with smooth green skin, big long pointy ears, a round button nose and a cheeky smile (cute, not scary: no horns, no fangs, no claws), a sturdy goblin soldier in a round steel kettle helmet with a wide brim pulled down low over his eyes (the brim hides the upper face), messy brown hair at the sides, '
     + 'a blue quilted padded tunic with a cream collar, a brown leather belt with a small quiver of bolts, brown trousers and boots, '
     + 'holding a wooden crossbow with both hands, pointed forward to the right at chest height.',
-  musket: 'Musketeer: a proud soldier in a black three-cornered hat pulled low over his eyes (the hat hides the upper face), a thick brown moustache, a short brown ponytail, '
+  musket: 'Musketeer: a small friendly goblin with smooth green skin, big long pointy ears, a round button nose and a cheeky smile (cute, not scary: no horns, no fangs, no claws), a proud goblin soldier in a black three-cornered hat pulled low over his eyes (the hat hides the upper face), a thick brown moustache, a short brown ponytail, '
     + 'a navy blue long coat with gold buttons and gold shoulder pads, a red sash across the chest, white trousers and black boots, '
     + 'holding a long wooden musket with a steel barrel with both hands, pointed forward to the right at hip level.',
-  rifle: 'Heavy Rifleman: a big broad marksman in a dark maroon long coat with gold trim and a short dark cape, long white hair down his back, '
+  rifle: 'Heavy Rifleman: a small friendly goblin with smooth green skin, big long pointy ears, a round button nose and a cheeky smile (cute, not scary: no horns, no fangs, no claws), a big broad goblin marksman in a dark maroon long coat with gold trim and a short dark cape, long white hair down his back, '
     + 'a wide-brimmed dark brown hat pulled low over his eyes (the brim hides the upper face), a leather bandolier of gold bullets across his chest, dark trousers and heavy boots, '
     + 'holding a huge heavy long-barrelled dark rifle with both hands, pointed forward to the right at hip level.',
   sword: 'Bandit: a cheeky bald desert bandit with a black cloth band tied over his eyes (the band covers where the eyes are), a cocky little grin, a plain cream tunic with a small patch, brown trousers and boots, a small curved dagger in his right hand.',
