@@ -157,8 +157,8 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
       form.append('input_image_0', new Blob([await base.arrayBuffer()], { type: base.headers.get('content-type') || 'image/png' }), 'ref.png');
       form.append('prompt', k === 'swg' || k === 'sswg' ? (k === 'sswg' ? SIMPLE_SAME : SAMPLE_SAME) + SAMPLE_SWING[id] + ' Plain flat pure white background, full body, facing right.' : k === 'wup' || k === 'swup' ? (k === 'swup' ? SIMPLE_SAME : SAMPLE_SAME) + SAMPLE_WINDUP[id] + ' Plain flat pure white background, full body, facing right.' : k === 'noweap' || k === 'snoweap' ? noWeapPrompt(SAMPLE_NOWEAP[id]) : k === 's1' ? SIMPLE : k === 'satk' ? SIMPLE_SAME + SAMPLE_ATTACKS[id] + ' Plain flat pure white background, full body, facing right.' : SAMPLE_SAME + SAMPLE_ATTACKS[id] + ' ' + SAMPLE_STYLE);
     } else {
-      const ref = await store.fetch(new Request('https://art/ref-get/' + id));
-      if (ref.status === 200) { form.append('input_image_0', new Blob([await ref.arrayBuffer()], { type: 'image/png' }), 'ref.png'); form.append('prompt', FROM_REF + SAMPLES[id]); }
+      const ref = new URL(req.url).searchParams.get('noref') === '1' ? null : await store.fetch(new Request('https://art/ref-get/' + id));   // ?noref=1: from the description only
+      if (ref && ref.status === 200) { form.append('input_image_0', new Blob([await ref.arrayBuffer()], { type: 'image/png' }), 'ref.png'); form.append('prompt', FROM_REF + SAMPLES[id]); }
       else form.append('prompt', SAMPLE_STYLE + SAMPLES[id]);
     }
     form.append('width', '768'); form.append('height', '768'); form.append('seed', String(Number(new URL(req.url).searchParams.get('s')) || (k === '1' ? 1234 : 98765)));   // ?s= tries another seed (the model sometimes refuses one)
