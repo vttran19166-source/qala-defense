@@ -24,15 +24,21 @@ export function createSummoning(X: GameCtx) {
     while (!list.length && t > 0) { t--; list = UNITS.filter(u => u.tier === t && !u.team && owns(u.id)); }
     return UNITS.indexOf(list[Math.floor(rnd() * list.length)]);
   }
+  // unit limit: every defender counts as 1 (a stack of 3 is 3), Mythics too. Merging and selling free spots.
+  const unitMax = () => X.L.units || 54;
+  const unitCount = () => g.cells.reduce((n, c, j) => n + (c && inZone(j) ? c.n : 0), 0);
+  g.unitCount = (p) => withP(p == null ? X.cp : p, unitCount);
+  g.unitMax = () => unitMax();
+  const full = () => unitCount() >= unitMax();
   const hasRoom = (u: number) => g.cells.some((c, j) => inZone(j) && (!c || (!isSolo(u) && !X.busy(c) && c.u === u && c.n < 3)));
   const zoneHasEmpty = () => g.cells.some((c, j) => inZone(j) && !c);
   g.odds = (p) => withP(p == null ? X.cp : p, () => { const o = CFG.luckOdds[g.rl].slice(), s = Math.min(P('odds'), o[0] - 0.3); o[0] -= s; o[2] += s * 0.75; o[3] += s * 0.2; o[4] += s * 0.05; return o; });
   g.rlCost = (p) => withP(p == null ? X.cp : p, () => CFG.luckCost[g.rl]);
   g.canRL = (p) => withP(p == null ? X.cp : p, () => !g.over && g.rl < CFG.luckCost.length && g.coins >= g.rlCost());
   g.upRL = (p) => withP(p == null ? X.cp : p, () => { if (!g.canRL()) return false; g.coins -= g.rlCost(); g.rl++; return true; });
-  g.canRecruit = (p) => withP(p == null ? X.cp : p, () => g.coins >= g.cost && g.cells.some((c, j) => inZone(j) && (!c || (c.n < 3 && !X.busy(c)))) && !g.over);
+  g.canRecruit = (p) => withP(p == null ? X.cp : p, () => g.coins >= g.cost && !full() && g.cells.some((c, j) => inZone(j) && (!c || (c.n < 3 && !X.busy(c)))) && !g.over);
   g.recruit = (p) => withP(p == null ? X.cp : p, () => {
-    if (g.coins < g.cost || g.over) return -1;
+    if (g.coins < g.cost || g.over || full()) return -1;
     const o = g.odds(), r = rnd(); let t = 0, acc = 0;
     for (; t < 4; t++) { acc += o[t]; if (r < acc) break; }
     const u = randomOfTier(t);
@@ -45,7 +51,7 @@ export function createSummoning(X: GameCtx) {
   // Red Sands, wave 40+: the roulette costs 1 more gem
   g.rouletteCost = k => CFG.roulette[k].cost + (g.rs ? rsMods(g.wave).roulette : 0);
   g.rouletteP = (k, p) => withP(p == null ? X.cp : p, () => Math.min(0.95, CFG.roulette[k].p + g.luck));
-  g.canRoulette = (k, p) => withP(p == null ? X.cp : p, () => !g.over && g.gems >= g.rouletteCost(k) && zoneHasEmpty() && UNITS.some(u => u.tier === CFG.roulette[k].t && owns(u.id)));
+  g.canRoulette = (k, p) => withP(p == null ? X.cp : p, () => !g.over && !full() && g.gems >= g.rouletteCost(k) && zoneHasEmpty() && UNITS.some(u => u.tier === CFG.roulette[k].t && owns(u.id)));
   g.roulette = (k, p) => withP(p == null ? X.cp : p, () => {
     if (!g.canRoulette(k)) return -2;
     g.gems -= g.rouletteCost(k);
@@ -55,7 +61,7 @@ export function createSummoning(X: GameCtx) {
   // strategy break every 20 waves: 4 minutes, enemies frozen. After waves 20, 40 and 60 each player picks a rarity once.
   g.pickOpts = () => g.breakT > 0 ? CFG.picks[g.breakAt] || null : null;
   g.pickPool = t => UNITS.map((u, i) => i).filter(i => UNITS[i].tier === t && !UNITS[i].summon && !UNITS[i].team && !UNITS[i].lbOf && owns(UNITS[i].id));
-  g.canPick = (k, p) => withP(p == null ? X.cp : p, () => { const o = g.pickOpts(); return !!(o && o[k] && !g.picked[X.cp] && !g.over && zoneHasEmpty() && g.pickPool(o[k][0]).length); });
+  g.canPick = (k, p) => withP(p == null ? X.cp : p, () => { const o = g.pickOpts(); return !!(o && o[k] && !g.picked[X.cp] && !g.over && !full() && zoneHasEmpty() && g.pickPool(o[k][0]).length); });
   g.pick = (k, p, uid) => withP(p == null ? X.cp : p, () => {
     if (!g.canPick(k)) return -1;
     const [t, ch] = g.pickOpts()[k], pool = g.pickPool(t);

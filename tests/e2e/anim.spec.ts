@@ -10,6 +10,8 @@ test('HD animations: attacks, hits, deaths, pooled views', async ({ page }) => {
   await page.waitForFunction(() => (window as any).__qala.HD.on, null, { timeout: 30_000 });
   await page.evaluate(() => { const G = (window as any).__qala.G; G.coins = 4000; });
   for (let k = 0; k < 12; k++) { await page.click('#bRec'); await page.waitForTimeout(100); }
+  // a fixed Rare among the recruits: with only Commons (about 1 run in 5) the kill check below failed on luck alone
+  await page.evaluate(() => { const Q = (window as any).__qala, G = Q.G, j = G.cells.findIndex((c: any) => !c); if (j >= 0) G.cells[j] = { u: Q.UIDX('camel'), n: 3, cd: 0.3, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 }; });
   await page.click('#bSpd');
   // sample the renderer for a while
   const seen = await page.evaluate(async () => {

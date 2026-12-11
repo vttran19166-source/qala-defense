@@ -113,8 +113,9 @@ export function createUpgrades(X: GameCtx) {
     g.shake = 0.8; g.flash = 0.6; g.events.push('limitbreak:' + i + ':' + base); X.refreshAuras();
     return i;
   });
-  g.upCost = (k, p) => withP(p == null ? X.cp : p, () => k === 0 ? { coins: 40 + 30 * g.up[0] } : { gems: 2 + g.up[1] });
-  g.canUp = (k, p) => withP(p == null ? X.cp : p, () => { const c = g.upCost(k); return k === 0 ? g.coins >= c.coins! : g.gems >= c.gems!; });
+  // training: coins train Common, Rare and Epic; gems train Legendary, Mythic and Limit Break. Both stop at level 10.
+  g.upCost = (k, p) => withP(p == null ? X.cp : p, () => k === 0 ? { coins: 60 + 40 * g.up[0] } : { gems: 2 + g.up[1] });
+  g.canUp = (k, p) => withP(p == null ? X.cp : p, () => { const c = g.upCost(k); if (g.up[k] >= CFG.upMax) return false; return k === 0 ? g.coins >= c.coins! : g.gems >= c.gems!; });
   g.upgrade = (k, p) => withP(p == null ? X.cp : p, () => {
     if (!g.canUp(k)) return false;
     const c = g.upCost(k);

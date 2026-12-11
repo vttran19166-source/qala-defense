@@ -17,8 +17,8 @@ const AI = {
   sword: { src: 'sword', set: '', kind: 'none', h: 40 },   // 'none': the hit picture already shows the slash
   twin: { src: 'twin', set: '', kind: 'none', h: 41 },
   // set 'g': drawn in the family's own simple style. The Desert Knight is the Epic (unit master), the Samurai the Legendary (unit lance)
-  master: { src: 'knight', set: 'g', kind: 'swing', weapon: { win: -2.4, hit: 0.5, grip: [0.72, 0.67] } },
-  lance: { src: 'master', set: 'g', kind: 'swing', weapon: { win: -2.4, hit: 0.5, grip: [0.69, 0.65] } },
+  master: { src: 'knight', set: 'g', kind: 'swing', weapon: { win: -2.4, hit: 0.5 } },
+  lance: { src: 'master', set: 'g', kind: 'swing', weapon: { win: -2.4, hit: 0.5 } },
 };
 const PICS = new Map();
 /** fewer shades: every part of a unit (same hue: an arm, a helmet, a weapon) keeps at most 4 shades, so the small
@@ -63,6 +63,23 @@ function cutOut(img, max = 360) {
   while (st.length) {
     const i = st.pop(); if (seen[i] || !bgish(i)) continue; seen[i] = 1; p[i * 4 + 3] = 0;
     const x = i % w; if (x > 0) st.push(i - 1); if (x < w - 1) st.push(i + 1); if (i >= w) st.push(i - w); if (i < w * (h - 1)) st.push(i + w);
+  }
+  // a ground shadow with its own dark outline is not reached by the fill: rows at the bottom that are mostly shadow grey
+  // seed a second fill through shadow grey, then the thin outline left floating around it goes too
+  const sh = i => { const r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2], lo = Math.min(r, g, b); return Math.max(r, g, b) - lo < 30 && lo > 110 && lo < 228; };
+  const yTop = Math.floor(h * 0.6), gone = new Uint8Array(w * h);
+  for (let y = h - 1; y >= yTop; y--) {
+    let op = 0, gr = 0; for (let x = 0; x < w; x++) { const i = y * w + x; if (p[i * 4 + 3] === 0) continue; op++; if (sh(i)) gr++; }
+    if (op && gr >= op * 0.6) for (let x = 0; x < w; x++) { const i = y * w + x; if (p[i * 4 + 3] && sh(i)) st.push(i); }
+  }
+  while (st.length) {
+    const i = st.pop(); if (gone[i] || i < yTop * w || !p[i * 4 + 3] || !sh(i)) continue; gone[i] = 1; seen[i] = 1; p[i * 4 + 3] = 0;
+    const x = i % w; if (x > 0) st.push(i - 1); if (x < w - 1) st.push(i + 1); if (i >= w) st.push(i - w); if (i < w * (h - 1)) st.push(i + w);
+  }
+  for (let y = yTop; y < h; y++) for (let x = 2; x < w - 2; x++) {   // leftover outline bits: dark pixels with no colour within 2 px
+    const i = y * w + x; if (!p[i * 4 + 3] || Math.max(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) > 80) continue;
+    let col = false; for (let dy = -2; dy <= 2 && !col; dy++) for (let dx = -2; dx <= 2; dx++) { const j = i + dy * w + dx; if (j >= 0 && j < w * h && p[j * 4 + 3] && Math.max(p[j * 4], p[j * 4 + 1], p[j * 4 + 2]) > 80 && !sh(j)) { col = true; break; } }
+    if (!col) { p[i * 4 + 3] = 0; seen[i] = 1; }
   }
   // soft edge: light pixels next to the removed background become partly see-through
   for (let i = 0; i < w * h; i++) {
@@ -218,6 +235,12 @@ function drawAi(c, u, x, y, s, st) {
     let arc = A.weapon.hit - A.weapon.win; while (arc <= 0) arc += Math.PI * 2;          // the hit: forwards over the top, never backwards
     const dH = dW + arc;
     wr = F === 1 ? 0.06 * Math.sin(t * 2.4 + 1) : F === 2 ? dW : F === 3 ? dW + (dH - dW) * 0.68 : dH;   // weapon: up and back, over the top, down
+    if (A.weapon.shoot) {   // aim: the barrel comes level; shot: flash; hit: the kick pushes it up and back a little
+      const aim = 0, kick = A.weapon.kick || 0.2;
+      wr = F === 1 ? 0.03 * Math.sin(t * 2.4 + 1) : F === 2 ? aim - 0.1 : F === 3 ? aim : aim - kick * (1 - ease(Math.min(1, (p - 0.4) / 0.6 * 1.4)));
+      if (F === 4) tpush = -Math.hypot(P.head[0] - P.grip[0], P.head[1] - P.grip[1]) * k * 0.06 * (1 - (p - 0.4) / 0.6);
+      if (F === 3) fx = 0;
+    }
     if (A.weapon.thrust) wr = F === 1 ? 0.04 * Math.sin(t * 2.4 + 1) : nrm(0 - a0);   // a thrust: the weapon points straight forward
     if (A.weapon.thrust && F > 1) tpush = Math.hypot(P.head[0] - P.grip[0], P.head[1] - P.grip[1]) * k * (F === 2 ? -0.22 : F === 3 ? 0.08 : 0.3);   // pull back, then drive forward
     if (fx != null) { const r = Math.hypot(P.head[0] - P.grip[0], P.head[1] - P.grip[1]) * k + tpush, an = a0 + wr; headW = [(-W / 2 + P.grip[0] * k + Math.cos(an) * r) * flip + dx * s * flip, -H + P.grip[1] * k + Math.sin(an) * r];
@@ -245,6 +268,13 @@ function attackFx(c, A, q0, s, flip, head) {
     c.fillStyle = 'rgba(120,95,60,' + e + ')'; for (let i = 0; i < 5; i++) { const an = -2.6 + i * 0.55, d = (8 + 26 * q) * s; c.fillRect(cx + Math.cos(an) * d, -4 * s + Math.sin(an) * d * 0.9 + q * q * 14 * s, 3 * s, 3 * s); }   // flying rocks
     c.strokeStyle = 'rgba(60,40,20,' + 0.8 * e + ')'; c.lineWidth = 1.4 * s;
     for (const an of [-0.4, 0.3, 1.1, 2.6]) { c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx + Math.cos(an) * 14 * s, Math.sin(an) * 4 * s); c.lineTo(cx + Math.cos(an) * 22 * s, Math.sin(an) * 7 * s); c.stroke(); }
+  } else if (A.kind === 'shoot') {   // muzzle flash and a puff of smoke (a crossbow: a white twang instead)
+    if (!head) return;
+    const [hx, hy] = head;
+    if (A.bolt) { c.strokeStyle = 'rgba(255,255,255,' + e + ')'; c.lineWidth = 1.6 * s; c.lineCap = 'round'; for (const dy of [-3, 0, 3]) { c.beginPath(); c.moveTo(hx + 2 * s * flip, hy + dy * s); c.lineTo(hx + (8 + 10 * q) * s * flip, hy + dy * 1.4 * s); c.stroke(); } return; }
+    const R = (A.heavy ? 1.35 : 1) * s;
+    if (q < 0.45) { const f = 1 - q / 0.45; c.fillStyle = 'rgba(255,200,80,' + 0.9 * f + ')'; c.beginPath(); c.arc(hx + 4 * R * flip, hy, 6 * R * f + 1, 0, 7); c.fill(); star(c, hx + 5 * R * flip, hy, 8 * R * f + 1, 'rgba(255,245,190,' + f + ')'); }
+    for (let i = 0; i < 3; i++) { c.fillStyle = 'rgba(225,225,225,' + 0.55 * e + ')'; c.beginPath(); c.arc(hx + (6 + i * 5 + q * 8) * R * flip, hy - (i * 2 + q * 7) * R, (2.5 + i + q * 4) * R, 0, 7); c.fill(); }
   } else if (A.kind === 'thrust') {   // a burst of light at the weapon tip
     if (head) { c.fillStyle = 'rgba(255,225,120,' + 0.6 * e + ')'; c.beginPath(); c.arc(head[0], head[1], (6 + 10 * q) * s, 0, 7); c.fill(); star(c, head[0], head[1], (7 + 6 * q) * s * e + 1, 'rgba(255,240,170,' + e + ')'); }
   } else if (A.kind === 'swing') {   // a wide arc trail with soup drops

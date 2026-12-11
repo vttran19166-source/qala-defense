@@ -150,7 +150,8 @@ function glAnim(i, lv, ok) {
 }
 
 // ---------- raiders: juice when beaten, a crack for splitters ----------
-const JUICE = { f: ['#ff4d6d', '#ff9f1c', '#ffd23f', '#ff6b9a'], v: ['#7bd389', '#ff9f1c', '#b5e48c', '#c77dff'], r: ['#b0a89a', '#8a8174', '#cfc6b8', '#9e9486'] };
+// fruits burst pink-red, vegetables green: the burst itself tells which kind of raider fell
+const JUICE = { f: ['#ff4d6d', '#ff6f8a', '#e8344f', '#ff8fa3'], v: ['#5cc85a', '#7bd389', '#3f9e4a', '#b5e48c'], r: ['#b0a89a', '#8a8174', '#cfc6b8', '#9e9486'] };
 let seenE = new Set(), seenG = null, jLast = 0;
 function trackDeaths() {
   if (!Shared.G) return;
@@ -276,6 +277,7 @@ const SFX = {
       else if (k === 'thud') this.tone(a, 130, 55, 0.3, 0.3);
       else if (k === 'splat') this.noise(a, 0.07, 900, 300, 0.05, 'lowpass');
       else if (k === 'slide') this.noise(a, 0.12, 400, 1200, 0.05);
+      else if (k === 'tick') this.tone(a, 1400, 1300, 0.05, 0.12, 'square');   // boss timer countdown: a short click, not music
     } catch (e) {}
   }
 };

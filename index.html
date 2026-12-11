@@ -55,13 +55,24 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #bar{grid-column:1/-1;height:10px;border-radius:6px;background:rgba(0,0,0,.3);overflow:hidden;position:relative}
 #bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#7cc576,#f2b705 60%,#e4572e);width:0}
 #bar.danger{animation:dng .5s infinite alternate;box-shadow:0 0 0 2px #ff3b3b}
+#rUnits{display:block;font:700 11.5px/1 Rubik,sans-serif;font-style:normal;color:inherit;opacity:.85;margin-top:5px}#rUnits.full{color:#ffe0d6;opacity:1}#bRec.full small{background:#7a1f10!important}
+#upg .ufx{display:block;color:#9ff0b0;font-weight:700}
+#hNx{font:800 10.5px/1 Rubik,sans-serif;margin-top:3px;letter-spacing:.2px}#hNx:empty{display:none}#hNx::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:0;background:var(--nc,#cfe6e8)}
+#hNx.boss{color:#ffb199;--nc:#ff4b3b}#hNx.stones{color:#e0d6c6;--nc:#b8b0a2}#hNx.split{color:#ffd9a8;--nc:#ff9f1c}#hNx.raid{color:#cfe6e8;--nc:#7bd389}
+#udB .fsw{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}#udB .fsw button{min-height:32px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.18);font:700 12px/1 Rubik,sans-serif;color:var(--ink)}
+#udB .fsw button.on{background:#f2b705;color:#3a2410;border-color:#8a5a06}#udB .fsw button.lbf{border-color:#d8402c}#udB .fsw button.lbf.on{background:#ff8a5a;color:#fff}
+#udF .stt{grid-template-columns:repeat(4,minmax(0,1fr))}#udF b.up{color:#7cff9b}#udF .lbk{display:flex;gap:8px;align-items:flex-start;margin-top:6px;font-size:12.5px}#udF .lbk img{width:28px;height:28px;border-radius:8px;flex:none}#udF .lbk i{font-style:normal;font-size:10.5px;font-weight:800;color:#ffe9b0;text-transform:uppercase}
+#udF .freq{display:block;color:#ffe9b0;margin-bottom:4px}
+#aiM{display:none!important}
+#hTm.urgent{animation:urg .5s infinite alternate}@keyframes urg{from{transform:scale(1)}to{transform:scale(1.12)}}
+#hEn.warn{color:#ffb347!important}#hEn.crit{display:inline-block;color:#ff4b3b!important;animation:urg .4s infinite alternate}
 @keyframes dng{from{background:rgba(0,0,0,.3)}to{background:rgba(255,40,40,.55)}}
 #barT{grid-column:1/-1;font-size:12px;color:var(--mut);display:flex;justify-content:space-between}
 </style>
 <div id="app">
 <div id="hud">
   <div class="hl"><div class="lv" id="hLv">Qal'a Defense</div><div class="res"><span class="coin" id="hCoin">100</span><span class="gem" id="hGem">2</span></div></div>
-  <div class="plq"><div class="wv" id="hWv">Wave 0/20</div><div class="tm" id="hTm">Next wave 20s</div></div>
+  <div class="plq"><div class="wv" id="hWv">Wave 0/20</div><div class="tm" id="hTm">Next wave 20s</div><div class="nx" id="hNx"></div></div>
   <div class="hr"><button class="rb" id="bSpd" aria-label="Game speed">1×<small>tap for 2×</small></button><button class="rb" id="bPause" aria-label="Pause">II</button></div>
   <div id="raid" title="Raiders on the road"><span class="ri" aria-hidden="true"></span><div id="bar"><i id="barI"></i></div><span id="hEn">0 / 100</span></div>
   <div id="teamBar" hidden></div>
@@ -202,9 +213,9 @@ body.teamplay #bSpd,body.teamplay #bPause{opacity:.45}
   <div class="sheet" id="upg">
     <button class="xb" data-x aria-label="Close">✕</button>
     <div class="shx"><b>Upgrades</b><small>The game keeps running.</small></div>
-    <div class="ur"><div><b>Recruit luck · Lv <span id="rlLv">0</span>/5</b><div class="odds" id="oddsBar"></div><small id="oddsTxt"></small></div><button class="sb" id="bRL">Upgrade<small id="rlCost">60 coins</small></button></div>
-    <div class="ur"><div><b>Train Commons</b><small>+20% damage per level · Lv <span id="u0lv">0</span></small></div><button class="sb" id="bUp0">Train<small id="u0">40 coins</small></button></div>
-    <div class="ur"><div><b>Train Rare, Epic, Legendary &amp; Mythic</b><small>+20% damage per level · Lv <span id="u1lv">0</span></small></div><button class="sb" id="bUp1">Train<small id="u1">2 gems</small></button></div>
+    <div class="ur"><div><b>Recruit luck · Lv <span id="rlLv">0</span>/10</b><div class="odds" id="oddsBar"></div><small id="oddsTxt"></small></div><button class="sb" id="bRL">Upgrade<small id="rlCost">60 coins</small></button></div>
+    <div class="ur"><div><b>Train Common, Rare &amp; Epic</b><small>+20% damage per level · Lv <span id="u0lv">0</span>/10<span class="ufx" id="u0fx"></span></small></div><button class="sb" id="bUp0">Train<small id="u0">60 coins</small></button></div>
+    <div class="ur"><div><b>Train Legendary, Mythic &amp; Limit Break</b><small>+20% damage per level · Lv <span id="u1lv">0</span>/10<span class="ufx" id="u1fx"></span></small></div><button class="sb" id="bUp1">Train<small id="u1">2 gems</small></button></div>
   </div>
   <div class="sheet" id="roul">
     <button class="xb" data-x aria-label="Close">✕</button>
@@ -253,7 +264,7 @@ body.teamplay #bSpd,body.teamplay #bPause{opacity:.45}
 </style>
 <div id="ctl">
   <button class="cb side" id="bMyth">Mythic<small id="mTxt">0 ready</small></button>
-  <button class="cb" id="bRec">Recruit<small id="rCost">cost 20</small></button>
+  <button class="cb" id="bRec">Recruit<small id="rCost">cost 20</small><i id="rUnits">Units 0 / 45</i></button>
   <button class="cb side" id="bRoul">Roulette<small>gems</small></button>
   <button class="cb low" id="bMergeAll">Merge all<small>full stacks</small></button>
   <button class="cb low" id="bUpg">Upgrade<small id="upTxt">luck & training</small></button>

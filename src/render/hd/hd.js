@@ -112,6 +112,13 @@ function texSimple(key) {
       }, 3);
     }
     if (key === 'fx.chip') return HDA.bake(16, 16, g => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(8, 0.5); g.lineTo(12.5, 8); g.lineTo(8, 15.5); g.lineTo(3.5, 8); g.closePath(); g.fill(); }, 4);
+    // raider type icons at the left of the health bar: fruit = a pink drop, vegetable = a green leaf, stone = a grey pebble
+    if (key === 'ui.cls.f') return HDA.bake(10, 10, g => { g.fillStyle = '#ff6f8a'; g.strokeStyle = '#3a1018'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(5, 0.8); g.bezierCurveTo(8.6, 4.6, 9, 9.2, 5, 9.2); g.bezierCurveTo(1, 9.2, 1.4, 4.6, 5, 0.8); g.closePath(); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(3.3, 5, 1.2, 2); }, 4);
+    if (key === 'ui.cls.v') return HDA.bake(10, 10, g => { g.fillStyle = '#5cc85a'; g.strokeStyle = '#123a14'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(1, 9); g.bezierCurveTo(1, 3, 5, 0.8, 9.2, 0.8); g.bezierCurveTo(9.2, 5, 7, 9, 1, 9); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(1.5, 8.5); g.lineTo(7, 3); g.stroke(); }, 4);
+    if (key === 'ui.cls.r') return HDA.bake(10, 10, g => { g.fillStyle = '#b8b0a2'; g.strokeStyle = '#2a2622'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(5, 5.6, 4, 3.4, 0, 0, 7); g.fill(); g.stroke(); }, 4);
+    // speed marks at the right of the bar: ">>" for a fast raider, an anvil for a slow bulky one
+    if (key === 'ui.fast') return HDA.bake(12, 8, g => { g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.lineCap = g.lineJoin = 'round'; for (const ox of [1.5, 6]) { g.beginPath(); g.moveTo(ox, 1.5); g.lineTo(ox + 3.5, 4); g.lineTo(ox, 6.5); g.stroke(); } }, 4);
+    if (key === 'ui.bulk') return HDA.bake(12, 9, g => { g.fillStyle = '#4b4f57'; g.strokeStyle = '#111'; g.lineWidth = 1; g.beginPath(); g.moveTo(0.8, 1.5); g.lineTo(11.2, 1.5); g.lineTo(9, 4.2); g.lineTo(7.4, 4.2); g.lineTo(8.6, 8); g.lineTo(3.4, 8); g.lineTo(4.6, 4.2); g.lineTo(2.4, 4.2); g.closePath(); g.fill(); g.stroke(); }, 4);
     if (key === 'ui.hpbar') return HDA.bake(20, 6, g => { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(0, 0, 20, 6, 3); g.fill(); }, 4);
     if (key === 'proj.bolt') return HDA.bake(30, 10, g => {
       g.lineCap = 'round'; g.strokeStyle = '#5a3a1e'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(3, 5); g.lineTo(24, 5); g.stroke();
@@ -287,14 +294,25 @@ class UnitView {
 // (flash), death (squash, fade, pop of sparks) before the view goes back to the pool.
 class EnemyView {
   constructor() { const L = HD.L; this.shadow = mkSprite(L.ground, texSimple('fx.shadow')); this.aura = mkSprite(L.ground, texSimple('fx.ring')); this.aura.blendMode = 'add'; this.aura.visible = false; this.bk = ''; this.box = new PIXI.Container(); L.ent.addChild(this.box); this.body = mkSprite(this.box, PIXI.Texture.EMPTY); this.flash = mkSprite(this.box, PIXI.Texture.EMPTY); this.flash.blendMode = 'add';
-    const bt = texSimple('ui.hpbar'); this.barBg = mkSprite(L.ui, bt, 0, 0.5); this.barTrail = mkSprite(L.ui, bt, 0, 0.5); this.barFill = mkSprite(L.ui, bt, 0, 0.5); this.barBg.tint = 0x1b1016; this.barTrail.tint = 0xfff1d6; this.trail = 1; this.prevHit = 0;
+    const bt = texSimple('ui.hpbar'); this.barBg = mkSprite(L.ui, bt, 0, 0.5); this.barTrail = mkSprite(L.ui, bt, 0, 0.5); this.barFill = mkSprite(L.ui, bt, 0, 0.5); this.barIc = mkSprite(L.ui, texSimple('ui.cls.f'), 1, 0.5); this.barMk = mkSprite(L.ui, texSimple('ui.fast'), 0, 0.5); this.stepT = 0; this.barBg.tint = 0x1b1016; this.barTrail.tint = 0xfff1d6; this.trail = 1; this.prevHit = 0;
     this.anim = new AnimationController(ENEMY_ANIMS); this.e = null;
     this.anim.on(ev => { if (ev === 'pop' && this.e) { spawnSparks(this.box.x, this.box.y - 4, this.e.boss ? 0xffd27a : 0xfff0c8, this.e.boss ? 14 : 6); if (!this.e.boss) spawnFx('cel.puff.dust', this.box.x, this.box.y - 2, 8, 19, 0.3, { vy: -12, hold: 0.35 }); } }); }
-  free() { for (const s of [this.shadow, this.aura, this.barBg, this.barTrail, this.barFill]) s.destroy(); this.box.destroy({ children: true }); }
-  show(v) { this.shadow.visible = this.box.visible = v; if (!v) this.aura.visible = this.barBg.visible = this.barTrail.visible = this.barFill.visible = false; }
+  free() { for (const s of [this.shadow, this.aura, this.barBg, this.barTrail, this.barFill, this.barIc, this.barMk]) s.destroy(); this.box.destroy({ children: true }); }
+  show(v) { this.shadow.visible = this.box.visible = v; if (!v) this.aura.visible = this.barBg.visible = this.barTrail.visible = this.barFill.visible = this.barIc.visible = this.barMk.visible = false; }
   reset(e) { this.e = e; this.bk = ''; this.aura.visible = false; this.body.y = this.flash.y = 0; this.body.rotation = this.flash.rotation = 0; this.anim.play('walk', { restart: true, force: true }); this.anim.time = Math.random(); this.trail = e.hp / e.max; this.prevHit = 0; this.box.alpha = 1; this.box.rotation = 0; this.show(true); }
 }
 const enemyPool = new ObjectPool(() => new EnemyView(), v => { v.show(false); v.e = null; });
+const CLS_COL = { f: 0xff6f8a, v: 0x5cc85a, r: 0xb8b0a2 };   // fruit, vegetable, stone
+// fast or bulky, measured against the raiders on the road right now (so it follows the map's own speed)
+let SPD_MED = 0;
+function speedKind(e) { if (!SPD_MED) return ''; const q = e.spd / SPD_MED; return e.cls === 'r' || q < 0.85 ? 'bulk' : q > 1.12 ? 'fast' : ''; }
+// a fruit bursts into pink juice and dark seeds, a vegetable into green leaves, a stone into grey grit
+function burst(e, v) {
+  const x = v.box.x, y = v.box.y - 4, n = e.boss ? 10 : 5;
+  if (e.cls === 'v') { spawnSparks(x, y, 0x5cc85a, n + 2); spawnSparks(x, y, 0x2f8a3a, n); }
+  else if (e.cls === 'r') spawnSparks(x, y, 0xb8b0a2, n + 2);
+  else { spawnSparks(x, y, 0xff6f8a, n + 2); spawnSparks(x, y, 0x3a2418, Math.max(2, n - 2)); }
+}
 const DYING = [];      // views playing their death animation
 HD.stats = () => ({ enemyViews: enemyPool.created, enemyActive: HD.ev.size, dying: DYING.length, enemyIdle: enemyPool.idle, sparksIdle: HD.pool.p.length, atlasPages: HDA.atlas ? HDA.atlas.pageCount : 0, atlasTextures: HDA.atlas ? HDA.atlas.baked : 0, projectiles: projSprites.reduce((n, s) => n + (s.visible ? 1 : 0), 0) });
 const PARTS = [];
@@ -405,6 +423,7 @@ HD.render = function (t, dt, sx, sy) {
   });
   for (let i = Shared.G.cells.length; i < HD.uv.length; i++) if (HD.uv[i]) HD.uv[i].hide();
   // raiders
+  { const sp = Shared.G.enemies.filter(e => !e.boss && e.cls !== 'r').map(e => e.spd).sort((p, q) => p - q); SPD_MED = sp.length >= 4 ? sp[sp.length >> 1] : 0; }   // the normal speed of this wave
   const seen = HD.seen || (HD.seen = new Set()); seen.clear();
   for (const e of Shared.G.enemies) {
     if (e.dead || e.hp <= 0) continue;
@@ -445,14 +464,20 @@ HD.render = function (t, dt, sx, sy) {
     // polished health bar: dark frame, coloured fill, a pale trail that drains after each hit (bosses keep their big bar)
     const f = Math.max(0, e.hp / e.max);
     v.trail = Math.max(f, v.trail - dt * 0.9);
-    const showBar = !e.boss && f < 1;
-    v.barBg.visible = v.barTrail.visible = v.barFill.visible = showBar;
+    // always shown: its colour and icon say fruit or vegetable, its length the health left, its mark fast or bulky
+    const showBar = !e.boss, sk = speedKind(e);
+    v.barBg.visible = v.barTrail.visible = v.barFill.visible = v.barIc.visible = showBar;
+    v.barMk.visible = showBar && !!sk;
     if (showBar) {
-      const w = 22, bx = x - w / 2, by = y - r - 13 - hop;
-      v.barBg.x = bx - 1; v.barBg.y = by; v.barBg.width = w + 2; v.barBg.height = 6;
-      v.barTrail.x = bx; v.barTrail.y = by; v.barTrail.width = w * v.trail; v.barTrail.height = 4;
-      v.barFill.x = bx; v.barFill.y = by; v.barFill.width = Math.max(0.5, w * f); v.barFill.height = 4;
-      v.barFill.tint = f > 0.6 ? 0x6fd36a : f > 0.3 ? 0xf2c14e : 0xe4572e;
+      const w = 22, th = sk === 'bulk' ? 5 : sk === 'fast' ? 3 : 4, bx = x - w / 2, by = y - r - 13 - hop;
+      v.barBg.x = bx - 1; v.barBg.y = by; v.barBg.width = w + 2; v.barBg.height = th + 2;
+      v.barTrail.x = bx; v.barTrail.y = by; v.barTrail.width = w * v.trail; v.barTrail.height = th;
+      v.barFill.x = bx; v.barFill.y = by; v.barFill.width = Math.max(0.5, w * f); v.barFill.height = th;
+      v.barFill.tint = CLS_COL[e.cls] || CLS_COL.f;
+      v.barIc.texture = texSimple('ui.cls.' + (CLS_COL[e.cls] ? e.cls : 'f')); v.barIc.x = bx - 1.5; v.barIc.y = by; v.barIc.scale.set(0.27);
+      if (sk) { v.barMk.texture = texSimple(sk === 'fast' ? 'ui.fast' : 'ui.bulk'); v.barMk.x = bx + w + 2.5; v.barMk.y = by; v.barMk.scale.set(0.27); }
+      // fast raiders kick up dust streaks; bulky ones thump the ground with heavy steps
+      if (sk && !(e.stunT > 0)) { v.stepT -= dt; if (v.stepT <= 0) { v.stepT = sk === 'fast' ? 0.16 : 0.42; spawnFx('cel.puff.dust', x + (Math.random() - 0.5) * 6, y + 4, sk === 'fast' ? 4 : 7, sk === 'fast' ? 10 : 17, sk === 'fast' ? 0.25 : 0.38, { vy: -6, hold: 0.25 }); } }
     }
   }
   // raiders that left the field: killed ones play their death, ones that got through just go
@@ -460,7 +485,8 @@ HD.render = function (t, dt, sx, sy) {
     if (seen.has(e)) continue;
     HD.ev.delete(e);
     v.aura.visible = false;
-    if (e.hp <= 0 || e.dead) { v.anim.play('death', { restart: true }); v.barBg.visible = v.barTrail.visible = v.barFill.visible = false; DYING.push(v);
+    if (e.hp <= 0 || e.dead) { v.anim.play('death', { restart: true, force: true }); v.anim.speed = 1; v.dieT = 0;   // a raider stunned or frozen as it died kept speed 0, so its death never finished
+      v.barBg.visible = v.barTrail.visible = v.barFill.visible = v.barIc.visible = v.barMk.visible = false; burst(e, v); DYING.push(v);
       if (v.bk) { const fp = bossFallPose(v.bk); if (fp) { v.bw = Object.assign({}, v.bw, { pose: fp }); v.body.texture = v.flash.texture = texEnemy(e, 0, fp); } }   // it falls dizzy
       if (e.boss) {   // a boss goes down with a burst
         const by = v.box.y - (v.bk ? bossGeo(v.bk, v.br).h * 0.4 : 0);
@@ -472,7 +498,8 @@ HD.render = function (t, dt, sx, sy) {
     else enemyPool.release(v);
   }
   for (let n = DYING.length - 1; n >= 0; n--) {
-    const v = DYING[n]; v.anim.update(dt);
+    const v = DYING[n]; v.anim.speed = 1; v.anim.update(dt); v.dieT = (v.dieT || 0) + dt;
+    if (!v.anim.finished && v.dieT > 1.2) { console.warn('[hd] death animation stuck, removed', v.anim.state); v.anim.finished = true; }   // safety net: nothing stays on the road
     const q = v.anim.progress();
     v.box.alpha = 1 - q; const er = v.body.texture._r || BK; v.box.scale.set((1 + q * 0.35) / er, (1 - q * 0.55) / er); v.flash.alpha = 0.9 * (1 - q); v.shadow.alpha = 1 - q;
     if (v.bk) Head.draw(c => { c.globalAlpha = 1 - q; c.translate(v.box.x, v.box.y); c.scale(1 + q * 0.35, 1 - q * 0.55); drawBoss(c, v.bk, v.br, v.bw, 0.8 * (1 - q)); });

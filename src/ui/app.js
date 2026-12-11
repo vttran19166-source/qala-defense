@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, isStoneWave, SPLIT, glStage, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
 import { Head } from '../render/headroom.js';
@@ -276,7 +276,7 @@ function menu() {
   $('lvls').innerHTML = LEVELS.map((L, i) => {
     const lock = i + 1 > prog.unlocked, b = prog.best[i];
     const st = b === 'W' ? 'Cleared' : b ? 'Best wave ' + b : lock ? 'Locked' : 'New';
-    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><small>${L.waves} waves · max ${L.cap} on road<br>Raiders: ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
+    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><small>${L.waves} waves · max ${L.cap} on road · ${L.units || 54} units<br>Raiders: ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
   }).join('');
   $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
@@ -367,6 +367,34 @@ function unitBtns(u, i) {
   if (isGemBuy(u) && !STARTER.includes(u.id) && prog.giftM !== u.id) { const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id], wait = refundLeft(); b += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + back + (gem ? ' orbs' : ' stars') + ' back'}</button>`; }
   return b;
 }
+// Forms: every shape a unit can take in battle (Sand King, the ink forms, the Crystal Dragon's levels, Limit Break),
+// with full stats, abilities and what it takes to get there. Text only; anything better than the first form shows green.
+function formsOf(u) {
+  const F = [], base = u.lvId ? UNITS[UIDX(u.lvId)] : u;
+  if (base.stack) {
+    F.push({ n: base.name, u: base, m: 1, req: 'Starting form. Each raider it finishes adds +' + +(base.stack.per * 100).toFixed(1) + '% damage' });
+    F.push({ n: base.tfU.name, u: base.tfU, m: base.stack.tf, req: 'Defeat ' + base.stack.n + ' raiders in one battle. It then transforms for the rest of the battle' });
+  } else if (base.grow) {
+    F.push({ n: 'Ink Drop', u: UNITS[UIDX('ink1')], m: 1, req: 'Forged from its recipe' });
+    F.push({ n: 'Ink Brute', u: UNITS[UIDX('ink2')], m: 1, req: 'Tap Merge with a second Ink Drop' });
+    F.push({ n: 'Ink Titan', u: UNITS[UIDX('ink3')], m: 1, req: 'Tap Merge with a second Ink Brute' });
+    F.push({ n: 'Inkling', u: UNITS[UIDX('inkling')], m: 1, req: 'Spawned by the Ink Titan, with 30% of its attack' });
+  } else if (base.gl) {
+    for (const L of [1, 3, 6, 9, 10]) F.push({ n: 'Lv ' + L, u: base.glU[glStage(L - 1)], m: base.gl.mul[L - 1], req: L === 1 ? 'Starting form' : 'Feed it battle gems up to Lv ' + L + '. A failed try sends it back to Lv 1' });
+  } else F.push({ n: base.name, u: base, m: 1, req: 'Normal form' });
+  const lbId = base.grow ? 'ink3' : base.id;
+  if (hasLB(lbId) && LB_UNIT[lbId]) { const L = UNITS[UIDX(LB_UNIT[lbId])]; F.push({ n: L.name, lb: 1, u: L, m: 1, req: 'Limit Break: ' + LB_WHEN[lbId] + '. Unlock: Armory level 10 and 50 red orbs' }); }
+  return F.length > 1 ? F : [];
+}
+function formCard(F, k, lv) {
+  const f = F[k], b = F[0], u = f.u.dt ? f.u : { ...f.u, dt: b.u.dt, cc: b.u.cc }, up = (a, z) => a > z * 1.001 ? ' class="up"' : '';
+  const dmg = u.dmg * f.m * (1 + CFG.lvPct * (lv - 1)), dmg0 = b.u.dmg * b.m * (1 + CFG.lvPct * (lv - 1));
+  const ab = [['sp', 'Skill', u.sp], ['pas', 'Passive', u.pas], ['ult', 'Ultimate', u.ult], ['act', 'Tap skill', u.act]].filter(r => r[2])
+    .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
+  return `<small class="freq">${esc(f.req)}.</small>
+    <div class="stt"><div><small>Damage / hit</small><b${up(dmg, dmg0)}>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b${up(u.rate, b.u.rate)}>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b${up(u.range, b.u.range)}>${reachW(u)}</b></div><div><small>Area</small><b${up(u.splash || 0, b.u.splash || 0)}>${u.splash ? u.splash : 'single'}</b></div></div>
+    <small>${dtTag(u)}${ccTag(u)} ${vsTag(u)}</small>${ab}`;
+}
 function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = RECIPES.filter(r => r.need.includes(u.id));
   const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
@@ -381,6 +409,7 @@ function unitDetail(i) {
   if (u.quick) h += `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i class="ps">Auto</i><b>${u.quick.n}</b>: ${u.quick.d}.</div></div>`;
   if (u.swords) h += `<div class="row"><div><b>The four swords</b><div class="swl">${SWORDS.map(S => `<span><em style="background:${S.col}"></em><b style="color:${S.col}">${S.n}</b> ${Math.round(S.p * 100)}%: ${S.d}</span>`).join('')}</div></div></div>`;
   if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * (1 + CFG.lvPct * (lv - 1)))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
+  { const F = formsOf(u); if (F.length) h += `<div class="row frow"><div><b>Forms</b><div class="fsw">${F.map((f, k) => `<button data-fk="${k}" class="${k ? '' : 'on'} ${f.lb ? 'lbf' : ''}">${esc(f.n)}</button>`).join('')}</div><div id="udF">${formCard(F, 0, lv)}</div></div></div>`; }
   if (rec) h += `<div class="row"><div><b style="color:#ffb070">Recipe</b> ${mini(rec.need)}</div></div>`;
   if (uses.length) h += `<div class="row"><div><b style="color:#ffb070">Mythics</b> ${mini(uses.map(r => r.m))}</div></div>`;
   // Limit Break: the form, its kit, how it triggers, and the unlock (red orbs, kept on the server)
@@ -399,6 +428,7 @@ function unitDetail(i) {
   }
   h += '<div class="uda">' + unitBtns(u, i) + '</div>';
   $('udB').innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
+  for (const b of document.querySelectorAll('#udB .fsw button')) b.onclick = () => { for (const o of document.querySelectorAll('#udB .fsw button')) o.classList.toggle('on', o === b); $('udF').innerHTML = formCard(formsOf(u), +b.dataset.fk, lv); };
   if ($('udLB')) {
     const L = UNITS[UIDX(lbId)], F = LB_FORMS[lbId], c2 = $('udLB').getContext('2d'); c2.setTransform(2, 0, 0, 2, 0, 0); c2.translate(110, 105); c2.scale(1.45, 1.45); c2.translate(-110, -105);   // forms are drawn board-sized: show them bigger here
     const x = 110, y = 118, g = c2.createRadialGradient(x, y - 10, 8, x, y - 10, 90); g.addColorStop(0, 'rgba(255,46,46,.45)'); g.addColorStop(1, 'rgba(255,46,46,0)');
@@ -642,7 +672,7 @@ function onEvent(ev) {
   if (ev.startsWith('bond:')) { const p = +ev.split(':')[1]; toast(Shared.G.names[p] + "'s dragon is bonded! Triple Bond " + ((Shared.G.triCells() || []).filter(j => Shared.G.cells[j] && Shared.G.cells[j].bond).length) + '/3'); return; }
   if (ev.startsWith('rf:')) { const [, p, to, id] = ev.split(':'); if (+to === Shared.G.me) toast(Shared.G.names[+p] + ' sent you ' + UNITS[UIDX(id)].name + ' for 20 seconds!'); return; }
   if (ev === 'boss') { toast(Shared.G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time'); bossBanner(); }
-  else if (ev === 'bossdown') toast('Boss down! Gems earned');
+  else if (ev === 'bossdown') { buzz([80, 50, 80]); toast('Boss down! Gems earned'); }
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
   else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
   else if (ev === 'transform') toast('The Sand Wanderer became the Sand King! All allies +5% damage');
@@ -685,6 +715,7 @@ const cellsSnap = () => Shared.G.cells.map(c => c ? { u: c.u, n: c.n } : null);
 
 $('bRec').onclick = () => {
   if (!Shared.G || Shared.G.over) return;
+  if (Shared.G.unitCount() >= Shared.G.unitMax()) return toast('Unit limit reached: merge or sell first');
   if (Shared.G.coins < Shared.G.cost) return toast('Not enough coins');
   const cost = Shared.G.cost, prev = cellsSnap();
   const i = doAct('r');
@@ -694,13 +725,16 @@ $('bRec').onclick = () => {
 };
 $('bBoost').onclick = () => { if (Shared.G && Shared.G.canBoost() && doAct('b')) toast('2× Power! Your damage is doubled'); };
 $('bSpd').onclick = () => { if (Shared.G && Shared.G.team) return toast('Team battles run at normal speed'); Shared.speed = Shared.speed % 3 + 1; const b = $('bSpd'); b.classList.toggle('x2', Shared.speed === 2); b.classList.toggle('x3', Shared.speed === 3); b.firstChild.textContent = Shared.speed + '×'; b.querySelector('small').textContent = 'tap for ' + (Shared.speed % 3 + 1) + '×'; };
-$('bUp0').onclick = () => { if (Shared.G && Shared.G.canUp(0) && doAct('u', 0)) toast('Commons trained'); };
-$('bUp1').onclick = () => { if (Shared.G && Shared.G.canUp(1) && doAct('u', 1)) toast('Rare, Epic, Legendary & Mythic trained'); };
+$('bUp0').onclick = () => { if (Shared.G && Shared.G.canUp(0) && doAct('u', 0)) toast('Common, Rare & Epic trained'); };
+$('bUp1').onclick = () => { if (Shared.G && Shared.G.canUp(1) && doAct('u', 1)) toast('Legendary, Mythic & Limit Break trained'); };
+// haptics: a short vibration on a merge, a Mythic build and a boss defeat (phones only)
+function buzz(p) { if (!navigator.vibrate) return; try { navigator.vibrate(p); } catch (e) { console.warn('vibrate failed', e); } }
 $('bMergeAll').onclick = () => {
   if (!Shared.G || Shared.G.over) return; let n = 0;
   const zc = Shared.G.zone(Shared.G.me);
   if (Shared.G.mirror) { for (const i of zc) if (Shared.G.canMerge(i)) { doAct('m', i); n++; } }
   else for (let k = 0; k < 6; k++) for (const i of zc) if (Shared.G.canMerge(i)) { const u0 = UNITS[Shared.G.cells[i].u], prev = cellsSnap(), j = doAct('m', i); if (j >= 0) animMerge(i, u0, j, prev); n++; }
+  if (n) buzz(40);
   toast(n ? n + ' merge' + (n > 1 ? 's' : '') + ' done' : 'No full stacks yet'); closeSheets();
 };
 // roulette
@@ -754,7 +788,7 @@ function renderForge() {
 }
 const forgeKey = () => fSel + '|' + Shared.G.mythics() + '|' + RECIPES.map(r => r.need.map(id => Shared.G.count(id) > 0 ? 1 : 0).join('')).join(',');
 $('fList').addEventListener('click', e => { const b = e.target.closest('.fc'); if (!b) return; fSel = b.dataset.m; renderForge(); });
-$('fDet').addEventListener('click', e => { if (!e.target.closest('#fBuild')) return; const rec = recOf(fSel), src = forgeFrom(rec); const j = doAct('c', RECIPES.indexOf(rec)); if (j === RES_PENDING) { toast('Forging…'); closeSheets(); return; } if (j >= 0) { animForge(src, j); toast('Mythic: ' + UNITS[Shared.G.cells[j].u].name + '!'); closeSheets(); } });
+$('fDet').addEventListener('click', e => { if (!e.target.closest('#fBuild')) return; const rec = recOf(fSel), src = forgeFrom(rec); const j = doAct('c', RECIPES.indexOf(rec)); if (j === RES_PENDING) { toast('Forging…'); closeSheets(); return; } if (j >= 0) { animForge(src, j); buzz([60, 40, 90]); toast('Mythic: ' + UNITS[Shared.G.cells[j].u].name + '!'); closeSheets(); } });
 $('bMyth').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('forge').classList.contains('on'); closeSheets(); if (on) { renderForge(); $('forge').classList.add('on'); } };
 function mythRows(u) {
   const list = RECIPES.filter(r => r.need.includes(u.id));
@@ -768,7 +802,7 @@ function openSel(i) {
   Shared.sel = i; const c = Shared.G.cells[i], u = UNITS[c.u], T = TIERS[u.tier];
   $('sN').textContent = u.name + ' ×' + c.n + ' · Lv ' + ulvl(u);
   $('sN').style.color = T.color;
-  $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged') + ' · ') + dtTag(u) + ccTag(u);
+  $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged') + ' · ') + dtTag(u) + ccTag(u); + ' ' + vsTag(u);
   const pct = Math.round(Shared.G.spChance(u) * 100);
   const chips = [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]];
   if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
@@ -800,6 +834,7 @@ function openSel(i) {
   const rfl = Shared.G.team ? Shared.G.rfLeft(Shared.G.me) : 0;
   $('sRf').innerHTML = Shared.G.team && mineCell && !busy && !u.summon && !u.grow ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-rf="${p}" ${Shared.G.canSend(i, p) ? '' : 'disabled'}>Send to ${esc(n)} · 20s</button>`).join('') + `<small>Reinforcements: ${rfl} of 2 left in these 20 waves</small>` : '';
   if (!(Shared.G.team && busy)) $('sSell').style.display = T.sell ? '' : 'none';
+  if (T.sell) $('sSell').textContent = 'Sell · +' + (T.sell.coins ? T.sell.coins + ' coins' : T.sell.gems + (T.sell.gems > 1 ? ' gems' : ' gem'));   // the refund, on the button
   $('sel').classList.add('on');
   selLive();
 }
@@ -813,6 +848,8 @@ const famRole = f => { const us = f.ids.map(id => UNITS[UIDX(id)]).filter(Boolea
 const dtTag = u => `<span class="dt dt-${u.dt}">${DT_NAME[u.dt]}</span>`;
 const ccTag = u => (u.sup ? ' <span class="dt cc-sup">Support</span>' : '') + (u.cc === 'stun' ? ' <span class="dt cc-stun">Stun</span>' : u.cc === 'slow' ? ' <span class="dt cc-slow">Slow</span>' : '');
 const ccHint = u => (u.cc === 'stun' ? ' Stunner: stunned raiders stop in place.' : u.cc === 'slow' ? ' Slower: slowed raiders walk much slower.' : '') + (u.sup ? ' Support: buffs the team or weakens the raiders (see its passive).' : '') + (u.melee ? ' Close combat: +20% damage for its short reach.' : '');
+// short 'Strong vs' tag: Physical beats fruits, Special beats vegetables, both is even
+const vsTag = u => `<span class="foe ${u.dt === 'p' ? 'f' : u.dt === 's' ? 'v' : ''}">Strong vs ${u.dt === 'p' ? 'fruits' : u.dt === 's' ? 'vegetables' : 'both'}</span>`;
 const dtHint = dt => dt === 'p' ? 'Strong against fruits, weaker against vegetables' : dt === 's' ? 'Strong against vegetables, weaker against fruits' : 'Even against fruits and vegetables';
 function showChip(k) {
   const c = Shared.G.cells[Shared.sel]; if (!c) return; const u = UNITS[c.u];
@@ -834,7 +871,7 @@ function selLive() {
   const c = Shared.G.cells[Shared.sel]; if (!c) return; const u = UNITS[c.u], f = Shared.G.cellInfo(Shared.sel);
   const bon = [];
   if (ulvl(u) > 1) bon.push('Level +' + Math.round((ulvl(u) - 1) * CFG.lvPct * 100) + '%');
-  const tr = Shared.G.up[u.tier < 2 ? 0 : 1]; if (tr) bon.push('Training +' + tr * 20 + '%');
+  const tr = Shared.G.up[u.tier < 4 ? 0 : 1]; if (tr) bon.push('Training +' + tr * 20 + '%');
   if (f.rally) bon.push('Neighbour aura +' + Math.round(f.rally * 100) + '%'); if (f.fam) bon.push('Family banner +' + Math.round(f.fam * 100) + '%'); if (f.all) bon.push("Sun's Blessing +10%");
   if (f.buff) bon.push("King's Roar +" + Math.round(f.buff * 100) + '%'); if (Shared.G.boostT > 0) bon.push('2× Power'); if (f.spd) bon.push('Speed +' + Math.round(f.spd * 100) + '%'); if (Shared.G.richB()) bon.push('Treasury +' + Math.round(Shared.G.richB() * 100) + '%'); if (Shared.G.standB()) bon.push('Last Stand +' + Math.round(Shared.G.standB() * 100) + '%'); if (prog.pk[u.melee ? 'melee' : 'ranged']) bon.push((u.melee ? 'Melee' : 'Ranged') + ' hall +' + prog.pk[u.melee ? 'melee' : 'ranged'] * 8 + '%');
   $('sSt').innerHTML = `<div><small>Damage / hit</small><b>${fmtN(f.dmg)}</b></div><div><small>Attacks / s</small><b>${f.rate.toFixed(2)}</b></div><div><small>Damage / s</small><b>${fmtN(f.dps)}${f.area ? '+' : ''}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div>` +
@@ -845,7 +882,7 @@ function selLive() {
   if (u.grow) $('sInk').disabled = Shared.G.inkPartner(Shared.sel) < 0;
 }
 $('sSell').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], coins0 = Shared.G.coins; const r = doAct('s', Shared.sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : Shared.G.coins - coins0); if (r === RES_PENDING) return closeSheets(); Shared.G.cells[Shared.sel] ? openSel(Shared.sel) : closeSheets(); };
-$('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
+$('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
 $('sRf').addEventListener('click', e => { const b = e.target.closest('[data-rf]'); if (!b || Shared.sel < 0) return; const to = +b.dataset.rf, r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? 'Reinforcements on the way to ' + Shared.G.names[to] + ' for 20 seconds!' : 'No empty tile in that field'); });
 $('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || Shared.sel < 0) return; const r = doAct('g', Shared.sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + Shared.G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });
 // DRAG TO MOVE. Press one of your own defenders and drag: it follows the finger and, dropped on another tile of your field,
@@ -1085,6 +1122,27 @@ function board() {
   if (!Shared.boardCv || Shared.boardCv.width !== cv.width) buildBoard();
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(Shared.boardCv, 0, 0); ctx.restore();
 }
+// boss timer: the last 10 seconds pulse red with a big countdown, a click each second, and a vibration at 10, 5 and 3
+function bossFx(t) {
+  const G = Shared.G, boss = G.enemies.some(e => e.boss && e.hp > 0);
+  if (!boss || G.breakT > 0 || G.bossT > 10 || G.over) { bossFx.s = -1; return false; }
+  const s = Math.max(0, Math.ceil(G.bossT));
+  if (s !== bossFx.s) {
+    bossFx.s = s; SFX.play('tick');
+    if (s === 10) toast('Boss timer: 10 seconds left!');
+    if ((s === 10 || s === 5 || s === 3) && navigator.vibrate) { try { navigator.vibrate(s === 3 ? [90, 60, 90] : 120); } catch (e) { console.warn('vibrate failed', e); } }
+  }
+  const f = G.bossT - Math.floor(G.bossT), p = 0.5 + 0.5 * Math.sin(t * 10);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,70,40,' + (0.45 + 0.45 * p) + ')'; ctx.lineWidth = 6; rr(3, 3, W - 6, H - 6, 14); ctx.stroke();
+  const k = 1 + 0.35 * f, y = TEAMN > 1 ? H * 0.3 : GY - 34;
+  ctx.translate(W / 2, y); ctx.scale(k, k); ctx.globalAlpha = 0.5 + 0.5 * f;
+  ctx.font = '900 44px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 7; ctx.strokeStyle = '#5a0b0b'; ctx.strokeText(String(s), 0, 0); ctx.fillStyle = s <= 3 ? '#ff3b2f' : '#ffb03a'; ctx.fillText(String(s), 0, 0);
+  ctx.globalAlpha = 1; ctx.font = '800 12px Rubik,sans-serif'; ctx.lineWidth = 3.5; ctx.strokeText('BOSS TIMER', 0, 32); ctx.fillStyle = '#fff'; ctx.fillText('BOSS TIMER', 0, 32);
+  ctx.restore();
+  return true;
+}
 function dangerFx(t) {
   const lim = Shared.G.team ? Shared.G.cap * 0.75 : Math.min(75, Shared.G.L.cap - 10);
   if (Shared.G.enemies.length < lim) return false;
@@ -1170,6 +1228,8 @@ function units(t) {
     drawNewTag(c, x, y, t, u.tier);
     const mg = c.n === 3 && u.tier < 4 && Shared.G.canMerge(i);
     if (mg && !c._mbS) { c._mbS = 1; c._mb = nowS(); } else if (!mg) c._mbS = 0;
+    // merge glow: a soft green pulse round a stack that can merge, stronger once the unit limit is nearly reached
+    if (mg && !RM) { const lim = Shared.G.unitCount() >= Shared.G.unitMax() * 0.8, q = 0.5 + 0.5 * Math.sin(t * 4 + i); ctx.save(); ctx.strokeStyle = 'rgba(124,255,155,' + ((lim ? 0.45 : 0.2) + (lim ? 0.45 : 0.25) * q) + ')'; ctx.lineWidth = lim ? 3 : 2; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 9); ctx.stroke(); ctx.restore(); }
     if (mg) { const k = c._mb ? (nowS() - c._mb) / 0.7 : 1, b = k < 1 && !RM ? Math.abs(Math.sin(k * Math.PI * 3)) * 8 * (1 - k) : 0; pillText(ctx, 'MERGE', x, y + 24 - b, '#7cff9b', 8.5); }
     if (i === Shared.sel) { coverage(u, x, y); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, u.range, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 3; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 8); ctx.stroke(); }
   };
@@ -1238,17 +1298,23 @@ function boostGlow(t) {
 function hud() {
   const L = Shared.G.L, boss = Shared.G.enemies.find(e => e.boss);
   $('hWv').textContent = 'Wave ' + Shared.G.wave + (L.endless ? '' : '/' + L.waves);
+  { const w = Shared.G.wave + 1, nx = Shared.G.over || (!L.endless && w > L.waves) ? '' : isBoss(w) ? 'boss' : isStoneWave(w) ? 'stones' : w >= SPLIT.from ? 'split' : 'raid';   // next-wave icon
+    if ($('hNx').dataset.k !== nx) { $('hNx').dataset.k = nx; $('hNx').className = 'nx ' + nx; $('hNx').textContent = nx ? 'Next: ' + { boss: 'BOSS', stones: 'stones', split: 'splitters', raid: 'raiders' }[nx] : ''; } }
   $('hCoin').textContent = Shared.G.coins; $('hGem').textContent = Shared.G.gems;
   { // wave plaque: a big countdown and what it counts down to
     const clk = v => { v = Math.max(0, Math.ceil(v)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
     const [tv, tl] = Shared.G.breakT > 0 ? [clk(Shared.G.breakT), 'Strategy break'] : boss ? [clk(Shared.G.bossT), 'Boss ' + fmtHp(boss.hp) + ' HP'] : [clk(CFG.waveTime - Shared.G.waveT), isBoss(L, Shared.G.wave + 1) ? 'Boss next' : 'Next wave'];
     const h = '<b>' + tv + '</b><small>' + tl + '</small>'; if (hud.tm !== h) { hud.tm = h; $('hTm').innerHTML = h; }
   }
-  $('hTm').style.color = boss ? '#ffb199' : '';
+  { const urg = !!boss && Shared.G.breakT <= 0 && Shared.G.bossT <= 10;
+    $('hTm').style.color = urg ? '#ff4b3b' : boss ? '#ffb199' : ''; $('hTm').classList.toggle('urgent', urg); }
+  { const f = Shared.G.enemies.length / L.cap; $('hEn').classList.toggle('warn', f >= 0.7 && f < 0.9); $('hEn').classList.toggle('crit', f >= 0.9); }   // danger colours on the enemy counter
   $('barI').style.width = Math.min(100, Shared.G.enemies.length / L.cap * 100) + '%';
   $('hEn').textContent = Shared.G.enemies.length + ' / ' + L.cap;
-  $('rCost').textContent = 'cost ' + Shared.G.cost;
-  $('bRec').disabled = !Shared.G.canRecruit();
+  { const n = Shared.G.unitCount(), mx = Shared.G.unitMax(), full = n >= mx;   // unit limit: every defender counts as 1
+    $('rCost').textContent = full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost; $('rUnits').textContent = 'Units ' + n + ' / ' + mx;
+    $('rUnits').classList.toggle('full', full); $('bRec').classList.toggle('full', full); }
+  $('bRec').disabled = !Shared.G.canRecruit() && !(Shared.G.unitCount() >= Shared.G.unitMax());
   const bo = $('bBoost');
   bo.classList.toggle('live', Shared.G.boostT > 0);
   $('boTxt').textContent = Shared.G.boostT > 0 ? 'active ' + Math.ceil(Shared.G.boostT) + 's' : Shared.G.boostCd > 0 ? 'ready in ' + Math.ceil(Shared.G.boostCd) + 's' : 'double damage ' + Shared.G.boostDur + 's';
@@ -1258,8 +1324,13 @@ function hud() {
   const anyUp = Shared.G.canRL() || Shared.G.canUp(0) || Shared.G.canUp(1);
   $('bUpg').classList.toggle('rdy', anyUp); $('upTxt').textContent = 'luck Lv ' + Shared.G.rl + (anyUp ? ' · ready' : '');
   if ($('upg').classList.contains('on')) {
-    $('u0').textContent = c0.coins + ' coins'; $('bUp0').disabled = !Shared.G.canUp(0); $('u0lv').textContent = Shared.G.up[0];
-    $('u1').textContent = c1.gems + ' gems'; $('bUp1').disabled = !Shared.G.canUp(1); $('u1lv').textContent = Shared.G.up[1];
+    $('u0').textContent = Shared.G.up[0] >= CFG.upMax ? 'Maxed' : c0.coins + ' coins'; $('bUp0').disabled = !Shared.G.canUp(0); $('u0lv').textContent = Shared.G.up[0];
+    for (const k of [0, 1]) {   // effect preview: what the next level does for your strongest unit it trains
+      const G = Shared.G, lv = G.up[k]; let best = 0, who = null;
+      G.cells.forEach((c, j) => { if (!c || modOf(j) !== G.me) return; const u = UNITS[c.u]; if ((u.tier < 4) !== (k === 0)) return; const d = u.dmg * G.cellMult(c, u); if (d > best) { best = d; who = u; } });
+      $('u' + k + 'fx').textContent = who && lv < CFG.upMax ? who.name + ': ' + fmtN(best) + ' → ' + fmtN(best * (1 + CFG.upPct * (lv + 1)) / (1 + CFG.upPct * lv)) + ' damage' : '';
+    }
+    $('u1').textContent = Shared.G.up[1] >= CFG.upMax ? 'Maxed' : c1.gems + ' gems'; $('bUp1').disabled = !Shared.G.canUp(1); $('u1lv').textContent = Shared.G.up[1];
     const o = Shared.G.odds(), names = ['Common', '', 'Rare', 'Epic', 'Legendary'];
     $('oddsBar').innerHTML = o.map((p, k) => `<i style="width:${p * 100}%;background:${TIERS[k].color}"></i>`).join('');
     $('oddsTxt').textContent = o.map((p, k) => names[k] ? names[k] + ' ' + (Math.round(p * 1000) / 10) + '%' : '').filter(Boolean).join(' · ');
@@ -1273,7 +1344,7 @@ function hud() {
   if ($('forge').classList.contains('on') && renderForge.key !== forgeKey()) renderForge();
   if (Shared.sel >= 0 && Shared.G.cells[Shared.sel] && openSel.key !== forgeKey()) openSel(Shared.sel); $('bMyth').classList.toggle('rdy', rdy > 0);
   const key = rdyL.map(r => r.m).join();
-  if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) toast('Mythic ready: ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); hud.mk = key; }
+  if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) { toast('You can build ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); buzz(50); } hud.mk = key; }
   mythReady = new Set(rdyL.flatMap(r => r.need));
   if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%'; $('r' + k + 'c').textContent = Shared.G.rouletteCost(k); $('r' + k).disabled = Shared.G.gems < Shared.G.rouletteCost(k); }
 }
@@ -1312,6 +1383,7 @@ function loop(now) {
     if (Shared.G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, Shared.G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
     boostGlow(t);
     if (Shared.G.team) teamFrame(t);
+    bossFx(t);
     const danger = dangerFx(t);
     $('bar').classList.toggle('danger', danger);
     if (danger && !Shared.G._warned) { Shared.G._warned = true; toast('Warning! The road is almost full'); } else if (!danger && Shared.G.enemies.length < (Shared.G.team ? Shared.G.cap * 0.75 : Math.min(75, Shared.G.L.cap - 10)) - 8) Shared.G._warned = false;

@@ -10,7 +10,7 @@ export function createCombat(X: GameCtx) {
   function stackKill(c: Cell, u: Unit) {
     if (c.tf) { c.tfk = (c.tfk || 0) + 1; return; }   // Sand King: finishing blows after the change (Limit Break needs 200)
     c.st = (c.st || 0) + 1;
-    if (c.st >= u.stack!.n) { c.tf = 1; const i = g.cells.indexOf(c), [x, y] = i >= 0 ? cellCenter(i) : [0, 0]; g.fx.push({ k: 'ulttxt', n: 'SAND KING!', u: u.id, x, y: y - 34, t: 2.2, d: 2.2, c: '#f2b705' }); g.shake = 0.6; g.flash = 0.45; g.events.push('transform'); X.refreshAuras(); }
+    if (c.st >= u.stack!.n && !u.lbOf) { c.tf = 1; const i = g.cells.indexOf(c), [x, y] = i >= 0 ? cellCenter(i) : [0, 0]; g.fx.push({ k: 'ulttxt', n: 'SAND KING!', u: u.id, x, y: y - 34, t: 2.2, d: 2.2, c: '#f2b705' }); g.shake = 0.6; g.flash = 0.45; g.events.push('transform'); X.refreshAuras(); }
   }
   // Grand Chef's Tip: every N raiders he defeats, a chance of a gem
   function chefTip(c: Cell, e: Enemy) {

@@ -32,6 +32,8 @@ export interface Recipe { m: string; need: string[]; easy?: number; grow?: numbe
 
 export interface Level {
   name: string; waves: number; hp: number; spd: number; cap: number;
+  /** unit limit per player: defenders on the field, every unit counts as 1 */
+  units?: number;
   bossX?: number; doom?: number; ft?: unknown;
   [extra: string]: any;
 }
@@ -87,6 +89,8 @@ export interface Game extends PlayerState {
   ulv(u: Unit, p?: number): number;
   // board actions
   canRecruit(p?: number): boolean; recruit(p?: number): unknown;
+  /** defenders this player has on the field (a stack of 3 counts 3) and the map's unit limit */
+  unitCount(p?: number): number; unitMax(): number;
   canMerge(i: number): boolean; merge(i: number): unknown;
   sell(i: number): unknown; swap(i: number, j: number): unknown;
   canGift(i: number, to: number): boolean; gift(i: number, to: number): unknown; giftLeft(p?: number): boolean;
