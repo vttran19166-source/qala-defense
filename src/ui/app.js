@@ -1,4 +1,4 @@
-import { loadAiArt, PICS as AIPICS, cutOut } from '../render/classic/aiart.js';
+import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classic/aiart.js';
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
@@ -1268,7 +1268,7 @@ function loop(now) {
 }
 fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
+window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
 requestAnimationFrame(loop);
 
 export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, qalaGate, roulPrev, roulResult, setTheme, show, teamOverlay };

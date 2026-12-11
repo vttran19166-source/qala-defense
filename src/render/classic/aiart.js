@@ -6,8 +6,10 @@ import { Shared } from '../../state/shared';
 
 // which characters use AI pictures, and how they attack
 const AI = {
-  breaker: { src: 'breaker', kind: 'slam', h: 56 },
-  chef: { src: 'chef', kind: 'swing', h: 52 },
+  // weapon: the weapon is cut out of the main picture and swings around the hands. win/hit: angle of the weapon's head
+  // (from the hands) at the top of the wind-up and at the end of the hit, in radians (0 = forward, -pi/2 = straight up)
+  breaker: { src: 'breaker', kind: 'slam', h: 56, weapon: { win: -2.3, hit: 0.75 } },
+  chef: { src: 'chef', kind: 'swing', h: 52, weapon: { win: -2.5, hit: 0.15 } },
   astro: { src: 'astro', kind: 'cast', h: 52 },
   colossus: { src: 'colossus', kind: 'slam', h: 58, heavy: 1 },
 };
@@ -40,6 +42,52 @@ function cutOut(img, max = 360) {
   out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
   return out;
 }
+/** the main picture and the same picture without the weapon -> body, weapon (cut from the main picture), grip, head */
+function splitWeapon(orig, nowp, max = 360) {
+  const k = Math.min(1, max / Math.max(orig.width, orig.height)), w = Math.round(orig.width * k), h = Math.round(orig.height * k);
+  const px = img => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(img, 0, 0, w, h); return c.getImageData(0, 0, w, h); };
+  const O = px(orig), N = px(nowp), o = O.data, n = N.data, W = w * h;
+  const fg = d => { const bg = new Uint8Array(W), st = [], p = d.data;
+    const bgish = i => p[i * 4] > 222 && p[i * 4 + 1] > 222 && p[i * 4 + 2] > 222 && Math.max(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) - Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) < 26;
+    for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
+    while (st.length) { const i = st.pop(); if (bg[i] || !bgish(i)) continue; bg[i] = 1; const x = i % w; if (x > 0) st.push(i - 1); if (x < w - 1) st.push(i + 1); if (i >= w) st.push(i - w); if (i < W - w) st.push(i + w); }
+    return bg.map(v => 1 - v); };
+  const fO = fg(O), fN = fg(N);
+  let wp = new Uint8Array(W);
+  for (let i = 0; i < W; i++) if (fO[i] && (!fN[i] || Math.abs(o[i * 4] - n[i * 4]) + Math.abs(o[i * 4 + 1] - n[i * 4 + 1]) + Math.abs(o[i * 4 + 2] - n[i * 4 + 2]) > 110)) wp[i] = 1;
+  const nb = (m, i, f) => { const x = i % w; return f(x > 0 ? m[i - 1] : 0, x < w - 1 ? m[i + 1] : 0, i >= w ? m[i - w] : 0, i < W - w ? m[i + w] : 0); };
+  wp = wp.map((v, i) => v && nb(wp, i, (a, b, c2, d) => a && b && c2 && d) ? 1 : 0);   // erode: drop thin noise
+  for (let r = 0; r < 2; r++) wp = wp.map((v, i) => v || (fO[i] && nb(wp, i, (a, b, c2, d) => a || b || c2 || d)) ? 1 : 0);   // grow back
+  // keep the biggest piece
+  const lab = new Int32Array(W); let best = 0, bestN = 0, cur = 0;
+  for (let i = 0; i < W; i++) { if (!wp[i] || lab[i]) continue; cur++; let cnt = 0; const st = [i]; lab[i] = cur;
+    while (st.length) { const j = st.pop(); cnt++; const x = j % w; for (const q of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w]) if (q >= 0 && q < W && wp[q] && !lab[q]) { lab[q] = cur; st.push(q); } }
+    if (cnt > bestN) { bestN = cnt; best = cur; } }
+  let fgN2 = 0; for (let i = 0; i < W; i++) fgN2 += fO[i];
+  if (!best || bestN < fgN2 * 0.015 || bestN > fgN2 * 0.5) return null;
+  for (let i = 0; i < W; i++) wp[i] = lab[i] === best ? 1 : 0;
+  // head: the weapon's point farthest from the body's middle; tail: the weapon's point farthest from the head (the
+  // handle end); the hands hold it a little in from the tail, so it turns around that point
+  let cx = 0, cy = 0, cn = 0; for (let i = 0; i < W; i++) if (fN[i] && !wp[i]) { const x = i % w; cx += x; cy += (i - x) / w; cn++; }
+  if (!cn) return null; cx /= cn; cy /= cn;
+  const far = (ax, ay) => { let bx = ax, by = ay, bd = -1; for (let i = 0; i < W; i++) if (wp[i]) { const x = i % w, y = (i - x) / w, d = (x - ax) ** 2 + (y - ay) ** 2; if (d > bd) { bd = d; bx = x; by = y; } } return [bx, by, bd]; };
+  const [hx, hy] = far(cx, cy), [tx, ty, td] = far(hx, hy);
+  if (td < 400) return null;
+  const gx = tx + (hx - tx) * 0.12, gy = ty + (hy - ty) * 0.12;
+  // crop box: body (picture without the weapon) plus the weapon
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let i = 0; i < W; i++) if (fN[i] || wp[i]) { const x = i % w, y = (i - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  const layer = (src, mask) => { const cv = document.createElement('canvas'); cv.width = bw; cv.height = bh; const c = cv.getContext('2d'); const id = c.createImageData(bw, bh), q = id.data;
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const i = (y + y0) * w + x + x0, j = (y * bw + x) * 4; if (!mask(i)) continue; q[j] = src[i * 4]; q[j + 1] = src[i * 4 + 1]; q[j + 2] = src[i * 4 + 2]; q[j + 3] = 255; }
+    c.putImageData(id, 0, 0); return cv; };
+  const body = layer(n, i => fN[i]), weapon = layer(o, i => wp[i]);
+  return { body, weapon, grip: [gx - x0, gy - y0], head: [hx - x0, hy - y0] };
+}
+async function loadBitmap(url) {
+  const r = await fetch(url); if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) return null;
+  return createImageBitmap(await r.blob());
+}
 async function loadPic(url) {
   const r = await fetch(url); if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) return null;
   const bmp = await createImageBitmap(await r.blob()); return cutOut(bmp);
@@ -51,6 +99,12 @@ async function loadAiArt() {
     const st = await (await fetch('/api/art/status')).json(), made = new Set(((st.samples || {}).made || []).map(k => k.replace('sample:', '')));
     await Promise.all(Object.entries(AI).map(async ([id, A]) => {
       if (!made.has(A.src + '/1')) return;
+      if (A.weapon && made.has(A.src + '/noweap')) {   // the weapon swings: cut it out of the main picture
+        const [o, nw] = await Promise.all([loadBitmap('/api/art/sample/' + A.src + '/1'), loadBitmap('/api/art/sample/' + A.src + '/noweap')]);
+        const sp = o && nw ? splitWeapon(o, nw) : null;
+        if (sp) { PICS.set(id, { idle: sp.body, atk: sp.body, ...sp }); return; }
+        console.warn('[art] could not cut the weapon out for ' + id + '; using the attack pose instead');
+      }
       const idle = await loadPic('/api/art/sample/' + A.src + '/1'); if (!idle) return;
       const atk = made.has(A.src + '/atk') ? await loadPic('/api/art/sample/' + A.src + '/atk') : null;
       PICS.set(id, { idle, atk: atk || idle });
@@ -79,20 +133,36 @@ function drawAi(c, u, x, y, s, st) {
     const q = ease((p - 0.8) / 0.2); img = q < 0.5 ? P.atk : P.idle; rot = 0.04 * (1 - q); dx = 2 * (1 - q);
   }
   const H = A.h * s, k = H / img.height, W = img.width * k;
+  // weapon swing: angle of the weapon from its picture angle, through the wind-up and the hit
+  let wr = 0, headW = null;
+  if (P.weapon) {
+    const a0 = Math.atan2(P.head[1] - P.grip[1], P.head[0] - P.grip[0]), nrm = v => Math.atan2(Math.sin(v), Math.cos(v));
+    let dW = nrm(A.weapon.win - a0); if (dW > 0.2) dW -= Math.PI * 2;          // wind-up: backwards (up and behind)
+    let dH = nrm(A.weapon.hit - a0); while (dH < dW + 0.6) dH += Math.PI * 2;   // the hit: forwards, past the start
+    if (p < 0) wr = 0.06 * Math.sin(t * 2.4 + 1);
+    else if (p < 0.25) wr = dW * ease(Math.min(1, p / 0.12));
+    else if (p < 0.8) wr = dW + (dH - dW) * ease(Math.min(1, (p - 0.25) / 0.12));
+    else wr = dH * (1 - ease((p - 0.8) / 0.2));
+    if (fx != null) { const r = Math.hypot(P.head[0] - P.grip[0], P.head[1] - P.grip[1]) * k, an = a0 + wr; headW = [(-W / 2 + P.grip[0] * k + Math.cos(an) * r) * flip + dx * s * flip, -H + P.grip[1] * k + Math.sin(an) * r];
+      if (A.kind === 'swing') fx = { q: fx, gx: (-W / 2 + P.grip[0] * k) * flip, gy: -H + P.grip[1] * k, r, a1: a0 + dW, a2: a0 + wr, flip }; }
+  }
   c.save(); c.translate(x, y);
   // shadow
   c.fillStyle = 'rgba(30,18,8,.28)'; c.beginPath(); c.ellipse(0, 1, Math.min(W * 0.42, 26 * s), 5 * s, 0, 0, 7); c.fill();
-  if (fx != null) attackFx(c, A, fx, s, flip);
+  if (fx != null) attackFx(c, A, fx, s, flip, headW);
   c.save(); c.scale(flip, 1); c.translate(dx * s, dy * s); c.rotate(rot); c.scale(sx, sy);
   c.drawImage(img, -W / 2, -H, W, H);
+  if (P.weapon) {   // the weapon in front, turning around the hands (at rest it sits exactly as in the main picture)
+    c.save(); c.translate(-W / 2 + P.grip[0] * k, -H + P.grip[1] * k); c.rotate(wr); c.drawImage(P.weapon, -P.grip[0] * k, -P.grip[1] * k, W, H); c.restore();
+  }
   c.restore();
   if (p < 0) idleExtras(c, u.id, t, s, H, flip);
   c.restore();
 }
-function attackFx(c, A, q, s, flip) {
-  const e = 1 - q * q;
+function attackFx(c, A, q0, s, flip, head) {
+  const sw = typeof q0 === 'object' ? q0 : null, q = sw ? sw.q : q0, e = 1 - q * q;
   if (A.kind === 'slam') {   // shockwave ring, dust and cracks where the blow lands
-    const cx = 14 * s * flip, r = (14 + 30 * q) * s * (A.heavy ? 1.3 : 1);
+    const cx = head ? head[0] : 14 * s * flip, r = (14 + 30 * q) * s * (A.heavy ? 1.3 : 1);   // where the weapon head lands
     c.strokeStyle = 'rgba(255,240,200,' + 0.85 * e + ')'; c.lineWidth = 4 * s * e + 0.5; c.beginPath(); c.ellipse(cx, 0, r, r * 0.32, 0, 0, 7); c.stroke();
     c.fillStyle = 'rgba(255,230,160,' + 0.5 * e + ')'; c.beginPath(); c.ellipse(cx, -2 * s, r * 0.55, r * 0.2, 0, 0, 7); c.fill();
     c.fillStyle = 'rgba(170,140,100,' + 0.85 * e + ')';
@@ -102,7 +172,8 @@ function attackFx(c, A, q, s, flip) {
     for (const an of [-0.4, 0.3, 1.1, 2.6]) { c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx + Math.cos(an) * 14 * s, Math.sin(an) * 4 * s); c.lineTo(cx + Math.cos(an) * 22 * s, Math.sin(an) * 7 * s); c.stroke(); }
   } else if (A.kind === 'swing') {   // a wide arc trail with soup drops
     c.strokeStyle = 'rgba(255,255,255,' + 0.9 * e + ')'; c.lineWidth = 8 * s * e + 1; c.lineCap = 'round';
-    c.beginPath(); c.arc(0, -26 * s, 28 * s, -1.6 * flip, (-1.6 + 2.2 * Math.min(1, q * 2)) * flip, flip < 0); c.stroke();
+    if (sw) { c.save(); c.translate(sw.gx, sw.gy); c.scale(sw.flip, 1); c.beginPath(); c.arc(0, 0, sw.r, sw.a1, sw.a2, false); c.stroke(); c.restore(); }   // along the ladle's real path
+    else { c.beginPath(); c.arc(0, -26 * s, 28 * s, -1.6 * flip, (-1.6 + 2.2 * Math.min(1, q * 2)) * flip, flip < 0); c.stroke(); }
     c.fillStyle = 'rgba(240,160,60,' + e + ')'; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc((20 + i * 6 + q * 14) * s * flip, (-22 + i * 5 + q * q * 18) * s, 2.2 * s, 0, 7); c.fill(); }
   } else {   // cast: a burst of little stars
     c.fillStyle = 'rgba(255,230,140,' + 0.45 * e + ')'; c.beginPath(); c.arc(16 * s * flip, -30 * s, (10 + 16 * q) * s, 0, 7); c.fill();
@@ -121,4 +192,4 @@ function idleExtras(c, id, t, s, H, flip) {
     for (let i = 0; i < 3; i++) { const q = (t * 0.7 + i / 3) % 1; c.fillStyle = 'rgba(240,240,240,' + 0.6 * (1 - q) + ')'; c.beginPath(); c.arc((-6 + i * 3) * s * flip, -H + 2 * s - q * 16 * s, (2.5 + q * 4) * s, 0, 7); c.fill(); }
   }
 }
-export { AI, PICS, drawAi, hasAi, loadAiArt, cutOut };
+export { AI, PICS, drawAi, hasAi, loadAiArt, cutOut, splitWeapon };
