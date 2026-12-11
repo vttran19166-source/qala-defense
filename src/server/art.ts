@@ -72,7 +72,7 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
   sword: 'Now hitting: stabbing the dagger forward at full stretch, a small white slash spark at the dagger tip.',
   twin: 'Now hitting: both blades slashing forward in a big X, two white slash streaks in front of him.',
   master: 'Now hitting: the katana slashed down in front of him in a fast diagonal cut, a white slash arc.',
-  lance: 'Now hitting: the lance fully thrust forward to the right, a burst of golden light at its tip, shield held up.',
+  lance: 'Now hitting: the same long lance (golden spear tip, dark wooden shaft) fully thrust forward to the right, a burst of golden light at its tip; he still holds the round green shield with the golden crescent on his other arm, and the small golden crescent still sits on top of his silver helmet.',
   breaker: 'Now in the middle of his attack: both hands gripping the giant stone war hammer, smashing it down onto the ground in front of him to the right, body leaning forward, rocks and dust bursting up where the hammer hits.',
   mtnbreaker: 'Now in the middle of his attack: both stone-gauntleted hands gripping the huge rock war hammer, smashing it down onto the ground in front of him to the right, body leaning forward, rocks, dust and orange sparks bursting up where the hammer hits.',
   chef: 'Now in the middle of his attack: leaning forward from his crate and swinging his big ladle in a wide arc to the right, a splash of hot soup flying off the ladle, tears still on his cheeks.',
