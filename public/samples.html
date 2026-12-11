@@ -14,15 +14,15 @@ h1{font-size:20px;margin:4px 0 4px}p{margin:0 0 12px;opacity:.85}
 <p>Four characters made by the picture model (Cloudflare Workers AI), two versions each. The first visit makes them, so each picture can take up to a minute; after that they load at once.</p>
 <div class="g" id="g"></div>
 <script>
-const S = [['breaker', 'Mountain Breaker', 'the show-off'], ['chef', 'Grand Chef', 'the crying one'], ['astro', 'Star Astronomer', 'the sleepy owl'], ['colossus', 'Iron Colossus', 'the bulky grumpy golem']];
+const S = [['mtnbreaker', 'Mountain Breaker (new design)', 'the show-off of the mountains: stone gauntlets, boulder armour, topknot'], ['breaker', 'Mountain Breaker (first design)', 'the show-off'], ['chef', 'Grand Chef', 'the crying one'], ['astro', 'Star Astronomer', 'the sleepy owl'], ['colossus', 'Iron Colossus', 'the bulky grumpy golem']];
 const g = document.getElementById('g'), jobs = [];
 for (const [id, n, d] of S) {
   const c = document.createElement('div'); c.className = 'c';
   c.innerHTML = `<h2>${n}</h2><small>${d}</small><div class="row"><div class="im" id="${id}1">waiting…</div><div class="im" id="${id}2">waiting…</div><div class="im" id="${id}atk">waiting…</div></div>
     <div class="row lb"><span>Version 1</span><span>Version 2</span><span>Attack pose</span></div>
-    <div class="row"><div class="im" id="${id}s1">waiting…</div><div class="im" id="${id}satk">waiting…</div><div class="im" id="${id}snoweap">${id === 'breaker' || id === 'chef' ? 'waiting…' : '—'}</div></div>
-    <div class="row lb"><span>Simple style (in the game)</span><span>Simple attack pose</span><span>${id === 'breaker' || id === 'chef' ? 'Without the weapon' : ''}</span></div>`;
-  g.appendChild(c); jobs.push([id, 1], [id, 2], [id, 'atk'], [id, 's1'], [id, 'satk']); if (id === 'breaker' || id === 'chef') jobs.push([id, 'snoweap']);
+    <div class="row"><div class="im" id="${id}s1">waiting…</div><div class="im" id="${id}satk">waiting…</div><div class="im" id="${id}snoweap">${['breaker', 'mtnbreaker', 'chef'].includes(id) ? 'waiting…' : '—'}</div></div>
+    <div class="row lb"><span>Simple style (in the game)</span><span>Simple attack pose</span><span>${['breaker', 'mtnbreaker', 'chef'].includes(id) ? 'Without the weapon' : ''}</span></div>`;
+  g.appendChild(c); jobs.push([id, 1], [id, 2], [id, 'atk'], [id, 's1'], [id, 'satk']); if (['breaker', 'mtnbreaker', 'chef'].includes(id)) jobs.push([id, 'snoweap']);
 }
 (async () => { for (const [id, k] of jobs) {   // one at a time
   const el = document.getElementById(id + k); el.textContent = 'making the picture…';

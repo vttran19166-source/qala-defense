@@ -43,6 +43,13 @@ export const SAMPLES: Record<string, string> = {
   breaker: 'Mountain Breaker, the show-off: a short stocky desert strongman with huge bare muscular arms with visible veins, a tiny head and short legs, '
     + 'a big confident grin showing teeth, short messy black hair whose thick fringe falls over and completely hides the upper half of his face, thick black beard, '
     + 'sleeveless dark-brown leather vest and stone-grey trousers, a giant stone war hammer resting on one shoulder like a toy while he flexes his other bicep.',
+  // second design (the first looked too much like an ordinary villager)
+  mtnbreaker: 'Mountain Breaker, the show-off strongman of the mountains: short and very broad, a tiny head on huge shoulders. Both forearms are covered by '
+    + 'giant stone gauntlets made of rough grey mountain rock, with glowing orange cracks like cooling lava running through them. A big boulder sits on one '
+    + 'shoulder as armour, strapped on with thick rope. He wears a sleeveless vest of overlapping slate stone plates and a wide red sash belt with a gold buckle. '
+    + 'Wild black hair tied up in a tall topknot with a gold ring, a thick fringe that completely hides the upper half of his face, a thick black beard and a '
+    + 'big confident grin. He rests a huge two-handed war hammer on his other shoulder: its head is a chunk of dark mountain rock with the same glowing orange '
+    + 'cracks, bound to a thick wooden handle with rope and gold bands.',
   chef: 'Grand Chef, the crying one: a round-bellied chef sitting on a wooden crate, a tall white chef hat pulled down so its brim covers the upper half of his face, '
     + 'curly brown hair sticking out at the sides, a thick moustache, mouth wobbling as if crying, big comic tears running down his round cheeks from under the hat, '
     + 'white apron and red neck scarf, stirring a big steaming copper pot with a ladle, half-chopped onions next to the pot.',
@@ -57,6 +64,7 @@ export const SAMPLES: Record<string, string> = {
 // attack poses: made from the chosen sample (version 1) as the reference picture, so it stays the same character
 export const SAMPLE_ATTACKS: Record<string, string> = {
   breaker: 'Now in the middle of his attack: both hands gripping the giant stone war hammer, smashing it down onto the ground in front of him to the right, body leaning forward, rocks and dust bursting up where the hammer hits.',
+  mtnbreaker: 'Now in the middle of his attack: both stone-gauntleted hands gripping the huge rock war hammer, smashing it down onto the ground in front of him to the right, body leaning forward, rocks, dust and orange sparks bursting up where the hammer hits.',
   chef: 'Now in the middle of his attack: leaning forward from his crate and swinging his big ladle in a wide arc to the right, a splash of hot soup flying off the ladle, tears still on his cheeks.',
   astro: 'Now in the middle of its attack: the owl spreads its wings wide and flings a glowing golden star to the right, a burst of little stars shooting out, its cap still covering the top of its face.',
   colossus: 'Now in the middle of its attack: both giant iron fists raised and slammed down onto the ground in front of it, cracked ground and a ring of dust, steam blasting from its chimneys.',
@@ -65,6 +73,7 @@ export const SAMPLE_ATTACKS: Record<string, string> = {
 // so the weapon that swings is exactly the one in the main picture
 export const SAMPLE_NOWEAP: Record<string, string> = {
   breaker: 'the giant stone war hammer',
+  mtnbreaker: 'the huge rock war hammer with its wooden handle (keep the stone gauntlets on his arms)',
   chef: 'the ladle',
 };
 const noWeapPrompt = (w: string) => 'Edit this picture: remove ' + w + ' completely and fill the space it covered with the plain white background. '
@@ -88,7 +97,7 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
   const m = /^img\/([a-z0-9_]{2,24})\/(\d{1,16})$/.exec(path);
   if (m && req.method === 'GET') return store.fetch(new Request('https://art/img/' + m[1] + '/' + m[2]));
   if (path === 'status' && req.method === 'GET') return json({ ok: true, ai: !!env.AI, model: MODEL, samples: await (await store.fetch(new Request('https://art/sample-info'))).json() });
-  const sm = /^sample\/([a-z]{2,16})\/([12]|atk|noweap|s1|satk|snoweap)$/.exec(path);
+  const sm = /^sample\/([a-z0-9]{2,16})\/([12]|atk|noweap|s1|satk|snoweap)$/.exec(path);
   if (sm && req.method === 'GET') {
     const id = sm[1], k = sm[2]; if (!SAMPLES[id]) return err('Unknown sample', 404);
     const have = await store.fetch(new Request('https://art/sample-get/' + id + '/' + k));

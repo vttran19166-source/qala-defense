@@ -8,7 +8,7 @@ import { Shared } from '../../state/shared';
 const AI = {
   // weapon: the weapon is cut out of the main picture and swings around the hands. win/hit: angle of the weapon's head
   // (from the hands) at the top of the wind-up and at the end of the hit, in radians (0 = forward, -pi/2 = straight up)
-  breaker: { src: 'breaker', kind: 'slam', h: 56, weapon: { win: -2.3, hit: 0.75 } },
+  breaker: { src: 'mtnbreaker', kind: 'slam', h: 56, weapon: { win: -2.3, hit: 0.75 } },
   chef: { src: 'chef', kind: 'swing', h: 52, weapon: { win: -2.5, hit: 0.15 } },
   astro: { src: 'astro', kind: 'cast', h: 52 },
   colossus: { src: 'colossus', kind: 'slam', h: 58, heavy: 1 },
