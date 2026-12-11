@@ -54,6 +54,15 @@ export const SAMPLES: Record<string, string> = {
     + 'steel grey with rust-orange patches and rivets, two chimneys on its back puffing white steam, arms crossed grumpily.',
 };
 
+// attack poses: made from the chosen sample (version 1) as the reference picture, so it stays the same character
+export const SAMPLE_ATTACKS: Record<string, string> = {
+  breaker: 'Now in the middle of his attack: both hands gripping the giant stone war hammer, smashing it down onto the ground in front of him to the right, body leaning forward, rocks and dust bursting up where the hammer hits.',
+  chef: 'Now in the middle of his attack: leaning forward from his crate and swinging his big ladle in a wide arc to the right, a splash of hot soup flying off the ladle, tears still on his cheeks.',
+  astro: 'Now in the middle of its attack: the owl spreads its wings wide and flings a glowing golden star to the right, a burst of little stars shooting out, its cap still covering the top of its face.',
+  colossus: 'Now in the middle of its attack: both giant iron fists raised and slammed down onto the ground in front of it, cracked ground and a ring of dust, steam blasting from its chimneys.',
+};
+const SAMPLE_SAME = 'The same character as in the reference picture: same body, same face (the upper face still hidden exactly as in the reference, no eyes), same clothes, colours and art style. ';
+
 export async function handleArt(req: Request, env: ArtEnv, path: string): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204 });
   const store = env.ARTS.get(env.ARTS.idFromName('art'));
@@ -62,7 +71,7 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
   const m = /^img\/([a-z0-9_]{2,24})\/(\d{1,16})$/.exec(path);
   if (m && req.method === 'GET') return store.fetch(new Request('https://art/img/' + m[1] + '/' + m[2]));
   if (path === 'status' && req.method === 'GET') return json({ ok: true, ai: !!env.AI, model: MODEL, samples: await (await store.fetch(new Request('https://art/sample-info'))).json() });
-  const sm = /^sample\/([a-z]{2,16})\/([12])$/.exec(path);
+  const sm = /^sample\/([a-z]{2,16})\/([12]|atk)$/.exec(path);
   if (sm && req.method === 'GET') {
     const id = sm[1], k = sm[2]; if (!SAMPLES[id]) return err('Unknown sample', 404);
     const have = await store.fetch(new Request('https://art/sample-get/' + id + '/' + k));
@@ -70,7 +79,13 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
     const okR = await store.fetch(new Request('https://art/sample-ok', { method: 'POST', body: '{}' })); if (okR.status !== 200) return okR;
     if (!env.AI) return err('Workers AI is not connected on this server', 503);
     const form = new FormData();
-    form.append('prompt', SAMPLE_STYLE + SAMPLES[id]); form.append('width', '768'); form.append('height', '768'); form.append('seed', String(Number(new URL(req.url).searchParams.get('s')) || (k === '1' ? 1234 : 98765)));   // ?s= tries another seed (the model sometimes refuses one)
+    if (k === 'atk') {   // attack pose: the version 1 picture goes in as the reference
+      const base = await store.fetch(new Request('https://art/sample-get/' + id + '/1'));
+      if (base.status !== 200) return json({ ok: false, error: 'Make version 1 first' });
+      form.append('input_image_0', new Blob([await base.arrayBuffer()], { type: base.headers.get('content-type') || 'image/png' }), 'ref.png');
+      form.append('prompt', SAMPLE_SAME + SAMPLE_ATTACKS[id] + ' ' + SAMPLE_STYLE);
+    } else form.append('prompt', SAMPLE_STYLE + SAMPLES[id]);
+    form.append('width', '768'); form.append('height', '768'); form.append('seed', String(Number(new URL(req.url).searchParams.get('s')) || (k === '1' ? 1234 : 98765)));   // ?s= tries another seed (the model sometimes refuses one)
     const ser = new Response(form);
     try {
       const out = await env.AI.run(MODEL, { multipart: { body: ser.body, contentType: ser.headers.get('content-type') } });
