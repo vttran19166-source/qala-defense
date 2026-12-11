@@ -90,8 +90,8 @@ the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 
 | Unit | Role | Level 1 | Peak at level 10 |
 | --- | --- | --- | --- |
 | Prism Crystal Dragon (LB) | Grower, hardest to get | 6,500 | 21,100 |
-| Feast Master (LB) | Rapid Striker, hard (+20%) | 4,500 | 14,600 |
-| Dune Emperor (LB) | Grower | 1,650 | 13,400 |
+| Feast Master (LB) | Rapid Striker, hard (+20%) | 3,400 | 11,050 |
+| Dune Emperor (LB) | Grower (starts just above the Sand King) | 2,550 | 20,700 |
 | Crystal Dragon | Grower | 375 | 11,000 |
 | Ronin of a Thousand Swords (LB) | Rapid Striker | 3,000 | 9,750 |
 | Ink Kraken (LB) | Grower / area | 2,990 | 9,700 |
@@ -99,3 +99,12 @@ the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 
 
 Unit limits per player: Oasis Gate 25, Dune Road 24, Rock Canyon 23, Storm Plains 22, Iron Citadel 20, Ember Wadi 21,
 Black Dunes 20, The Last Qal'a 20, Red Sands 22.
+
+Measured with `tools/lb-bench.test.ts` (each Limit Break against its normal form in its trigger state, one target):
+Ronin ×4.2, Ink Kraken ×4.1, Feast Master ×6.1, Prism ×1.8 over Crystal Dragon Lv 10, Dune Emperor ×1.1 at the start
+growing to about ×2.7 at +150%.
+
+`tools/map-sim.test.ts` plays every map with a bot (5 battles per setting). Results on 2026-12-11, waves reached:
+level 1 beats Oasis Gate 1/5, level 3 4/5, level 5 5/5. At level 10 the bot clears Oasis Gate and Dune Road, but not
+Rock Canyon reliably (2/5) or any harder map; one Limit Break adds 10–25 waves on the hard maps. Most late losses come
+from the boss timer, not a full road. The new unit limits cost about 2–12 waves against the old ones on the hard maps.
