@@ -56,10 +56,8 @@ const FAMILIES = [
 // tier index: 0 Common, 2 Rare, 3 Epic, 4 Legendary, 5 Mythic (1 is unused)
 // sp = special skill rolled on every attack: k = kind
 const UNITS: Unit[] = [
-  { id: 'sword', fam: 'blade', name: 'Bandit', tier: 0, dmg: 24, rate: 0.85, range: 92, melee: 1, info: 'Quick dagger stabs', sp: { n: 'Cleave', c: 0.15, k: 'area', r: 45, m: 2.5, d: '2.5× damage around the target' },
-    pas: { n: 'Pickpocket', d: 'Every few hits, pickpockets the raider for coins — faster and bigger at higher levels (every 6 hits: +10, Lv6: every 5: +12, Lv9: every 4: +14, Lv10: every 4: +16)', k: 'coinhit', every: [6, 5, 4, 4], v: [10, 12, 14, 16] } },
-  { id: 'stone', fam: 'shot', name: 'Stone Thrower', tier: 0, dmg: 10, rate: 1.3, range: 150, proj: 'pebble', info: 'Quick pebble throws', sp: { n: 'Pebble Storm', c: 0.12, k: 'multi', cnt: 4, m: 1, d: 'Throws at 4 raiders at once' },
-    pas: { n: 'Chip Shot', d: "Every few hits, cracks a raider's armor: every defender's hits on it deal more damage for 3s — faster and stronger at higher levels (every 8 hits: +10%, Lv6: every 6: +10%, Lv9: every 5: +14%, Lv10: every 4: +16%)", k: 'crackhit', every: [8, 6, 5, 4], v: [0.1, 0.1, 0.14, 0.16], t: 3 } },
+  { id: 'sword', fam: 'blade', name: 'Bandit', tier: 0, dmg: 24, rate: 0.85, range: 92, melee: 1, info: 'Quick dagger stabs', sp: { n: 'Cleave', c: 0.15, k: 'area', r: 45, m: 2.5, d: '2.5× damage around the target' } },
+  { id: 'stone', fam: 'shot', name: 'Stone Thrower', tier: 0, dmg: 10, rate: 1.3, range: 150, proj: 'pebble', info: 'Quick pebble throws', sp: { n: 'Pebble Storm', c: 0.12, k: 'multi', cnt: 4, m: 1, d: 'Throws at 4 raiders at once' } },
   { id: 'fox', fam: 'beast', name: 'Fennec Fox', tier: 0, dmg: 11, rate: 1.4, range: 92, melee: 1, coin: [0.12, 1], info: 'Quick bites, finds coins', sp: { n: 'Snatch', c: 0.06, k: 'coins', v: 6, d: '+6 coins' } },
   { id: 'radio', fam: 'tech', name: 'Old Radio', tier: 0, dmg: 8, rate: 1.0, range: 145, proj: 'wave', stun: [0.2, 0.7], info: 'Stunner: static waves that stun raiders', sp: { n: 'Static Jolt', c: 0.1, k: 'big', m: 3, s: 1.2, d: '3× jolt and a 1.2s stun' } },
   { id: 'golem', fam: 'elem', name: 'Pebble Golem', tier: 0, dmg: 23, rate: 0.75, range: 92, melee: 1, slow: [0.6, 1.5], info: 'Slower: heavy rock punches slow raiders', sp: { n: 'Mud Slam', c: 0.12, k: 'slowzone', r: 50, m: 2, f: 0.45, t: 2.5, d: '2× slam, raiders around it 55% slower for 2.5s' } },
@@ -189,8 +187,8 @@ const SWORDS = [
 // passives (pas) and gauge ultimates (ult: g = gauge gained per attack, fires at 100)
 /** abilities per unit id: special (sp), passive (pas), ultimate (ult), tap skill (act) */
 const ABIL: Record<string, Partial<Unit>> = {
-  sword: { pas: { n: 'Pickpocket', d: 'A quick little thief with a dagger' } },
-  stone: { pas: { n: 'Good Arm', d: 'Fast throws with medium reach' } },
+  sword: { pas: { n: 'Pickpocket', d: 'Every 10 hits he pickpockets 3 coins. Armory Lv 3: every 9 hits, 4 coins. Lv 6: every 8 hits, 5. Lv 9: every 6 hits, 6', k: 'coinhit', every: [10, 9, 8, 6], v: [3, 4, 5, 6] } },
+  stone: { pas: { n: 'Chip Shot', d: "Every 8 hits a pebble cracks the raider's armour: it takes 10% more damage from every defender for 3s. Armory Lv 3: every 6 hits. Lv 6: every 5 hits, 14%. Lv 9: every 4 hits, 16%", k: 'crackhit', every: [8, 6, 5, 4], v: [0.1, 0.1, 0.14, 0.16], t: 3 } },
   fox: { pas: { n: 'Treasure Nose', d: 'Bites can dig up coins' } },
   radio: { pas: { n: 'Static', d: '20% of hits stun a raider for 0.7s' } },
   golem: { pas: { n: 'Heavy Fists', d: 'Every punch makes a raider 40% slower' } },
@@ -249,7 +247,7 @@ const empCost = (c: Cell, A: UnitAct) => A.gem + Math.floor((c.pw || 0) / 2);
 // Crystal Dragon: stats change at Lv 3, 6, 9 and 10 (pw is level - 1)
 UNITS.forEach(u => { if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st })); });
 const glStage = (pw: number | undefined) => { const lv = (pw || 0) + 1; return lv >= 10 ? 4 : lv >= 9 ? 3 : lv >= 6 ? 2 : lv >= 3 ? 1 : 0; };
-// Common/Uncommon unit passives (train-upgrade levels, not gl levels): stage 0-3 at the same lv 3/6/9 milestones
+// Common unit passives: Armory level (pass level - 1): stage 0-3 at the same lv 3/6/9 milestones
 const PSTAGE = (pw: number | undefined) => { const lv = (pw || 0) + 1; return lv >= 9 ? 3 : lv >= 6 ? 2 : lv >= 3 ? 1 : 0; };
 const glChance = (c: Cell) => UNITS[c.u].gl!.rate[Math.min(8, c.pw || 0)];
 // tighter reach so placement matters: ranged units -18%, melee -10%

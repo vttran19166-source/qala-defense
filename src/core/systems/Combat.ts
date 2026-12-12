@@ -20,6 +20,7 @@ export function createCombat(X: GameCtx) {
   }
   function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any) {
     if (e.brkT! > 0) dmg *= 1 + e.brk;
+    if (e.chipT! > 0) dmg *= 1 + e.chipV!;                               // Stone Thrower's Chip Shot: adds on top of armour break
     if (g.aura.brk) dmg *= 1 + g.aura.brk;
     if (g.aura.exec && e.hp < e.max * 0.2) dmg *= 1 + g.aura.exec;   // Hunting Instinct
     if (e.markT > 0) dmg *= 1 + e.markV;                                  // Mark Prey
@@ -215,8 +216,8 @@ export function createCombat(X: GameCtx) {
     const coin = u.coin as number[] | undefined;   // [chance, coins]
     if (coin && rnd() < coin[0]) { g.coins += coin[1]; c.earned = (c.earned || 0) + coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); if (coin[1] >= 3) g.fx.push({ k: 'sptxt', n: '+' + coin[1], u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); }
     // Common-unit economy/utility passives: Armory level (not gl level) decides the stage, same lv 3/6/9 milestones as Mythic forms
-    if (P2 && P2.k === 'coinhit') { const st = PSTAGE(c.pw); if (c.hits % P2.every[st] === 0) { const v = P2.v[st]; g.coins += v; c.earned = (c.earned || 0) + v; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); g.fx.push({ k: 'sptxt', n: '+' + v, u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); } }
-    if (P2 && P2.k === 'crackhit') { const st = PSTAGE(c.pw); if (c.hits % P2.every[st] === 0) { best.brk = Math.max(best.brk || 0, P2.v[st]); best.brkT = P2.t; g.fx.push({ k: 'burst', x: tx, y: ty, r: 30, c: '#ffb070', t: 0.4, d: 0.4 }); g.fx.push({ k: 'sptxt', n: 'Cracked!', u: u.id, x: tx, y: ty - 26, t: 0.6, d: 0.6, c: '#ffb070' }); } }
+    if (P2 && P2.k === 'coinhit') { const st = PSTAGE(ulv(u0) - 1); if (c.hits % P2.every[st] === 0) { const v = P2.v[st]; g.coins += v; c.earned = (c.earned || 0) + v; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); g.fx.push({ k: 'sptxt', n: '+' + v, u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); } }
+    if (P2 && P2.k === 'crackhit') { const st = PSTAGE(ulv(u0) - 1); if (c.hits % P2.every[st] === 0) { best.chipV = Math.max(best.chipT! > 0 ? best.chipV || 0 : 0, P2.v[st]); best.chipT = P2.t; g.fx.push({ k: 'burst', x: tx, y: ty, r: 30, c: '#ffb070', t: 0.4, d: 0.4 }); g.fx.push({ k: 'sptxt', n: 'Cracked!', u: u.id, x: tx, y: ty - 26, t: 0.6, d: 0.6, c: '#ffb070' }); } }
     shot(u, cx, cy, best, false);
     if (c.mirT > 0) {   // Mirage Step: every blow reaches every raider in range
       area(cx, cy, u.range, dmg * 0.6, u); hit(best, dmg * 0.4, u);

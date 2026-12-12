@@ -42,7 +42,7 @@ export interface Enemy {
   id: number; d: number; hp: number; max: number; spd: number;
   boss: boolean; kind: number; v: number; cls?: string;
   slowT: number; slowF: number; stunT: number; hitT: number;
-  burnT?: number; brkT?: number; split?: number; mini?: number;
+  burnT?: number; brkT?: number; chipT?: number; chipV?: number; split?: number; mini?: number;
   [extra: string]: any;
 }
 

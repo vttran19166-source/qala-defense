@@ -55,6 +55,7 @@ export function createWaves(X: GameCtx) {
       if (e.dead) continue;
       if (e.hitT > 0) e.hitT -= dt;
       if (e.brkT! > 0) e.brkT! -= dt;
+      if (e.chipT! > 0) e.chipT! -= dt;
       if (e.soakT > 0) e.soakT -= dt;
       if (e.markT > 0) e.markT -= dt;   // Mark Prey
       if (e.burnT! > 0) { e.burnT! -= dt; e.hp -= e.burnD * dt; }
