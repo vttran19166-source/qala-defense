@@ -11,7 +11,7 @@
    Without a strip it keeps its one picture and only lumbers.
    Only drawing lives here. Health, speed and timing are the game's and are not touched. */
 import { Shared } from '../state/shared';
-import { H, W, pathPos } from '../core/game';
+import { H, W, dmgThrough, pathPos } from '../core/game';
 import { Sprites } from './sprites.js';
 import { Head } from './headroom.js';
 
@@ -99,6 +99,11 @@ function barAt(c, x, y, e, key, txt) {
   c.fillStyle = 'rgba(255,255,255,.38)'; c.fillRect(x - w / 2, y, w * f, 2.4);
   c.fillStyle = 'rgba(0,0,0,.22)'; for (let k = 1; k < 4; k++) c.fillRect(x - w / 2 + w * k / 4 - 0.5, y, 1, 7);     // quarter marks
   c.font = '800 10px Rubik,sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 3.2; c.strokeStyle = '#2b1d12'; c.strokeText(txt, x, y - 5.5); c.fillStyle = '#fff8ea'; c.fillText(txt, x, y - 5.5);
+  // armour under the bar, in the shared palette: orange = Physical, blue = Special
+  const ap = Math.round((1 - dmgThrough('p', e.cls, true, 0)) * 100), as = Math.round((1 - dmgThrough('s', e.cls, true, 0)) * 100);
+  const t1 = 'Phys ' + ap + '%', t2 = 'Spec ' + as + '%';
+  c.font = '800 8.5px Rubik,sans-serif'; c.lineWidth = 2.6; c.textAlign = 'right'; c.strokeText(t1, x - 3, y + 18); c.fillStyle = '#ffb070'; c.fillText(t1, x - 3, y + 18);
+  c.textAlign = 'left'; c.strokeText(t2, x + 3, y + 18); c.fillStyle = '#8fc3ff'; c.fillText(t2, x + 3, y + 18);
   c.restore();
 }
 /** Health bar over its head. (x, y): its road position after the lift. Drawn above the board when the head is up there. */

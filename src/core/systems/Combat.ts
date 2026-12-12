@@ -24,9 +24,14 @@ export function createCombat(X: GameCtx) {
     if (g.aura.exec && e.hp < e.max * 0.2) dmg *= 1 + g.aura.exec;   // Hunting Instinct
     if (e.markT > 0) dmg *= 1 + e.markV;                                  // Mark Prey
     if (e.boss && u.boss) dmg *= 1 + u.boss;
-    dmg *= dmgThrough(u.dt, e.cls, e.boss, g.aura.pen + (e.soakT > 0 ? e.soak : 0));
+    // shield: every hit counts toward breaking it, and while it is up penetration does nothing
+    let shield = '';
+    if (e.sh) { shield = e.sh; if (--e.shN <= 0) { e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: shield }); g.events.push('shbreak'); } }
+    const soak = e.soakT > 0 ? e.soak : 0;
+    dmg *= shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);
     if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1]; }
     if (u.pct) dmg += e.hp * u.pct;
+    if (shield) dmg *= u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1;   // the blocked type does nothing; both types: half
     if (e.boss) dmg *= 1 + P('bossdmg');
     const crc = P('crit') + g.aura.crit;
     if (dmg > 0 && crc && rnd() < crc) { dmg *= 2; if (rnd() < 0.3) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5 }); } }

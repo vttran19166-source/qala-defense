@@ -7,7 +7,8 @@ import { rng, idx, cell } from './helpers';
 
 // 2026-12-10: Sun Archer's tap skill changed from Solar Flare (4x to every raider) to Sunrise Call (+50% attack
 // speed for it and its 4 neighbours). tools/golden-check.test.ts proves this is the only change.
-const GOLDEN = '0:50:897:7181:0:0:over 2:50:878:8250:7:2209764:run 4:50:916:8012:1:1101843:run 6:30:550:4364:1:82199:The boss was not defeated in time';
+// Updated 2026-12: shielded raiders (from wave 15 on maps 2+) and split Physical/Special penetration change later waves on purpose.
+const GOLDEN = '0:50:875:7196:0:0:over 2:50:877:8230:8:2309478:run 4:50:910:7900:1:1103973:run 6:30:538:4616:1:36312:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {

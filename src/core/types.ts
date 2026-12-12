@@ -65,7 +65,7 @@ export interface Fx { k: string; t?: number; [extra: string]: any }
 
 export interface Aura {
   fam: Record<string, number>; famSpd: Record<string, number>;
-  all: number; slowAll: number; coin: number; pen: number; crit: number; brk: number; gauge: number; allSpd: number; exec?: number;
+  all: number; slowAll: number; coin: number; penP: number; penS: number; crit: number; brk: number; gauge: number; allSpd: number; exec?: number;
 }
 
 export interface Meta { lv?: Record<string, number>; pk?: Record<string, number>; own?: string[]; name?: string; lbu?: string[] }
@@ -81,7 +81,7 @@ export interface Game extends PlayerState {
   giftUsed: number[]; picked: unknown[]; ready: unknown[]; marks: any[]; markT: number; names: string[];
   over: boolean; won: boolean; reason: string; kills: number; leaks: number[]; spawnRow(): number; rfUsed: number[][]; rfLeft(p?: number): number; canSend(i: number, to: number): boolean; send(i: number, to: number): number; cbar: number; cannonNeed: number; cannon: { t: number; taps: (number | null)[]; by: number } | null; canCannon(p: number): boolean; fireCannon(p: number): number; cannonTap(p: number, acc: number): number; cannonPower(acc: number | null): number; triCells(): number[] | null; canBond(i: number): boolean; bond(i: number): number;
   buffs: any[]; casts: any[]; shake: number; flash: number; tstopT: number;
-  aura: Aura; pl: PlayerState[]; eidN?: number; splitSeen?: boolean | number; src?: Cell | null;
+  aura: Aura; pl: PlayerState[]; eidN?: number; splitSeen?: boolean | number; shieldSeen?: boolean | number; src?: Cell | null;
 
   update(dt: number): void;
   setMe(p: number): void; setReady(p: number): void;

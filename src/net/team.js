@@ -170,7 +170,7 @@ const NET = {
   role: null, room: null, code: '', peers: [], slots: [], gid: '', seq: 0, lastSnap: 0, lastStart: 0, startMsg: null,
   q: [], qseq: 0, lastSeq: {}, res: {}, hostPeer: null, chunks: {}, pendingRoul: null, unsub: [],
   async api() { if (ROOM.R) return ROOM.R; if (ROOM.state === 'none') return null; return Promise.race([ROOM.wait, new Promise(r => setTimeout(() => r(null), 12000))]); },
-  name() { return ($('tmName').value || '').trim().slice(0, 12) || 'Player'; },
+  name() { if (ACCT.signedIn() && ACCT.name()) return ACCT.name().slice(0, 12); return ($('tmName').value || '').trim().slice(0, 12) || 'Player'; },   // signed in: always your account name
   async open(code, host) {
     const R = await this.api();
     if (!R) { teamStatus(); tmMsg(ROOM.state === 'none' ? 'Team play is not available in this view (see above).' : 'Team play did not answer yet. Wait a moment and try again.'); return false; }
@@ -182,14 +182,14 @@ const NET = {
     this.unsub.push(this.room.onPeers(ch => { this.peers = ch.peers; this.onPeers(ch); }));
     this.unsub.push(this.room.on('start', m => this.onStart(m)));
     this.unsub.push(this.room.on('snap', m => this.onSnap(m)));
-    this.unsub.push(this.room.on('bye', m => { if (this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over && m.data && m.data.gid === this.gid) { Shared.G.over = true; Shared.G.reason = 'The host ended the battle'; } }));
+    this.unsub.push(this.room.on('bye', m => { if (this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over && m.data && m.data.gid === this.gid) { Shared.G.over = true; Shared.G.won = !!m.data.wn; Shared.G.reason = m.data.o ? m.data.rs : 'The host ended the battle'; } }));   // the bye carries the result, so a guest who missed the last snapshot still gets the win
     renderLobby(); lobbyPresence(); teamStatus();
     return true;
   },
   async leave() {
     for (const u of this.unsub) try { u(); } catch (e) {}
     this.unsub = [];
-    if (this.room) { try { if (this.role === 'host' && this.gid) await this.room.emit('bye', { gid: this.gid }); } catch (e) {} try { await this.room.leave(); } catch (e) {} }
+    if (this.room) { try { if (this.role === 'host' && this.gid) await this.room.emit('bye', { gid: this.gid, o: Shared.G && Shared.G.over ? 1 : 0, wn: Shared.G && Shared.G.won ? 1 : 0, rs: Shared.G && Shared.G.reason || '' }); } catch (e) {} try { await this.room.leave(); } catch (e) {} }
     this.room = null; this.role = null; this.gid = ''; this.peers = [];
     lobbyPresence(); teamStatus();
   },

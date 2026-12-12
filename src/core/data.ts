@@ -72,7 +72,7 @@ const UNITS: Unit[] = [
   { id: 'lion', fam: 'beast', name: 'Desert Lion', tier: 3, dmg: 270, rate: 1.1, range: 105, melee: 1, slow: [0.6, 1.5], info: 'Slower: mighty swipes slow raiders', sp: { n: 'Roar', c: 0.1, k: 'slowzone', r: 120, m: 0, f: 0.4, t: 3, d: 'Every raider nearby 60% slower for 3s' } },
   { id: 'tv', fam: 'tech', name: 'Retro TV', tier: 3, dmg: 360, rate: 0.6, range: 215, proj: 'static', splash: 55, stun: [0.22, 0.8], info: 'Stunner: static beams stun the whole splash', sp: { n: 'Snow Screen', c: 0.14, k: 'area', r: 80, m: 2.4, s: 0.9, d: '2.4× static burst with a 0.9s stun' } },
   { id: 'lance', fam: 'blade', name: 'Samurai', tier: 4, dmg: 380, rate: 1.0, range: 130, melee: 1, pct: 0.03, boss: 0.5, info: 'Boss slayer: 3% of current HP', sp: { n: 'Iaijutsu', c: 0.15, k: 'pct', p: 0.1, d: 'A lightning-fast draw: extra 10% of current HP' } },
-  { id: 'rifle', fam: 'shot', name: 'Heavy Rifleman', tier: 4, dmg: 520, rate: 0.9, range: 245, proj: 'heavy', boss: 0.4, brk: [0.2, 3], info: 'Huge rifle rounds, armor break', sp: { n: 'Explosive Round', c: 0.14, k: 'area', r: 55, m: 2.5, d: '2.5× explosive shot' } },
+  { id: 'rifle', fam: 'shot', name: 'Heavy Rifleman', tier: 4, penP: 0.4, dmg: 520, rate: 0.9, range: 245, proj: 'heavy', boss: 0.4, brk: [0.2, 3], info: 'Huge rifle rounds, armor break', sp: { n: 'Explosive Round', c: 0.14, k: 'area', r: 55, m: 2.5, d: '2.5× explosive shot' } },
   { id: 'dragon', fam: 'elem', name: 'Fire Dragon', tier: 4, dmg: 340, rate: 1.2, range: 205, proj: 'breath', splash: 60, stun: [0.15, 0.8], info: 'Stunner: fire breath splash, stomps stun a crowd', sp: { n: 'Dragon Stomp', c: 0.12, k: 'area', r: 100, m: 2.2, s: 1, d: '2.2× stomp with a 1s stun' } },
   { id: 'tiger', fam: 'beast', name: 'White Tiger', tier: 4, dmg: 380, rate: 1.4, range: 115, melee: 1, info: 'Armoured war tiger, savage swipes', sp: { n: 'Maul', c: 0.12, k: 'big', m: 4, d: '4× maul' } },
   { id: 'pc', fam: 'tech', name: 'Battle Computer', tier: 4, dmg: 620, rate: 0.5, range: 240, proj: 'glitch', splash: 55, brk: [0.25, 3], stun: [0.2, 0.9], info: 'Stunner: glitch bolts stun and break armor', sp: { n: 'Virus', c: 0.15, k: 'shower', cnt: 2, m: 2, r: 55, s: 0.6, d: '2 extra glitch bolts at 2× with a short stun' } },
@@ -203,7 +203,7 @@ const ABIL: Record<string, Partial<Unit>> = {
   tv: { pas: { n: 'Snowy Picture', d: 'Every raider in the static splash can be stunned' }, ult: { n: 'Blue Screen', d: 'Crashes every raider in reach: 4× damage and a 2s freeze', g: 7, k: 'bluescreen', m: 4, s: 2 } },
   crystal: { pas: { n: 'Crystal Ward', d: 'Allies on neighbouring tiles attack 10% faster', k: 'auraspd', v: 0.1 }, ult: { n: 'Crystal Spikes', d: 'Crystals burst from the road: 5× damage and a 1.5s stun to all raiders in reach', g: 9, k: 'spikes', m: 5, s: 1.5 } },
   lance: { pas: { n: 'Bushido', d: 'Every hit also deals 3% of current health' }, ult: { n: 'Thousand Cuts', d: 'A giant katana sweep: 8× damage plus 12% of current health to everything nearby', g: 10, k: 'crescent', m: 8, p: 0.12, r: 150 } },
-  rifle: { pas: { n: 'Armor Piercing', d: 'Raiders hit take +20% damage' }, ult: { n: 'Deadeye', d: 'One perfect shot at the toughest raider for 18× damage', g: 9, k: 'deadeye', m: 18 } },
+  rifle: { pas: { n: 'Armor Piercing', d: 'Its hits ignore 40% of Physical resistance, and raiders hit take +20% damage' }, ult: { n: 'Deadeye', d: 'One perfect shot at the toughest raider for 18× damage', g: 9, k: 'deadeye', m: 18 } },
   tiger: { pas: { n: 'Savage', d: '25% chance to deal 2.5× damage', k: 'critc', c: 0.25, m: 2.5 }, ult: { n: 'Pounce Frenzy', d: 'Leaps between up to 6 raiders for 5× each', g: 9, k: 'pounce', cnt: 6, m: 5 } },
   pc: { pas: { n: 'Overclock', d: 'Allies on neighbouring tiles attack 10% faster', k: 'auraspd', v: 0.1 }, ult: { n: 'Virus Swarm', d: 'A virus jumps through up to 10 raiders: 5× damage and a 1s stun each', g: 8, k: 'virus', cnt: 10, m: 5, s: 1 } },
   dragon: { pas: { n: 'Dragon Scales', d: 'Fire breath burns raiders, and hits can stun', k: 'burn', v: 0.3, t: 2 }, ult: { n: 'Dragon Fire', d: 'Breathes a sweeping stream of fire for 2s', g: 8, k: 'flame', dur: 2, m: 1.6 } },
@@ -215,7 +215,7 @@ const ABIL: Record<string, Partial<Unit>> = {
   astro: { pas: { n: 'Starlight', d: 'Team: all allies attack 12% faster and get +5% chance to deal double damage', k: 'allspd', v: 0.12, x: [{ k: 'crit', v: 0.05 }] }, ult: { n: 'Constellation', d: 'Draws a star map and drops 8 falling stars at 5×', g: 10, k: 'stars', cnt: 8, m: 5 } },
   colossus: { pas: { n: 'Steam Engine', d: 'Team: Ranged and Tech allies deal +15% damage', k: 'fams', fams: ['shot', 'tech'], v: 0.15 }, ult: { n: 'Titan Stomp', d: 'Stomps the ground: 8× damage and a 2s stun to everything in reach', g: 10, k: 'stomp', m: 8, s: 2 } },
   sundragon: { pas: { n: 'Midday Heat', d: 'Team: all allies deal +10% damage', k: 'all', v: 0.1 }, ult: { n: 'Solar Nova', d: 'Rises and explodes like the sun: 6× damage to every raider on the board, with burn', g: 12, k: 'nova', m: 6 } },
-  sat: { pas: { n: 'Target Lock', d: 'Team armor penetration: every defender ignores 30% of the raiders\' resistances. Signal boost: Tech defenders on the 4 tiles touching it deal +25% damage, marked with a signal icon', k: 'pen', v: 0.3, x: [{ k: 'ntech', v: 0.25 }] }, ult: { n: 'Orbital Strike', d: '5 beams from orbit at 6× splash with a 1s stun', g: 9, k: 'orbital', cnt: 5, m: 6, s: 1 } },
+  sat: { pas: { n: 'Target Lock', d: 'Team Special penetration: every defender ignores 30% of the raiders\' Special resistance. Signal boost: Tech defenders on the 4 tiles touching it deal +25% damage, marked with a signal icon', k: 'pen', v: 0.3, x: [{ k: 'ntech', v: 0.25 }] }, ult: { n: 'Orbital Strike', d: '5 beams from orbit at 6× splash with a 1s stun', g: 9, k: 'orbital', cnt: 5, m: 6, s: 1 } },
   ink1: { pas: { n: 'Living Ink', d: 'Splash slows raiders. Forge another and tap Merge to grow' } },
   ink2: { pas: { n: 'Ink Frenzy', d: 'Every attack makes it 4% faster, up to +40%; it calms down after 2s without a target. Splash slows raiders. Forge one more Ink Drop and tap Merge to grow it into the Ink Titan' }, frenzy: { per: 0.04, max: 10, idle: 2 }, ult: { n: 'Ink Geyser', d: 'Ink bursts up under the raiders: 4× damage around the target, and they walk 50% slower for 3s', g: 10, k: 'inkgeyser', m: 4, r: 90 } },
   ink3: { pas: { n: 'Ink Armor', d: 'Armor break: raiders hit take +25% damage. Ink Slam: every 10th hit slams the ground for 1.5× in a wide circle and a 1s stun' }, slam: { every: 10, m: 1.5, r: 80, s: 1 }, act: { n: 'Spawn Inkling', d: 'When its gauge is full, tap the Titan: an Inkling appears on an empty tile next to it with 30% of the Titan\'s attack. Tap the Inkling later to Reabsorb it: the Titan gets +100 damage per hit for the rest of the battle', g: 6, cd: 300, k: 'spawn' } },
@@ -281,6 +281,9 @@ UNITS.forEach(u => { u.cc = CC[u.id] || ''; });
 const STONE = { p: [0.12, 0.15, 0.18, 0.2, 0.22, 0.25, 0.25, 0.28], wave: 0.7, spd: 0.6, kind: 4 };
 const isStoneWave = (w: number) => w >= 4 && w % 5 === 4;
 // splitter raiders: from wave 11 some raiders carry a crack. When beaten they break into two small, quicker halves.
+// Shielded raiders: a bubble that blocks 100% of one damage type (penetration does nothing against it) until it has
+// taken `hits` hits of any kind; then it breaks and normal resistances apply. Units with both types get half through.
+const SHIELD = { from: 15, minMap: 1, p: 0.16, hits: (w: number) => 6 + Math.floor(w / 5) };
 const SPLIT = { from: 11, p: [0.06, 0.07, 0.08, 0.09, 0.1, 0.12, 0.12, 0.14], hp: 0.4, spd: 1.2 };
 // raiders: fruits shrug off Special hits, vegetables shrug off Physical hits. [level][kind][variant]
 const FOE_CLASS = [
@@ -297,9 +300,11 @@ const DEF: Record<string, { p: number; s: number }> = { f: { p: 0.1, s: 0.45 }, 
 // share of damage that gets through, by attack type and raider class (bosses resist 10% more on their strong side)
 // pen = armor penetration: the share of the raider's resistance that is ignored
 /** share of damage that gets through: dt = damage type ('p' physical, 's' special, 'b' both), cls = raider class */
-function dmgThrough(dt: string, cls: string | undefined, boss: boolean, pen: number) {
-  const d = DEF[cls || 'f'] || DEF.f, bp = boss && cls !== 'f' ? (cls === 'r' ? 0.05 : 0.1) : 0, bs = boss && cls !== 'v' ? (cls === 'r' ? 0.05 : 0.1) : 0, k = 1 - Math.min(0.9, pen || 0);
-  const p = 1 - (d.p + bp) * k, s = 1 - (d.s + bs) * k;
+// penP / penS: Physical and Special penetration, each the share of that resistance that is ignored
+function dmgThrough(dt: string, cls: string | undefined, boss: boolean, penP: number, penS = penP) {
+  const d = DEF[cls || 'f'] || DEF.f, bp = boss && cls !== 'f' ? (cls === 'r' ? 0.05 : 0.1) : 0, bs = boss && cls !== 'v' ? (cls === 'r' ? 0.05 : 0.1) : 0;
+  const kp = 1 - Math.min(0.9, penP || 0), ks = 1 - Math.min(0.9, penS || 0);
+  const p = 1 - (d.p + bp) * kp, s = 1 - (d.s + bs) * ks;
   return dt === 'p' ? p : dt === 's' ? s : (p + s) / 2;
 }
 const UIDX = (id: string) => { if (!UIDX_MAP || UIDX_MAP.size !== UNITS.length) UIDX_MAP = new Map(UNITS.map((u, k) => [u.id, k])); const k = UIDX_MAP.get(id); return k === undefined ? -1 : k; };
@@ -381,4 +386,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

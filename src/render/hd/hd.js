@@ -113,12 +113,14 @@ function texSimple(key) {
     }
     if (key === 'fx.chip') return HDA.bake(16, 16, g => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(8, 0.5); g.lineTo(12.5, 8); g.lineTo(8, 15.5); g.lineTo(3.5, 8); g.closePath(); g.fill(); }, 4);
     // raider type icons at the left of the health bar: fruit = a pink drop, vegetable = a green leaf, stone = a grey pebble
-    if (key === 'ui.cls.f') return HDA.bake(10, 10, g => { g.fillStyle = '#ff6f8a'; g.strokeStyle = '#3a1018'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(5, 0.8); g.bezierCurveTo(8.6, 4.6, 9, 9.2, 5, 9.2); g.bezierCurveTo(1, 9.2, 1.4, 4.6, 5, 0.8); g.closePath(); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(3.3, 5, 1.2, 2); }, 4);
-    if (key === 'ui.cls.v') return HDA.bake(10, 10, g => { g.fillStyle = '#5cc85a'; g.strokeStyle = '#123a14'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(1, 9); g.bezierCurveTo(1, 3, 5, 0.8, 9.2, 0.8); g.bezierCurveTo(9.2, 5, 7, 9, 1, 9); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(1.5, 8.5); g.lineTo(7, 3); g.stroke(); }, 4);
+    if (key === 'ui.cls.f') return HDA.bake(10, 10, g => { g.fillStyle = '#5aa8ff'; g.strokeStyle = '#0e2a4a'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(5, 0.8); g.bezierCurveTo(8.6, 4.6, 9, 9.2, 5, 9.2); g.bezierCurveTo(1, 9.2, 1.4, 4.6, 5, 0.8); g.closePath(); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(3.3, 5, 1.2, 2); }, 4);
+    if (key === 'ui.cls.v') return HDA.bake(10, 10, g => { g.fillStyle = '#ff9a3a'; g.strokeStyle = '#4a2408'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(1, 9); g.bezierCurveTo(1, 3, 5, 0.8, 9.2, 0.8); g.bezierCurveTo(9.2, 5, 7, 9, 1, 9); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(1.5, 8.5); g.lineTo(7, 3); g.stroke(); }, 4);
     if (key === 'ui.cls.r') return HDA.bake(10, 10, g => { g.fillStyle = '#b8b0a2'; g.strokeStyle = '#2a2622'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(5, 5.6, 4, 3.4, 0, 0, 7); g.fill(); g.stroke(); }, 4);
     // speed marks at the right of the bar: ">>" for a fast raider, an anvil for a slow bulky one
     if (key === 'ui.fast') return HDA.bake(12, 8, g => { g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.lineCap = g.lineJoin = 'round'; for (const ox of [1.5, 6]) { g.beginPath(); g.moveTo(ox, 1.5); g.lineTo(ox + 3.5, 4); g.lineTo(ox, 6.5); g.stroke(); } }, 4);
     if (key === 'ui.bulk') return HDA.bake(12, 9, g => { g.fillStyle = '#4b4f57'; g.strokeStyle = '#111'; g.lineWidth = 1; g.beginPath(); g.moveTo(0.8, 1.5); g.lineTo(11.2, 1.5); g.lineTo(9, 4.2); g.lineTo(7.4, 4.2); g.lineTo(8.6, 8); g.lineTo(3.4, 8); g.lineTo(4.6, 4.2); g.lineTo(2.4, 4.2); g.closePath(); g.fill(); g.stroke(); }, 4);
+    // a shield bubble, white so it can be tinted by the type it blocks
+    if (key === 'fx.bubble') return HDA.bake(48, 48, g => { const r = g.createRadialGradient(24, 24, 8, 24, 24, 23); r.addColorStop(0, 'rgba(255,255,255,0.05)'); r.addColorStop(0.75, 'rgba(255,255,255,0.22)'); r.addColorStop(1, 'rgba(255,255,255,0.65)'); g.fillStyle = r; g.beginPath(); g.arc(24, 24, 22, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.ellipse(17, 15, 6, 3, -0.6, 0, 7); g.fill(); }, 2);
     if (key === 'ui.hpbar') return HDA.bake(20, 6, g => { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(0, 0, 20, 6, 3); g.fill(); }, 4);
     if (key === 'proj.bolt') return HDA.bake(30, 10, g => {
       g.lineCap = 'round'; g.strokeStyle = '#5a3a1e'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(3, 5); g.lineTo(24, 5); g.stroke();
@@ -294,15 +296,18 @@ class UnitView {
 // (flash), death (squash, fade, pop of sparks) before the view goes back to the pool.
 class EnemyView {
   constructor() { const L = HD.L; this.shadow = mkSprite(L.ground, texSimple('fx.shadow')); this.aura = mkSprite(L.ground, texSimple('fx.ring')); this.aura.blendMode = 'add'; this.aura.visible = false; this.bk = ''; this.box = new PIXI.Container(); L.ent.addChild(this.box); this.body = mkSprite(this.box, PIXI.Texture.EMPTY); this.flash = mkSprite(this.box, PIXI.Texture.EMPTY); this.flash.blendMode = 'add';
-    const bt = texSimple('ui.hpbar'); this.barBg = mkSprite(L.ui, bt, 0, 0.5); this.barTrail = mkSprite(L.ui, bt, 0, 0.5); this.barFill = mkSprite(L.ui, bt, 0, 0.5); this.barIc = mkSprite(L.ui, texSimple('ui.cls.f'), 1, 0.5); this.barMk = mkSprite(L.ui, texSimple('ui.fast'), 0, 0.5); this.stepT = 0; this.barBg.tint = 0x1b1016; this.barTrail.tint = 0xfff1d6; this.trail = 1; this.prevHit = 0;
+    const bt = texSimple('ui.hpbar'); this.barBg = mkSprite(L.ui, bt, 0, 0.5); this.barTrail = mkSprite(L.ui, bt, 0, 0.5); this.barFill = mkSprite(L.ui, bt, 0, 0.5); this.barIc = mkSprite(L.ui, texSimple('ui.cls.f'), 1, 0.5); this.barMk = mkSprite(L.ui, texSimple('ui.fast'), 0, 0.5); this.barSh = mkSprite(L.ui, bt, 0, 0.5); this.shB = mkSprite(this.box, texSimple('fx.bubble')); this.shB.visible = false; this.stepT = 0; this.barBg.tint = 0x1b1016; this.barTrail.tint = 0xfff1d6; this.trail = 1; this.prevHit = 0;
     this.anim = new AnimationController(ENEMY_ANIMS); this.e = null;
     this.anim.on(ev => { if (ev === 'pop' && this.e) { spawnSparks(this.box.x, this.box.y - 4, this.e.boss ? 0xffd27a : 0xfff0c8, this.e.boss ? 14 : 6); if (!this.e.boss) spawnFx('cel.puff.dust', this.box.x, this.box.y - 2, 8, 19, 0.3, { vy: -12, hold: 0.35 }); } }); }
-  free() { for (const s of [this.shadow, this.aura, this.barBg, this.barTrail, this.barFill, this.barIc, this.barMk]) s.destroy(); this.box.destroy({ children: true }); }
-  show(v) { this.shadow.visible = this.box.visible = v; if (!v) this.aura.visible = this.barBg.visible = this.barTrail.visible = this.barFill.visible = this.barIc.visible = this.barMk.visible = false; }
+  free() { for (const s of [this.shadow, this.aura, this.barBg, this.barTrail, this.barFill, this.barIc, this.barMk, this.barSh]) s.destroy(); this.box.destroy({ children: true }); }
+  show(v) { this.shadow.visible = this.box.visible = v; if (!v) this.aura.visible = this.barBg.visible = this.barTrail.visible = this.barFill.visible = this.barIc.visible = this.barMk.visible = this.barSh.visible = false; }
   reset(e) { this.e = e; this.bk = ''; this.aura.visible = false; this.body.y = this.flash.y = 0; this.body.rotation = this.flash.rotation = 0; this.anim.play('walk', { restart: true, force: true }); this.anim.time = Math.random(); this.trail = e.hp / e.max; this.prevHit = 0; this.box.alpha = 1; this.box.rotation = 0; this.show(true); }
 }
 const enemyPool = new ObjectPool(() => new EnemyView(), v => { v.show(false); v.e = null; });
-const CLS_COL = { f: 0xff6f8a, v: 0x5cc85a, r: 0xb8b0a2 };   // fruit, vegetable, stone
+// one palette everywhere: Physical orange, Special blue. A raider's colour is the type it resists:
+// fruits resist Special (blue), vegetables resist Physical (orange), stones both (grey)
+const CLS_COL = { f: 0x5aa8ff, v: 0xff9a3a, r: 0xb8b0a2 };
+const SH_COL = { p: 0xff9a3a, s: 0x5aa8ff };   // a shield's colour is the type it blocks
 // fast or bulky, measured against the raiders on the road right now (so it follows the map's own speed)
 let SPD_MED = 0;
 function speedKind(e) { if (!SPD_MED) return ''; const q = e.spd / SPD_MED; return e.cls === 'r' || q < 0.85 ? 'bulk' : q > 1.12 ? 'fast' : ''; }
@@ -450,6 +455,8 @@ HD.render = function (t, dt, sx, sy) {
     if (bk) { v.body.y = v.flash.y = bg.feet * er; v.body.rotation = v.flash.rotation = bw.rot; v.body.scale.set(bw.sx * bw.face, bw.sy); }
     else { v.body.y = v.flash.y = 0; v.body.rotation = v.flash.rotation = 0; v.body.scale.set(1 + (hop < 0.4 && !stun ? 0.06 : 0), 1 - (hop < 0.4 && !stun ? 0.06 : 0)); }
     v.flash.scale.copyFrom(v.body.scale);
+    v.shB.visible = !!e.sh;   // the shield bubble round the whole raider, in the colour of the type it blocks
+    if (e.sh) { const q = 0.5 + 0.5 * Math.sin(t * 5 + e.id); v.shB.tint = SH_COL[e.sh]; v.shB.alpha = 0.75 + 0.2 * q; v.shB.y = -r * 0.55; v.shB.scale.set(r * 2.5 / 48 * (0.97 + 0.03 * q)); }
     v.body.tint = slow ? 0xbfe4ff : e.burnT > 0 ? 0xffd2b0 : 0xffffff;
     v.flash.alpha = v.anim.state === 'hit' ? 0.85 * (1 - v.anim.progress()) : e.hitT > 0 ? Math.min(0.85, e.hitT * 6) : 0;
     v.shadow.x = x; v.shadow.y = y + r * 0.95; v.shadow.scale.set((bg ? bg.hw * 1.75 : r * 2.2) / 64, (bg ? bg.hw * 0.5 : r * 0.75) / 24);
@@ -475,6 +482,8 @@ HD.render = function (t, dt, sx, sy) {
       v.barFill.x = bx; v.barFill.y = by; v.barFill.width = Math.max(0.5, w * f); v.barFill.height = th;
       v.barFill.tint = CLS_COL[e.cls] || CLS_COL.f;
       v.barIc.texture = texSimple('ui.cls.' + (CLS_COL[e.cls] ? e.cls : 'f')); v.barIc.x = bx - 1.5; v.barIc.y = by; v.barIc.scale.set(0.27);
+      v.barSh.visible = !!e.sh;   // shield: a bar in its colour above the health bar, shrinking with every hit
+      if (e.sh) { v.barSh.x = bx; v.barSh.y = by - th / 2 - 2.2; v.barSh.width = Math.max(0.5, w * e.shN / e.shM); v.barSh.height = 2.4; v.barSh.tint = SH_COL[e.sh]; }
       if (sk) { v.barMk.texture = texSimple(sk === 'fast' ? 'ui.fast' : 'ui.bulk'); v.barMk.x = bx + w + 2.5; v.barMk.y = by; v.barMk.scale.set(0.27); }
       // fast raiders kick up dust streaks; bulky ones thump the ground with heavy steps
       if (sk && !(e.stunT > 0)) { v.stepT -= dt; if (v.stepT <= 0) { v.stepT = sk === 'fast' ? 0.16 : 0.42; spawnFx('cel.puff.dust', x + (Math.random() - 0.5) * 6, y + 4, sk === 'fast' ? 4 : 7, sk === 'fast' ? 10 : 17, sk === 'fast' ? 0.25 : 0.38, { vy: -6, hold: 0.25 }); } }
@@ -486,7 +495,7 @@ HD.render = function (t, dt, sx, sy) {
     HD.ev.delete(e);
     v.aura.visible = false;
     if (e.hp <= 0 || e.dead) { v.anim.play('death', { restart: true, force: true }); v.anim.speed = 1; v.dieT = 0;   // a raider stunned or frozen as it died kept speed 0, so its death never finished
-      v.barBg.visible = v.barTrail.visible = v.barFill.visible = v.barIc.visible = v.barMk.visible = false; burst(e, v); DYING.push(v);
+      v.barBg.visible = v.barTrail.visible = v.barFill.visible = v.barIc.visible = v.barMk.visible = v.barSh.visible = false; v.shB.visible = false; burst(e, v); DYING.push(v);
       if (v.bk) { const fp = bossFallPose(v.bk); if (fp) { v.bw = Object.assign({}, v.bw, { pose: fp }); v.body.texture = v.flash.texture = texEnemy(e, 0, fp); } }   // it falls dizzy
       if (e.boss) {   // a boss goes down with a burst
         const by = v.box.y - (v.bk ? bossGeo(v.bk, v.br).h * 0.4 : 0);

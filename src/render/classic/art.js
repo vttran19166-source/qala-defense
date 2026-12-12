@@ -646,7 +646,9 @@ function zigzag(f) {
   for (let i = 1; i < f.pts.length; i++) { const [ax, ay] = f.pts[i - 1], [bx, by] = f.pts[i], n = 4; for (let j = 1; j < n; j++) out.push([ax + (bx - ax) * j / n + (Math.random() - 0.5) * 12, ay + (by - ay) * j / n + (Math.random() - 0.5) * 12]); out.push([bx, by]); }
   f._zz = out; f._zs = step; return out;
 }
-const CLS_HEX = { f: '#ff6f8a', v: '#5cc85a', r: '#b8b0a2' };   // fruit, vegetable, stone
+// one palette everywhere: Physical orange, Special blue; a raider's colour is the type it resists (fruits: Special)
+const CLS_HEX = { f: '#5aa8ff', v: '#ff9a3a', r: '#b8b0a2' };
+const SH_HEX = { p: '#ff9a3a', s: '#5aa8ff' };   // a shield's colour is the type it blocks
 function speedKind(e) {   // fast or bulky compared with the other raiders on the road right now
   const G = Shared.G; if (!G) return '';
   if (speedKind.g !== G.enemies.length) { speedKind.g = G.enemies.length; const sp = G.enemies.filter(q => !q.boss && q.cls !== 'r').map(q => q.spd).sort((p, q) => p - q); speedKind.m = sp.length >= 4 ? sp[sp.length >> 1] : 0; }
@@ -666,6 +668,7 @@ function speedMark(c, x, y, sk) {   // ">>" for fast, a small anvil for bulky
   c.restore();
 }
 function drawEnemy(c, e, t) {
+  if (e.sh) { const r0 = (e.boss ? 20 : 11) * 1.25, q = 0.5 + 0.5 * Math.sin(t * 5 + e.id); c.save(); c.globalAlpha = 0.35 + 0.15 * q; c.fillStyle = SH_HEX[e.sh]; c.strokeStyle = SH_HEX[e.sh]; c.lineWidth = 1.6; const [bx, by] = pathPos(e.d); c.beginPath(); c.arc(bx, by - r0 * 0.5, r0, 0, 7); c.fill(); c.globalAlpha = 0.9; c.stroke(); c.restore(); }   // shield bubble
   let [x, y] = pathPos(drawD(e)); const stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0;
   const r = (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + Shared.FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1);
   // an illustrated boss (boss.js): taller than the road is wide, so it has its own walk, ring, bar and place
@@ -707,6 +710,7 @@ function drawEnemy(c, e, t) {
     const sk = speedKind(e), th = sk === 'bulk' ? 5 : sk === 'fast' ? 3 : 4, w = 18, top = y - r - 12;
     c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x - w / 2, top, w, th); c.fillStyle = CLS_HEX[e.cls] || CLS_HEX.f; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), th);
     clsIcon(c, x - w / 2 - 4, top + th / 2, e.cls); if (sk) speedMark(c, x + w / 2 + 2, top + th / 2, sk);
+    if (e.sh) { c.fillStyle = SH_HEX[e.sh]; c.fillRect(x - w / 2, top - 3.4, w * e.shN / e.shM, 2.4); }   // shield bar: shrinks with every hit
   }
   if (e.burnT > 0) for (let k = 0; k < 2; k++) { const q = (t * 2 + k * 0.5) % 1; c.fillStyle = 'rgba(255,' + (120 + q * 80) + ',40,' + (1 - q) + ')'; c.beginPath(); c.arc(x + (k ? 3 : -3), y - r * 0.6 - q * 8, 2 * (1 - q) + 0.6, 0, 7); c.fill(); }
 }
@@ -780,6 +784,11 @@ function drawFx(c, f, t, opt) {
   const k = 1 - f.t / f.d; // progress 0..1
   c.save();
   switch (f.k) {
+    case 'shbreak': {   // a shield shatters: shards in its colour fly out
+      c.strokeStyle = SH_HEX[f.c] || '#fff'; c.lineWidth = 2; c.globalAlpha = 1 - k; c.lineCap = 'round';
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.3, r0 = 6 + 16 * k, r1 = r0 + 5; c.beginPath(); c.moveTo(f.x + Math.cos(a) * r0, f.y - 8 + Math.sin(a) * r0); c.lineTo(f.x + Math.cos(a) * r1, f.y - 8 + Math.sin(a) * r1); c.stroke(); }
+      break;
+    }
     case 'proj': {
       const P = projPose(f, k), x2 = P.x2, y2 = P.y2;
       if (!(opt && opt.noHead)) { c.translate(P.x, P.y); c.scale(P.sc, P.sc); projHead(c, f, P.ang, t, k); }

@@ -28,11 +28,23 @@ function normProg(p) {
   p.own = Array.from(new Set(STARTER.concat((p.own || []).filter(id => UIDX(id) >= 0)))); return p;
 }
 let prog = null, isNew = false;
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.unlocked) prog = s; } catch (e) {}
-if (!prog) { prog = freshProg(); isNew = true; try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {} }
+// Progress is stored per account: guests use KEY, a signed-in account uses KEY@name. Signing out or switching accounts
+// never carries one account's items into another.
+const pkey = () => ACCT.signedIn() ? KEY + '@' + ACCT.name().toLowerCase() : KEY;
+const readP = k => { try { const s = JSON.parse(localStorage.getItem(k)); return s && s.unlocked ? s : null; } catch (e) { return null; } };
+let legacy = null;   // a signed-in device from before per-account saves: its copy under KEY, used only if the account has none online
+if (ACCT.signedIn()) {
+  prog = readP(pkey());
+  if (!prog) { legacy = readP(KEY); if (legacy) { prog = JSON.parse(JSON.stringify(legacy)); prog.upd = 0; try { localStorage.removeItem(KEY); } catch (e) {} } }   // upd 0: the account's online copy always wins
+}
+else prog = readP(KEY);
+if (!prog) { prog = freshProg(); isNew = !ACCT.signedIn(); if (ACCT.signedIn()) prog.upd = 0; try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} }
 normProg(prog);
 const loadUpd = prog.upd || 0;
-function save() { prog.upd = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {} CLOUD.push(); }
+let progKey = pkey();   // where the progress on screen belongs
+function save() {
+  if (pkey() !== progKey) { adoptProg(readP(pkey()) || freshProg()); return; }   // signed out underneath us: never write an account's items into the guest save
+  prog.upd = Date.now(); try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} CLOUD.push(); }
 // cloud save: every signed-in player's progress lives in their own private folder, so it follows them to any device
 const CLOUD = {
   doc: null, ready: false, dirty: false, busy: false, tm: 0, tries: 0,
@@ -69,7 +81,8 @@ const CLOUD = {
     const s = me.save; let c = null;
     try { c = s && s.p ? JSON.parse(s.p) : null; } catch (e) { console.warn('Bad cloud save', e); }
     this.srv = true; this.doc = null; this.ready = true;
-    if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) adoptProg(c);
+    if (!c && legacy) { adoptProg(normProg(legacy)); legacy = null; this.push(); }
+    else if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) adoptProg(c);
     else if (!c || (prog.upd || 0) > (s.upd || 0) || this.dirty) this.push();
     renderPlays(); acctUI();
   },
@@ -92,7 +105,7 @@ const CLOUD = {
   }
 };
 function adoptProg(c) {
-  prog = normProg(c); try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {}
+  prog = normProg(c); progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) {}
   if ($('menu').classList.contains('on')) menu(); else if ($('armory').classList.contains('on')) renderArmory();
 }
 CLOUD.link();
@@ -136,7 +149,7 @@ $('acNew').onclick = async () => {
     if (!prog.upd) prog.upd = Date.now();
     const r = await ACCT.register(name, pass, JSON.stringify(prog), prog.upd, localPlays());
     if (!r.ok) return acMsg(r.error || 'Could not create the account.', 1);
-    $('acPass').value = ''; CLOUD.fromServer(r, false); ACCT.lastSaved = Date.now();
+    $('acPass').value = ''; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); localStorage.removeItem(KEY); } catch (e) {} CLOUD.fromServer(r, false); ACCT.lastSaved = Date.now();
     acMsg('Account created. Your progress is now saved online.'); acctUI();
   } catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
   finally { acBusy(false); }
@@ -148,6 +161,7 @@ $('acIn').onclick = async () => {
     const r = await ACCT.login(name, pass);
     if (!r.ok) return acMsg(r.error || 'Could not sign in.', 1);
     $('acPass').value = '';
+    progKey = pkey(); if (!(r.save && r.save.p)) { prog.upd = Date.now(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) {} }   // empty account: the guest progress on this device becomes its start
     CLOUD.fromServer(r, !!(r.save && r.save.p));
     acMsg(r.save && r.save.p ? 'Signed in. Your account\'s progress is loaded on this device.' : 'Signed in. This device\'s progress is now saved to your account.'); acctUI();
   } catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
@@ -158,7 +172,8 @@ $('acOutB').onclick = async () => {
   try { if (CLOUD.dirty || CLOUD.tm) { clearTimeout(CLOUD.tm); await CLOUD.write(); } await ACCT.logout(); }
   finally { acBusy(false); }
   CLOUD.srv = false; CLOUD.ready = false;
-  acMsg('Signed out. Your progress stays in your account; this device keeps a copy too.'); acctUI(); renderPlays();
+  if (!ACCT.signedIn()) adoptProg(readP(KEY) || freshProg());   // back to this device's guest progress, never the account's items
+  acMsg('Signed out. Your items stay safe in your account. Sign in again to use them.'); acctUI(); renderPlays();
 };
 acctUI();
 if (isNew) setTimeout(() => { if (prog.giftM && isNew) toast('Welcome! Your free Mythic: ' + UNITS[UIDX(prog.giftM)].name); }, 1200);
@@ -600,10 +615,14 @@ function renderRS() {
 }
 function finish() {
   if (Shared.G.rs) return finishRS();
-  $('eRetry').style.display = '';
+  $('eRetry').style.display = Shared.G.team ? 'none' : '';   // team battles: no Play again (the team has to meet up again)
   Shared.paused = true; closeSheets(); clearBattle();
   $('brk').classList.remove('on');
-  if (Shared.G.team) { setTimeout(() => NET.leave(), 1500); }
+  if (Shared.G.team) {
+    // the host's loop stops here, so send the final result to the guests now (and again), or they never see the end or get the clear
+    if (NET.role === 'host') { const fin = () => { if (NET.room) { NET.lastSnap = 0; NET.hostTick(performance.now()); } }; fin(); setTimeout(fin, 500); setTimeout(fin, 1000); }
+    setTimeout(() => NET.leave(), 1500);
+  }
   const i = Shared.G.li;
   const stars = Shared.G.wave * (i + 1) * 3 + (Shared.G.won ? 100 * (i + 1) : 0);
   prog.stars += stars;
@@ -702,6 +721,7 @@ function onEvent(ev) {
   else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
   else if (ev === 'transform') toast('The Sand Wanderer became the Sand King! All allies +5% damage');
   else if (ev === 'split') toast('New raider! Cracked ×2 raiders split in two when beaten');
+  else if (ev === 'shield') toast('Shielded raiders! Orange blocks Physical, blue blocks Special. Every hit wears it down');
   else if (ev === 'break') { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
   else if (ev.startsWith('pick:')) { const a = ev.split(':'); if (+a[1] === Shared.G.me) pickResult(a[2]); }
   else if (ev.startsWith('doom:')) { const a = ev.split(':'); if (+a[1] === Shared.G.me) toast(UNITS[UIDX(a[2])].name + ' was destroyed on a red tile!'); }
@@ -877,7 +897,7 @@ const ccHint = u => (u.cc === 'stun' ? ' Stunner: stunned raiders stop in place.
 // a Mythic's role (Boss Breaker, Rapid Striker, …); a Limit Break keeps its Mythic's role
 const roleOf = u => ROLES[ROLE[u.lbOf || u.id]];
 const roleTag = u => { const r = roleOf(u); return r ? `<span class="role">${r.n}</span>` : ''; };
-const vsTag = u => `<span class="foe ${u.dt === 'p' ? 'f' : u.dt === 's' ? 'v' : ''}">Strong vs ${u.dt === 'p' ? 'fruits' : u.dt === 's' ? 'vegetables' : 'both'}</span>`;
+const vsTag = u => `<span class="vs vs-${u.dt}">Strong vs ${u.dt === 'p' ? 'fruits' : u.dt === 's' ? 'vegetables' : 'both'}</span>`;
 const dtHint = dt => dt === 'p' ? 'Strong against fruits, weaker against vegetables' : dt === 's' ? 'Strong against vegetables, weaker against fruits' : 'Even against fruits and vegetables';
 function showChip(k) {
   const c = Shared.G.cells[Shared.sel]; if (!c) return; const u = UNITS[c.u];

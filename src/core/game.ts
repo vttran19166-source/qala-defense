@@ -1,6 +1,6 @@
 /* makeGame: builds one battle. The rules live in systems (./systems), each created once per battle with a
    shared context X (./context.ts). Data tables and helpers are in ./data.ts and re-exported from here. */
-import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SPLIT, STONE, UNITS, cellCenter, isBoss, isStoneWave, modOf, pathPos, rowStart, zoneCells } from './data';
+import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, UNITS, cellCenter, isBoss, isStoneWave, modOf, pathPos, rowStart, zoneCells } from './data';
 import type { Enemy, Game, GameOptions, Meta, PlayerState, Rnd, Unit } from './types';
 import type { GameCtx } from './context';
 import { createTargeting } from './systems/Targeting';
@@ -34,7 +34,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() }, () => null),
     fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: L.cap,
     over: false, won: false, rs: RS ? 1 : 0, reason: '', kills: 0, leaks: metas.map(() => 0), rfUsed: [], cbar: 0, cannon: null, events: [], buffs: [], casts: [], shake: 0, flash: 0, tstopT: 0,
-    aura: { fam: {}, famSpd: {}, all: 0, slowAll: 0, coin: 0, pen: 0, crit: 0, brk: 0, gauge: 0, allSpd: 0, exec: 0 },
+    aura: { fam: {}, famSpd: {}, all: 0, slowAll: 0, coin: 0, penP: 0, penS: 0, crit: 0, brk: 0, gauge: 0, allSpd: 0, exec: 0 },
   } as Partial<Game>) as Game;
   // each player keeps their own coins, gems, recruit cost, luck and training
   g.pl = metas.map((m, p) => withP(p, () => ({ coins: CFG.startCoins + P('coins'), gems: CFG.startGems + P('gems'), cost: CFG.recruitBase, up: [0, 0], boostT: 0, boostCd: 0, boostDur: CFG.boostDur + P('boost'), luck: P('luck'), rl: 0 })));
@@ -120,6 +120,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
           const e: Enemy = { id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd * (rock ? STONE.spd : 1), slowT: 0, slowF: 1, stunT: 0, kind: rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4, v: rnd() < 0.5 ? 0 : 1, hitT: 0 };
           e.cls = rock ? 'r' : FOE_CLASS[li][e.kind][e.v];
           if (!rock && g.wave >= SPLIT.from && rnd() < SPLIT.p[li] * (RS ? rsMods(g.wave).splitX : 1)) { e.split = 1; if (!g.splitSeen) { g.splitSeen = 1; g.events.push('split'); } }
+          if (!rock && li >= SHIELD.minMap && g.wave >= SHIELD.from && rnd() < SHIELD.p) { e.sh = rnd() < 0.5 ? 'p' : 's'; e.shN = e.shM = SHIELD.hits(g.wave); if (!g.shieldSeen) { g.shieldSeen = 1; g.events.push('shield'); } }
           g.enemies.push(e);
           g.spawnLeft--; g.spawnT += CFG.spawnGap;
         }

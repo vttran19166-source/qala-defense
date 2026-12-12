@@ -2,7 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { watchErrors, state } from './helpers';
 
 const uniq = () => 'T' + Math.random().toString(36).slice(2, 9);
-const progOf = (p: Page) => p.evaluate(() => JSON.parse(localStorage.getItem('qala.progress.v2') || 'null'));
+// progress lives per account: KEY for a guest, KEY@name when signed in
+const progOf = (p: Page) => p.evaluate(() => { const a = JSON.parse(localStorage.getItem('qala.acct') || 'null'); return JSON.parse(localStorage.getItem('qala.progress.v2' + (a ? '@' + a.name.toLowerCase() : '')) || 'null'); });
 
 test('accounts: create, save online, load on a second device, daily battles counted on the server', async ({ browser }) => {
   const name = uniq(), pass = 'secret123';
@@ -65,12 +66,16 @@ test('accounts: create, save online, load on a second device, daily battles coun
   await pa.reload(); await pa.waitForTimeout(1500);
   await expect(pa.locator('#plays')).toContainText('0/5');
 
-  // signing out keeps the device copy
+  // signing out takes the account's items off this device: back to its own guest progress
   await pb.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await pb.click('#openAcct'); await pb.click('#acOutB');
   await pb.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await expect(pb.locator('#openAcct')).toContainText('create account');
-  expect((await progOf(pb)).stars).toBe(starsA);
+  expect((await progOf(pb)).stars).toBe(0);
+  // signing back in brings them back
+  await pb.click('#openAcct'); await pb.fill('#acName', name); await pb.fill('#acPass', pass); await pb.click('#acIn');
+  await expect(pb.locator('#acMsg')).toContainText('Signed in');
+  await expect.poll(async () => (await progOf(pb)).stars).toBe(starsA);
   expect(errA.concat(errB)).toEqual([]);
   await a.close(); await b.close();
 });
