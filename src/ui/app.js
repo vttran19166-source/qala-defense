@@ -924,7 +924,7 @@ function selLive() {
   const tr = Shared.G.up[u.tier < 4 ? 0 : 1]; if (tr) bon.push('Training +' + tr * 20 + '%');
   if (f.rally) bon.push('Neighbour aura +' + Math.round(f.rally * 100) + '%'); if (f.fam) bon.push('Family banner +' + Math.round(f.fam * 100) + '%'); if (f.all) bon.push("Sun's Blessing +10%");
   if (f.buff) bon.push("King's Roar +" + Math.round(f.buff * 100) + '%'); if (Shared.G.boostT > 0) bon.push('2× Power'); if (f.spd) bon.push('Speed +' + Math.round(f.spd * 100) + '%'); if (Shared.G.richB()) bon.push('Treasury +' + Math.round(Shared.G.richB() * 100) + '%'); if (Shared.G.standB()) bon.push('Last Stand +' + Math.round(Shared.G.standB() * 100) + '%'); if (prog.pk[u.melee ? 'melee' : 'ranged']) bon.push((u.melee ? 'Melee' : 'Ranged') + ' hall +' + prog.pk[u.melee ? 'melee' : 'ranged'] * 8 + '%');
-  $('sSt').innerHTML = `<div><small>Damage / hit</small><b>${fmtN(f.dmg)}</b></div><div><small>Attacks / s</small><b>${f.rate.toFixed(2)}</b></div><div><small>Damage / s</small><b>${fmtN(f.dps)}${f.area ? '+' : ''}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div>` +
+  $('sSt').innerHTML = `<div class="i-dmg" title="Damage per hit"><small>Damage / hit</small><b>${fmtN(f.dmg)}</b></div><div class="i-spd" title="Attacks per second"><small>Attacks / s</small><b>${f.rate.toFixed(2)}/s</b></div><div class="i-dps" title="Damage per second"><small>Damage / s</small><b>${fmtN(f.dps)}${f.area ? '+' : ''}</b></div><div class="i-rng" title="Reach"><small>Reach</small><b>${reachW(u)}</b></div>` +
     `<div class="sbon">${bon.length ? 'Boosts ×' + f.mult.toFixed(2) + ': ' + bon.join(' · ') : 'No boosts yet'}</div>`;
   if ($('sG')) $('sG').style.width = Math.min(100, c.mana) + '%';
   { const lbb = $('sLB'), ok = Shared.G.canLB(Shared.sel); lbb.style.display = ok ? '' : 'none'; }
@@ -1362,7 +1362,7 @@ function hud() {
   $('barI').style.width = Math.min(100, Shared.G.enemies.length / L.cap * 100) + '%';
   $('hEn').textContent = Shared.G.enemies.length + ' / ' + L.cap;
   { const n = Shared.G.unitCount(), mx = Shared.G.unitMax(), full = n >= mx;   // unit limit: every defender counts as 1
-    $('rCost').textContent = full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost; $('rUnits').textContent = 'Units ' + n + ' / ' + mx;
+    $('rCost').textContent = full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost; $('rUnits').textContent = n + '/' + mx;
     $('rUnits').classList.toggle('full', full); $('bRec').classList.toggle('full', full); }
   $('bRec').disabled = !Shared.G.canRecruit() && !(Shared.G.unitCount() >= Shared.G.unitMax());
   const bo = $('bBoost');
