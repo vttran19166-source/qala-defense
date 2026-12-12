@@ -1234,7 +1234,7 @@ function boostBadges(c, u, x, y, t) {
   // running counters for the new Mythic mechanics
   if (u.frenzy && c.fz) pillText(ctx, '+' + Math.round(c.fz * u.frenzy.per * 100) + '% speed', x, y + CH / 2 - 4, '#c9a6ff', 7, null, true);
   if (c.absorb) pillText(ctx, '+' + c.absorb + ' dmg', x + CW / 2 - 16, y - CH / 2 + 10, '#c9a6ff', 7, null, true);
-  if (u.pas && u.pas.k === 'coin' && c.earned) pillText(ctx, '+' + c.earned + ' coins', x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
+  if (u.pas && (u.pas.k === 'coin' || u.pas.k === 'coinhit') && c.earned) pillText(ctx, '+' + c.earned + ' coins', x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
   if (u.pas && u.pas.k === 'trade' && c.tw) pillText(ctx, 'Route ' + c.tw + ' · +' + Math.min(40, 6 + 2 * c.tw), x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
   // Limit Break: progress toward the condition, and a pulsing button-badge when it is ready
   const i = Shared.G.cells.indexOf(c), lbOn = !c.lb && ACCT.lbu.includes(u.id);

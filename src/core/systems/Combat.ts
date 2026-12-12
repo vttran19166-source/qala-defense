@@ -1,6 +1,6 @@
 /* Combat: hits and damage types, stun/slow/burn/armour break, chains, specials, ultimates, casts, firing.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { EXT, MYTH, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
+import { EXT, MYTH, PSTAGE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 import type { Cell, Enemy, Unit } from '../types';
 import { rsMods } from '../redsands';
@@ -214,6 +214,9 @@ export function createCombat(X: GameCtx) {
     if (u.slam && c.hits % u.slam.every === 0) { area(tx, ty, u.slam.r, dmg * u.slam.m, u, u.slam.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: u.slam.r, t: 0.5, d: 0.5, c: '#5b3f8c' }); g.fx.push({ k: 'sptxt', n: 'Ink Slam', u: u.id, x: cx, y: cy - 30, t: 1, d: 1, c: '#c9a6ff' }); g.shake = Math.max(g.shake || 0, 0.25); }
     const coin = u.coin as number[] | undefined;   // [chance, coins]
     if (coin && rnd() < coin[0]) { g.coins += coin[1]; c.earned = (c.earned || 0) + coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); if (coin[1] >= 3) g.fx.push({ k: 'sptxt', n: '+' + coin[1], u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); }
+    // Common-unit economy/utility passives: Armory level (not gl level) decides the stage, same lv 3/6/9 milestones as Mythic forms
+    if (P2 && P2.k === 'coinhit') { const st = PSTAGE(c.pw); if (c.hits % P2.every[st] === 0) { const v = P2.v[st]; g.coins += v; c.earned = (c.earned || 0) + v; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); g.fx.push({ k: 'sptxt', n: '+' + v, u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); } }
+    if (P2 && P2.k === 'crackhit') { const st = PSTAGE(c.pw); if (c.hits % P2.every[st] === 0) { best.brk = Math.max(best.brk || 0, P2.v[st]); best.brkT = P2.t; g.fx.push({ k: 'burst', x: tx, y: ty, r: 30, c: '#ffb070', t: 0.4, d: 0.4 }); g.fx.push({ k: 'sptxt', n: 'Cracked!', u: u.id, x: tx, y: ty - 26, t: 0.6, d: 0.6, c: '#ffb070' }); } }
     shot(u, cx, cy, best, false);
     if (c.mirT > 0) {   // Mirage Step: every blow reaches every raider in range
       area(cx, cy, u.range, dmg * 0.6, u); hit(best, dmg * 0.4, u);
