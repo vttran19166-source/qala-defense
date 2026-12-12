@@ -675,9 +675,14 @@ function pulse(i) { pulses.push({ i, t: 0.4 }); }
 const PKC = { 2: '#2b8fd6', 3: '#8a44c9', 4: '#b88a00' };
 function breakBar() {
   const el = $('brk'), on = !!(Shared.G && Shared.G.breakT > 0 && !Shared.G.over);
-  el.classList.toggle('on', on); if (!on) { Shared.brkKey = ''; return; }
+  el.classList.toggle('on', on); if (!on) { Shared.brkKey = ''; $('brkMini').hidden = true; return; }
   // one panel at a time: while a unit, shop, roulette or Mythic panel is open the break panel steps aside (the timer stays in the top bar)
-  el.classList.toggle('aside', ['sel', 'roul', 'upg', 'forge'].some(id => $(id).classList.contains('on')));
+  const aside = ['sel', 'roul', 'upg', 'forge'].some(id => $(id).classList.contains('on'));
+  el.classList.toggle('aside', aside);
+  // ...and a small Start button stays in the coin strip so the wave can still be started
+  const mini = $('brkMini'), rd0 = Shared.G.ready || [], me0 = Shared.G.me || 0;
+  mini.hidden = !aside; mini.disabled = !!rd0[me0];
+  mini.textContent = Shared.G.team ? (rd0[me0] ? 'Ready ✓ ' : 'Ready ') + rd0.filter(Boolean).length + '/' + Shared.G.names.length : 'Start ▶';
   const sec = Math.ceil(Shared.G.breakT); $('brkT').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   const me = Shared.G.me || 0, o = Shared.G.pickOpts(), rd = Shared.G.ready || [], nr = rd.filter(Boolean).length, np = Shared.G.names.length;
   const key = [Shared.G.breakAt, Shared.G.picked[me] ? 1 : 0, rd[me] ? 1 : 0, nr, Shared.brkRes, Shared.G.team ? (Shared.G.giftLeft(me) ? 1 : 0) : 0, o ? o.map((_, k) => Shared.G.canPick(k) ? 1 : 0).join('') : ''].join('|');
@@ -701,7 +706,7 @@ function pickResult(id) {
   Shared.brkRes = TIERS[u.tier].name + ': ' + u.name + ' joined your team!'; toast(Shared.brkRes); if (u.tier === 4) award('gold');
 }
 $('brkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled || !Shared.G) return; const pu = b.dataset.pu; const r = doAct('h', pu != null ? 0 : +b.dataset.pk, pu != null ? +pu : null); if (r === RES_PENDING) { Shared.brkRes = 'Rolling…'; Shared.brkKey = ''; } else if (r === -1) toast('Free a tile first'); });
-$('brkGo').onclick = () => { if (!Shared.G || !(Shared.G.breakT > 0)) return; doAct('y'); Shared.brkKey = ''; };
+$('brkGo').onclick = $('brkMini').onclick = () => { if (!Shared.G || !(Shared.G.breakT > 0)) return; doAct('y'); Shared.brkKey = ''; };
 // the BOSS banner that pops up over the board when a boss arrives
 function bossBanner() {
   const el = $('bossIn'), G = Shared.G, fin = G.wave === G.L.waves;
