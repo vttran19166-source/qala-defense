@@ -17,7 +17,8 @@ import { iconCanvas, iconURL } from '../render/classic/icons.js';
 import { drawLBForm, hasLB, lbName, LB_FORMS } from '../render/classic/limitbreak.js';
 import { RM, SFX, animForge, animMerge, animMove, animRecruit, animRoulette, animSell, drawNewTag, drawVFX, elMid, floatAt, forgeFrom, glAnim, nowS, sfxLabels, squish, trackDeaths, trackWave, unitAnim } from './effects.js';
 
-const BASE_SPEED = 1.5, SIM_STEP = 1 / 60;   // the game's '1×' runs 50% faster than real time
+const BASE_SPEED = 1.5, SIM_STEP = 1 / 60;
+let spdAcc = 0;   // carries the half steps of 1.5× from one tick to the next   // the game's '1×' runs 50% faster than real time
 let simAcc = 0;   // real time not yet simulated
 let last = 0, dpr = 1, armFrom = 'menu';
 const KEY = 'qala.progress.v2';   // v2: everybody started fresh when gems, breaks and doom maps arrived
@@ -763,7 +764,29 @@ function drawMarks(t) {
     ctx.restore();
   }
 }
-function closeSheets() { Shared.sel = -1; for (const s of ['sel', 'roul', 'upg', 'forge']) $(s).classList.remove('on'); }
+function closeSheets() { Shared.sel = -1; qaClose(); for (const s of ['sel', 'roul', 'upg', 'forge']) $(s).classList.remove('on'); }
+// QUICK ACTIONS: tapping a full stack or a defender whose tap skill is ready shows small buttons right above it
+// (Merge, the tap skill, and i for the full info). Defenders with nothing ready open the info sheet as before.
+const QA = { i: -1 };
+const qaMine = i => !(Shared.G.team && modOf(i) !== Shared.G.me);
+const qaHas = i => !!Shared.G.cells[i] && qaMine(i) && (Shared.G.canMerge(i) || Shared.G.canAct(i));
+function qaClose() { if (QA.i < 0) return; QA.i = -1; $('qa').hidden = true; }
+function qaOpen(i) { closeSheets(); Shared.sel = i; QA.i = i; $('qa').hidden = false; qaSync(); }
+function qaSync() {
+  if (QA.i < 0) return;
+  const G = Shared.G, i = QA.i, c = G && G.cells[i];
+  if (!c || G.over) { Shared.sel = -1; return qaClose(); }
+  const m = G.canMerge(i), a = G.canAct(i), u = UNITS[c.u];
+  if (!m && !a) { Shared.sel = -1; return qaClose(); }
+  $('qaM').style.display = m ? '' : 'none'; $('qaA').style.display = a ? '' : 'none';
+  if (a) { const t = '⚡ ' + u.act.n; if ($('qaA').textContent !== t) $('qaA').textContent = t; }
+  const r = cv.getBoundingClientRect(), [x, y] = cellCenter(i), el = $('qa');
+  el.style.left = Math.round(r.left + x * cv._s) + 'px'; el.style.top = Math.round(r.top + (y - CH / 2) * cv._s) + 'px';
+}
+$('qaM').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', i0); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
+$('qaA').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const j = doAct('a', i0); closeSheets(); if (j >= 0) pulse(j); };
+$('qaI').onclick = () => { const i0 = QA.i; if (i0 < 0) return; qaClose(); openSel(i0); };
+document.addEventListener('pointerdown', e => { if (QA.i >= 0 && !e.target.closest('#qa') && e.target !== cv) { Shared.sel = -1; qaClose(); } }, true);
 function newUnitToast(j, quiet) { const u = UNITS[Shared.G.cells[j].u]; if (u.tier > 0) toast(TIERS[u.tier].name + ': ' + u.name + '!'); if (!quiet) pulse(j); }
 const cellsSnap = () => Shared.G.cells.map(c => c ? { u: c.u, n: c.n } : null);
 
@@ -778,7 +801,18 @@ $('bRec').onclick = () => {
   animRecruit(i, prev[i], cost); newUnitToast(i, 1);
 };
 $('bBoost').onclick = () => { if (Shared.G && Shared.G.canBoost() && doAct('b')) toast('2× Power! Your damage is doubled'); };
-$('bSpd').onclick = () => { if (Shared.G && Shared.G.team) return toast('Team battles run at normal speed'); Shared.speed = Shared.speed % 3 + 1; const b = $('bSpd'); b.classList.toggle('x2', Shared.speed === 2); b.classList.toggle('x3', Shared.speed === 3); b.firstChild.textContent = Shared.speed + '×'; b.querySelector('small').textContent = 'tap for ' + (Shared.speed % 3 + 1) + '×'; };
+// game speed: solo 1× / 2× / 3×; team battles 1× / 1.5× / 2×, set by the host and sent to the guests in every snapshot
+const nextSpd = () => Shared.G && Shared.G.team ? (Shared.speed >= 2 ? 1 : Shared.speed + 0.5) : Shared.speed % 3 + 1;
+export function spdLabel() {
+  const b = $('bSpd'), s = Shared.speed, lock = !!(Shared.G && Shared.G.team && NET.role !== 'host');
+  b.classList.toggle('x2', s > 1 && s < 3); b.classList.toggle('x3', s >= 3); b.classList.toggle('spdlock', lock);
+  b.firstChild.textContent = s + '×'; b.querySelector('small').textContent = lock ? 'host sets' : 'tap for ' + nextSpd() + '×';
+}
+$('bSpd').onclick = () => {
+  if (Shared.G && Shared.G.team && NET.role !== 'host') return toast('Only the host can change the speed');
+  if (!(Shared.G && Shared.G.team) && Shared.speed % 1) Shared.speed = 1;   // back from a team battle at 1.5×
+  Shared.speed = nextSpd(); spdLabel();
+};
 $('bUp0').onclick = () => { if (Shared.G && Shared.G.canUp(0) && doAct('u', 0)) toast('Common, Rare & Epic trained'); };
 $('bUp1').onclick = () => { if (Shared.G && Shared.G.canUp(1) && doAct('u', 1)) toast('Legendary, Mythic & Limit Break trained'); };
 // haptics: a short vibration on a merge, a Mythic build and a boss defeat (phones only)
@@ -964,7 +998,7 @@ cv.addEventListener('pointermove', e => {
 cv.addEventListener('pointerup', e => {
   if (DRAG.i < 0 || e.pointerId !== DRAG.id) return;
   const from = DRAG.i, a = DRAG.c, held = Shared.G && !Shared.G.over && Shared.G.cells[from] === a;
-  if (!DRAG.on) { dragStop(false); if (held) openSel(from); return; }   // a tap: its info
+  if (!DRAG.on) { dragStop(false); if (held) { if (qaHas(from)) qaOpen(from); else openSel(from); } return; }   // a tap: quick buttons when something is ready, otherwise its info
   const [x, y] = boardXY(e), to = cellAt(x, y), at = a._drag;
   if (!held || to < 0 || to === from) return dragStop(true);
   if (modOf(to) !== modOf(from)) { dragStop(true); if (Shared.G.team) toast('That zone belongs to ' + Shared.G.names[modOf(to)]); return; }
@@ -982,6 +1016,7 @@ cv.addEventListener('pointerdown', e => {
   const x = (e.clientX - r.left) / cv._s, y = (e.clientY - r.top) / cv._s;
   const i = cellAt(x, y);
   if (i < 0) return closeSheets();
+  if (QA.i >= 0) { const was = QA.i; closeSheets(); if (was === i) return; }   // quick buttons open: a tap elsewhere is a fresh tap, never a move
   if (Shared.G.team && modOf(i) !== Shared.G.me) { if (Shared.G.cells[i]) { openSel(i); } else { closeSheets(); toast('That zone belongs to ' + Shared.G.names[modOf(i)]); } return; }
   if (Shared.sel >= 0 && Shared.sel !== i && modOf(Shared.sel) === modOf(i)) { const a = Shared.G.cells[Shared.sel], b = Shared.G.cells[i], from = Shared.sel; doAct('w', Shared.sel, i); if (a && Shared.G.cells.indexOf(a) >= 0 && Shared.G.cells.indexOf(a) !== from) animMove(a, b, from, i); closeSheets(); return; }
   if (Shared.sel === i) return closeSheets();
@@ -1251,7 +1286,21 @@ function boostBadges(c, u, x, y, t) {
   if (lbOn && u.id === 'ink3' && !c.absorb) pillText(ctx, 'Absorbed ' + (c.absorbed || 0) + '/2', x, y + CH / 2 - 4, '#c9a6ff', 7, null, true);
   if (i >= 0 && Shared.G.canLB(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7); ctx.save(); ctx.globalAlpha = 0.75 + 0.25 * q; pillText(ctx, 'LIMIT BREAK!', x, y - CH / 2 + 2, '#ff6a4a', 8, null, true); ctx.restore(); }
 }
+// MERGE pills: drawn after the effects so slashes, coins and bursts never cover them. Fixed to the tile, and the
+// little bounce plays only when a tile has been without a full stack for a moment (no restart on brief changes).
+const mergeTags = [], mergeSeen = new Map();
+function drawMergeTags() {
+  const now = nowS();
+  for (const [i, v] of mergeSeen) if (now - v.last > 0.6) mergeSeen.delete(i);
+  for (const i of mergeTags) {
+    let v = mergeSeen.get(i); if (!v) { v = { t0: now, last: now }; mergeSeen.set(i, v); } v.last = now;
+    const [x, y] = cellCenter(i), k = (now - v.t0) / 0.7, b = k < 1 && !RM ? Math.abs(Math.sin(k * Math.PI * 3)) * 8 * (1 - k) : 0;
+    pillText(ctx, 'MERGE', x, y + 24 - b, '#7cff9b', 8.5);
+  }
+  mergeTags.length = 0;
+}
 function units(t) {
+  mergeTags.length = 0;
   if (!HD.on) Shared.G.cells.forEach((c, i) => { if (c && !c._hide) { const [x0, y0] = cellCenter(i), A = unitAnim(c, x0, y0); if (c.lb) lbRing(A.x, A.y, t, i); else rarityGlow(UNITS[c.u].tier, A.x, A.y, t, i); } });
   const one = (c, i) => {
     if (!c) return;
@@ -1284,10 +1333,9 @@ function units(t) {
       ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(x + CW / 2 - 8, y - CH / 2 + 8, 7, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 9px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('M', x + CW / 2 - 8, y - CH / 2 + 8.5); ctx.textBaseline = 'alphabetic'; ctx.restore(); }
     drawNewTag(c, x, y, t, u.tier);
     const mg = c.n === 3 && u.tier < 4 && Shared.G.canMerge(i);
-    if (mg && !c._mbS) { c._mbS = 1; c._mb = nowS(); } else if (!mg) c._mbS = 0;
+    if (mg) mergeTags.push(i);   // the MERGE pill is drawn later, above every hit effect (drawMergeTags)
     // merge glow: a soft green pulse round a stack that can merge, stronger once the unit limit is nearly reached
     if (mg && !RM) { const lim = Shared.G.unitCount() >= Shared.G.unitMax() * 0.8, q = 0.5 + 0.5 * Math.sin(t * 4 + i); ctx.save(); ctx.strokeStyle = 'rgba(124,255,155,' + ((lim ? 0.45 : 0.2) + (lim ? 0.45 : 0.25) * q) + ')'; ctx.lineWidth = lim ? 3 : 2; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 9); ctx.stroke(); ctx.restore(); }
-    if (mg) { const k = c._mb ? (nowS() - c._mb) / 0.7 : 1, b = k < 1 && !RM ? Math.abs(Math.sin(k * Math.PI * 3)) * 8 * (1 - k) : 0; pillText(ctx, 'MERGE', x, y + 24 - b, '#7cff9b', 8.5); }
     if (i === Shared.sel) { coverage(u, x, y); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, u.range, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 3; rr(x - CW / 2 + 2, y - CH / 2 + 2, CW - 4, CH - 4, 8); ctx.stroke(); }
   };
   Shared.G.cells.forEach((c, i) => { if (!(c && c._drag)) one(c, i); });
@@ -1399,7 +1447,7 @@ function hud() {
   const rdyL = RECIPES.filter(r => Shared.G.canCraft(r)), rdy = rdyL.length;
   $('mTxt').textContent = rdy ? 'READY! tap to build' : Shared.G.mythics() + '/3 built';
   if ($('forge').classList.contains('on') && renderForge.key !== forgeKey()) renderForge();
-  if (Shared.sel >= 0 && Shared.G.cells[Shared.sel] && openSel.key !== forgeKey()) openSel(Shared.sel); $('bMyth').classList.toggle('rdy', rdy > 0);
+  if (Shared.sel >= 0 && QA.i < 0 && Shared.G.cells[Shared.sel] && openSel.key !== forgeKey()) openSel(Shared.sel); $('bMyth').classList.toggle('rdy', rdy > 0);
   const key = rdyL.map(r => r.m).join();
   if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) { toast('You can build ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); buzz(50); } hud.mk = key; }
   mythReady = new Set(rdyL.flatMap(r => r.need));
@@ -1412,10 +1460,11 @@ function loop(now) {
     // fixed simulation ticks (1/60 s): the same battle plays out the same way at 30, 60 or 120 fps, and slow frames catch up
     simAcc = Math.min(simAcc + raw, 0.25);
     let ticks = 0;
-    while (simAcc >= SIM_STEP && ticks < 15) { storePrev(Shared.G.enemies); for (let k = 0; k < (Shared.G.team ? 1 : Shared.speed); k++) Shared.G.update(SIM_STEP * BASE_SPEED); simAcc -= SIM_STEP; ticks++; }
+    while (simAcc >= SIM_STEP && ticks < 15) { storePrev(Shared.G.enemies); spdAcc += Shared.speed; while (spdAcc >= 1) { Shared.G.update(SIM_STEP * BASE_SPEED); spdAcc -= 1; } simAcc -= SIM_STEP; ticks++; }
     Shared.alpha = simAcc / SIM_STEP;
     trackDeaths(); trackWave();
     if (Shared.G.team && NET.role === 'host') NET.hostTick(now);
+    qaSync();
     while (Shared.G.events.length) onEvent(Shared.G.events.shift());
     checkMS();
     for (const p of pulses) p.t -= dt;
@@ -1437,6 +1486,7 @@ function loop(now) {
     for (const f of Shared.G.fx) drawFx(ctx, f, t, HD.on && f.k === 'proj' && HD_PROJ.has(f.p) ? NO_HEAD : undefined);   // HD draws those projectiles itself; impact bursts stay here
     drawCasts(ctx, Shared.G, t);
     drawVFX(dt);
+    drawMergeTags();
     if (Shared.G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, Shared.G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
     boostGlow(t);
     if (Shared.G.team) teamFrame(t);
@@ -1452,7 +1502,7 @@ function loop(now) {
 }
 fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT };
+window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
 export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, qalaGate, roulPrev, roulResult, setTheme, show, teamOverlay };

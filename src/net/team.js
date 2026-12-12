@@ -3,7 +3,7 @@ import { NETSRV } from './netroom';
 import { ACCT } from './account';
 import { levelInfo } from '../core/levels';
 import { Shared } from '../state/shared';
-import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show } from '../ui/app.js';
+import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show, spdLabel } from '../ui/app.js';
 import { $, srand, toast } from '../ui/dom.js';
 import { animDiff } from '../ui/effects.js';
 
@@ -239,7 +239,7 @@ const NET = {
     this.lastSnap = now; this.seq++;
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
-    const head = { gid: this.gid, s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
+    const head = { gid: this.gid, sx: Shared.speed, s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
       pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
@@ -272,6 +272,7 @@ const NET = {
 };
 function applySnap(h, E) {
   const wasBreak = Shared.G.breakT > 0, oldWave = Shared.G.wave;
+  if (h.sx && h.sx !== Shared.speed) { Shared.speed = h.sx; spdLabel(); toast('The host set the speed to ' + h.sx + '×'); }
   Shared.G.wave = h.w; Shared.G.waveT = h.wt; Shared.G.spawnLeft = h.sl; Shared.G.spawnT = h.sp; Shared.G.spawnIdx = h.si; Shared.G.breakAt = h.ba; Shared.G.bossT = h.bt; Shared.G.breakT = h.br; Shared.G.nBrk = h.nb || 0; Shared.G.giftUsed = (h.gu || []).map(x => x < 0 ? undefined : x); Shared.G.picked = (h.pk || []).map(Boolean); Shared.G.ready = (h.rd || []).map(Boolean); Shared.G.t = h.t;
   if (h.lk) Shared.G.leaks = h.lk; Shared.G.cbar = h.cb || 0; Shared.G.rfUsed = h.ru || [];
   Shared.G.cannon = h.cn ? { t: h.cn[0], taps: h.cn[1].map(a => a < 0 ? null : a / 1000), by: -1 } : null;
@@ -310,7 +311,7 @@ function beginTeamGame(d, slot) {
   const metas = d.metas.map((m, i) => unpackMeta(m, d.names[i]));
   Shared.G = makeGame(d.li, srand(d.seed), null, { metas });
   Shared.G.setMe(slot); Shared.G.mirror = NET.role === 'guest';
-  Shared.speed = 1; Shared.sel = -1; Shared.paused = false; show(null); closeSheets();
+  Shared.speed = 1; spdLabel(); Shared.sel = -1; Shared.paused = false; show(null); closeSheets();
   PLAYS.use();
   $('hLv').textContent = (d.li + 1) + '. ' + Shared.G.L.name + ' · Team';
   document.body.classList.add('teamplay');
