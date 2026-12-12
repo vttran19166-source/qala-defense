@@ -1,6 +1,6 @@
 /* Combat: hits and damage types, stun/slow/burn/armour break, chains, specials, ultimates, casts, firing.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { EXT, MYTH, PSTAGE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
+import { BOSS, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 import type { Cell, Enemy, Unit } from '../types';
 import { rsMods } from '../redsands';
@@ -36,6 +36,7 @@ export function createCombat(X: GameCtx) {
     if (BP && e.boss && dmg > 0) dmg += e.hp * (BP[0] + BP[1] * (ulv(u as Unit) - 1));
     if (shield) dmg *= u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1;   // the blocked type does nothing; both types: half
     if (e.boss) dmg *= 1 + P('bossdmg');
+    if (e.bt && e.bt.includes('jug') && dmg < e.max * BOSS.jugCut) dmg *= BOSS.jugX;   // Juggernaut: small hits do half
     const crc = P('crit') + g.aura.crit;
     if (dmg > 0 && crc && rnd() < crc) { dmg *= 2; if (rnd() < 0.3) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5 }); } }
     e.hp -= dmg; e.hitT = 0.12;
@@ -52,12 +53,14 @@ export function createCombat(X: GameCtx) {
   // slow: f = speed multiplier (bosses feel half of it). stun: raider stops. A fresh status shows a frost or lightning hit.
   function slowE(e: Enemy, f: number, t: number) {
     if (e.boss) f = 1 - (1 - f) * 0.5;
+    if (e.bt && e.bt.includes('run')) t *= BOSS.runCC;   // Runner: slows last half as long
     const fresh = e.slowT <= 0.05;
     e.slowF = Math.min(fresh ? 1 : e.slowF, f); e.slowT = Math.max(e.slowT, t);
     if (fresh && g.fx.length < 160) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'frosthit', x, y, t: 0.4, d: 0.4 }); }
   }
   function stunE(e: Enemy, t: number) {
     if (!(t > 0)) return;
+    if (e.bt && e.bt.includes('run')) t *= BOSS.runCC;   // Runner: stuns last half as long
     if (e.boss && g.rs) t *= rsMods(g.wave).bossStun;   // Red Sands, wave 30+: bosses shrug off half of every stun
     const fresh = e.stunT <= 0.05;
     e.stunT = Math.max(e.stunT, t);
@@ -208,6 +211,12 @@ export function createCombat(X: GameCtx) {
     let dmg = (u.dmg + (c.absorb || 0)) * g.cellMult(c, u);   // absorb: Ink Titan's reabsorbed Inklings
     const [tx, ty] = pathPos(best.d);
     c.atkT = u.melee ? 0.25 : 0.18; c.ang = Math.atan2(ty - cy, tx - cx);
+    // Boss Breakers swing slowly: 40% of their blows miss an ordinary raider that walks freely (never a boss, a slowed or a stunned one)
+    if (ROLE[u0.lbOf || u0.id] === 'boss' && !best.boss && !(best.slowT > 0) && !(best.stunT > 0) && rnd() < BOSS.miss) {
+      shot(u, cx, cy, best, false);
+      if (g.fx.length < 160) g.fx.push({ k: 'sptxt', n: 'miss', u: u.id, x: tx, y: ty - 16, t: 0.6, d: 0.6, c: '#d9d2c3' });
+      return true;
+    }
     c.hits++;
     if (u.frenzy) { c.fz = Math.min(u.frenzy.max, (c.fz || 0) + 1); c.fzT = u.frenzy.idle; }
     const P2 = u.pas;

@@ -11,7 +11,7 @@
    Without a strip it keeps its one picture and only lumbers.
    Only drawing lives here. Health, speed and timing are the game's and are not touched. */
 import { Shared } from '../state/shared';
-import { H, W, dmgThrough, pathPos } from '../core/game';
+import { BOSS_TRAITS, H, W, bossTraits, dmgThrough, pathPos } from '../core/game';
 import { Sprites } from './sprites.js';
 import { Head } from './headroom.js';
 
@@ -104,6 +104,7 @@ function barAt(c, x, y, e, key, txt) {
   const t1 = 'Phys ' + ap + '%', t2 = 'Spec ' + as + '%';
   c.font = '800 8.5px Rubik,sans-serif'; c.lineWidth = 2.6; c.textAlign = 'right'; c.strokeText(t1, x - 3, y + 18); c.fillStyle = '#ffb070'; c.fillText(t1, x - 3, y + 18);
   c.textAlign = 'left'; c.strokeText(t2, x + 3, y + 18); c.fillStyle = '#8fc3ff'; c.fillText(t2, x + 3, y + 18);
+  if (e.bt && e.bt.length) { const t3 = e.bt.map(k => BOSS_TRAITS[k].i + ' ' + BOSS_TRAITS[k].n).join(' + '); c.textAlign = 'center'; c.strokeText(t3, x, y + 29); c.fillStyle = '#ffe2a8'; c.fillText(t3, x, y + 29); }   // boss type
   c.restore();
 }
 /** Health bar over its head. (x, y): its road position after the lift. Drawn above the board when the head is up there. */
@@ -122,6 +123,11 @@ export function bossAbove(key, x, y, r, w, glow, rot) {
 }
 /** Call for every boss on every frame. Announces it by name the first time it is seen near the start of the road. */
 let lastSay = 0;
+/** the boss type line for the arrival banner: icon + name of each trait, then the first trait's tip */
+export function traitLine(bt) {
+  if (!bt || !bt.length) return '';
+  return bt.map(k => BOSS_TRAITS[k].i + ' ' + BOSS_TRAITS[k].n).join(' + ') + '<small>' + BOSS_TRAITS[bt[0]].tip + '</small>';
+}
 export function bossSeen(e, key) {
   const s = st(e); if (s.seen) return; s.seen = true;
   if ((e.d || 0) > 140 || typeof document === 'undefined') return;
@@ -135,6 +141,8 @@ export function bossSeen(e, key) {
   const G = Shared.G, L = G && G.L, doom = !!(L && L.doom), fin = !!(L && G.wave === L.waves);
   small.textContent = (doom ? 'Doom boss' : fin ? 'Final boss' : 'Boss') + (G && G.wave ? ' · Wave ' + G.wave : '');
   big.textContent = NAMES[key] || 'Boss';
+  let tl = el.querySelector('em'); if (!tl) { tl = document.createElement('em'); el.appendChild(tl); }
+  tl.innerHTML = traitLine(e.bt || (G && L ? bossTraits(L, G.wave) : []));
   el.style.setProperty('--bc', doom ? '#d8402c' : fin ? '#8a5ad8' : BOSS_COL[key] || '#ff6a3d');
   const run = el.getAnimations ? el.getAnimations()[0] : null, fresh = run && run.currentTime != null && run.currentTime < 900;
   if (!fresh) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }   // already opening: do not restart it

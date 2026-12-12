@@ -1,4 +1,4 @@
-import { LEVELS, RECIPES, UIDX, UNITS, isBoss, makeGame, modOf, setLayout } from '../core/game';
+import { LEVELS, RECIPES, UIDX, UNITS, bossTraits, isBoss, makeGame, modOf, setLayout } from '../core/game';
 import { NETSRV } from './netroom';
 import { ACCT } from './account';
 import { levelInfo } from '../core/levels';
@@ -101,7 +101,7 @@ function unpackMeta(m, name) {
   return { own: (m.o || []).filter(i => UNITS[i]).map(i => UNITS[i].id), lv, pk, name, lbu: (m.b || []).filter(x => typeof x === 'string').slice(0, 5) };
 }
 function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0] : 0); }
-function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max), (e.boss ? 1 : 0) | ((e.kind & 3) << 1) | (e.v << 3) | (e.kind === 4 ? 512 : 0) | (e.stunT > 0 ? 16 : 0) | (e.slowT > 0 ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.brkT > 0 ? 128 : 0) | (e.cls === 'v' ? 256 : 0) | (e.split ? 1024 : 0) | (e.mini ? 2048 : 0), Math.round(e.spd)]; }
+function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max), (e.boss ? 1 : 0) | ((e.kind & 3) << 1) | (e.v << 3) | (e.kind === 4 ? 512 : 0) | (e.stunT > 0 ? 16 : 0) | (e.slowT > 0 ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.brkT > 0 ? 128 : 0) | (e.cls === 'v' ? 256 : 0) | (e.split ? 1024 : 0) | (e.mini ? 2048 : 0) | (e.sh === 'p' ? 4096 : e.sh === 's' ? 8192 : 0), Math.round(e.spd)]; }
 
 // ---------- the platform room: asked for at load, so tapping Create or Join never waits on it ----------
 // state: checking -> ready | none. 'slow' means still checking after a few seconds (it can take a minute to say no).
@@ -292,6 +292,8 @@ function applySnap(h, E) {
     if (!e) e = { id, d: dd, hp, max, boss: !!(f & 1), kind: f & 512 ? 4 : (f >> 1) & 3, v: (f >> 3) & 1, cls: f & 512 ? 'r' : f & 256 ? 'v' : 'f', spd, slowT: 0, slowF: 1, stunT: 0, hitT: 0, split: f & 1024 ? 1 : 0, mini: f & 2048 ? 1 : 0 };
     const gap = dd - e.d; e.d = Math.abs(gap) < 40 ? e.d + gap * 0.5 : dd; e.hp = hp; e.max = max; e.dead = false; e.spd = spd;
     e.stunT = f & 16 ? Math.max(e.stunT, 0.2) : 0; e.slowT = f & 32 ? Math.max(e.slowT, 0.2) : 0; if (f & 32) e.slowF = Math.min(e.slowF, 0.6); e.burnT = f & 64 ? Math.max(e.burnT || 0, 0.2) : 0; e.burnD = e.burnD || 0; e.brkT = f & 128 ? 0.3 : 0; e.brk = e.brk || 0.2;
+    e.sh = f & 4096 ? 'p' : f & 8192 ? 's' : ''; if (e.sh) { e.shM = e.shM || 1; e.shN = e.shN || 1; }   // shields: the host decides, guests show the bubble
+    if (e.boss && !e.bt) e.bt = bossTraits(Shared.G.L, h.w);
     return e; });
   if (h.w !== oldWave && isBoss(Shared.G.L, h.w)) toast('Boss wave! Beat it together in time');
   if (!wasBreak && Shared.G.breakT > 0) { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }

@@ -69,12 +69,12 @@ const UNITS: Unit[] = [
   { id: 'musket', fam: 'shot', name: 'Musketeer', tier: 3, dmg: 230, rate: 1.1, range: 205, proj: 'bullet', info: 'Powerful musket shots', sp: { n: 'Headshot', c: 0.14, k: 'big', m: 4, d: '4× precise shot' } },
   { id: 'crystal', fam: 'elem', name: 'Crystal Golem', tier: 3, dmg: 185, rate: 1.25, range: 110, melee: 1, splash: 50, stun: [0.2, 0.8], info: 'Stunner: crystal slams stun a group', sp: { n: 'Shard Burst', c: 0.12, k: 'area', r: 70, m: 2.4, s: 0.9, d: '2.4× crystal burst with a 0.9s stun' } },
   { id: 'master', fam: 'blade', name: 'Desert Knight', tier: 3, dmg: 230, rate: 1.4, range: 105, melee: 1, splash: 45, info: 'Sweeping sword splash', sp: { n: 'Sweeping Strike', c: 0.12, k: 'area', r: 100, m: 2, d: 'Huge 2× spinning sword strike' } },
-  { id: 'lion', fam: 'beast', name: 'Desert Lion', tier: 3, dmg: 270, rate: 1.1, range: 105, melee: 1, slow: [0.6, 1.5], info: 'Slower: mighty swipes slow raiders', sp: { n: 'Roar', c: 0.1, k: 'slowzone', r: 120, m: 0, f: 0.4, t: 3, d: 'Every raider nearby 60% slower for 3s' } },
+  { id: 'lion', fam: 'beast', name: 'Desert Lion', tier: 3, dmg: 680, rate: 1.1, range: 105, melee: 1, slow: [0.6, 1.5], info: 'Slower: mighty swipes slow raiders', sp: { n: 'Roar', c: 0.1, k: 'slowzone', r: 120, m: 0, f: 0.4, t: 3, d: 'Every raider nearby 60% slower for 3s' } },
   { id: 'tv', fam: 'tech', name: 'Retro TV', tier: 3, dmg: 360, rate: 0.6, range: 215, proj: 'static', splash: 55, stun: [0.22, 0.8], info: 'Stunner: static beams stun the whole splash', sp: { n: 'Snow Screen', c: 0.14, k: 'area', r: 80, m: 2.4, s: 0.9, d: '2.4× static burst with a 0.9s stun' } },
   { id: 'lance', fam: 'blade', name: 'Samurai', tier: 4, dmg: 380, rate: 1.0, range: 130, melee: 1, pct: 0.03, boss: 0.5, info: 'Duelist: 3% of current HP (1% on bosses)', sp: { n: 'Iaijutsu', c: 0.15, k: 'pct', p: 0.1, d: 'A lightning-fast draw: extra 10% of current HP (3% on bosses)' } },
   { id: 'rifle', fam: 'shot', name: 'Heavy Rifleman', tier: 4, penP: 0.4, dmg: 520, rate: 0.9, range: 245, proj: 'heavy', boss: 0.4, brk: [0.2, 3], info: 'Huge rifle rounds, armor break', sp: { n: 'Explosive Round', c: 0.14, k: 'area', r: 55, m: 2.5, d: '2.5× explosive shot' } },
   { id: 'dragon', fam: 'elem', name: 'Fire Dragon', tier: 4, dmg: 340, rate: 1.2, range: 205, proj: 'breath', splash: 60, stun: [0.15, 0.8], info: 'Stunner: fire breath splash, stomps stun a crowd', sp: { n: 'Dragon Stomp', c: 0.12, k: 'area', r: 100, m: 2.2, s: 1, d: '2.2× stomp with a 1s stun' } },
-  { id: 'tiger', fam: 'beast', name: 'White Tiger', tier: 4, dmg: 380, rate: 1.4, range: 115, melee: 1, info: 'Armoured war tiger, savage swipes', sp: { n: 'Maul', c: 0.12, k: 'big', m: 4, d: '4× maul' } },
+  { id: 'tiger', fam: 'beast', name: 'White Tiger', tier: 4, dmg: 660, rate: 1.4, range: 115, melee: 1, info: 'Armoured war tiger, savage swipes', sp: { n: 'Maul', c: 0.12, k: 'big', m: 4, d: '4× maul' } },
   { id: 'pc', fam: 'tech', name: 'Battle Computer', tier: 4, dmg: 620, rate: 0.5, range: 240, proj: 'glitch', splash: 55, brk: [0.25, 3], stun: [0.2, 0.9], info: 'Stunner: glitch bolts stun and break armor', sp: { n: 'Virus', c: 0.15, k: 'shower', cnt: 2, m: 2, r: 55, s: 0.6, d: '2 extra glitch bolts at 2× with a short stun' } },
   // Mythics: easy ones need no Legendary, are weaker, and carry team passives
   { id: 'roc', fam: 'myth', name: 'Sky Roc', tier: 5, easy: 1, sup: 1, dmg: 420, rate: 1.2, range: 210, proj: 'gust', splash: 80, slow: [0.45, 2], info: 'Support and slower: giant wing gusts slow a whole group', sp: { n: 'Great Storm', c: 0.1, k: 'slowzone', r: 160, m: 0, f: 0.35, t: 3.5, d: 'Every raider nearby 65% slower for 3.5s' } },
@@ -259,7 +259,7 @@ const DMGTYPE: Record<string, string> = { sword: 'p', stone: 'p', fox: 'p', gole
 UNITS.forEach(u => { u.dt = DMGTYPE[u.id] || 'p'; });
 /** Mythic roles: what each Mythic is for. A Limit Break keeps its Mythic's role and follows LB_RULE (CLAUDE.md). */
 export const ROLES: Record<string, { n: string; d: string }> = {
-  boss: { n: 'Boss Breaker', d: 'slow, huge hits, bonus against bosses, weak against swarms' },
+  boss: { n: 'Boss Breaker', d: 'slow, huge hits, bonus against bosses, weak against swarms: 40% of its blows miss a raider that walks freely, so slow or stun them first' },
   rapid: { n: 'Rapid Striker', d: 'many fast hits and crits, mostly one target' },
   area: { n: 'Area Crusher', d: 'splash and burn, clears crowds' },
   grow: { n: 'Grower', d: 'starts weak and grows during the battle, through risk or time' },
@@ -369,6 +369,21 @@ function cellAt(x: number, y: number) {
   return col < 0 || col >= COLS || f < 0 || f >= TEAMN || row < 0 || row >= 3 ? -1 : (f * 3 + row) * COLS + col;
 }
 function isBoss(L: Level, w: number) { return w % 10 === 0 || w === L.waves; }
+/** Boss types: every boss wave has one trait (none for the first boss at wave 10 and the Stone Golem at 30, 60, 90…); each map's final boss has two.
+   The trait follows the wave, so every player (host and guests) works it out the same way. */
+const BOSS_TRAITS: Record<string, { n: string; i: string; tip: string }> = {
+  jug: { n: 'Juggernaut', i: '🧱', tip: 'Small hits do half. Bring big hitters' },
+  call: { n: 'Caller', i: '📣', tip: 'Calls raiders to its side. Bring splash' },
+  shield: { n: 'Shield Bearer', i: '🛡️', tip: 'Raises shields. Mix Physical and Special' },
+  run: { n: 'Runner', i: '💨', tip: 'Fast, shrugs off slows and stuns. Hit hard' },
+};
+const BOSS = { jugCut: 0.003, jugX: 0.6, callEvery: 8, callN: 3, shEvery: 18, shFirst: 6, shHits: (w: number) => 12 + Math.floor(w / 5), runSpd: 1.3, runCC: 0.5, miss: 0.4,
+  hpX: { jug: 1, call: 1, shield: 0.9, run: 0.7 } as Record<string, number>, duoHp: 0.85 };   // health: a trait that only makes it harder costs some health
+function bossTraits(L: Level, w: number): string[] {
+  if (!isBoss(L, w) || (w % 30 === 0 && w < L.waves) || (w === 10 && w < L.waves)) return [];   // the first boss is plain: a learning boss
+  const k = ['jug', 'call', 'shield', 'run'][Math.floor((w - 1) / 10) % 4];
+  return w === L.waves ? [k, k === 'jug' ? 'shield' : 'jug'] : [k];
+}
 // ==CORE END==
 /* defineUnit: add a character in one place. Fields:
    id, name, fam ('blade'|'shot'|'beast'|'elem'|'tech'|'myth'), tier (0 Common .. 4 Legendary, 5 Mythic), dmg, rate, range,
@@ -388,4 +403,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

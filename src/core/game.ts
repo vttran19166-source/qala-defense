@@ -128,6 +128,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (g.waveT >= CFG.waveTime) X.nextWave();
     }
     X.moveEnemies(dt);
+    X.bossTick(dt);
     X.runCasts(dt);
     if (L.doom || (RS && rsMods(g.wave).doom)) X.doomTick(dt);
     g.cells.forEach((c, i) => {

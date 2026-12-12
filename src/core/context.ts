@@ -48,6 +48,6 @@ export interface GameCtx {
   swordUnit(u: Unit, n: number): Unit; midUnit(u: Unit): Unit;
   // Waves
   startWave(): void; markTile(p: number): void; doomTick(dt: number): void; nextWave(): void;
-  moveEnemies(dt: number): void; mirrorStep(dt: number): void;
+  moveEnemies(dt: number): void; mirrorStep(dt: number): void; bossTick(dt: number): void;
 }
 export type { Fx };

@@ -2,7 +2,8 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
 import { Head } from '../render/headroom.js';
@@ -187,7 +188,7 @@ const TREE = [
     { k: 'rich', name: 'Treasury might', d: '+1% damage per 100 coins you hold, per level (no cap)', max: 3, c: 200 }] },
   { n: 'War', nodes: [
     { k: 'train', name: 'Drill yard', d: '+5% damage for all', max: 5, c: 40 },
-    { k: 'boost', name: 'Battle cry', d: 'All defenders deal +4.5% damage per level', max: 3, c: 90 },
+    { k: 'boost', name: 'Battle cry', d: 'All defenders deal +7.5% damage per level', max: 3, c: 90 },
     { k: 'boss', name: 'Watchtower', d: '+5s boss timer', max: 2, c: 160 },
     { k: 'stand', name: 'Last stand', d: '+10% damage while 50+ raiders are on the road', max: 3, c: 200 }] },
   { n: 'Fortune', nodes: [
@@ -712,6 +713,7 @@ function bossBanner() {
   const el = $('bossIn'), G = Shared.G, fin = G.wave === G.L.waves;
   $('bossInW').textContent = 'Wave ' + G.wave + (fin ? ' · final' : '');
   $('bossInN').textContent = G.L.doom ? 'DOOM BOSS' : fin ? 'FINAL BOSS' : 'BOSS';
+  $('bossInT').innerHTML = traitLine(bossTraits(G.L, G.wave));
   el.style.setProperty('--bc', G.L.doom ? '#d8402c' : fin ? '#8a5ad8' : '#ff6a3d');
   el.style.setProperty('--boardH', $('cv').getBoundingClientRect().height + 'px');
   el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');

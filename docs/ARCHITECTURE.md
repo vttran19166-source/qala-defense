@@ -104,6 +104,8 @@ Samurai keeps 3% on normal raiders but only 1% on bosses (Iaijutsu 3%): about 21
 Common passives (Bandit Pickpocket coins, Stone Thrower Chip Shot armour crack) step up at Armory Lv 3/6/9.
 Fort tree: Elite Forge gives +15% per level to Epic and Legendary (it was Mythic); Treasury Might has no cap.
 
+Boss types (data.ts BOSS, BOSS_TRAITS, bossTraits): every boss after the first has a trait chosen by its wave, so host and guests agree without sending it. Juggernaut: hits under 0.3% of its max health do 60%. Caller: 3 raiders beside it every 8 s (Waves.bossTick). Shield Bearer: a Physical or Special shield every 18 s, using the raider shield rules. Runner: 30% faster, 70% health, slows and stuns last half as long. A map's final boss has two traits and 85% health. Boss Breakers (ROLE 'boss') miss 40% of blows on ordinary raiders that are not slowed or stunned (Combat.fire).
+
 Unit limits per player: Oasis Gate 25, Dune Road 24, Rock Canyon 23, Storm Plains 22, Iron Citadel 20, Ember Wadi 21,
 Black Dunes 20, The Last Qal'a 20, Red Sands 22.
 

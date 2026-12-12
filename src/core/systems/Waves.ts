@@ -1,6 +1,6 @@
 /* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, FOE_CLASS, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, modOf, pathPos, zoneCells } from '../data';
+import { BOSS, CFG, FOE_CLASS, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
 
@@ -16,7 +16,8 @@ export function createWaves(X: GameCtx) {
       X.withP(modOf(i), () => { g.coins += pay; }); const [x, y] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + pay + ' coins', u: 'caravan', x, y: y - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); });
     if (isBoss(L, g.wave)) {
       const hp = hpFor(g.wave) * (CFG.bossMult + g.wave * 0.08) * (L.bossX || 1);
-      { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp, max: hp, boss: true, spd: 38 * L.spd * (rock ? 0.75 : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0 }); }
+      { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; const bt = bossTraits(L, g.wave), run = bt.includes('run'), bhp = hp * bt.reduce((a, k) => a * BOSS.hpX[k], 1) * (bt.length > 1 ? BOSS.duoHp : 1);
+        g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp: bhp, max: bhp, boss: true, spd: 38 * L.spd * (rock ? 0.75 : 1) * (run ? BOSS.runSpd : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0, bt, callT: BOSS.callEvery, shCd: BOSS.shFirst }); }
       g.bossT = (g.wave === L.waves ? CFG.finalTime : CFG.bossTime) + Pmax('boss');
       g.spawnLeft = 0;
       g.events.push('boss');
@@ -44,6 +45,25 @@ export function createWaves(X: GameCtx) {
       else { g.fx.push({ k: 'doommiss', x, y, t: 0.5, d: 0.5 }); g.events.push('dodge:' + modOf(m.i)); }
     }
     g.marks = g.marks.filter(m => m.t > 0);
+  }
+  // boss types: the Caller brings raiders to its side, the Shield Bearer raises a shield (see BOSS in data.ts)
+  function bossTick(dt: number) {
+    const add: any[] = [];
+    for (const e of g.enemies) {
+      if (!e.boss || e.hp <= 0 || !e.bt) continue;
+      if (e.bt.includes('call') && (e.callT -= dt) <= 0) {
+        e.callT = BOSS.callEvery;
+        for (let k = 0; k < BOSS.callN; k++) {
+          const hp = hpFor(g.wave), kind = e.kind === STONE.kind ? 0 : e.kind, v = k & 1;
+          add.push({ id: g.eidN = (g.eidN || 0) + 1, d: Math.max(0, e.d - 14 - 12 * k), hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd, slowT: 0, slowF: 1, stunT: 0, kind, v, cls: FOE_CLASS[li][kind][v], hitT: 0 });
+        }
+        const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 44, c: '#f2c14e', t: 0.5, d: 0.5 }); g.events.push('bosscall');
+      }
+      if (e.bt.includes('shield') && !e.sh && (e.shCd -= dt) <= 0) {
+        e.shCd = BOSS.shEvery; e.shP = e.shP === 'p' ? 's' : 'p'; e.sh = e.shP; e.shN = e.shM = BOSS.shHits(g.wave); g.events.push('bossshield:' + e.sh);
+      }
+    }
+    for (const a of add) g.enemies.push(a);
   }
   // between waves: every 20th wave is followed by a 4-minute strategy break
   function nextWave() {
@@ -81,5 +101,5 @@ export function createWaves(X: GameCtx) {
     for (const f of g.fx) f.t! -= dt;
     g.fx = g.fx.filter(f => f.t! > 0);
   }
-  return { startWave, markTile, doomTick, nextWave, moveEnemies, mirrorStep };
+  return { startWave, markTile, doomTick, nextWave, moveEnemies, mirrorStep, bossTick };
 }
