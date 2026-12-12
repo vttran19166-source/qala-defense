@@ -676,6 +676,8 @@ const PKC = { 2: '#2b8fd6', 3: '#8a44c9', 4: '#b88a00' };
 function breakBar() {
   const el = $('brk'), on = !!(Shared.G && Shared.G.breakT > 0 && !Shared.G.over);
   el.classList.toggle('on', on); if (!on) { Shared.brkKey = ''; return; }
+  // one panel at a time: while a unit, shop, roulette or Mythic panel is open the break panel steps aside (the timer stays in the top bar)
+  el.classList.toggle('aside', ['sel', 'roul', 'upg', 'forge'].some(id => $(id).classList.contains('on')));
   const sec = Math.ceil(Shared.G.breakT); $('brkT').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   const me = Shared.G.me || 0, o = Shared.G.pickOpts(), rd = Shared.G.ready || [], nr = rd.filter(Boolean).length, np = Shared.G.names.length;
   const key = [Shared.G.breakAt, Shared.G.picked[me] ? 1 : 0, rd[me] ? 1 : 0, nr, Shared.brkRes, Shared.G.team ? (Shared.G.giftLeft(me) ? 1 : 0) : 0, o ? o.map((_, k) => Shared.G.canPick(k) ? 1 : 0).join('') : ''].join('|');
@@ -715,14 +717,14 @@ function onEvent(ev) {
   if (ev.startsWith('limitbreak:')) { const [, i] = ev.split(':'); const c = Shared.G.cells[+i]; if (c) toast('LIMIT BREAK: ' + UNITS[c.u].name + '!'); flashLB(); return; }
   if (ev.startsWith('bond:')) { const p = +ev.split(':')[1]; toast(Shared.G.names[p] + "'s dragon is bonded! Triple Bond " + ((Shared.G.triCells() || []).filter(j => Shared.G.cells[j] && Shared.G.cells[j].bond).length) + '/3'); return; }
   if (ev.startsWith('rf:')) { const [, p, to, id] = ev.split(':'); if (+to === Shared.G.me) toast(Shared.G.names[+p] + ' sent you ' + UNITS[UIDX(id)].name + ' for 20 seconds!'); return; }
-  if (ev === 'boss') { toast(Shared.G.L.doom ? 'Doom boss! Move defenders off red tiles' : 'Boss wave! Defeat it in time'); bossBanner(); }
+  if (ev === 'boss') { if (Shared.G.L.doom) toast('Doom boss! Move defenders off red tiles'); bossBanner(); }
   else if (ev === 'bossdown') { buzz([80, 50, 80]); toast('Boss down! Gems earned'); }
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
   else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
   else if (ev === 'transform') toast('The Sand Wanderer became the Sand King! All allies +5% damage');
   else if (ev === 'split') toast('New raider! Cracked ×2 raiders split in two when beaten');
   else if (ev === 'shield') toast('Shielded raiders! Orange blocks Physical, blue blocks Special. Every hit wears it down');
-  else if (ev === 'break') { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
+  else if (ev === 'break') { Shared.brkRes = ''; toast(Shared.G.nBrk <= 1 ? 'Strategy break! Raiders are frozen: move, merge, sell and recruit' : 'Strategy break! 4 minutes to re-organize'); }
   else if (ev.startsWith('pick:')) { const a = ev.split(':'); if (+a[1] === Shared.G.me) pickResult(a[2]); }
   else if (ev.startsWith('doom:')) { const a = ev.split(':'); if (+a[1] === Shared.G.me) toast(UNITS[UIDX(a[2])].name + ' was destroyed on a red tile!'); }
   else if (ev === 'stoneboss') award('rock');

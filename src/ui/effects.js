@@ -176,7 +176,7 @@ function trackWave() {
   if (Shared.G.wave === bwWave || Shared.G.over) return;
   bwWave = Shared.G.wave;
   if (Shared.G.wave <= 0) return;
-  if (isBoss(Shared.G.L, Shared.G.wave)) { banner('BOSS WAVE ' + Shared.G.wave, '#ff5a3c', 'Beat it before the timer runs out'); VFX.push({ k: 'shadow', t: 0, d: 0.9 }); Shared.uiShake = Math.max(Shared.uiShake, 0.5); SFX.play('thud'); }
+  if (isBoss(Shared.G.L, Shared.G.wave)) { VFX.push({ k: 'shadow', t: 0, d: 0.9 }); Shared.uiShake = Math.max(Shared.uiShake, 0.5); SFX.play('thud'); }
   else banner('WAVE ' + Shared.G.wave, '#f0d39b');
 }
 
