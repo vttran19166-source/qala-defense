@@ -31,7 +31,9 @@ export function createCombat(X: GameCtx) {
     const soak = e.soakT > 0 ? e.soak : 0;
     dmg *= shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);
     if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1]; }
-    if (u.pct) dmg += e.hp * u.pct;
+    if (u.pct) dmg += e.hp * u.pct * (e.boss ? 1 / 3 : 1);   // Samurai: 3% of current health, 1% on bosses
+    const BP = (u as Unit).bossPct;                              // Falconer's Talons: share of a boss's current health, grows with Armory level
+    if (BP && e.boss && dmg > 0) dmg += e.hp * (BP[0] + BP[1] * (ulv(u as Unit) - 1));
     if (shield) dmg *= u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1;   // the blocked type does nothing; both types: half
     if (e.boss) dmg *= 1 + P('bossdmg');
     const crc = P('crit') + g.aura.crit;
@@ -123,7 +125,7 @@ export function createCombat(X: GameCtx) {
         }
         break;
       }
-      case 'pct': hit(best, best.hp * s.p * g.spPower(u), { id: u.id }); g.fx.push({ k: 'charge', x1: cx, y1: cy, x2: tx, y2: ty, t: 0.35, d: 0.35 }); break;
+      case 'pct': hit(best, best.hp * s.p * (best.boss ? 0.3 : 1) * g.spPower(u), { id: u.id }); g.fx.push({ k: 'charge', x1: cx, y1: cy, x2: tx, y2: ty, t: 0.35, d: 0.35 }); break;
     }
   }
   function ultimate(u: Unit, c: Cell, cx: number, cy: number, best: Enemy, dmg: number) {

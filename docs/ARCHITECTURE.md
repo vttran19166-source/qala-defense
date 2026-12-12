@@ -97,6 +97,13 @@ the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 
 | Ink Kraken (LB) | Grower / area | 2,990 | 9,700 |
 | Normal Mythics | all roles | 450–1,000 | 1,500–3,200 |
 
+Boss damage (`tools/boss-bench.test.ts`, one tile alone vs one full boss, share removed in the 60 s timer):
+current-health damage does not shrink as bosses grow, so it is kept to one Mythic. Falconer's Talons take
+1.5% of a boss's current health per hit, +0.25% per Armory level (wave 50 Iron Citadel: 38% at Lv 1, 81% at Lv 10).
+Samurai keeps 3% on normal raiders but only 1% on bosses (Iaijutsu 3%): about 21% at wave 50.
+Common passives (Bandit Pickpocket coins, Stone Thrower Chip Shot armour crack) step up at Armory Lv 3/6/9.
+Fort tree: Elite Forge gives +15% per level to Epic and Legendary (it was Mythic); Treasury Might has no cap.
+
 Unit limits per player: Oasis Gate 25, Dune Road 24, Rock Canyon 23, Storm Plains 22, Iron Citadel 20, Ember Wadi 21,
 Black Dunes 20, The Last Qal'a 20, Red Sands 22.
 

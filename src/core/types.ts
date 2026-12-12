@@ -19,7 +19,7 @@ export interface Unit {
   id: string; name: string; fam: FamilyId; tier: number;
   dmg: number; rate: number; range: number;
   melee?: boolean | number; proj?: string; splash?: number; chain?: number;
-  stun?: number[]; slow?: number[]; burn?: number[]; brk?: number[];
+  stun?: number[]; slow?: number[]; burn?: number[]; brk?: number[]; bossPct?: number[];
   boss?: number; team?: number; heads?: number; soak?: number[]; coin?: number[]; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
   sp?: UnitSpecial; pas?: { k?: string; d?: string; [extra: string]: any }; ult?: UnitUlt; act?: UnitAct;
   orbs?: number; lvId?: string; info?: string;

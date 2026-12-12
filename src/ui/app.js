@@ -184,7 +184,7 @@ const TREE = [
     { k: 'coins', name: 'War chest', d: '+20 starting coins', max: 3, c: 40 },
     { k: 'bounty', name: 'Bounty', d: '+1 coin per raider', max: 2, c: 90 },
     { k: 'odds', name: 'Talent scouts', d: 'Better recruit odds', max: 3, c: 140 },
-    { k: 'rich', name: 'Treasury might', d: '+1% damage per 100 coins you hold (max +10% a level)', max: 3, c: 200 }] },
+    { k: 'rich', name: 'Treasury might', d: '+1% damage per 100 coins you hold, per level (no cap)', max: 3, c: 200 }] },
   { n: 'War', nodes: [
     { k: 'train', name: 'Drill yard', d: '+5% damage for all', max: 5, c: 40 },
     { k: 'boost', name: 'Battle cry', d: 'All defenders deal +4.5% damage per level', max: 3, c: 90 },
@@ -193,7 +193,7 @@ const TREE = [
   { n: 'Fortune', nodes: [
     { k: 'gems', name: 'Treasure vault', d: '+1 starting gem', max: 3, c: 40 },
     { k: 'luck', name: 'Lucky wheel', d: '+5% roulette chance', max: 3, c: 90 },
-    { k: 'myth', name: 'Mythic forge', d: '+15% Mythic damage', max: 3, c: 160 }] },
+    { k: 'myth', name: 'Elite forge', d: '+15% Epic and Legendary damage', max: 3, c: 160 }] },
   { n: 'Arsenal', nodes: [
     { k: 'melee', name: 'Blade hall', d: '+8% melee damage', max: 5, c: 50 },
     { k: 'ranged', name: 'Firing range', d: '+8% ranged damage', max: 5, c: 50 },

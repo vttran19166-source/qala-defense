@@ -5,9 +5,9 @@ import type { GameCtx } from '../context';
 
 export function createStats(X: GameCtx) {
   const { P, g, metas, ulv, withP } = X;
-  g.richB = () => Math.min(0.3 * (metas[X.cp].pk.rich || 0) / 3, Math.floor(g.coins / 100) * P('rich'));
+  g.richB = () => Math.floor(Math.max(0, g.coins) / 100) * P('rich');   // Treasury Might: no cap
   g.standB = () => g.enemies.length >= g.cap * 0.5 ? P('stand') : 0;
-  g.unitMult = u => (1 + CFG.upPct * g.up[u.tier < 4 ? 0 : 1]) * (1 + 0.015 * P('boost')) * (1 + CFG.lvPct * (ulv(u) - 1)) * (1 + P('train')) * (u.tier === MYTH ? 1 + P('myth') : 1)
+  g.unitMult = u => (1 + CFG.upPct * g.up[u.tier < 4 ? 0 : 1]) * (1 + 0.015 * P('boost')) * (1 + CFG.lvPct * (ulv(u) - 1)) * (1 + P('train')) * (u.tier === 3 || u.tier === 4 ? 1 + P('myth') : 1)
     * (1 + (u.melee ? P('melee') : P('ranged')) + g.richB() + g.standB()) * (u.melee ? 1 + CFG.melee : 1);
   g.spChance = u => u.sp!.c! * (ulv(u) >= 5 ? 1.5 : 1);
   g.spPower = u => ulv(u) >= 10 ? 2 : 1;
