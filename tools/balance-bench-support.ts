@@ -1,4 +1,5 @@
-import { CFG, LOOP, LEVELS, PRICE, RECIPES, makeGame, NCELLS, UNITS, UIDX, cellCenter, pathPos } from '../src/core/game';
+import { CFG, LOOP, LEVELS, MYTH, RECIPES, makeGame, NCELLS, UNITS, UIDX, cellCenter, pathPos } from '../src/core/game';
+import { MYTHIC_ORB_COST } from '../src/core/progression';
 import type { Cell, Enemy } from '../src/core/types';
 
 const STEP = 0.025;
@@ -134,8 +135,8 @@ export function simulateUnit(id: string, cls: 'f' | 'v' | 'r', crowd: number, co
     defenders,
     occupiedTiles,
     board: entries.map(entry => entry.id).join('+'),
-    unlockStars: PRICE[id] ?? null,
-    orbs: u.orbs || 0,
+    unlockStars: u.tier === MYTH ? null : 0,
+    unlockOrbs: MYTHIC_ORB_COST[id] ?? 0,
     recipe: recipe ? recipe.need.join('+') : '',
     armoryLevel: options.armoryLevel || 1,
     boss: !!options.boss,

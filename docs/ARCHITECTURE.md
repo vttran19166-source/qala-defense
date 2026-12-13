@@ -81,6 +81,12 @@ public samples page). Chosen pictures live in the `ArtStore` Durable Object (SQL
 binding only works against Cloudflare, so local `wrangler dev` and the browser tests use `wrangler.local.jsonc`
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
 
+## Roster economy
+Stars are spent only on Armory levels. Commons are available to new accounts immediately, and Rare, Epic and
+Legendary defenders unlock free after clearing Oasis Gate. Each of the 20 directly purchasable regular Mythics costs
+100 orbs; Tri-Crown Dragon remains team-only and requires a Triple Bond. Save migration preserves owned Mythics and
+their purchase records, so existing players are not charged again and refunds retain the original currency and amount.
+
 ## Mythic balance
 
 Roles live in `ROLE` / `ROLES` (`src/core/data.ts`) and show on the unit screen; the rule is in `CLAUDE.md`.

@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -10,7 +10,7 @@ import { Head } from '../render/headroom.js';
 import { Persona } from '../render/persona.js';
 import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
-import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds } from '../core/progression';
+import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
 import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
@@ -23,9 +23,7 @@ let spdAcc = 0;   // carries the half steps of 1.5× from one tick to the next  
 let simAcc = 0;   // real time not yet simulated
 let last = 0, dpr = 1, armFrom = 'menu';
 const KEY = 'qala.progress.v2';   // v2: everybody started fresh when gems, breaks and doom maps arrived
-const EASY_M = ['roc', 'clock', 'spirit', 'tortoise'];
-// a new player starts with the starter roster plus one random easy Mythic (a gift: it cannot be refunded)
-function freshProg() { const p = { unlocked: 1, best: {}, stars: 0, lv: {}, pk: {}, own: STARTER.slice() }; p.giftM = EASY_M[Math.floor(Math.random() * EASY_M.length)]; p.own.push(p.giftM); return p; }
+function freshProg() { return { unlocked: 1, best: {}, stars: 0, lv: {}, pk: {}, own: STARTER.slice() }; }
 function normProg(p) {
   const previousOwn = JSON.stringify(p.own || []);
   p.xp = p.xp || 0; p.lv = p.lv || {}; p.pk = p.pk || {}; p.best = p.best || {}; p.stars = p.stars || 0; p.gems = p.gems || 0; p.ms = p.ms || {}; p.trec = p.trec || {}; p.ach = p.ach || {}; p.paid = p.paid || {}; p.daily = p.daily || {}; p.dodges = p.dodges || 0; p.fc = p.fc || {};
@@ -33,7 +31,7 @@ function normProg(p) {
   normalizeRarityOwnership(p);
   return JSON.stringify(p.own) !== previousOwn;
 }
-let prog = null, isNew = false;
+let prog = null;
 // Progress is stored per account: guests use KEY, a signed-in account uses KEY@name. Signing out or switching accounts
 // never carries one account's items into another.
 const pkey = () => ACCT.signedIn() ? KEY + '@' + ACCT.name().toLowerCase() : KEY;
@@ -44,7 +42,7 @@ if (ACCT.signedIn()) {
   if (!prog) { legacy = readP(KEY); if (legacy) { prog = JSON.parse(JSON.stringify(legacy)); prog.upd = 0; try { localStorage.removeItem(KEY); } catch (e) {} } }   // upd 0: the account's online copy always wins
 }
 else prog = readP(KEY);
-if (!prog) { prog = freshProg(); isNew = !ACCT.signedIn(); if (ACCT.signedIn()) prog.upd = 0; try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} }
+if (!prog) { prog = freshProg(); if (ACCT.signedIn()) prog.upd = 0; try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} }
 const rosterMigration = normProg(prog);
 const loadUpd = prog.upd || 0;
 let progKey = pkey();   // where the progress on screen belongs
@@ -187,7 +185,6 @@ $('acOutB').onclick = async () => {
   acMsg('Signed out. Your items stay safe in your account. Sign in again to use them.'); acctUI(); renderPlays();
 };
 acctUI();
-if (isNew) setTimeout(() => { if (prog.giftM && isNew) toast('Welcome! Your free Mythic: ' + UNITS[UIDX(prog.giftM)].name); }, 1200);
 
 // fort tree: row k unlocks after clearing ROWGATE[k]; each node also needs the one above it
 const TREE = [
@@ -286,7 +283,7 @@ function award(k) { const a = ACH.find(x => x.k === k); if (!a || prog.ach[k]) r
 function renderGems() {
   const row = (txt, g, done) => `<div class="gr ${done ? 'done' : ''}"><span>${txt}</span><b>${done ? '✓' : '+' + g + ' ●'}</b></div>`;
   const dl = prog.daily.day === PLAYS.today() ? prog.daily : {};
-  let h = `<p>● <b>${prog.gems}</b> orbs. Orbs unlock Mythics in the Defenders tab: easy Mythics 30, the Ink 45, grand Mythics and the Sword Keeper 60. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ' (a refund is ready)'}.</p>`;
+  let h = `<p>● <b>${prog.gems}</b> orbs. Each regular Mythic costs 100 orbs to unlock in the Defenders tab. Tri-Crown Dragon is team-only and requires a Triple Bond. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ' (a refund is ready)'}.</p>`;
   h += '<h3>Daily bonus</h3>' + row('First battle today that reaches wave ' + DAILY_WAVE, DAILY_G, dl.solo) + row('First team battle today that reaches wave ' + DAILY_WAVE, DAILY_G, dl.team);
   h += '<h3>Achievements</h3>' + ACH.map(a => row(`<b style="color:var(--ink)">${a.n}</b> · ${a.d}${a.need && !prog.ach[a.k] ? ' (' + Math.min(prog.dodges, a.need) + '/' + a.need + ')' : ''}`, a.g, prog.ach[a.k])).join('');
   h += '<h3>Wave goals and first clears</h3><p>Once per level: the first time you reach each wave, and the first time you clear it.</p>' + LEVELS.map((L, i) => i >= prog.unlocked ? '' : `<p><b>${esc(L.name)}</b>: ` + MS.filter(m => m <= L.waves).map(m => prog.ms[i + ':' + m] ? 'wave ' + m + ' ✓' : 'wave ' + m + ' +' + msGems(i, m)).join(' · ') + ' · clear ' + (prog.fc[i] ? '✓' : '+' + FCG[i]) + '</p>').join('');
@@ -346,7 +343,7 @@ $('tT').onclick = () => { tab = 't'; renderArmory(); };
 $('tG').onclick = () => { tab = 'g'; renderArmory(); };
 function renderArmory() {
   $('aStars').textContent = prog.stars; $('aGems').textContent = prog.gems; $('aRed').textContent = ACCT.red; $('aRed').hidden = !ACCT.signedIn();
-  $('gTrade').innerHTML = `<span>● Orbs unlock Mythics. Choose wisely: you can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ''}.</span>`;
+  $('gTrade').innerHTML = `<span>● Each regular Mythic costs 100 orbs. Tri-Crown Dragon is team-only. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ''}.</span>`;
   $('tU').setAttribute('aria-selected', tab === 'u'); $('tT').setAttribute('aria-selected', tab === 't'); $('tG').setAttribute('aria-selected', tab === 'g');
   $('ulist').hidden = tab !== 'u'; $('tree').hidden = tab !== 't'; $('gems').hidden = tab !== 'g';
   if (tab === 'g') renderGems();
@@ -363,7 +360,7 @@ function renderArmory() {
       if (u.team) btn = '<button class="gate" disabled>Team only</button>';
       else if (!has) {
         const g = gateOf(u), pv = prevInFam(u);
-        btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateName(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>${MYTHIC_ORB_COST[u.id]} ●</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>${PRICE[u.id]} ★</button>`;
+        btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateName(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>${MYTHIC_ORB_COST[u.id]} ●</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
       } else btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : '▲ ' + cost + ' ★'}</button>`;
       return `<div class="ut ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}" title="${u.name}">${hasLB(u.grow ? 'ink3' : u.id) ? '<span class="lbb" title="Has a Limit Break form">LB</span>' : ''}${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><b class="${/^\S{10,}$/.test(u.name) ? 'ln' : ''}">${u.name}</b><small>${has ? 'Lv ' + lv : T.name}</small>${btn}</div>`; };
 $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
@@ -393,10 +390,11 @@ function unitBtns(u, i) {
   if (u.team) return '<button class="gate" disabled>Team only: made by a Triple Bond of three dragons</button>';
   if (!has) {
     const g = gateOf(u), pv = prevInFam(u);
-    return !gateOpen(u) ? `<button class="gate" disabled>${MYTHIC_GATE[u.id] ? 'Clear ' + LEVELS[MYTHIC_GATE[u.id][0]].name + ' or reach account level ' + MYTHIC_GATE[u.id][1] : 'Clear ' + LEVELS[g].name + ' to unlock'}</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>Buy · ${MYTHIC_ORB_COST[u.id]} orbs ●${prog.gems < MYTHIC_ORB_COST[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars${prog.stars < PRICE[u.id] ? ' (you have ' + prog.stars + ')' : ''}</button>`;
+    return !gateOpen(u) ? `<button class="gate" disabled>${MYTHIC_GATE[u.id] ? 'Clear ' + LEVELS[MYTHIC_GATE[u.id][0]].name + ' or reach account level ' + MYTHIC_GATE[u.id][1] : 'Clear ' + LEVELS[g].name + ' to unlock'}</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>Buy · ${MYTHIC_ORB_COST[u.id]} orbs ●${prog.gems < MYTHIC_ORB_COST[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
   }
   let b = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'Max level' : 'Level up to ' + (lv + 1) + ' · ' + cost + ' stars'}</button>`;
-  if (isGemBuy(u) && !STARTER.includes(u.id) && prog.giftM !== u.id) { const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id], wait = refundLeft(); b += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + back + (gem ? ' orbs' : ' stars') + ' back'}</button>`; }
+  const refund = mythicRefundInfo(prog, u.id);
+  if (refund) { const wait = refundLeft(); b += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + refund.amount + ' ' + refund.currency + ' back'}</button>`; }
   return b;
 }
 // Forms: every shape a unit can take in battle (Sand King, the ink forms, the Crystal Dragon's levels, Limit Break),
@@ -486,11 +484,14 @@ $('udet').addEventListener('click', e => { if (e.target === $('udet')) $('udet')
 function armAct(e) {
   if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) { const d = e.target.closest('#ulist [data-det]'); if (d) { unitDetail(+d.dataset.det); return; } }
   const rb = e.target.closest('button[data-rf]');
-  if (rb) { const u = UNITS[+rb.dataset.rf]; if (!owned(u.id) || !isGemBuy(u) || STARTER.includes(u.id) || prog.giftM === u.id || refundLeft()) return; const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id];
-    if (!confirmRefund(u, back)) return; prog.own = prog.own.filter(x => x !== u.id); delete prog.paid[u.id]; if (gem) prog.gems += back; else prog.stars += back; prog.refundAt = Date.now(); save(); renderArmory(); toast(u.name + ' refunded · +' + back + (gem ? ' orbs' : ' stars')); return; }
+  if (rb) { const u = UNITS[+rb.dataset.rf], refund = mythicRefundInfo(prog, u.id); if (!refund || refundLeft()) return;
+    if (!confirmRefund(u, refund.amount)) return; const completed = refundMythic(prog, u.id); if (!completed) return; prog.refundAt = Date.now(); save(); renderArmory(); toast(u.name + ' refunded · +' + completed.amount + ' ' + completed.currency); return; }
   const bb = e.target.closest('button[data-buy]');
-  if (bb) { const u = UNITS[+bb.dataset.buy], rc = recOf(u.id), gem = isGemBuy(u), price = gem ? MYTHIC_ORB_COST[u.id] : PRICE[u.id];
-    if (!owned(u.id) && gateOpen(u) && !(prevInFam(u) && !owned(prevInFam(u))) && (isRarityFree(u) || (gem ? prog.gems : prog.stars) >= price)) { if (gem) { prog.gems -= price; prog.paid[u.id] = price; } else if (!isRarityFree(u)) prog.stars -= price; prog.own.push(u.id); save(); renderArmory(); } return; }
+  if (bb) { const u = UNITS[+bb.dataset.buy], free = isRarityFree(u);
+    if (!owned(u.id) && gateOpen(u) && !(prevInFam(u) && !owned(prevInFam(u))) && (free || (isGemBuy(u) && (prog.gems || 0) >= MYTHIC_ORB_COST[u.id]))) {
+      if (free) { prog.own.push(u.id); save(); renderArmory(); }
+      else if (purchaseMythic(prog, u.id)) { save(); renderArmory(); }
+    } return; }
   const b = e.target.closest('button[data-up]'); if (!b) return;
   const u = UNITS[+b.dataset.up], lv = ulvl(u), cost = upCostStars(u, lv);
   if (!owned(u.id) || lv >= 10 || prog.stars < cost) return;

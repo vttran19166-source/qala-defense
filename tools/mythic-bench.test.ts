@@ -1,7 +1,8 @@
 /* Mythic benchmark: actual combat DPS, boss resistance, Armory scaling and one-vs-three tile investment.
    Results keep damage, board slots, unlock stars, orbs and recipe inputs separate for meaningful comparisons. */
 import { expect, it } from 'vitest';
-import { MYTH, PRICE, RECIPES, ROLE, UNITS } from '../src/core/game';
+import { MYTH, RECIPES, ROLE, UNITS } from '../src/core/game';
+import { MYTHIC_ORB_COST } from '../src/core/progression';
 import type { Unit } from '../src/core/types';
 import { growthEndpoints, simulateUnit } from './balance-bench-support';
 
@@ -103,7 +104,8 @@ it('benchmarks Mythic damage, team roles, growth, and acquisition investment', (
       teamDpsPerTile: team.dpsPerOccupiedTile,
       defenders: team.defenders,
       occupiedTiles: team.occupiedTiles,
-      unlockStars: PRICE[u.id] ?? null,
+      unlockStars: null,
+      unlockOrbs: MYTHIC_ORB_COST[u.id] ?? 0,
       orbs: u.orbs || 0,
       recipe: recipe ? recipe.need.join('+') : ''
     };

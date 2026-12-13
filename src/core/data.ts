@@ -312,9 +312,9 @@ function dmgThrough(dt: string, cls: string | undefined, boss: boolean, penP: nu
 const UIDX = (id: string) => { if (!UIDX_MAP || UIDX_MAP.size !== UNITS.length) UIDX_MAP = new Map(UNITS.map((u, k) => [u.id, k])); const k = UIDX_MAP.get(id); return k === undefined ? -1 : k; };
 const MAX_MYTHIC = 3;
 const NEXT_TIER = (t: number) => t === 0 ? 2 : t + 1;
-// starters follow each family's order: every Common, the Blade line up to Legendary, and the Rare/Epic below each starter Epic
-const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance', 'blaze'];
-const PRICE: Record<string, number> = { stormdrg: 500, falcon: 500, camel: 120, speaker: 120, musket: 260, lion: 260, tv: 260, rifle: 380, tiger: 380, pc: 380, dragon: 380, roc: 240, clock: 240, spirit: 240, tortoise: 240, ink1: 320, keeper: 500, astro: 500, colossus: 500, sundragon: 500, sat: 500, chef: 500, storm: 240, sunarch: 500, caravan: 240, jewel: 500, wanderer: 500, breaker: 500 };
+// Fresh accounts start with Commons; later rarities are unlocked by progression.
+const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance'];
+const PRICE: Record<string, number> = {};
 const LEVELS: Level[] = [
   { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0, units: 25, hint: 'Mixed raiders: bring both Physical and Special' },
   { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05, units: 24, hint: 'Mostly fruits: Physical damage works best' },

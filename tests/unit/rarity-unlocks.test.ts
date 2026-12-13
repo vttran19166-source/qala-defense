@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MYTH, RECIPES, UNITS } from '../../src/core/data';
+import { MYTH, RECIPES, STARTER, UNITS } from '../../src/core/data';
 import { normalizeRarityOwnership, orderMythicIds } from '../../src/core/progression';
 
 const commonIds = UNITS.filter(unit => unit.tier === 0).map(unit => unit.id);
@@ -9,13 +9,13 @@ type TestProgress = { unlocked: number; best: Record<number, number | string>; s
 
 describe('rarity unlock progression', () => {
   it('gives a new player all Commons immediately without granting higher rarities', () => {
-    const progress: TestProgress = { unlocked: 1, best: {}, stars: 0, own: ['sword', 'xbow', 'master', 'lance', 'blaze', 'roc'] };
+    const progress: TestProgress = { unlocked: 1, best: {}, stars: 0, own: STARTER.slice() };
 
     normalizeRarityOwnership(progress);
 
     expect(progress.own).toEqual(expect.arrayContaining(commonIds));
     expect(progress.own.filter(id => rarityIds.includes(id))).toHaveLength(0);
-    expect(progress.own.filter(id => mythicIds.includes(id)).sort()).toEqual(['blaze', 'roc']);
+    expect(progress.own.filter(id => mythicIds.includes(id))).toHaveLength(0);
   });
 
   it('grants every Rare, Epic and Legendary after the first clear without spending stars', () => {
@@ -53,12 +53,12 @@ describe('rarity unlock progression', () => {
 });
 
 describe('Mythic unlock ordering', () => {
-  it('orders earlier map/account and lower-orb unlocks first, with team-only Mythics last', () => {
+  it('orders earlier progression gates first, keeps equal-cost entries stable, and puts team-only Mythics last', () => {
     const ids = Array.from(new Set(RECIPES.map(recipe => recipe.m).concat('tridragon')));
     const ordered = orderMythicIds(ids);
     const position = (id: string) => ordered.indexOf(id);
 
-    expect(ordered.slice(0, 6)).toEqual(['roc', 'clock', 'spirit', 'tortoise', 'storm', 'caravan']);
+    expect(ordered.slice(0, 6)).toEqual(['roc', 'clock', 'spirit', 'tortoise', 'astro', 'chef']);
     expect(position('astro')).toBeLessThan(position('blaze'));
     expect(position('blaze')).toBeLessThan(position('ink1'));
     expect(position('ink1')).toBeLessThan(position('falcon'));

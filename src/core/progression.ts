@@ -5,6 +5,9 @@ export interface RosterProgress {
   unlocked?: number;
   best?: Record<number, number | string>;
   own?: string[];
+  gems?: number;
+  stars?: number;
+  paid?: Record<string, number>;
 }
 
 const UNIT_BY_ID = new Map<string, Unit>();
@@ -16,14 +19,49 @@ export const MYTHIC_GATE: Record<string, readonly [number, number]> = {
   breaker: [3, 25], jewel: [3, 25]
 };
 
-export const MYTHIC_ORB_COST: Record<string, number> = {
-  roc: 30, clock: 30, spirit: 30, tortoise: 30, ink1: 45, keeper: 60, astro: 60,
-  colossus: 60, sundragon: 60, sat: 60, chef: 60, storm: 30, sunarch: 60,
-  jewel: 60, wanderer: 60, breaker: 60
-};
-UNITS.forEach(unit => {
-  if (unit.orbs && !MYTHIC_ORB_COST[unit.id]) MYTHIC_ORB_COST[unit.id] = unit.orbs;
-});
+export const REGULAR_MYTHIC_IDS = [
+  'roc', 'clock', 'spirit', 'tortoise', 'blaze', 'astro', 'colossus', 'sundragon',
+  'sat', 'ink1', 'keeper', 'chef', 'storm', 'sunarch', 'jewel', 'wanderer',
+  'breaker', 'caravan', 'falcon', 'stormdrg'
+] as const;
+
+export const MYTHIC_ORB_COST: Record<string, number> = Object.fromEntries(
+  REGULAR_MYTHIC_IDS.map(id => [id, 100])
+);
+
+export const LEGACY_MYTHIC_STAR_REFUND: Record<string, number> = { stormdrg: 500 };
+
+export type MythicEconomyProgress = RosterProgress;
+export interface MythicRefund { amount: number; currency: 'orbs' | 'stars'; }
+
+export function purchaseMythic(progress: MythicEconomyProgress, id: string): boolean {
+  const unit = UNIT_BY_ID.get(id), cost = MYTHIC_ORB_COST[id];
+  if (!unit || unit.tier !== MYTH || unit.team || cost == null || progress.own?.includes(id) || (progress.gems || 0) < cost) return false;
+  progress.gems = (progress.gems || 0) - cost;
+  progress.own = [...(progress.own || []), id];
+  progress.paid = progress.paid || {};
+  progress.paid[id] = cost;
+  return true;
+}
+
+export function mythicRefundInfo(progress: MythicEconomyProgress, id: string): MythicRefund | null {
+  const unit = UNIT_BY_ID.get(id);
+  if (!unit || unit.tier !== MYTH || unit.team || MYTHIC_ORB_COST[id] == null || !progress.own?.includes(id)) return null;
+  const paid = progress.paid?.[id];
+  if (typeof paid === 'number' && Number.isFinite(paid) && paid > 0) return { amount: paid, currency: 'orbs' };
+  const legacyStars = LEGACY_MYTHIC_STAR_REFUND[id];
+  return legacyStars ? { amount: legacyStars, currency: 'stars' } : null;
+}
+
+export function refundMythic(progress: MythicEconomyProgress, id: string): MythicRefund | null {
+  const refund = mythicRefundInfo(progress, id);
+  if (!refund) return null;
+  if (refund.currency === 'orbs') progress.gems = (progress.gems || 0) + refund.amount;
+  else progress.stars = (progress.stars || 0) + refund.amount;
+  progress.own = (progress.own || []).filter(ownedId => ownedId !== id);
+  if (progress.paid) delete progress.paid[id];
+  return refund;
+}
 
 const EARLY_MYTHICS = new Set(['astro', 'chef']);
 
