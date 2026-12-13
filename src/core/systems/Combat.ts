@@ -18,7 +18,7 @@ export function createCombat(X: GameCtx) {
     c.kc = (c.kc || 0) + 1;
     if (c.kc % T.every === 0 && rnd() < T.c) { g.gems += T.gems; const [x, y] = pathPos(e.d); g.fx.push({ k: 'ulttxt', n: '+' + T.gems + ' gem', u: 'chef', x, y: y - 16, t: 1.2, d: 1.2, c: '#7fd8ff' }); g.events.push('tip'); }
   }
-  function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any) {
+  function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any, hpPct = 0) {
     if (e.brkT! > 0) dmg *= 1 + e.brk;
     if (e.chipT! > 0) dmg *= 1 + e.chipV!;                               // Stone Thrower's Chip Shot: adds on top of armour break
     if (g.aura.brk) dmg *= 1 + g.aura.brk;
@@ -32,6 +32,8 @@ export function createCombat(X: GameCtx) {
     dmg *= shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);
     if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1]; }
     if (u.pct) dmg += e.hp * u.pct * (e.boss ? 1 / 3 : 1);   // Samurai: 3% of current health, 1% on bosses
+    // Ability percentage damage bypasses resistance but still follows shield and boss modifiers below.
+    if (hpPct) dmg += e.hp * hpPct;
     const BP = (u as Unit).bossPct;                              // Falconer's Talons: share of a boss's current health, grows with Armory level
     if (BP && e.boss && dmg > 0) dmg += e.hp * (BP[0] + BP[1] * (ulv(u as Unit) - 1));
     if (shield) dmg *= u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1;   // the blocked type does nothing; both types: half
@@ -128,7 +130,7 @@ export function createCombat(X: GameCtx) {
         }
         break;
       }
-      case 'pct': hit(best, best.hp * s.p * (best.boss ? 0.3 : 1) * g.spPower(u), { id: u.id }); g.fx.push({ k: 'charge', x1: cx, y1: cy, x2: tx, y2: ty, t: 0.35, d: 0.35 }); break;
+      case 'pct': hit(best, 0, { id: u.id, dt: u.dt }, undefined, s.p * (best.boss ? 0.3 : 1) * g.spPower(u)); g.fx.push({ k: 'charge', x1: cx, y1: cy, x2: tx, y2: ty, t: 0.35, d: 0.35 }); break;
     }
   }
   function ultimate(u: Unit, c: Cell, cx: number, cy: number, best: Enemy, dmg: number) {
@@ -143,7 +145,7 @@ export function createCombat(X: GameCtx) {
       case 'roar': for (const e of X.near(cx, cy, u.range + 20)) slowE(e, 0.4, U.s); g.buffs.push({ v: U.buff, t: U.dur, d: U.dur }); g.fx.push({ k: 'ult_roar', x: cx, y: cy, r: u.range + 20, t: 1, d: 1 }); break;
       case 'barrage': g.casts.push({ k: 'barrage', t: 1.4, tick: 0, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, u }); break;
       case 'flame': g.casts.push({ k: 'flame', t: U.dur, d: U.dur, tick: 0, cx, cy: cy - 10, ang: Math.atan2(ty - cy, tx - cx), r: u.range, dmg: dmg * U.m, u, cell: c }); break;
-      case 'crescent': for (const e of X.near(tx, ty, U.r)) { hit(e, dmg * U.m, u); hit(e, e.hp * (e.boss ? U.p * 0.5 : U.p), { id: u.id }); } g.fx.push({ k: 'ult_crescent', x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.1, d: 1.1 }); break;
+      case 'crescent': for (const e of X.near(tx, ty, U.r)) { hit(e, dmg * U.m, u); hit(e, 0, { id: u.id, dt: u.dt }, undefined, e.boss ? U.p * 0.5 : U.p); } g.fx.push({ k: 'ult_crescent', x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.1, d: 1.1 }); break;
       case 'stars': { const list = X.near(cx, cy, u.range + 40); const tg: Enemy[] = []; for (let k = 0; k < U.cnt && list.length; k++) tg.push(list[Math.floor(rnd() * list.length)]); g.casts.push({ k: 'stars', t: 1.8, tick: 0.5, list: tg, dmg: dmg * U.m, u }); g.fx.push({ k: 'ult_map', x: cx, y: cy, pts: tg.map(e => pathPos(e.d)), t: 1.8, d: 1.8 }); break; }
       case 'tornado': g.casts.push({ k: 'tornado', t: U.dur, d: U.dur, tick: 0, pos: best.d, dmg: dmg * U.m, u }); break;
       case 'timestop': for (const e of X.live()) stunE(e, e.boss ? U.s * 0.5 : U.s); g.tstopT = U.s; g.coins += 25; g.fx.push({ k: 'coins', x: cx, y: cy, t: 1.2, d: 1.2, n: 10 }); break;

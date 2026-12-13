@@ -34,6 +34,7 @@ export interface Level {
   name: string; waves: number; hp: number; spd: number; cap: number;
   /** unit limit per player: defenders on the field, every unit counts as 1 */
   units?: number;
+  hint?: string;
   bossX?: number; doom?: number; ft?: unknown;
   [extra: string]: any;
 }
@@ -50,7 +51,7 @@ export interface Enemy {
 export interface Cell {
   u: number; n: number; cd: number; atkT: number; ang: number; sp: number;
   mana: number; hits: number; ultT: number;
-  actCd?: number; sword?: number; pw?: number; st?: number; tf?: number;
+  actCd?: number; serveWave?: number; sword?: number; pw?: number; st?: number; tf?: number;
   [extra: string]: any;
 }
 

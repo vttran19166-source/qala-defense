@@ -162,7 +162,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (e.boss) { each(() => { g.gems += 3 + g.li; g.coins += 40 + g.wave * 2; }); g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); }
       else if (!e.mini) { each(() => { g.coins += CFG.killCoins + P('bounty') + g.aura.coin; }); if (g.aura.coin) creditClock(g.aura.coin * NP); }   // the two halves of a splitter pay nothing extra
       const [x, y] = pathPos(e.d);
-      g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind });
+      g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind, cls: e.cls });
     }
     g.enemies = alive;
     if (g.enemies.length >= g.cap) { g.over = true; g.reason = 'Too many enemies on the road'; }

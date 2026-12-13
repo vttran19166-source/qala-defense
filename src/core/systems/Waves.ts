@@ -97,7 +97,7 @@ export function createWaves(X: GameCtx) {
   function mirrorStep(dt: number) {
     moveEnemies(dt); X.runCasts(dt); X.fireAll(dt);
     for (const m of g.marks) { m.t -= dt; if (m.t <= 0 && !m.fired) { m.fired = true; const [x, y] = cellCenter(m.i); g.fx.push({ k: g.cells[m.i] ? 'doomblast' : 'doommiss', x, y, t: 0.8, d: 0.8 }); if (!g.cells[m.i]) g.events.push('dodge:' + modOf(m.i)); } }
-    for (const e of g.enemies) if (e.hp <= 0 && !e.dead) { e.dead = true; if (e.boss) { g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); } const [x, y] = pathPos(e.d); g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind }); }
+    for (const e of g.enemies) if (e.hp <= 0 && !e.dead) { e.dead = true; if (e.boss) { g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); } const [x, y] = pathPos(e.d); g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind, cls: e.cls }); }
     for (const f of g.fx) f.t! -= dt;
     g.fx = g.fx.filter(f => f.t! > 0);
   }

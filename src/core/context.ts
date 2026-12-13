@@ -32,7 +32,7 @@ export interface GameCtx {
   refreshAuras(): void;
   // Combat
   stackKill(c: Cell, u: Unit): void;
-  hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any): void;
+  hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any, hpPct?: number): void;
   slowE(e: Enemy, f: number, t: number): void;
   stunE(e: Enemy, t: number): void;
   area(x: number, y: number, r: number, dmg: number, u: Unit, st?: any): void;

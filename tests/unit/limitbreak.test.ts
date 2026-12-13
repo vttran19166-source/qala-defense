@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeGame, UIDX, UNITS, NCELLS, cellCenter, CW, CH, LB_UNIT } from '../../src/core/game';
+import { makeGame, UIDX, UNITS, NCELLS, cellCenter, CW, CH, LB_UNIT, EXT } from '../../src/core/game';
 
 const cell = (id: string, extra: Record<string, unknown> = {}) => ({ u: UIDX(id), n: 1, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, ...extra });
 const lv10 = { keeper: 10, ink1: 10, wanderer: 10, jewel: 10, chef: 10 };
@@ -37,6 +37,29 @@ describe('Limit Break', () => {
     expect(g.cells[ci]!.pot).toEqual(beasts);
     g.cells[nb[0]] = cell('fox'); expect(g.canAct(ci)).toBe(false);   // each Beast only once
     expect(g.canLB(ci)).toBe(true); g.limitBreak(ci); expect(UNITS[g.cells[ci]!.u].id).toBe('chef_x');
+  });
+  it('lets Feast Master Serve the Team once per wave, then resets on the next wave', () => {
+    const g = makeGame(0, () => 0.5);
+    g.cells[0] = cell('chef_x', { lb: 1 }); g.gems = 10; g.wave = 1;
+    expect(g.canAct(0)).toBe(true);
+    g.act(0);
+    expect(g.gems).toBe(8); expect(g.canAct(0)).toBe(false);
+    g.wave = 2;
+    expect(g.canAct(0)).toBe(true);
+  });
+  it('records Serve the Team before an extension handler can return early', () => {
+    const previous = EXT.acts.serve;
+    EXT.acts.serve = () => {};
+    try {
+      const g = makeGame(0, () => 0.5);
+      g.cells[0] = cell('chef_x', { lb: 1 }); g.gems = 10; g.wave = 1;
+      expect(g.act(0)).toBe(0);
+      expect(g.cells[0]!.serveWave).toBe(1);
+      expect(g.canAct(0)).toBe(false);
+    } finally {
+      if (previous) EXT.acts.serve = previous;
+      else delete EXT.acts.serve;
+    }
   });
   it('runs a battle with all five forms using their skills without errors', () => {
     let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);

@@ -18,6 +18,7 @@ import { Head } from './headroom.js';
 export const BOSS_K = 1.35;                 // size next to the old boss (a circle of radius 18)
 const NAMES = { boss0: 'Melon Warlord', boss1: 'Citrus Bandit King', boss2: 'Carrot Chieftain', boss3: 'Pepper General', boss4: 'Eggplant Overlord', boss_stone: 'Boulder King' };
 export const BOSS_COL = { boss0: '#ff6a3d', boss1: '#ffa23d', boss2: '#ff8a3d', boss3: '#ff4d3d', boss4: '#c07bff', boss_stone: '#cfd6dc' };
+const FOE_COL = { f: '#ff6f8a', v: '#5cc85a', r: '#b8b0a2' };
 const REST = { rot: 0, sx: 1, sy: 1, face: 1, pose: 0 };
 export const BOSS_WALK_B = 1, BOSS_ROAR = 2, BOSS_DIZZY = 3;   // the drawings in a boss's strip (0 is its first picture)
 const ROAR = 1.25;              // seconds it roars when it arrives
@@ -91,7 +92,7 @@ export function bossRing(c, key, r, t) {
   c.restore();
 }
 function barAt(c, x, y, e, key, txt) {
-  const w = 78, f = Math.max(0, Math.min(1, e.hp / e.max)), col = BOSS_COL[key] || '#e4572e';
+  const w = 78, f = Math.max(0, Math.min(1, e.hp / e.max)), col = FOE_COL[e.cls] || BOSS_COL[key] || '#e4572e';
   c.save();
   c.fillStyle = '#2b1d12'; c.beginPath(); if (c.roundRect) c.roundRect(x - w / 2 - 2.5, y - 2.5, w + 5, 12, 5); else c.rect(x - w / 2 - 2.5, y - 2.5, w + 5, 12); c.fill();
   c.fillStyle = '#4a2a1c'; c.fillRect(x - w / 2, y, w, 7);

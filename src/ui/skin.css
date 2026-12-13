@@ -261,6 +261,7 @@ html body .lvl:not(.doom) .n{background:linear-gradient(180deg,var(--lc1,var(--k
 html body .lvl .n{align-self:start;margin-top:1px}
 html body .lvl b{font:400 21px/1.05 Lalezar,serif;letter-spacing:.3px;color:var(--k-cream)}
 html body .lvl small{display:block;margin-top:3px;font-size:12px;line-height:1.4;color:#cfe6e8}
+html body .lvl .hint,html body #rsCard .hint{display:block;margin-top:3px;color:#b9edaa;font-weight:700}
 html body .lvl .st{position:absolute;right:7px;top:7px;z-index:1;padding:3px 9px 2px;border-radius:999px;background:var(--k-ol);color:var(--k-gold);font-size:11.5px;line-height:1.2}
 
 /* ---------- a long explanation folded behind one line (in the page for "How to play" and the Armory; hub.js wraps the team text) ---------- */
