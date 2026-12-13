@@ -81,6 +81,17 @@ public samples page). Chosen pictures live in the `ArtStore` Durable Object (SQL
 binding only works against Cloudflare, so local `wrangler dev` and the browser tests use `wrangler.local.jsonc`
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
 
+## Roster progression and economy
+
+New accounts start with Common units. Clearing Oasis Gate unlocks Rare, Epic and Legendary units without a star
+requirement; map progression and Mythic unlock gates remain unchanged. Stars are used for Armory upgrades, not rarity
+unlocking.
+
+Each directly purchasable regular Mythic costs 100 orbs. Tri-Crown Dragon remains team-only through Triple Bond.
+Existing ownership and recorded purchase currency are preserved, so historical refunds return the original amount in
+the original currency. Mythic recruitment lists follow progression unlock order, including alternative account-level
+unlock conditions, with a stable order for equal gates.
+
 ## Mythic balance
 
 Roles live in `ROLE` / `ROLES` (`src/core/data.ts`) and show on the unit screen; the rule is in `CLAUDE.md`.

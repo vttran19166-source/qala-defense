@@ -306,7 +306,7 @@ class EnemyView {
 const enemyPool = new ObjectPool(() => new EnemyView(), v => { v.show(false); v.e = null; });
 // one palette everywhere: Physical orange, Special blue. A raider's colour is the type it resists:
 // fruits resist Special (blue), vegetables resist Physical (orange), stones both (grey)
-const CLS_COL = { f: 0x5aa8ff, v: 0xff9a3a, r: 0xb8b0a2 };
+const CLS_COL = { f: 0xff6f8a, v: 0x5cc85a, r: 0xb8b0a2 };
 const SH_COL = { p: 0xff9a3a, s: 0x5aa8ff };   // a shield's colour is the type it blocks
 // fast or bulky, measured against the raiders on the road right now (so it follows the map's own speed)
 let SPD_MED = 0;

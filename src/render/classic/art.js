@@ -646,8 +646,8 @@ function zigzag(f) {
   for (let i = 1; i < f.pts.length; i++) { const [ax, ay] = f.pts[i - 1], [bx, by] = f.pts[i], n = 4; for (let j = 1; j < n; j++) out.push([ax + (bx - ax) * j / n + (Math.random() - 0.5) * 12, ay + (by - ay) * j / n + (Math.random() - 0.5) * 12]); out.push([bx, by]); }
   f._zz = out; f._zs = step; return out;
 }
-// one palette everywhere: Physical orange, Special blue; a raider's colour is the type it resists (fruits: Special)
-const CLS_HEX = { f: '#5aa8ff', v: '#ff9a3a', r: '#b8b0a2' };
+// Raider classes use distinct fruit, vegetable and stone colours; shield colours still indicate damage type.
+const CLS_HEX = { f: '#ff6f8a', v: '#5cc85a', r: '#b8b0a2' };
 const SH_HEX = { p: '#ff9a3a', s: '#5aa8ff' };   // a shield's colour is the type it blocks
 function speedKind(e) {   // fast or bulky compared with the other raiders on the road right now
   const G = Shared.G; if (!G) return '';
@@ -702,7 +702,7 @@ function drawEnemy(c, e, t) {
   c.restore();
   if (bk) { bossAbove(bk, x + jx, y - hop, r, bw, glow, jr); bossBar(c, e, bk, x, y - hop, r, fmtHp(e.hp) + ' / ' + fmtHp(e.max)); }
   if (e.boss && !bk) { c.strokeStyle = '#e4572e'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y - 2, r + 8 + Math.sin(t * 6) * 1.5, 0, 7); c.stroke(); }
-  if (e.boss && !bk) { const w = 58, top = y - r - 34; c.fillStyle = 'rgba(0,0,0,.6)'; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2 - 2, top - 2, w + 4, 9, 4) : c.rect(x - w / 2 - 2, top - 2, w + 4, 9); c.fill(); c.fillStyle = '#e4572e'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 5); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 1.6);
+  if (e.boss && !bk) { const w = 58, top = y - r - 34; c.fillStyle = 'rgba(0,0,0,.6)'; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2 - 2, top - 2, w + 4, 9, 4) : c.rect(x - w / 2 - 2, top - 2, w + 4, 9); c.fill(); c.fillStyle = CLS_HEX[e.cls] || '#e4572e'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 5); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x - w / 2, top, w * Math.max(0, e.hp / e.max), 1.6);
     const txt = fmtHp(e.hp) + ' / ' + fmtHp(e.max); c.font = '800 9.5px Rubik,sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#1d1216'; c.strokeText(txt, x, top - 4); c.fillStyle = '#fff'; c.fillText(txt, x, top - 4); }
   { const sx = bk ? x + bg.hw * 0.8 : x + r * 0.85, sy = bk ? Math.max(14, y + bg.feet - bg.h * 0.7) : y - r * 0.75, ss = bk ? 2 : e.boss ? 1.6 : 1;
     if (e.cls === 'r') stoneShield(c, sx, sy, ss); else if (e.cls) defShield(c, sx, sy, e.cls, ss); }
@@ -864,7 +864,7 @@ function drawFx(c, f, t, opt) {
     case 'sky': { c.globalAlpha = 1 - k; c.strokeStyle = '#fff'; c.lineWidth = f.big ? 6 : 4; if (f.big) { c.shadowColor = '#9fd8ff'; c.shadowBlur = 12; } c.beginPath(); let px = f.x + 10, py = 0; c.moveTo(px, py); for (let i = 1; i <= 6; i++) { px = f.x + (Math.random() - 0.5) * 18; py = f.y * i / 6; c.lineTo(px, py); } c.lineTo(f.x, f.y); c.stroke(); c.fillStyle = 'rgba(232,248,255,.5)'; c.beginPath(); c.arc(f.x, f.y, 20, 0, 7); F(c); break; }
     case 'charge': c.globalAlpha = 1 - k; ln(c, f.x1, f.y1, f.x1 + (f.x2 - f.x1) * Math.min(1, k * 2), f.y1 + (f.y2 - f.y1) * Math.min(1, k * 2), '#ffd84d', 6); circ(c, f.x2, f.y2, 14 * k + 4, 'rgba(255,216,77,.5)'); break;
     case 'coins': for (let i = 0; i < f.n; i++) { const a = -1.57 + (i - (f.n - 1) / 2) * 0.5; circ(c, f.x + Math.cos(a) * k * 26, f.y - 20 + Math.sin(a) * k * 26 + k * k * 20, 3.4, '#f2b705'); } break;
-    case 'pop': c.globalAlpha = 1 - k; { const col = ['#e8402f', '#f08a24', '#e07b1d', '#2f8f3a'][f.kind] || '#fff'; for (let i = 0; i < (f.boss ? 14 : 7); i++) { const a = i * (6.283 / (f.boss ? 14 : 7)), d = k * (f.boss ? 50 : 18); circ(c, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, f.boss ? 4 : 2.4, i % 2 ? col : '#fff2d6'); } } break;
+    case 'pop': c.globalAlpha = 1 - k; { const col = CLS_HEX[f.cls] || CLS_HEX.f, fleck = f.cls === 'v' ? '#b1e989' : f.cls === 'r' ? '#89857e' : '#3a2418'; for (let i = 0; i < (f.boss ? 14 : 7); i++) { const a = i * (6.283 / (f.boss ? 14 : 7)), d = k * (f.boss ? 50 : 18); circ(c, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, f.boss ? 4 : 2.4, i % 2 ? col : fleck); } } break;
     case 'sptxt': { c.globalAlpha = Math.min(1, (1 - k) * 2); const ic = f.u && typeof iconCanvas === 'function' ? iconCanvas(f.u, 'sp') : null; pillText(c, f.n + '!', f.x + (ic ? 7 : 0), f.y - k * 16, f.c, 11, ic); break; }
     default: if (!fx3(c, f, t, k)) fx2(c, f, t, k);
   }

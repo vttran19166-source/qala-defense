@@ -12,6 +12,7 @@ export function createUpgrades(X: GameCtx) {
     if (A.k === 'empower') return (c.pw || 0) < A.max && g.gems >= empCost(c, A);
     if (A.k === 'levelup') { const gl = UNITS[c.u].gl; return (c.pw || 0) < gl!.max - 1 && g.gems >= gl!.cost; }
     if ((c.actCd || 0) > 0 || (!A.free && c.mana < 100)) return false;
+    if (A.k === 'serve' && c.serveWave === g.wave) return false;
     if (A.k === 'reabsorb') return g.cells.some((d, j) => d && inZone(j) && (UNITS[d.u].id === 'ink3' || UNITS[d.u].id === 'ink3_x'));
     if (A.k === 'pot') return X.metas[X.cp].lbu.has('chef') && !c.lb && potPick(i) >= 0;
     if (A.k === 'serve') return g.gems >= A.gems;
@@ -19,6 +20,7 @@ export function createUpgrades(X: GameCtx) {
   g.act = i => withP(modOf(i), () => {
     if (!g.canAct(i)) return -1;
     const c = g.cells[i], u = UNITS[c!.u], A = u.act, [cx, cy] = cellCenter(i);
+    if (A!.k === 'serve') c!.serveWave = g.wave;
     if (EXT.acts[A!.k]) { if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd; EXT.acts[A!.k]({ g, u, c: c!, U: A!, A, i, dmg: u.dmg * g.cellMult(c!, u), cx, cy, near: X.near, hit: X.hit, live: () => g.enemies.filter(e => e.hp > 0), pathPos, rnd }); return i; }
     if (A!.k === 'levelup') {
       const gl = u.gl, ok = rnd() < glChance(c!);

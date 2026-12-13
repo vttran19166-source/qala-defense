@@ -130,7 +130,7 @@ const UNITS: Unit[] = [
     sp: { n: 'Grand Dice', c: 0.16, k: 'flurry', cnt: 8, m: 1.5, d: '8 lightning-fast chops at 1.5×' },
     pas: { n: "Master's Tip", d: '30% chance to deal 3× damage. Every 8 raiders he defeats, 50% chance of +1 gem', k: 'critc', c: 0.3, m: 3 },
     ult: { n: 'Royal Banquet', d: 'Chops through up to 15 raiders at 8× each, then every ally attacks 20% faster for 6s', g: 10, k: 'banquet', cnt: 15, m: 8, v: 0.2, t: 6 },
-    act: { n: 'Serve the Team', d: "Tap: spend 2 gems to fill every ally's ultimate gauge by 30%. 80s cooldown", free: 1, cd: 80, k: 'serve', gems: 2, v: 30 } },
+    act: { n: 'Serve the Team', d: "Tap: spend 2 gems to fill every ally's ultimate gauge by 30%. Once per wave", free: 1, k: 'serve', gems: 2, v: 30 } },
   // Falconer (design doc "New Mythics"): a hunter who picks off weak raiders
   { id: 'falcon', fam: 'myth', name: 'Falconer', tier: 5, dmg: 650, rate: 1.2, range: 230, proj: 'bolt', orbs: 60, bossPct: [0.015, 0.0025], info: 'Boss hunter: his falcons tear a share of a boss\'s current health with every hit, hunt the weakest raiders, and wounded raiders take double damage from everyone',
     sp: { n: 'Falcon Dive', c: 0.15, k: 'weakest', cnt: 3, m: 2.5, d: '3 falcons dive at the weakest raiders for 2.5×' },
@@ -312,19 +312,19 @@ function dmgThrough(dt: string, cls: string | undefined, boss: boolean, penP: nu
 const UIDX = (id: string) => { if (!UIDX_MAP || UIDX_MAP.size !== UNITS.length) UIDX_MAP = new Map(UNITS.map((u, k) => [u.id, k])); const k = UIDX_MAP.get(id); return k === undefined ? -1 : k; };
 const MAX_MYTHIC = 3;
 const NEXT_TIER = (t: number) => t === 0 ? 2 : t + 1;
-// starters follow each family's order: every Common, the Blade line up to Legendary, and the Rare/Epic below each starter Epic
-const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance', 'blaze'];
-const PRICE: Record<string, number> = { stormdrg: 500, falcon: 500, camel: 120, speaker: 120, musket: 260, lion: 260, tv: 260, rifle: 380, tiger: 380, pc: 380, dragon: 380, roc: 240, clock: 240, spirit: 240, tortoise: 240, ink1: 320, keeper: 500, astro: 500, colossus: 500, sundragon: 500, sat: 500, chef: 500, storm: 240, sunarch: 500, caravan: 240, jewel: 500, wanderer: 500, breaker: 500 };
+// Fresh accounts start with Commons; later rarities are unlocked by progression.
+const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance'];
+const PRICE: Record<string, number> = {};
 const LEVELS: Level[] = [
-  { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0 , units: 25 },
-  { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05 , units: 24 },
-  { name: 'Rock Canyon', waves: 70, hp: 52, cap: 95, spd: 1.1 , units: 23 },
-  { name: 'Storm Plains', waves: 80, hp: 62, cap: 90, spd: 1.15 , units: 22 },
-  { name: 'Iron Citadel', waves: 100, hp: 35, cap: 90, spd: 1.2 , units: 20 },
+  { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0, units: 25, hint: 'Mixed raiders: bring both Physical and Special' },
+  { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05, units: 24, hint: 'Mostly fruits: Physical damage works best' },
+  { name: 'Rock Canyon', waves: 70, hp: 52, cap: 95, spd: 1.1, units: 23, hint: 'Mostly vegetables: Special damage works best' },
+  { name: 'Storm Plains', waves: 80, hp: 62, cap: 90, spd: 1.15, units: 22, hint: 'Mostly vegetables, fast raiders: bring Special damage and slowers' },
+  { name: 'Iron Citadel', waves: 100, hp: 35, cap: 90, spd: 1.2, units: 20, hint: 'Mixed raiders: bring both Physical and Special' },
   // doom maps: nearly impossible for now. Their bosses mark a tile red; whatever still stands there after 3s is destroyed
-  { name: 'Ember Wadi', waves: 100, hp: 60, cap: 85, spd: 1.25, ft: 2, doom: 7 , units: 21 },
-  { name: 'Black Dunes', waves: 120, hp: 90, cap: 85, spd: 1.3, ft: 3, doom: 6 , units: 20 },
-  { name: "The Last Qal'a", waves: 150, hp: 130, cap: 80, spd: 1.35, ft: 4, doom: 5 , units: 20 }
+  { name: 'Ember Wadi', waves: 100, hp: 60, cap: 85, spd: 1.25, ft: 2, doom: 7, units: 21, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
+  { name: 'Black Dunes', waves: 120, hp: 90, cap: 85, spd: 1.3, ft: 3, doom: 6, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
+  { name: "The Last Qal'a", waves: 150, hp: 130, cap: 80, spd: 1.35, ft: 4, doom: 5, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' }
 ];
 LEVELS.forEach((L, i) => { if (L.ft == null) L.ft = i; });   // units: how many defenders one player may have on the field (every unit counts as 1, Mythics too)
 const CFG = {

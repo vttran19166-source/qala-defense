@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, PRICE, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -10,6 +10,7 @@ import { Head } from '../render/headroom.js';
 import { Persona } from '../render/persona.js';
 import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
+import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
 import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
@@ -22,14 +23,15 @@ let spdAcc = 0;   // carries the half steps of 1.5× from one tick to the next  
 let simAcc = 0;   // real time not yet simulated
 let last = 0, dpr = 1, armFrom = 'menu';
 const KEY = 'qala.progress.v2';   // v2: everybody started fresh when gems, breaks and doom maps arrived
-const EASY_M = ['roc', 'clock', 'spirit', 'tortoise'];
-// a new player starts with the starter roster plus one random easy Mythic (a gift: it cannot be refunded)
-function freshProg() { const p = { unlocked: 1, best: {}, stars: 0, lv: {}, pk: {}, own: STARTER.slice() }; p.giftM = EASY_M[Math.floor(Math.random() * EASY_M.length)]; p.own.push(p.giftM); return p; }
+function freshProg() { return { unlocked: 1, best: {}, stars: 0, lv: {}, pk: {}, own: STARTER.slice() }; }
 function normProg(p) {
+  const previousOwn = JSON.stringify(p.own || []);
   p.xp = p.xp || 0; p.lv = p.lv || {}; p.pk = p.pk || {}; p.best = p.best || {}; p.stars = p.stars || 0; p.gems = p.gems || 0; p.ms = p.ms || {}; p.trec = p.trec || {}; p.ach = p.ach || {}; p.paid = p.paid || {}; p.daily = p.daily || {}; p.dodges = p.dodges || 0; p.fc = p.fc || {};
-  p.own = Array.from(new Set(STARTER.concat((p.own || []).filter(id => UIDX(id) >= 0)))); return p;
+  p.own = Array.from(new Set(STARTER.concat((p.own || []).filter(id => UIDX(id) >= 0))));
+  normalizeRarityOwnership(p);
+  return JSON.stringify(p.own) !== previousOwn;
 }
-let prog = null, isNew = false;
+let prog = null;
 // Progress is stored per account: guests use KEY, a signed-in account uses KEY@name. Signing out or switching accounts
 // never carries one account's items into another.
 const pkey = () => ACCT.signedIn() ? KEY + '@' + ACCT.name().toLowerCase() : KEY;
@@ -40,12 +42,13 @@ if (ACCT.signedIn()) {
   if (!prog) { legacy = readP(KEY); if (legacy) { prog = JSON.parse(JSON.stringify(legacy)); prog.upd = 0; try { localStorage.removeItem(KEY); } catch (e) {} } }   // upd 0: the account's online copy always wins
 }
 else prog = readP(KEY);
-if (!prog) { prog = freshProg(); isNew = !ACCT.signedIn(); if (ACCT.signedIn()) prog.upd = 0; try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} }
-normProg(prog);
+if (!prog) { prog = freshProg(); if (ACCT.signedIn()) prog.upd = 0; try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} }
+const rosterMigration = normProg(prog);
 const loadUpd = prog.upd || 0;
 let progKey = pkey();   // where the progress on screen belongs
 function save() {
-  if (pkey() !== progKey) { adoptProg(readP(pkey()) || freshProg()); return; }   // signed out underneath us: never write an account's items into the guest save
+  if (pkey() !== progKey) { if (adoptProg(readP(pkey()) || freshProg())) save(); return; }   // signed out underneath us: never write an account's items into the guest save
+  normalizeRarityOwnership(prog);
   prog.upd = Date.now(); try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} CLOUD.push(); }
 // cloud save: every signed-in player's progress lives in their own private folder, so it follows them to any device
 const CLOUD = {
@@ -69,8 +72,9 @@ const CLOUD = {
       if (snap && snap.exists) {
         const d = snap.data(), c = d && d.p ? JSON.parse(d.p) : null; cloudUpd = (c && c.upd) || 0;
         if (c && c.unlocked && cloudUpd > loadUpd) {   // the cloud has newer progress than this device had when it opened
-          adoptProg(c);
+          const rosterChanged = adoptProg(c);
           this.doc = doc; this.ready = true; this.dirty = false;
+          if (rosterChanged) save();
           return;
         }
       } else if (!snap || (snap.metadata && snap.metadata.fromCache)) { if (++this.tries < 3) setTimeout(() => this.link(), 20000); return; }
@@ -83,8 +87,8 @@ const CLOUD = {
     const s = me.save; let c = null;
     try { c = s && s.p ? JSON.parse(s.p) : null; } catch (e) { console.warn('Bad cloud save', e); }
     this.srv = true; this.doc = null; this.ready = true;
-    if (!c && legacy) { adoptProg(normProg(legacy)); legacy = null; this.push(); }
-    else if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) adoptProg(c);
+    if (!c && legacy) { const rosterChanged = adoptProg(legacy); legacy = null; if (rosterChanged) save(); else this.push(); }
+    else if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) { if (adoptProg(c)) save(); }
     else if (!c || (prog.upd || 0) > (s.upd || 0) || this.dirty) this.push();
     renderPlays(); acctUI();
   },
@@ -97,7 +101,7 @@ const CLOUD = {
         if (!ACCT.signedIn()) { this.srv = false; this.ready = false; }
         else {
           const r = await ACCT.save(JSON.stringify(prog), prog.upd || 0);
-          if (r.stale) { const c = JSON.parse(r.stale.p); if (c && c.unlocked) { adoptProg(c); toast('Loaded newer progress saved from your other device'); } }
+          if (r.stale) { const c = JSON.parse(r.stale.p); if (c && c.unlocked) { if (adoptProg(c)) save(); toast('Loaded newer progress saved from your other device'); } }
           else if (!r.ok) throw new Error('save refused');
           acctUI();
         }
@@ -107,10 +111,13 @@ const CLOUD = {
   }
 };
 function adoptProg(c) {
-  prog = normProg(c); progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) {}
+  const rosterChanged = normProg(c);
+  prog = c; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) {}
   if ($('menu').classList.contains('on')) menu(); else if ($('armory').classList.contains('on')) renderArmory();
+  return rosterChanged;
 }
 CLOUD.link();
+if (rosterMigration) save();
 // coming back to the game: pick up progress saved on another device, and today's battles
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CLOUD.srv && Date.now() - CLOUD.lastLink > 30000 && !(Shared.G && !Shared.G.over && !$('menu').classList.contains('on'))) CLOUD.link(); });
 
@@ -178,7 +185,6 @@ $('acOutB').onclick = async () => {
   acMsg('Signed out. Your items stay safe in your account. Sign in again to use them.'); acctUI(); renderPlays();
 };
 acctUI();
-if (isNew) setTimeout(() => { if (prog.giftM && isNew) toast('Welcome! Your free Mythic: ' + UNITS[UIDX(prog.giftM)].name); }, 1200);
 
 // fort tree: row k unlocks after clearing ROWGATE[k]; each node also needs the one above it
 const TREE = [
@@ -208,26 +214,17 @@ const TREE = [
     { k: 'bossdmg', name: 'Giant hunters', d: '+10% damage to bosses', max: 3, c: 200 }] }
 ];
 const ROWGATE = [-1, 0, 1, 2];               // fort tree row 2 opens after Oasis Gate, row 3 after Dune Road, row 4 after Rock Canyon
-const BUYGATE = [-1, -1, -1, 0, 0, 1];        // Rares any time, Epics and Legendaries after Oasis Gate, most grand Mythics after Dune Road
-const L1_MYTH = ['astro', 'chef'];            // these two grand Mythics open after Oasis Gate too
-const gateOf = u => { const rc = RECIPES.find(r => r.m === u.id); return rc && (rc.easy || rc.grow) ? EASYGATE : L1_MYTH.includes(u.id) ? 0 : BUYGATE[u.tier]; };
-const EASYGATE = 0;   // easy Mythics open after Oasis Gate
-// Stronger Mythics open later: clear the map, or reach the account level, whichever comes first.
-// [map index to clear, account level]. Not listed: the normal gate above.
-const MYTH_GATE = {
-  blaze: [1, 8], colossus: [1, 8], sunarch: [1, 8], sat: [1, 8], keeper: [1, 8], sundragon: [1, 8],   // after Dune Road or level 8
-  falcon: [2, 15], stormdrg: [2, 15], wanderer: [2, 15], ink1: [2, 15],                                // after Rock Canyon or level 15
-  breaker: [3, 25], jewel: [3, 25],                                                                     // after Storm Plains or level 25: the strongest
-};
+const BUYGATE = [-1, -1, 0, 0, 0, 1];         // Rare, Epic and Legendary units after Oasis Gate; Mythic gates stay separate
+const gateOf = u => u.tier === MYTH ? mythicGateMap(u.id) : BUYGATE[u.tier];
 const acctLv = () => levelInfo(prog.xp).lv;
 // open: the map is cleared or the account level reached. Locked text names both ways in.
-const gateOpen = u => { const m = MYTH_GATE[u.id]; return m ? cleared(m[0]) || acctLv() >= m[1] : cleared(gateOf(u)); };
-const gateName = u => { const m = MYTH_GATE[u.id]; return m ? LEVELS[m[0]].name + ' or Lv ' + m[1] : LEVELS[gateOf(u)].name; };
-// Mythics are bought with gems, not stars. Choose wisely: one bought Mythic can be refunded every 3 days.
-const GPRICE = { roc: 30, clock: 30, spirit: 30, tortoise: 30, ink1: 45, keeper: 60, astro: 60, colossus: 60, sundragon: 60, sat: 60, chef: 60, storm: 30, sunarch: 60, jewel: 60, wanderer: 60, breaker: 60 };
-UNITS.forEach(u => { if (u.orbs && !GPRICE[u.id]) GPRICE[u.id] = u.orbs; });   // orb prices of characters added with defineUnit
+const gateOpen = u => { const m = MYTHIC_GATE[u.id]; return m ? cleared(m[0]) || acctLv() >= m[1] : cleared(gateOf(u)); };
+const gateName = u => { const m = MYTHIC_GATE[u.id]; return m ? LEVELS[m[0]].name + ' or Lv ' + m[1] : LEVELS[gateOf(u)].name; };
+const isRarityFree = u => u.tier >= 2 && u.tier < MYTH;
 const REFUND_MS = 3 * 24 * 3600 * 1000;
-const isGemBuy = u => GPRICE[u.id] != null;
+const isGemBuy = u => MYTHIC_ORB_COST[u.id] != null;
+const MYTHIC_IDS = orderMythicIds(Array.from(new Set(RECIPES.map(r => r.m).concat(['keeper', 'tridragon']))));
+const MYTHIC_RECIPES = MYTHIC_IDS.map(id => RECIPES.find(r => r.m === id)).filter(Boolean);
 const refundLeft = () => Math.max(0, (prog.refundAt || 0) + REFUND_MS - Date.now());
 const fmtLeft = ms => { const h = Math.ceil(ms / 3600000); return h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h + 'h'; };
 // gem sources: wave goals (once per level), first clears, a small daily bonus and achievements
@@ -243,12 +240,12 @@ const ACH = [
   { k: 'dodge', n: 'Untouchable', d: 'Dodge 10 red doom tiles', g: 10, need: 10 },
   { k: 'w100', n: 'Century', d: 'Reach wave 100 on any level', g: 25 }
 ];
-// a defender can only be bought once the one below it in its family is owned
-const prevInFam = u => { const f = FAMILIES.find(f => f.k === u.fam); if (!f) return null; const k = f.ids.indexOf(u.id); return k > 0 ? f.ids[k - 1] : null; };     // by tier: Rares after Oasis Gate, Epics after Dune Road, Legendaries after Rock Canyon, Mythics after Storm Plains
+// Mythics still require the previous unit in their family; lower rarities unlock together after Oasis Gate.
+const prevInFam = u => { const f = FAMILIES.find(f => f.k === u.fam); if (!f) return null; const k = f.ids.indexOf(u.id); return k > 0 ? f.ids[k - 1] : null; };
 const UCOST = [20, 0, 35, 60, 100, 150];   // star cost to level up grows steeply: base × level^1.5
 const upCostStars = (u, lv) => Math.round(UCOST[u.tier] * Math.pow(lv, 1.5) / 5) * 5;
 function foeMix(li) { const all = FOE_CLASS[li].flat(), f = all.filter(x => x === 'f').length; return (f === all.length ? '<span class="foe f">fruits, resist Special</span>, bring Physical' : f === 0 ? '<span class="foe v">vegetables, resist Physical</span>, bring Special' : '<span class="foe f">fruits</span> and <span class="foe v">vegetables</span>, bring both') + ', plus slow <span class="foe r">stones</span>'; }
-const REC = ['Starters around Lv 4', 'Bought Rares and Epics, Lv 5', 'Legendaries and Mythics, Lv 7', 'Everything at Lv 10', 'Everything maxed, plus luck', 'Nearly impossible for now', 'Nearly impossible for now', 'Nearly impossible for now'];
+const REC = ['Common defenders around Lv 4', 'Rares and Epics around Lv 5', 'Legendaries and Mythics around Lv 7', 'Everything at Lv 10', 'Everything maxed, plus luck', 'Nearly impossible for now', 'Nearly impossible for now', 'Nearly impossible for now'];
 const MS = [10, 20, 30, 40, 50, 60, 80], MSG = { 10: 2, 20: 3, 30: 4, 40: 5, 50: 8, 60: 12, 80: 20 };
 const msGems = (li, m) => Math.round(MSG[m] * (1 + 0.4 * li));
 const msLeft = li => MS.filter(m => m <= LEVELS[li].waves && !prog.ms[li + ':' + m]).reduce((a, m) => a + msGems(li, m), 0) + (prog.fc[li] ? 0 : FCG[li]);
@@ -286,7 +283,7 @@ function award(k) { const a = ACH.find(x => x.k === k); if (!a || prog.ach[k]) r
 function renderGems() {
   const row = (txt, g, done) => `<div class="gr ${done ? 'done' : ''}"><span>${txt}</span><b>${done ? '✓' : '+' + g + ' ●'}</b></div>`;
   const dl = prog.daily.day === PLAYS.today() ? prog.daily : {};
-  let h = `<p>● <b>${prog.gems}</b> orbs. Orbs unlock Mythics in the Defenders tab: easy Mythics 30, the Ink 45, grand Mythics and the Sword Keeper 60. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ' (a refund is ready)'}.</p>`;
+  let h = `<p>● <b>${prog.gems}</b> orbs. Each regular Mythic costs 100 orbs to unlock in the Defenders tab. Tri-Crown Dragon is team-only and requires a Triple Bond. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ' (a refund is ready)'}.</p>`;
   h += '<h3>Daily bonus</h3>' + row('First battle today that reaches wave ' + DAILY_WAVE, DAILY_G, dl.solo) + row('First team battle today that reaches wave ' + DAILY_WAVE, DAILY_G, dl.team);
   h += '<h3>Achievements</h3>' + ACH.map(a => row(`<b style="color:var(--ink)">${a.n}</b> · ${a.d}${a.need && !prog.ach[a.k] ? ' (' + Math.min(prog.dodges, a.need) + '/' + a.need + ')' : ''}`, a.g, prog.ach[a.k])).join('');
   h += '<h3>Wave goals and first clears</h3><p>Once per level: the first time you reach each wave, and the first time you clear it.</p>' + LEVELS.map((L, i) => i >= prog.unlocked ? '' : `<p><b>${esc(L.name)}</b>: ` + MS.filter(m => m <= L.waves).map(m => prog.ms[i + ':' + m] ? 'wave ' + m + ' ✓' : 'wave ' + m + ' +' + msGems(i, m)).join(' · ') + ' · clear ' + (prog.fc[i] ? '✓' : '+' + FCG[i]) + '</p>').join('');
@@ -308,7 +305,7 @@ function menu() {
   $('lvls').innerHTML = LEVELS.map((L, i) => {
     const lock = i + 1 > prog.unlocked, b = prog.best[i];
     const st = b === 'W' ? 'Cleared' : b ? 'Best wave ' + b : lock ? 'Locked' : 'New';
-    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><small>${L.waves} waves · max ${L.cap} on road · ${L.units || 54} units<br>Raiders: ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
+    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><small>${L.waves} waves · max ${L.cap} on road · ${L.units || 54} units<br>Raiders: ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br><span class="hint">Hint: ${esc(L.hint || '')}</span><br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
   }).join('');
   $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
@@ -346,16 +343,16 @@ $('tT').onclick = () => { tab = 't'; renderArmory(); };
 $('tG').onclick = () => { tab = 'g'; renderArmory(); };
 function renderArmory() {
   $('aStars').textContent = prog.stars; $('aGems').textContent = prog.gems; $('aRed').textContent = ACCT.red; $('aRed').hidden = !ACCT.signedIn();
-  $('gTrade').innerHTML = `<span>● Orbs unlock Mythics. Choose wisely: you can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ''}.</span>`;
+  $('gTrade').innerHTML = `<span>● Each regular Mythic costs 100 orbs. Tri-Crown Dragon is team-only. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ''}.</span>`;
   $('tU').setAttribute('aria-selected', tab === 'u'); $('tT').setAttribute('aria-selected', tab === 't'); $('tG').setAttribute('aria-selected', tab === 'g');
   $('ulist').hidden = tab !== 'u'; $('tree').hidden = tab !== 't'; $('gems').hidden = tab !== 'g';
   if (tab === 'g') renderGems();
   if (tab === 'u') {
     const sections = FAMILIES.map(f => ({ h: `<h3 class="tierh fam-${f.k}"><i class="famdot"></i>${f.name} family${famRole(f)}</h3>`, ids: f.ids }))
-      .concat([{ h: `<h3 class="tierh myh">Easy Mythics</h3><p class="myp">No Legendary needed. Supports: stronger than Legendaries, and each buffs the whole team or weakens the raiders.</p>`, ids: RECIPES.filter(r => r.easy).map(r => r.m) },
-        { h: `<h3 class="tierh myh">Grand Mythics</h3><p class="myp">Need a Legendary. Every recipe mixes three different families. Star Astronomer and Grand Chef open after Oasis Gate; stronger ones open after later maps or a higher account level, whichever comes first.</p>`, ids: RECIPES.filter(r => !r.easy && !r.grow && r.m !== 'keeper').map(r => r.m) },
-        { h: `<h3 class="tierh myh">Special Mythics</h3><p class="myp">Their own rules: the living ink grows when you merge it, the Sword Keeper draws random swords.</p>`, ids: ['ink1', 'keeper'] },
-        { h: `<h3 class="tierh myh">Team Mythic</h3><p class="myp">Only in 3-player team battles: when the three players hold the Sun, Crystal and Storm Dragon (one each), all three tap Triple Bond and the dragons fuse.</p>`, ids: ['tridragon'] }]);
+      .concat([
+        { h: `<h3 class="tierh myh">Mythics · unlock order</h3><p class="myp">Earlier progression gates and lower orb costs appear first. Recipes may need different rarities; team-only Mythics are listed last.</p>`, ids: MYTHIC_IDS.filter(id => !UNITS[UIDX(id)].team) },
+        { h: `<h3 class="tierh myh">Team Mythic</h3><p class="myp">Only in 3-player team battles: when the three players hold the Sun, Crystal and Storm Dragon (one each), all three tap Triple Bond and the dragons fuse.</p>`, ids: MYTHIC_IDS.filter(id => UNITS[UIDX(id)].team) }
+      ]);
     // compact tile: picture, name, level and one small button; tapping it opens the full details
     const card = id => { const i = UIDX(id), u = UNITS[i];
       const T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
@@ -363,7 +360,7 @@ function renderArmory() {
       if (u.team) btn = '<button class="gate" disabled>Team only</button>';
       else if (!has) {
         const g = gateOf(u), pv = prevInFam(u);
-        btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateName(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>${GPRICE[u.id]} ●</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>${PRICE[u.id]} ★</button>`;
+        btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateName(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>${MYTHIC_ORB_COST[u.id]} ●</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
       } else btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : '▲ ' + cost + ' ★'}</button>`;
       return `<div class="ut ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}" title="${u.name}">${hasLB(u.grow ? 'ink3' : u.id) ? '<span class="lbb" title="Has a Limit Break form">LB</span>' : ''}${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><b class="${/^\S{10,}$/.test(u.name) ? 'ln' : ''}">${u.name}</b><small>${has ? 'Lv ' + lv : T.name}</small>${btn}</div>`; };
 $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
@@ -393,10 +390,11 @@ function unitBtns(u, i) {
   if (u.team) return '<button class="gate" disabled>Team only: made by a Triple Bond of three dragons</button>';
   if (!has) {
     const g = gateOf(u), pv = prevInFam(u);
-    return !gateOpen(u) ? `<button class="gate" disabled>${MYTH_GATE[u.id] ? 'Clear ' + LEVELS[MYTH_GATE[u.id][0]].name + ' or reach account level ' + MYTH_GATE[u.id][1] : 'Clear ' + LEVELS[g].name + ' to unlock'}</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < GPRICE[u.id] ? 'disabled' : ''}>Buy · ${GPRICE[u.id]} orbs ●${prog.gems < GPRICE[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : `<button data-buy="${i}" ${prog.stars < PRICE[u.id] ? 'disabled' : ''}>Buy · ${PRICE[u.id]} stars${prog.stars < PRICE[u.id] ? ' (you have ' + prog.stars + ')' : ''}</button>`;
+    return !gateOpen(u) ? `<button class="gate" disabled>${MYTHIC_GATE[u.id] ? 'Clear ' + LEVELS[MYTHIC_GATE[u.id][0]].name + ' or reach account level ' + MYTHIC_GATE[u.id][1] : 'Clear ' + LEVELS[g].name + ' to unlock'}</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>Buy · ${MYTHIC_ORB_COST[u.id]} orbs ●${prog.gems < MYTHIC_ORB_COST[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
   }
   let b = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'Max level' : 'Level up to ' + (lv + 1) + ' · ' + cost + ' stars'}</button>`;
-  if (isGemBuy(u) && !STARTER.includes(u.id) && prog.giftM !== u.id) { const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id], wait = refundLeft(); b += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + back + (gem ? ' orbs' : ' stars') + ' back'}</button>`; }
+  const refund = mythicRefundInfo(prog, u.id);
+  if (refund) { const wait = refundLeft(); b += `<button class="rf" data-rf="${i}" ${wait ? 'disabled' : ''}>${wait ? 'Refund possible in ' + fmtLeft(wait) : 'Refund · get ' + refund.amount + ' ' + refund.currency + ' back'}</button>`; }
   return b;
 }
 // Forms: every shape a unit can take in battle (Sand King, the ink forms, the Crystal Dragon's levels, Limit Break),
@@ -437,7 +435,7 @@ function paintForm(f) {
   drawUnit(g, u, 42, 80, u.tier === MYTH ? 1.15 : 1.5, { t: 0, ang: 0, a: 0, tf: f.tf, lv: f.lv || 1 });
 }
 function unitDetail(i) {
-  const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = RECIPES.filter(r => r.need.includes(u.id));
+  const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = MYTHIC_RECIPES.filter(r => r.need.includes(u.id));
   const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
   const dmg = u.dmg * (1 + CFG.lvPct * (lv - 1));
   let h = `<div class="udh" style="--tc:${T.color}"><canvas width="168" height="184" id="udP"></canvas><div><b>${u.name}</b><small>${T.name} · ${u.melee ? 'Melee' : 'Ranged'} · ${rangeName(u)}</small>${roleOf(u) ? `<small>${roleTag(u)} ${esc(roleOf(u).d)}.</small>` : ''}<small>${dtTag(u)}${ccTag(u)} ${dtHint(u.dt)}.${ccHint(u)}</small><small>${has ? 'Level ' + lv + '/10' : 'Not owned yet'}</small></div></div>
@@ -486,11 +484,14 @@ $('udet').addEventListener('click', e => { if (e.target === $('udet')) $('udet')
 function armAct(e) {
   if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) { const d = e.target.closest('#ulist [data-det]'); if (d) { unitDetail(+d.dataset.det); return; } }
   const rb = e.target.closest('button[data-rf]');
-  if (rb) { const u = UNITS[+rb.dataset.rf]; if (!owned(u.id) || !isGemBuy(u) || STARTER.includes(u.id) || prog.giftM === u.id || refundLeft()) return; const gem = prog.paid[u.id] != null, back = gem ? prog.paid[u.id] : PRICE[u.id];
-    if (!confirmRefund(u, back)) return; prog.own = prog.own.filter(x => x !== u.id); delete prog.paid[u.id]; if (gem) prog.gems += back; else prog.stars += back; prog.refundAt = Date.now(); save(); renderArmory(); toast(u.name + ' refunded · +' + back + (gem ? ' orbs' : ' stars')); return; }
+  if (rb) { const u = UNITS[+rb.dataset.rf], refund = mythicRefundInfo(prog, u.id); if (!refund || refundLeft()) return;
+    if (!confirmRefund(u, refund.amount)) return; const completed = refundMythic(prog, u.id); if (!completed) return; prog.refundAt = Date.now(); save(); renderArmory(); toast(u.name + ' refunded · +' + completed.amount + ' ' + completed.currency); return; }
   const bb = e.target.closest('button[data-buy]');
-  if (bb) { const u = UNITS[+bb.dataset.buy], rc = recOf(u.id), gem = isGemBuy(u), price = gem ? GPRICE[u.id] : PRICE[u.id];
-    if (!owned(u.id) && gateOpen(u) && !(prevInFam(u) && !owned(prevInFam(u))) && (gem ? prog.gems : prog.stars) >= price) { if (gem) { prog.gems -= price; prog.paid[u.id] = price; } else prog.stars -= price; prog.own.push(u.id); save(); renderArmory(); } return; }
+  if (bb) { const u = UNITS[+bb.dataset.buy], free = isRarityFree(u);
+    if (!owned(u.id) && gateOpen(u) && !(prevInFam(u) && !owned(prevInFam(u))) && (free || (isGemBuy(u) && (prog.gems || 0) >= MYTHIC_ORB_COST[u.id]))) {
+      if (free) { prog.own.push(u.id); save(); renderArmory(); }
+      else if (purchaseMythic(prog, u.id)) { save(); renderArmory(); }
+    } return; }
   const b = e.target.closest('button[data-up]'); if (!b) return;
   const u = UNITS[+b.dataset.up], lv = ulvl(u), cost = upCostStars(u, lv);
   if (!owned(u.id) || lv >= 10 || prog.stars < cost) return;
@@ -611,7 +612,7 @@ function renderRS() {
     else if (s && s.running) { const sb = savedBattle(); st = sb && sb.rs ? 'Your run is waiting: tap Continue battle.' : 'Your run on another device is still going.'; el.classList.remove('lock'); }
     else if (s && s.playedToday) { st = `Played today: wave ${s.wave}, +${s.gained} red orbs. Next run in ${untilReset()}.`; el.classList.remove('lock'); }
     else { st = 'Endless survival, once a day, separate from your 5 battles. Every 10 waves the sands get harder.'; btn = `<button class="big" id="rsGo">Play today's run</button>`; el.classList.remove('lock'); }
-    el.innerHTML = `<div class="rsh"><b>Red Sands</b>${ACCT.signedIn() ? `<span class="redc">${ACCT.red}</span>` : ''}</div><small>${st}</small>${btn}<details><summary>How the sands get harder</summary><ul>${RS_MOD_LIST.map(([w, t]) => `<li>Wave ${w}: ${t}</li>`).join('')}<li>Red orbs: wave 20 gives 1, wave 50 gives 7, wave 80 gives 18, then 5 more every 10 waves.</li></ul></details>`;
+    el.innerHTML = `<div class="rsh"><b>Red Sands</b>${ACCT.signedIn() ? `<span class="redc">${ACCT.red}</span>` : ''}</div><small>${st}</small><span class="hint">Hint: ${esc(RED_SANDS.hint)}</span>${btn}<details><summary>How the sands get harder</summary><ul>${RS_MOD_LIST.map(([w, t]) => `<li>Wave ${w}: ${t}</li>`).join('')}<li>Red orbs: wave 20 gives 1, wave 50 gives 7, wave 80 gives 18, then 5 more every 10 waves.</li></ul></details>`;
     const g = $('rsGo'); if (g) g.onclick = startRS;
   });
 }
@@ -644,11 +645,11 @@ function finish() {
     prog.best[i] = 'W';
     prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, i + 2));
     $('eT').textContent = 'Victory!';
-    $('eP').textContent = i + 1 < LEVELS.length ? `${Shared.G.L.name} is safe. ${LEVELS[i + 1].name} is now open, and it is harder.` : 'You held every gate. The whole desert is safe.';
+    $('eP').textContent = i === 0 ? 'Oasis Gate is safe. Rare, Epic and Legendary defenders are unlocked; Dune Road is now open.' : i + 1 < LEVELS.length ? `${Shared.G.L.name} is safe. ${LEVELS[i + 1].name} is now open, and it is harder.` : 'You held every gate. The whole desert is safe.';
   } else {
     if (prog.best[i] !== 'W') prog.best[i] = Math.max(prog.best[i] || 0, Shared.G.wave);
     $('eT').textContent = 'The fort fell';
-    $('eP').textContent = `${Shared.G.reason} on wave ${Shared.G.wave} of ${Shared.G.L.waves}. Spend your stars in the Armory: level up defenders and buy new ones. Harder levels need a stronger garrison.`;
+    $('eP').textContent = `${Shared.G.reason} on wave ${Shared.G.wave} of ${Shared.G.L.waves}. Spend your stars in the Armory to level up defenders. Earn orbs to unlock Mythics. Harder levels need a stronger garrison.`;
   }
   $('eS').textContent = '+' + stars + ' stars · ' + prog.stars + ' total'; $('eX').textContent = ex.join(' · ');
   save();
@@ -862,7 +863,7 @@ const lvKey = u => u.lvId || u.id;
 function ingState(id) { return Shared.G.count(id) > 0 ? 'ok' : owned(id) ? 'miss' : 'nown'; }
 function renderForge() {
   const full = Shared.G.mythics() >= MAX_MYTHIC;
-  const info = RECIPES.map(r => ({ r, have: r.need.filter(id => Shared.G.count(id) > 0).length, own: owned(r.m), ok: Shared.G.canCraft(r) }));
+  const info = MYTHIC_RECIPES.map(r => ({ r, have: r.need.filter(id => Shared.G.count(id) > 0).length, own: owned(r.m), ok: Shared.G.canCraft(r) }));
   if (!fSel || !recOf(fSel)) { const best = info.slice().sort((a, b) => (b.ok - a.ok) || (b.own - a.own) || (b.have - a.have))[0]; fSel = best.r.m; }
   $('fCount').textContent = Shared.G.mythics() + '/3 Mythics built' + (full ? ' · limit reached' : '');
   $('fList').innerHTML = info.map(({ r, have, own, ok }) => `<button class="fc ${ok ? 'ready' : ''} ${own ? '' : 'locked'} ${r.m === fSel ? 'sel' : ''}" data-m="${r.m}">${r.easy ? '<span class="ez">EASY</span>' : ''}<canvas width="104" height="108" data-p="${UIDX(r.m)}"></canvas><i>${own ? have + '/3' : 'locked'}</i></button>`).join('');
@@ -879,7 +880,7 @@ $('fList').addEventListener('click', e => { const b = e.target.closest('.fc'); i
 $('fDet').addEventListener('click', e => { if (!e.target.closest('#fBuild')) return; const rec = recOf(fSel), src = forgeFrom(rec); const j = doAct('c', RECIPES.indexOf(rec)); if (j === RES_PENDING) { toast('Forging…'); closeSheets(); return; } if (j >= 0) { animForge(src, j); buzz([60, 40, 90]); toast('Mythic: ' + UNITS[Shared.G.cells[j].u].name + '!'); closeSheets(); } });
 $('bMyth').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('forge').classList.contains('on'); closeSheets(); if (on) { renderForge(); $('forge').classList.add('on'); } };
 function mythRows(u) {
-  const list = RECIPES.filter(r => r.need.includes(u.id));
+  const list = MYTHIC_RECIPES.filter(r => r.need.includes(u.id));
   if (!list.length) return '';
   return `<div class="myline"><b>Mythics</b>${list.map(r => `<button class="mygrp" data-fm="${r.m}"><canvas class="mp" width="64" height="68" data-p="${UIDX(r.m)}"></canvas><span class="eq">=</span>${r.need.map(id => `<div class="mini ${Shared.G.count(id) > 0 ? 'ok' : ''} ${id === u.id ? 'me' : ''}"><canvas width="60" height="64" data-p="${UIDX(id)}"></canvas>${Shared.G.count(id) > 0 ? '<span class="ck">✓</span>' : ''}</div>`).join('')}</button>`).join('')}</div>`;
 }
@@ -956,7 +957,7 @@ $('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Sha
 $('sTB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
-function actLabel(c, u) { if (!u.act) return ''; const A = u.act; if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; } if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + Shared.G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')'; if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%'; if (u.act.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile'; return u.act.n + '!'; }
+function actLabel(c, u) { if (!u.act) return ''; const A = u.act; if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; } if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + Shared.G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')'; if (A.k === 'serve' && c.serveWave === Shared.G.wave) return 'Used this wave'; if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%'; if (u.act.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile'; return u.act.n + '!'; }
 function fmtN(n) { return n < 1000 ? (n < 10 ? n.toFixed(1) : Math.round(n) + '') : n < 1e6 ? (n / 1e3).toFixed(1) + 'K' : (n / 1e6).toFixed(2) + 'M'; }
 function selLive() {
   const c = Shared.G.cells[Shared.sel]; if (!c) return; const u = UNITS[c.u], f = Shared.G.cellInfo(Shared.sel);
@@ -1324,7 +1325,7 @@ function units(t) {
     Persona.draw(ctx, u, c, x, y, t, i);   // its ground effect and the mood over its head (render/persona.js)
     if (u.act && u.act.k === 'empower' && c.pw) pillText(ctx, 'Lv ' + c.pw, x + CW / 2 - 14, y - CH / 2 + 10, '#c084ff', 7.5, null, true);
     if (u.gl) pillText(ctx, 'Lv ' + ((c.pw || 0) + 1), x + CW / 2 - 14, y - CH / 2 + 10, (c.pw || 0) >= 9 ? '#7fd0ff' : '#bfe9ff', 7.5, null, true);
-    if (u.act) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, cd = (c.actCd || 0) > 0; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); ctx.fillStyle = cd ? '#8a7a6a' : u.act.k === 'levelup' ? '#4fa8ff' : u.act.k === 'empower' ? '#c084ff' : '#ffb347'; rr(bx, by, bw * Math.min(1, u.act.k === 'levelup' ? ((c.pw || 0) + 1) / u.gl.max : u.act.k === 'empower' ? (c.pw || 0) / u.act.max : cd ? 1 - c.actCd / u.act.cd : u.act.free ? 1 : c.mana / 100), 3, 1.5); ctx.fill();
+    if (u.act) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, used = u.act.k === 'serve' && c.serveWave === Shared.G.wave, cd = (c.actCd || 0) > 0 || used; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); ctx.fillStyle = cd ? '#8a7a6a' : u.act.k === 'levelup' ? '#4fa8ff' : u.act.k === 'empower' ? '#c084ff' : '#ffb347'; rr(bx, by, bw * Math.min(1, u.act.k === 'levelup' ? ((c.pw || 0) + 1) / u.gl.max : u.act.k === 'empower' ? (c.pw || 0) / u.act.max : used ? 0 : cd ? u.act.cd ? 1 - c.actCd / u.act.cd : 0 : u.act.free ? 1 : c.mana / 100), 3, 1.5); ctx.fill();
       if (Shared.G.canAct(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7), ic = iconCanvas(u.id, 'act'); ctx.save(); ctx.translate(x + CW / 2 - 7, y - CH / 2 - 4 - q * 2); ctx.fillStyle = 'rgba(255,170,60,' + (0.35 + 0.3 * q) + ')'; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill(); ctx.drawImage(ic, -8.5, -8.5, 17, 17); ctx.restore(); pillText(ctx, 'TAP', x + CW / 2 - 7, y - CH / 2 + 12, '#ffb347', 7, null, true);   // top-right corner of the tile, never over a face
         if (!c._rt) { c._rt = 1; toast(UNITS[c.u].name + ': ' + u.act.n + ' is ready! Tap it.'); } } else c._rt = 0; }
     if (u.ult) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, full = c.mana >= 90; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); const gg = ctx.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, '#a259e6'); gg.addColorStop(1, '#f2b705'); ctx.fillStyle = gg; rr(bx, by, bw * Math.min(1, c.mana / 100), 3, 1.5); ctx.fill(); if (full) { ctx.strokeStyle = 'rgba(255,240,180,' + (0.5 + 0.5 * Math.sin(t * 12)) + ')'; ctx.lineWidth = 1.2; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.stroke(); } }
@@ -1417,7 +1418,7 @@ function hud() {
   $('barI').style.width = Math.min(100, Shared.G.enemies.length / L.cap * 100) + '%';
   $('hEn').textContent = Shared.G.enemies.length + ' / ' + L.cap;
   { const n = Shared.G.unitCount(), mx = Shared.G.unitMax(), full = n >= mx;   // unit limit: every defender counts as 1
-    $('rCost').textContent = full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost; $('rUnits').textContent = n + '/' + mx;
+    $('rCost').textContent = full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost; $('rUnits').textContent = 'Units ' + n + ' / ' + mx;
     $('rUnits').classList.toggle('full', full); $('bRec').classList.toggle('full', full); }
   $('bRec').disabled = !Shared.G.canRecruit() && !(Shared.G.unitCount() >= Shared.G.unitMax());
   const bo = $('bBoost');
@@ -1444,7 +1445,7 @@ function hud() {
     $('bRL').firstChild.textContent = maxed ? 'Maxed' : 'Upgrade'; $('rlCost').textContent = maxed ? '' : Shared.G.rlCost() + ' coins'; $('bRL').disabled = !Shared.G.canRL();
   }
   if (Shared.sel >= 0 && Shared.G.cells[Shared.sel]) { $('sMerge').disabled = !Shared.G.canMerge(Shared.sel); if (!hud.lt || performance.now() - hud.lt > 250) { hud.lt = performance.now(); selLive(); } }
-  const rdyL = RECIPES.filter(r => Shared.G.canCraft(r)), rdy = rdyL.length;
+  const rdyL = MYTHIC_RECIPES.filter(r => Shared.G.canCraft(r)), rdy = rdyL.length;
   $('mTxt').textContent = rdy ? 'READY! tap to build' : Shared.G.mythics() + '/3 built';
   if ($('forge').classList.contains('on') && renderForge.key !== forgeKey()) renderForge();
   if (Shared.sel >= 0 && QA.i < 0 && Shared.G.cells[Shared.sel] && openSel.key !== forgeKey()) openSel(Shared.sel); $('bMyth').classList.toggle('rdy', rdy > 0);
