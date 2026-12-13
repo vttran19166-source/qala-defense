@@ -832,9 +832,17 @@ $('bRoul').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = 
 $('bUpg').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('upg').classList.contains('on'); closeSheets(); $('upg').classList.toggle('on', on); };
 $('bRL').onclick = () => { if (Shared.G && Shared.G.canRL() && doAct('l')) toast('Recruit luck Lv ' + (Shared.G.rl + (Shared.G.mirror ? 1 : 0)) + '!'); };
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = closeSheets);
+function rouletteUnavailableReason(k) {
+  const G = Shared.G, tier = CFG.roulette[k].t;
+  if (G.over) return 'Battle is over';
+  if (G.unitCount() >= G.unitMax()) return 'Unit limit reached';
+  if (!UNITS.some(u => u.tier === tier && !u.team && owned(u.id))) return 'Own ' + (tier === 3 ? 'an ' : 'a ') + TIERS[tier].name + ' first (Armory)';
+  if (G.gems < G.rouletteCost(k)) return 'Not enough gems';
+  return 'Need an empty tile or room in a matching stack';
+}
 [0, 1, 2].forEach(k => $('r' + k).onclick = () => {
   if (spinning) return;
-  if (!Shared.G.canRoulette(k)) return toast(!Shared.G.cells.some((c, j) => !c && modOf(j) === Shared.G.me) ? 'Need an empty tile' : !UNITS.some(u => u.tier === CFG.roulette[k].t && owned(u.id)) ? 'Own a ' + TIERS[CFG.roulette[k].t].name + ' first (Armory)' : 'Not enough gems');
+  if (!Shared.G.canRoulette(k)) return toast(rouletteUnavailableReason(k));
   NET.pendingK = k; roulPrev = cellsSnap(); const res = doAct('o', k);
   if (res === RES_PENDING) { toast('Spinning…'); return; }
   roulResult(res, k);
@@ -1452,7 +1460,13 @@ function hud() {
   const key = rdyL.map(r => r.m).join();
   if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) { toast('You can build ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); buzz(50); } hud.mk = key; }
   mythReady = new Set(rdyL.flatMap(r => r.need));
-  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) { $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%'; $('r' + k + 'c').textContent = Shared.G.rouletteCost(k); $('r' + k).disabled = Shared.G.gems < Shared.G.rouletteCost(k); }
+  if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) {
+    const button = $('r' + k), disabled = !Shared.G.canRoulette(k);
+    $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%';
+    $('r' + k + 'c').textContent = Shared.G.rouletteCost(k);
+    button.disabled = disabled;
+    button.title = disabled ? rouletteUnavailableReason(k) : '';
+  }
 }
 function loop(now) {
   const raw = Math.min(0.25, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now;
