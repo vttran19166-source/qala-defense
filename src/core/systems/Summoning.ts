@@ -1,7 +1,7 @@
 import type { Unit } from '../types';
 /* Summoning: recruiting at random by rarity odds, luck upgrades, roulette, rarity picks after waves 20/40/60.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, UNITS } from '../data';
+import { CFG, MYTH, UNITS } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
 
@@ -31,17 +31,32 @@ export function createSummoning(X: GameCtx) {
   g.unitMax = () => unitMax();
   const full = () => unitCount() >= unitMax();
   const hasRoom = (u: number) => g.cells.some((c, j) => inZone(j) && (!c || (!isSolo(u) && !X.busy(c) && c.u === u && c.n < 3)));
+  const hasRecruitRoom = () => UNITS.some((u, i) => u.tier < MYTH && !u.team && owns(u.id) && hasRoom(i));
+  const placeableOfTier = (t: number) => UNITS.map((u, i) => i)
+    .filter(i => UNITS[i].tier === t && !UNITS[i].team && owns(UNITS[i].id) && hasRoom(i));
+  const randomPlaceableOfTier = (t: number) => {
+    const list = placeableOfTier(t);
+    return list.length ? list[Math.floor(rnd() * list.length)] : -1;
+  };
+  const randomRecruitUnit = (tier: number) => {
+    if (zoneHasEmpty()) return randomOfTier(tier);
+    // On a tile-full board, choose a unit that can join a stack instead of wasting a recruit roll.
+    let list: number[] = [];
+    for (let t = tier; t >= 0 && !list.length; t--) list = placeableOfTier(t);
+    return list.length ? list[Math.floor(rnd() * list.length)] : -1;
+  };
   const zoneHasEmpty = () => g.cells.some((c, j) => inZone(j) && !c);
   g.odds = (p) => withP(p == null ? X.cp : p, () => { const o = CFG.luckOdds[g.rl].slice(), s = Math.min(P('odds'), o[0] - 0.3); o[0] -= s; o[2] += s * 0.75; o[3] += s * 0.2; o[4] += s * 0.05; return o; });
   g.rlCost = (p) => withP(p == null ? X.cp : p, () => CFG.luckCost[g.rl]);
   g.canRL = (p) => withP(p == null ? X.cp : p, () => !g.over && g.rl < CFG.luckCost.length && g.coins >= g.rlCost());
   g.upRL = (p) => withP(p == null ? X.cp : p, () => { if (!g.canRL()) return false; g.coins -= g.rlCost(); g.rl++; return true; });
-  g.canRecruit = (p) => withP(p == null ? X.cp : p, () => g.coins >= g.cost && !full() && g.cells.some((c, j) => inZone(j) && (!c || (c.n < 3 && !X.busy(c)))) && !g.over);
+  g.canRecruit = (p) => withP(p == null ? X.cp : p, () => g.coins >= g.cost && !full() && hasRecruitRoom() && !g.over);
   g.recruit = (p) => withP(p == null ? X.cp : p, () => {
-    if (g.coins < g.cost || g.over || full()) return -1;
+    if (!g.canRecruit()) return -1;
     const o = g.odds(), r = rnd(); let t = 0, acc = 0;
     for (; t < 4; t++) { acc += o[t]; if (r < acc) break; }
-    const u = randomOfTier(t);
+    const u = randomRecruitUnit(t);
+    if (u < 0) return -1;
     const i = placeUnit(u);
     if (i < 0) return -1;
     g.coins -= g.cost; g.cost += CFG.recruitStep;
@@ -51,12 +66,12 @@ export function createSummoning(X: GameCtx) {
   // Red Sands, wave 40+: the roulette costs 1 more gem
   g.rouletteCost = k => CFG.roulette[k].cost + (g.rs ? rsMods(g.wave).roulette : 0);
   g.rouletteP = (k, p) => withP(p == null ? X.cp : p, () => Math.min(0.95, CFG.roulette[k].p + g.luck));
-  g.canRoulette = (k, p) => withP(p == null ? X.cp : p, () => !g.over && !full() && g.gems >= g.rouletteCost(k) && zoneHasEmpty() && UNITS.some(u => u.tier === CFG.roulette[k].t && owns(u.id)));
+  g.canRoulette = (k, p) => withP(p == null ? X.cp : p, () => !g.over && !full() && g.gems >= g.rouletteCost(k) && placeableOfTier(CFG.roulette[k].t).length > 0);
   g.roulette = (k, p) => withP(p == null ? X.cp : p, () => {
     if (!g.canRoulette(k)) return -2;
     g.gems -= g.rouletteCost(k);
     if (rnd() >= g.rouletteP(k)) return -1;
-    return placeUnit(randomOfTier(CFG.roulette[k].t));
+    return placeUnit(randomPlaceableOfTier(CFG.roulette[k].t));
   });
   // strategy break every 20 waves: 4 minutes, enemies frozen. After waves 20, 40 and 60 each player picks a rarity once.
   g.pickOpts = () => g.breakT > 0 ? CFG.picks[g.breakAt] || null : null;

@@ -24,6 +24,85 @@ describe('summoning and merging', () => {
     expect(g.coins).toBe(before - cost);
     expect(g.cost).toBeGreaterThan(cost);
   });
+  it('recruits into a compatible stack when all board tiles are occupied', () => {
+    const g = makeGame(0, () => 0.01);
+    g.cells.forEach((_, i) => { g.cells[i] = cell('stone', 1); });
+
+    expect(g.unitCount()).toBeLessThan(g.unitMax());
+    expect(g.canRecruit()).toBe(true);
+    expect(g.recruit()).toBe(0);
+    expect(g.recruit()).toBe(0);
+    expect(g.cells[0]!.n).toBe(3);
+    expect(g.canMerge(0)).toBe(true);
+  });
+  it('does not enable recruitment for a different unit than any available stack can accept', () => {
+    const g = makeGame(0, () => 0, { own: ['sword'] });
+    g.cells.forEach((_, i) => { g.cells[i] = cell('stone', 1); });
+    const coins = g.coins;
+
+    expect(g.unitCount()).toBeLessThan(g.unitMax());
+    expect(g.canRecruit()).toBe(false);
+    expect(g.recruit()).toBe(-1);
+    expect(g.coins).toBe(coins);
+  });
+  it('falls back to a placeable lower rarity rather than an unplaceable rolled rarity', () => {
+    const g = makeGame(0, () => 0.9, { own: ['stone'] });
+    g.cells.forEach((_, i) => { g.cells[i] = cell('stone', 1); });
+    const coins = g.coins;
+
+    expect(g.canRecruit()).toBe(true);
+    expect(g.recruit()).toBe(0);
+    expect(g.cells[0]!.u).toBe(UIDX('stone'));
+    expect(g.cells[0]!.n).toBe(2);
+    expect(g.coins).toBeLessThan(coins);
+  });
+  it('roulette places a matching owned rarity into a full tile board stack', () => {
+    const blocked = makeGame(0, () => 0, { own: ['xbow'] });
+    blocked.cells.forEach((_, i) => { blocked.cells[i] = cell('stone', 1); });
+    blocked.gems = 10;
+    const blockedGems = blocked.gems;
+
+    expect(blocked.canRoulette(0)).toBe(false);
+    expect(blocked.roulette(0)).toBe(-2);
+    expect(blocked.gems).toBe(blockedGems);
+
+    const g = makeGame(0, () => 0, { own: ['xbow'] });
+    g.cells.forEach((_, i) => { g.cells[i] = cell('xbow', 1); });
+    g.gems = 10;
+    const cost = g.rouletteCost(0);
+
+    expect(g.unitCount()).toBeLessThan(g.unitMax());
+    expect(g.canRoulette(0)).toBe(true);
+    expect(g.roulette(0)).toBe(0);
+    expect(g.cells[0]!.u).toBe(UIDX('xbow'));
+    expect(g.cells[0]!.n).toBe(2);
+    expect(g.gems).toBe(10 - cost);
+  });
+  it('merges three Commons into an owned Rare and consumes the source stack', () => {
+    const g = makeGame(0, () => 0, { own: ['sword', 'xbow'] });
+    g.cells[0] = cell('sword', 3);
+
+    expect(g.canMerge(0)).toBe(true);
+    expect(g.merge(0)).toBe(0);
+    expect(g.cells[0]!.u).toBe(UIDX('xbow'));
+    expect(g.cells[0]!.n).toBe(1);
+    expect(UNITS[g.cells[0]!.u].tier).toBe(2);
+  });
+  it('trains both upgrades with the starting resources and deducts their costs', () => {
+    const g = makeGame(0, () => 0);
+    expect(g.coins).toBe(100);
+    expect(g.gems).toBe(2);
+    expect(g.upCost(0)).toEqual({ coins: 60 });
+    expect(g.upCost(1)).toEqual({ gems: 2 });
+    expect(g.canUp(0)).toBe(true);
+    expect(g.canUp(1)).toBe(true);
+
+    expect(g.upgrade(0)).toBe(true);
+    expect(g.upgrade(1)).toBe(true);
+    expect(g.up).toEqual([1, 1]);
+    expect(g.coins).toBe(40);
+    expect(g.gems).toBe(0);
+  });
   it('three of a kind can merge into a higher tier', () => {
     const g = makeGame(0, rng(2));
     g.cells[0] = cell('fox', 3);
