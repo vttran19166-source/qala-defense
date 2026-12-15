@@ -37,9 +37,9 @@ describe('Signature items', () => {
     expect(aura('roc', ['roc']).slowAll).toBeCloseTo(0.16);
     expect(aura('sat', ['sat']).penS).toBeCloseTo(0.4);
   });
-  it("Hunter's Hood: a forged Falconer starts with 1 falcon in his flock", () => {
+  it("Hunter's Hood: a forged Falconer starts with 2 falcons in his flock", () => {
     const forge = (sig: string[]) => { const g: any = withSig(sig); const r = RECIPES.find(x => x.m === 'falcon')!; r.need.forEach((id, k) => { g.cells[k] = cell(id, 1); }); const j = g.craft(r); return j >= 0 ? g.cells[j].flk || 0 : -1; };
-    expect(forge(['falcon'])).toBe(1); expect(forge([])).toBe(0);
+    expect(forge(['falcon'])).toBe(2); expect(forge([])).toBe(0);
   });
   it('forging counts per player for the account', () => {
     const g: any = withSig([]); const r = RECIPES.find(x => x.m === 'clock')!;

@@ -16,7 +16,7 @@ export function createSummoning(X: GameCtx) {
     if (i < 0) i = g.cells.findIndex((c, j) => inZone(j) && !c);
     if (i < 0) return -1;
     if (g.cells[i]) g.cells[i]!.n++;
-    else { g.cells[i] = { u, n: 1, cd: rnd() * 0.5, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 }; if (UNITS[u].id === 'falcon' && X.sig('falcon')) g.cells[i]!.flk = 1; }   // Hunter's Hood: a Falconer comes with 1 falcon in his flock
+    else { g.cells[i] = { u, n: 1, cd: rnd() * 0.5, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 }; if (UNITS[u].id === 'falcon' && X.sig('falcon')) g.cells[i]!.flk = 2; }   // Hunter's Hood: a Falconer comes with 2 falcons in his flock
     return i;
   }
   function randomOfTier(t: number) {
