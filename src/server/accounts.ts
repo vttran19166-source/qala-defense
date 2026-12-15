@@ -8,8 +8,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { levelInfo, RED_SANDS_LEVEL } from '../core/levels';
 import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
 
-/** Limit Break: the five Mythics that have a form, and its price in red orbs (needs Armory Level 10) */
-export const LB_IDS = ['keeper', 'ink3', 'wanderer', 'jewel', 'chef'];
+/** Limit Break: the Mythics that have a form, and its price in red orbs (needs Armory Level 10) */
+export const LB_IDS = ['keeper', 'ink3', 'wanderer', 'jewel', 'chef', 'blaze', 'colossus', 'sundragon', 'stormdrg', 'breaker', 'falcon', 'sat', 'sunarch'];
 export const LB_COST = 50;
 
 export const PLAYS_PER_DAY = 5;
@@ -17,6 +17,120 @@ const ITER = 100_000;            // PBKDF2 rounds (the most Workers allow)
 const MAX_TOKENS = 8;            // devices signed in at once
 const MAX_SAVE = 200 * 1024;     // bytes of progress JSON
 const LOCK_AFTER = 8, LOCK_MS = 15 * 60_000;   // wrong passwords before a 15-minute pause
+
+const MAX_UNLOCKED = 8;
+const MAX_UNIT_LV = 10;
+const MAX_PERK_LV = 5;
+const MAX_STAR_DELTA = 100_000;
+const MAX_ORB_DELTA = 500;
+const MAX_XP_DELTA = 50_000;
+const PERK_MAX: Record<string, number> = {
+  coins: 3, bounty: 2, odds: 3, rich: 3,
+  train: 5, boost: 3, boss: 2, stand: 3,
+  gems: 3, luck: 3, myth: 3,
+  melee: 5, ranged: 5, stunx: 3, spdmg: 3,
+  gauge: 3, crit: 3, slow: 3, bossdmg: 3,
+};
+
+export interface SaveValidationResult {
+  ok: boolean;
+  error?: string;
+  sanitized?: string;
+}
+
+const isPlainObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Validates and sanitizes a client save payload before storing it in Durable Object storage.
+ * - Enforces JSON object structure and finite non-negative bounds on currencies, XP, unlocked maps, unit levels, and perks.
+ * - Rejects absurd single-save currency/XP jumps on subsequent saves for an existing account.
+ * - Strips server-authoritative fields (`red`, `lbu`) so `/api/save` can never inject or overwrite them.
+ */
+export function validateSaveUpdate(prevJson: string | null, nextJson: string): SaveValidationResult {
+  if (typeof nextJson !== 'string' || !nextJson || nextJson.length > MAX_SAVE) {
+    return { ok: false, error: 'Bad save' };
+  }
+  let nextRaw: unknown;
+  try {
+    nextRaw = JSON.parse(nextJson);
+  } catch {
+    return { ok: false, error: 'Invalid save JSON' };
+  }
+  if (!isPlainObj(nextRaw)) {
+    return { ok: false, error: 'Save must be a JSON object' };
+  }
+  const next = nextRaw;
+
+  for (const field of ['stars', 'gems', 'xp'] as const) {
+    const val = next[field];
+    if (val !== undefined) {
+      if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
+        return { ok: false, error: `Invalid ${field} value` };
+      }
+    }
+  }
+
+  if (next.unlocked !== undefined) {
+    if (typeof next.unlocked !== 'number' || !Number.isInteger(next.unlocked) || next.unlocked < 1 || next.unlocked > MAX_UNLOCKED) {
+      return { ok: false, error: `Invalid unlocked map count (must be 1..${MAX_UNLOCKED})` };
+    }
+  }
+
+  if (next.lv !== undefined) {
+    if (!isPlainObj(next.lv)) return { ok: false, error: 'Invalid unit levels' };
+    for (const [id, lv] of Object.entries(next.lv)) {
+      if (typeof lv !== 'number' || !Number.isInteger(lv) || lv < 1 || lv > MAX_UNIT_LV) {
+        return { ok: false, error: `Invalid level for unit ${id} (must be 1..${MAX_UNIT_LV})` };
+      }
+    }
+  }
+
+  if (next.pk !== undefined) {
+    if (!isPlainObj(next.pk)) return { ok: false, error: 'Invalid perks' };
+    for (const [k, lv] of Object.entries(next.pk)) {
+      const cap = PERK_MAX[k] ?? MAX_PERK_LV;
+      if (typeof lv !== 'number' || !Number.isInteger(lv) || lv < 0 || lv > cap) {
+        return { ok: false, error: `Invalid perk level for ${k} (must be 0..${cap})` };
+      }
+    }
+  }
+
+  if (prevJson !== null) {
+    let prevRaw: unknown = null;
+    try { prevRaw = JSON.parse(prevJson); } catch { prevRaw = null; }
+    if (isPlainObj(prevRaw)) {
+      const prevStars = typeof prevRaw.stars === 'number' && Number.isFinite(prevRaw.stars) ? prevRaw.stars : 0;
+      const nextStars = typeof next.stars === 'number' ? next.stars : 0;
+      if (nextStars - prevStars > MAX_STAR_DELTA) {
+        return { ok: false, error: 'Star gain in a single save exceeds allowed limit' };
+      }
+
+      const prevGems = typeof prevRaw.gems === 'number' && Number.isFinite(prevRaw.gems) ? prevRaw.gems : 0;
+      const nextGems = typeof next.gems === 'number' ? next.gems : 0;
+      if (nextGems - prevGems > MAX_ORB_DELTA) {
+        return { ok: false, error: 'Orb gain in a single save exceeds allowed limit' };
+      }
+
+      const prevXp = typeof prevRaw.xp === 'number' && Number.isFinite(prevRaw.xp) ? prevRaw.xp : 0;
+      const nextXp = typeof next.xp === 'number' ? next.xp : 0;
+      if (nextXp - prevXp > MAX_XP_DELTA) {
+        return { ok: false, error: 'XP gain in a single save exceeds allowed limit' };
+      }
+    }
+  }
+
+  // Strip server-authoritative fields if a client attempted to include them in the save JSON
+  let sanitized = nextJson;
+  if ('red' in next || 'lbu' in next) {
+    const clean = { ...next };
+    delete clean.red;
+    delete clean.lbu;
+    sanitized = JSON.stringify(clean);
+  }
+
+  return { ok: true, sanitized };
+}
 
 interface Auth { salt: string; hash: string; iter: number; tz: string; name: string; created: number }
 interface Tok { h: string; t: number; last: number }
@@ -110,8 +224,14 @@ export class Account extends DurableObject {
       if (typeof pass !== 'string' || pass.length < 6 || pass.length > 128) return err('The password needs at least 6 characters', 400);
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const a: Auth = { salt: hex(salt), hash: await pbkdf2(pass, salt, ITER), iter: ITER, tz: validTz(body.tz), name, created: Date.now() };
+      let initSave: string | null = null;
+      if (typeof body.p === 'string' && body.p.length <= MAX_SAVE) {
+        const v = validateSaveUpdate(null, body.p);
+        if (!v.ok) return err(v.error || 'Bad save', 400);
+        initSave = v.sanitized!;
+      }
       await this.put('auth', a);
-      if (typeof body.p === 'string' && body.p.length <= MAX_SAVE) await this.put('save', { p: body.p, upd: Number(body.upd) || Date.now() } satisfies Save);
+      if (initSave !== null) await this.put('save', { p: initSave, upd: Number(body.upd) || Date.now() } satisfies Save);
       if (body.plays && typeof body.plays.n === 'number' && body.plays.day === dayInfo(a.tz).day) await this.put('plays', { day: body.plays.day, n: Math.min(PLAYS_PER_DAY, Math.max(0, body.plays.n | 0)) } satisfies Plays);
       return json({ ...(await this.me(a)), token: await this.newToken() });
     }
@@ -139,7 +259,9 @@ export class Account extends DurableObject {
       const upd = Number(body.upd) || 0, cur = await this.get<Save>('save');
       // an older copy (a second device that was offline) never overwrites newer progress
       if (cur && cur.upd > upd && !body.force) return json({ ok: false, stale: true, save: cur }, 409);
-      await this.put('save', { p: body.p, upd } satisfies Save);
+      const v = validateSaveUpdate(cur ? cur.p : null, body.p);
+      if (!v.ok) return err(v.error || 'Bad save', 400);
+      await this.put('save', { p: v.sanitized!, upd } satisfies Save);
       return json({ ok: true, upd });
     }
     if (op === 'play' && req.method === 'POST') {

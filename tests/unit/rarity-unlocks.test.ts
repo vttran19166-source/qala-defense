@@ -4,18 +4,29 @@ import { normalizeRarityOwnership, orderMythicIds } from '../../src/core/progres
 
 const commonIds = UNITS.filter(unit => unit.tier === 0).map(unit => unit.id);
 const rarityIds = UNITS.filter(unit => unit.tier >= 2 && unit.tier < MYTH).map(unit => unit.id);
+const starterRarityIds = STARTER.filter(id => rarityIds.includes(id));
 const mythicIds = UNITS.filter(unit => unit.tier === MYTH).map(unit => unit.id);
 type TestProgress = { unlocked: number; best: Record<number, number | string>; stars: number; own: string[] };
 
 describe('rarity unlock progression', () => {
-  it('gives a new player all Commons immediately without granting higher rarities', () => {
+  it('preserves the limited cross-rarity starter roster without granting all higher rarities', () => {
     const progress: TestProgress = { unlocked: 1, best: {}, stars: 0, own: STARTER.slice() };
 
     normalizeRarityOwnership(progress);
 
+    expect(progress.own).toEqual(expect.arrayContaining(STARTER));
     expect(progress.own).toEqual(expect.arrayContaining(commonIds));
-    expect(progress.own.filter(id => rarityIds.includes(id))).toHaveLength(0);
+    expect(progress.own.filter(id => rarityIds.includes(id))).toHaveLength(starterRarityIds.length);
+    expect(progress.own.filter(id => rarityIds.includes(id) && !STARTER.includes(id))).toHaveLength(0);
     expect(progress.own.filter(id => mythicIds.includes(id))).toHaveLength(0);
+  });
+
+  it('restores the cross-rarity starter roster for existing pre-Oasis saves that only had Commons', () => {
+    const progress: TestProgress = { unlocked: 1, best: {}, stars: 0, own: commonIds.slice() };
+
+    expect(normalizeRarityOwnership(progress)).toBe(true);
+    expect(progress.own).toEqual(expect.arrayContaining(STARTER));
+    expect(progress.own.filter(id => rarityIds.includes(id))).toHaveLength(starterRarityIds.length);
   });
 
   it('grants every Rare, Epic and Legendary after the first clear without spending stars', () => {

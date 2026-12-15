@@ -2,15 +2,22 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { BOSS, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
-import type { Cell, Enemy, Unit } from '../types';
+import type { Cell, DamageTrace, Enemy, Unit } from '../types';
 import { rsMods } from '../redsands';
 
 export function createCombat(X: GameCtx) {
   const { P, g, rnd, ulv } = X;
   function stackKill(c: Cell, u: Unit) {
-    if (c.tf) { c.tfk = (c.tfk || 0) + 1; return; }   // Sand King: finishing blows after the change (Limit Break needs 200)
+    if (c.tf) { c.tfk = (c.tfk || 0) + 1; return; }   // Sand King: marked takedowns after the change (Limit Break needs 150)
     c.st = (c.st || 0) + 1;
     if (c.st >= u.stack!.n && !u.lbOf) { c.tf = 1; const i = g.cells.indexOf(c), [x, y] = i >= 0 ? cellCenter(i) : [0, 0]; g.fx.push({ k: 'ulttxt', n: 'SAND KING!', u: u.id, x, y: y - 34, t: 2.2, d: 2.2, c: '#f2b705' }); g.shake = 0.6; g.flash = 0.45; g.events.push('transform'); X.refreshAuras(); }
+  }
+  function creditWandererMarks(e: Enemy) {
+    if (e.wDone || !e.wMarks) return;
+    e.wDone = 1;
+    for (const m of e.wMarks) {
+      if (m.until >= g.t && g.cells.includes(m.c) && UNITS[m.c.u].stack) stackKill(m.c, UNITS[m.c.u]);
+    }
   }
   // Grand Chef's Tip: every N raiders he defeats, a chance of a gem
   function chefTip(c: Cell, e: Enemy) {
@@ -19,30 +26,63 @@ export function createCombat(X: GameCtx) {
     if (c.kc % T.every === 0 && rnd() < T.c) { g.gems += T.gems; const [x, y] = pathPos(e.d); g.fx.push({ k: 'ulttxt', n: '+' + T.gems + ' gem', u: 'chef', x, y: y - 16, t: 1.2, d: 1.2, c: '#7fd8ff' }); g.events.push('tip'); }
   }
   function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any, hpPct = 0) {
+    const hpBefore = e.hp;
     if (e.brkT! > 0) dmg *= 1 + e.brk;
     if (e.chipT! > 0) dmg *= 1 + e.chipV!;                               // Stone Thrower's Chip Shot: adds on top of armour break
     if (g.aura.brk) dmg *= 1 + g.aura.brk;
-    if (g.aura.exec && e.hp < e.max * 0.2) dmg *= 1 + g.aura.exec;   // Hunting Instinct
+    if (g.aura.exec && e.hp < e.max * (g.aura.execHp || 0.2)) dmg *= 1 + g.aura.exec;   // Hunting Instinct / Apex Instinct
     if (e.markT > 0) dmg *= 1 + e.markV;                                  // Mark Prey
     if (e.boss && u.boss) dmg *= 1 + u.boss;
     // shield: every hit counts toward breaking it, and while it is up penetration does nothing
     let shield = '';
     if (e.sh) { shield = e.sh; if (--e.shN <= 0) { e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: shield }); g.events.push('shbreak'); } }
     const soak = e.soakT > 0 ? e.soak : 0;
-    dmg *= shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);
+    const flatBeforeResistance = dmg;
+    const resistanceMultiplier = shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);
+    dmg *= resistanceMultiplier;
+    const flatAfterResistance = dmg;
     if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1]; }
+    const samuraiPercent = u.pct ? e.hp * u.pct * (e.boss ? 1 / 3 : 1) : 0;
     if (u.pct) dmg += e.hp * u.pct * (e.boss ? 1 / 3 : 1);   // Samurai: 3% of current health, 1% on bosses
     // Ability percentage damage bypasses resistance but still follows shield and boss modifiers below.
+    const abilityPercent = hpPct ? e.hp * hpPct : 0;
     if (hpPct) dmg += e.hp * hpPct;
     const BP = (u as Unit).bossPct;                              // Falconer's Talons: share of a boss's current health, grows with Armory level
+    const falconerPercent = BP && e.boss && dmg > 0 ? e.hp * (BP[0] + BP[1] * (ulv(u as Unit) - 1)) : 0;
     if (BP && e.boss && dmg > 0) dmg += e.hp * (BP[0] + BP[1] * (ulv(u as Unit) - 1));
+    const shieldMultiplier = shield ? u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1 : 1;
     if (shield) dmg *= u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1;   // the blocked type does nothing; both types: half
-    if (e.boss) dmg *= 1 + P('bossdmg');
+    const bossMultiplier = e.boss ? 1 + P('bossdmg') : 1;
+    if (e.boss) dmg *= bossMultiplier;
+    const juggernautMultiplier = e.bt && e.bt.includes('jug') && dmg < e.max * BOSS.jugCut ? BOSS.jugX : 1;
     if (e.bt && e.bt.includes('jug') && dmg < e.max * BOSS.jugCut) dmg *= BOSS.jugX;   // Juggernaut: small hits do half
     const crc = P('crit') + g.aura.crit;
-    if (dmg > 0 && crc && rnd() < crc) { dmg *= 2; if (rnd() < 0.3) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5 }); } }
+    let criticalMultiplier = 1;
+    if (dmg > 0 && crc && rnd() < crc) { dmg *= 2; criticalMultiplier = 2; if (rnd() < 0.3) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5 }); } }
+    const traceDamage = X.opts.traceDamage;
+    if (traceDamage) {
+      const downstream = shieldMultiplier * bossMultiplier * juggernautMultiplier * criticalMultiplier;
+      const trace: DamageTrace = {
+        time: g.t, unitId: u.id || '', enemyId: e.id, currentHp: hpBefore, maximumHp: e.max,
+        boss: e.boss, foeClass: e.cls, damageType: u.dt || '', shieldType: shield, attackCycle: g.src ? g.src.hits : undefined,
+        resistanceMultiplier, flatBeforeResistance, flatAfterResistance, samuraiPercent, abilityPercent, falconerPercent,
+        shieldMultiplier, bossMultiplier, juggernautMultiplier, criticalMultiplier,
+        finalFlat: flatAfterResistance * downstream,
+        finalSamuraiPercent: samuraiPercent * downstream,
+        finalAbilityPercent: abilityPercent * downstream,
+        finalFalconerPercent: falconerPercent * downstream,
+        finalDamage: dmg
+      };
+      traceDamage(trace);
+    }
     e.hp -= dmg; e.hitT = 0.12;
-    if (u.stack && g.src && e.hp <= 0 && e.hp + dmg > 0) stackKill(g.src, u as Unit);
+    if (u.stack && g.src && dmg > 0) {
+      e.wMark = g.t + 3;
+      const marks = e.wMarks || (e.wMarks = []);
+      const ex = marks.find(m => m.c === g.src);
+      if (ex) ex.until = g.t + 3; else marks.push({ c: g.src, until: g.t + 3 });
+    }
+    if (e.hp <= 0 && e.hp + dmg > 0) creditWandererMarks(e);
     if (g.src && e.hp <= 0 && e.hp + dmg > 0) chefTip(g.src, e);
     const B = u.burn || (u.pas && u.pas.k === 'burn' ? [u.pas.v, u.pas.t] : null);
     if (B && dmg > 0) { e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * B[0]); e.burnT = B[1]; }
@@ -98,7 +138,7 @@ export function createCombat(X: GameCtx) {
     g.fx.push({ k: 'sptxt', n: s.n, u: u.id, x: cx, y: cy - 30, t: 0.9, d: 0.9, c: TIERS[u.tier].color });
     switch (s.k) {
       case 'weakest': {   // Falcon Dive: falcons go for the raiders with the least health left
-        const list = X.near(cx, cy, u.range + 60).sort((a, b) => a.hp - b.hp).slice(0, s.cnt);
+        const list = X.near(cx, cy, u.range + 60).sort((a, b) => a.hp - b.hp).slice(0, s.cnt + (c.flk || 0));
         for (const e of list) { hit(e, dmg * m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[cx, cy - 20], [x, y]], col: '201,150,90', t: 0.5, d: 0.5 }); }
         break;
       }
@@ -176,6 +216,7 @@ export function createCombat(X: GameCtx) {
     }
   }
   function runCasts(dt: number) {
+    for (const e of g.enemies) if (e.hp <= 0 && !e.wDone && e.wMarks) creditWandererMarks(e);
     const op = X.cp, om = X.curM;
     for (const s of g.casts) {
       if (s.p != null) { X.cp = s.p; X.curM = s.m; }
@@ -214,7 +255,8 @@ export function createCombat(X: GameCtx) {
     const [tx, ty] = pathPos(best.d);
     c.atkT = u.melee ? 0.25 : 0.18; c.ang = Math.atan2(ty - cy, tx - cx);
     // Boss Breakers swing slowly: 40% of their blows miss an ordinary raider that walks freely (never a boss, a slowed or a stunned one)
-    if (ROLE[u0.lbOf || u0.id] === 'boss' && !best.boss && !(best.slowT > 0) && !(best.stunT > 0) && rnd() < BOSS.miss) {
+    const missRate = BOSS.miss * (u0.missX ?? 1);
+    if (ROLE[u0.lbOf || u0.id] === 'boss' && !best.boss && !(best.slowT > 0) && !(best.stunT > 0) && rnd() < missRate) {
       shot(u, cx, cy, best, false);
       if (g.fx.length < 160) g.fx.push({ k: 'sptxt', n: 'miss', u: u.id, x: tx, y: ty - 16, t: 0.6, d: 0.6, c: '#d9d2c3' });
       return true;
@@ -224,7 +266,7 @@ export function createCombat(X: GameCtx) {
     const P2 = u.pas;
     const SW = u0.swords ? SWORDS[c.sword || 0] : null;
     if (SW && SW.crit && rnd() < SW.crit[0]) { dmg *= SW.crit[1]; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: SW.col }); }
-    if (P2 && ((P2.k === 'crit' && c.hits % P2.every === 0) || (P2.k === 'critc' && rnd() < P2.c))) { dmg *= P2.m; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: TIERS[u.tier].color }); }
+    if (P2 && ((P2.k === 'crit' && c.hits % P2.every === 0) || (P2.k === 'critc' && rnd() < P2.c + 0.05 * (c.sarr || 0)))) { dmg *= P2.m; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: TIERS[u.tier].color }); }
     if (u.slam && c.hits % u.slam.every === 0) { area(tx, ty, u.slam.r, dmg * u.slam.m, u, u.slam.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: u.slam.r, t: 0.5, d: 0.5, c: '#5b3f8c' }); g.fx.push({ k: 'sptxt', n: 'Ink Slam', u: u.id, x: cx, y: cy - 30, t: 1, d: 1, c: '#c9a6ff' }); g.shake = Math.max(g.shake || 0, 0.25); }
     const coin = u.coin as number[] | undefined;   // [chance, coins]
     if (coin && rnd() < coin[0]) { g.coins += coin[1]; c.earned = (c.earned || 0) + coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); if (coin[1] >= 3) g.fx.push({ k: 'sptxt', n: '+' + coin[1], u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); }

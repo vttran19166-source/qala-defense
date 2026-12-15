@@ -62,4 +62,12 @@ describe('Mythic batch (Dec 2026)', () => {
     expect(g.cells[8]!.earned).toBeGreaterThan(g.kills + 20);   // +1 per kill, plus about 1.5 coins per attack
   });
   it('Sun Dragon passive is not called a blessing', () => { expect(JSON.stringify(UNITS[idx('sundragon')].pas)).not.toMatch(/bless/i); });
+  it('Sand Wanderer marks raiders for 3s and counts takedowns from any defender, transforming at 100', () => {
+    const g = makeGame(0, rng(11));
+    g.cells[0] = cell('wanderer', 1);
+    g.cells[1] = cell('rifle', 3);   // Heavy Rifleman finishes marked raiders
+    run(g, 90);
+    expect(g.cells[0]!.st).toBeGreaterThan(20);
+    expect(UNITS[idx('wanderer')].stack!.n).toBe(100);
+  });
 });

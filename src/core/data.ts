@@ -69,41 +69,41 @@ const UNITS: Unit[] = [
   { id: 'musket', fam: 'shot', name: 'Musketeer', tier: 3, dmg: 230, rate: 1.1, range: 205, proj: 'bullet', info: 'Powerful musket shots', sp: { n: 'Headshot', c: 0.14, k: 'big', m: 4, d: '4× precise shot' } },
   { id: 'crystal', fam: 'elem', name: 'Crystal Golem', tier: 3, dmg: 185, rate: 1.25, range: 110, melee: 1, splash: 50, stun: [0.2, 0.8], info: 'Stunner: crystal slams stun a group', sp: { n: 'Shard Burst', c: 0.12, k: 'area', r: 70, m: 2.4, s: 0.9, d: '2.4× crystal burst with a 0.9s stun' } },
   { id: 'master', fam: 'blade', name: 'Desert Knight', tier: 3, dmg: 230, rate: 1.4, range: 105, melee: 1, splash: 45, info: 'Sweeping sword splash', sp: { n: 'Sweeping Strike', c: 0.12, k: 'area', r: 100, m: 2, d: 'Huge 2× spinning sword strike' } },
-  { id: 'lion', fam: 'beast', name: 'Desert Lion', tier: 3, dmg: 620, rate: 1.1, range: 105, melee: 1, slow: [0.6, 1.5], info: 'Slower: mighty swipes slow raiders', sp: { n: 'Roar', c: 0.1, k: 'slowzone', r: 120, m: 0, f: 0.4, t: 3, d: 'Every raider nearby 60% slower for 3s' } },
+  { id: 'lion', fam: 'beast', name: 'Desert Lion', tier: 3, dmg: 320, rate: 1.1, range: 105, melee: 1, slow: [0.6, 1.5], info: 'Slower: mighty swipes slow raiders', sp: { n: 'Roar', c: 0.1, k: 'slowzone', r: 120, m: 0, f: 0.4, t: 3, d: 'Every raider nearby 60% slower for 3s' } },
   { id: 'tv', fam: 'tech', name: 'Retro TV', tier: 3, dmg: 360, rate: 0.6, range: 215, proj: 'static', splash: 55, stun: [0.22, 0.8], info: 'Stunner: static beams stun the whole splash', sp: { n: 'Snow Screen', c: 0.14, k: 'area', r: 80, m: 2.4, s: 0.9, d: '2.4× static burst with a 0.9s stun' } },
   { id: 'lance', fam: 'blade', name: 'Samurai', tier: 4, dmg: 380, rate: 1.0, range: 130, melee: 1, pct: 0.03, boss: 0.5, info: 'Duelist: 3% of current HP (1% on bosses)', sp: { n: 'Iaijutsu', c: 0.15, k: 'pct', p: 0.1, d: 'A lightning-fast draw: extra 10% of current HP (3% on bosses)' } },
   { id: 'rifle', fam: 'shot', name: 'Heavy Rifleman', tier: 4, penP: 0.4, dmg: 520, rate: 0.9, range: 245, proj: 'heavy', boss: 0.4, brk: [0.2, 3], info: 'Huge rifle rounds, armor break', sp: { n: 'Explosive Round', c: 0.14, k: 'area', r: 55, m: 2.5, d: '2.5× explosive shot' } },
   { id: 'dragon', fam: 'elem', name: 'Fire Dragon', tier: 4, dmg: 340, rate: 1.2, range: 205, proj: 'breath', splash: 60, stun: [0.15, 0.8], info: 'Stunner: fire breath splash, stomps stun a crowd', sp: { n: 'Dragon Stomp', c: 0.12, k: 'area', r: 100, m: 2.2, s: 1, d: '2.2× stomp with a 1s stun' } },
-  { id: 'tiger', fam: 'beast', name: 'White Tiger', tier: 4, dmg: 600, rate: 1.4, range: 115, melee: 1, info: 'Armoured war tiger, savage swipes', sp: { n: 'Maul', c: 0.12, k: 'big', m: 4, d: '4× maul' } },
+  { id: 'tiger', fam: 'beast', name: 'White Tiger', tier: 4, dmg: 460, rate: 1.3, range: 115, melee: 1, info: 'Armoured war tiger, savage swipes', sp: { n: 'Maul', c: 0.12, k: 'big', m: 4, d: '4× maul' } },
   { id: 'pc', fam: 'tech', name: 'Battle Computer', tier: 4, dmg: 620, rate: 0.5, range: 240, proj: 'glitch', splash: 55, brk: [0.25, 3], stun: [0.2, 0.9], info: 'Stunner: glitch bolts stun and break armor', sp: { n: 'Virus', c: 0.15, k: 'shower', cnt: 2, m: 2, r: 55, s: 0.6, d: '2 extra glitch bolts at 2× with a short stun' } },
   // Mythics: easy ones need no Legendary, are weaker, and carry team passives
-  { id: 'roc', fam: 'myth', name: 'Sky Roc', tier: 5, easy: 1, sup: 1, dmg: 420, rate: 1.2, range: 210, proj: 'gust', splash: 80, slow: [0.45, 2], info: 'Support and slower: giant wing gusts slow a whole group', sp: { n: 'Great Storm', c: 0.1, k: 'slowzone', r: 160, m: 0, f: 0.35, t: 3.5, d: 'Every raider nearby 65% slower for 3.5s' } },
-  { id: 'clock', fam: 'myth', name: 'Elephant Clock', tier: 5, easy: 1, sup: 1, dmg: 380, rate: 1.2, range: 210, proj: 'gear', chain: 6, coin: [0.5, 3], info: 'Support and stunner: golden gears chain to 6 and earn coins', sp: { n: 'Hour Chime', c: 0.1, k: 'freeze', r: 170, s: 1.2, d: 'Freezes time for every enemy nearby' } },
-  { id: 'spirit', fam: 'myth', name: 'Rain Cloud', tier: 5, easy: 1, sup: 1, dmg: 400, rate: 1.2, range: 200, proj: 'water', splash: 60, slow: [0.5, 1.5], soak: [0.25, 3], info: 'Support and slower: rain splashes slow raiders and soak them', sp: { n: 'Cloudburst', c: 0.12, k: 'slowzone', r: 90, m: 2, f: 0.4, t: 2.5, d: '2× downpour, raiders 60% slower' } },
-  { id: 'tortoise', fam: 'myth', name: 'Fortress Tortoise', tier: 5, easy: 1, sup: 1, dmg: 560, rate: 0.9, range: 200, proj: 'ball', splash: 60, info: 'Support: a walking fort with a cannon on its shell', sp: { n: 'Shell Shot', c: 0.14, k: 'shower', cnt: 3, m: 2, r: 50, d: '3 extra cannonballs at 2×' } },
-  { id: 'blaze', fam: 'myth', name: 'Flame Sword Master', tier: 5, dmg: 520, rate: 1.2, range: 140, melee: 1, splash: 55, burn: [0.3, 2], info: 'Flaming greatsword, burning splash', sp: { n: 'Flame Cut', c: 0.14, k: 'area', r: 75, m: 2.5, d: '2.5× fire slash around the target' } },
-  { id: 'astro', fam: 'myth', name: 'Star Astronomer', tier: 5, sup: 1, dmg: 470, rate: 1.1, range: 225, proj: 'star', chain: 5, info: 'Support: bow of light, star arrows chain to 5', sp: { n: 'Starfall', c: 0.12, k: 'shower', cnt: 2, m: 1.5, r: 45, d: '2 falling stars at 1.5×' } },
-  { id: 'colossus', fam: 'myth', name: 'Iron Colossus', tier: 5, dmg: 620, rate: 0.9, range: 150, melee: 1, splash: 70, brk: [0.25, 3], stun: [0.2, 0.8], info: 'Giant steam fists: splash, stun, armor break', sp: { n: 'Piston Punch', c: 0.14, k: 'area', r: 80, m: 3, s: 0.8, d: '3× shockwave punch with stun' } },
-  { id: 'sundragon', fam: 'myth', name: 'Sun Dragon', tier: 5, dmg: 430, rate: 1.2, range: 225, proj: 'sunfire', splash: 70, boss: 0.3, info: 'Golden fire, +30% vs bosses', sp: { n: 'Solar Flare', c: 0.1, k: 'area', r: 140, m: 3, d: '3× blaze across the road' } },
-  { id: 'sat', fam: 'myth', name: 'Orbital Tower', tier: 5, sup: 1, dmg: 560, rate: 1.0, range: 250, proj: 'signal', splash: 60, brk: [0.25, 3], stun: [0.15, 0.8], info: 'Support and stunner: signal beams from orbit', sp: { n: 'Uplink', c: 0.15, k: 'shower', cnt: 3, m: 2, r: 55, d: '3 extra beams from orbit at 2×' } },
+  { id: 'roc', fam: 'myth', name: 'Sky Roc', tier: 5, easy: 1, sup: 1, dmg: 580, rate: 1.2, range: 210, proj: 'gust', splash: 80, slow: [0.45, 2], info: 'Support and slower: giant wing gusts slow a whole group', sp: { n: 'Great Storm', c: 0.1, k: 'slowzone', r: 160, m: 0, f: 0.35, t: 3.5, d: 'Every raider nearby 65% slower for 3.5s' } },
+  { id: 'clock', fam: 'myth', name: 'Elephant Clock', tier: 5, easy: 1, sup: 1, dmg: 520, rate: 1.2, range: 210, proj: 'gear', chain: 6, coin: [0.5, 3], info: 'Support and stunner: golden gears chain to 6 and earn coins', sp: { n: 'Hour Chime', c: 0.1, k: 'freeze', r: 170, s: 1.2, d: 'Freezes time for every enemy nearby' } },
+  { id: 'spirit', fam: 'myth', name: 'Rain Cloud', tier: 5, easy: 1, sup: 1, dmg: 550, rate: 1.2, range: 200, proj: 'water', splash: 60, slow: [0.5, 1.5], soak: [0.25, 3], info: 'Support and slower: rain splashes slow raiders and soak them', sp: { n: 'Cloudburst', c: 0.12, k: 'slowzone', r: 90, m: 2, f: 0.4, t: 2.5, d: '2× downpour, raiders 60% slower' } },
+  { id: 'tortoise', fam: 'myth', name: 'Fortress Tortoise', tier: 5, easy: 1, sup: 1, dmg: 540, rate: 0.9, range: 200, proj: 'ball', splash: 60, info: 'Support: a walking fort with a cannon on its shell', sp: { n: 'Shell Shot', c: 0.14, k: 'shower', cnt: 2, m: 2, r: 50, d: '2 extra cannonballs at 2×' } },
+  { id: 'blaze', fam: 'myth', name: 'Flame Sword Master', tier: 5, dmg: 880, rate: 1.2, range: 140, melee: 1, splash: 55, burn: [0.3, 2], info: 'Flaming greatsword, burning splash', sp: { n: 'Flame Cut', c: 0.14, k: 'area', r: 75, m: 2.5, d: '2.5× fire slash around the target' } },
+  { id: 'astro', fam: 'myth', name: 'Star Astronomer', tier: 5, sup: 1, dmg: 720, rate: 1.1, range: 225, proj: 'star', chain: 5, info: 'Support: bow of light, star arrows chain to 5', sp: { n: 'Starfall', c: 0.12, k: 'shower', cnt: 2, m: 1.5, r: 45, d: '2 falling stars at 1.5×' } },
+  { id: 'colossus', fam: 'myth', name: 'Iron Colossus', tier: 5, dmg: 1050, rate: 0.9, range: 150, melee: 1, splash: 70, brk: [0.25, 3], stun: [0.2, 0.8], info: 'Giant steam fists: splash, stun, armor break', sp: { n: 'Piston Punch', c: 0.14, k: 'area', r: 80, m: 3, s: 0.8, d: '3× shockwave punch with stun' } },
+  { id: 'sundragon', fam: 'myth', name: 'Sun Dragon', tier: 5, dmg: 880, rate: 1.2, range: 225, proj: 'sunfire', splash: 70, boss: 0.3, burn: [0.2, 2], info: 'Golden fire, +30% vs bosses', sp: { n: 'Solar Flare', c: 0.14, k: 'area', r: 140, m: 3, d: '3× blaze across the road' } },
+  { id: 'sat', fam: 'myth', name: 'Orbital Tower', tier: 5, sup: 1, dmg: 860, rate: 1.0, range: 250, proj: 'signal', splash: 60, brk: [0.25, 3], stun: [0.15, 0.8], info: 'Support and stunner: signal beams from orbit', sp: { n: 'Uplink', c: 0.15, k: 'shower', cnt: 3, m: 2, r: 55, d: '3 extra beams from orbit at 2×' } },
   // growing Mythic: every forge gives a Small one; tap Merge to grow Small + Small = Medium, Medium + Small = Large
-  { id: 'ink1', fam: 'myth', name: 'Ink Drop', tier: 5, grow: 1, lvId: 'ink1', dmg: 170, rate: 1.1, range: 120, melee: 1, splash: 45, slow: [0.4, 1], info: 'Living ink. Forge more and tap Merge to grow it: Small, Medium, Large', sp: { n: 'Ink Splash', c: 0.12, k: 'area', r: 60, m: 2, d: '2× ink splash' } },
-  { id: 'ink2', fam: 'myth', name: 'Ink Brute', tier: 5, grow: 2, lvId: 'ink1', dmg: 460, rate: 1.15, range: 135, melee: 1, splash: 55, slow: [0.45, 1.2], info: 'Medium living ink: bigger and much stronger', sp: { n: 'Ink Wave', c: 0.13, k: 'slowzone', r: 80, m: 2.4, f: 0.45, t: 2, d: '2.4× ink wave that slows' } },
-  { id: 'ink3', fam: 'myth', name: 'Ink Titan', tier: 5, grow: 3, lvId: 'ink1', dmg: 1150, rate: 1.2, range: 160, melee: 1, splash: 70, brk: [0.25, 3], stun: [0.15, 0.8], info: 'Large living ink. Can spawn Inklings', sp: { n: 'Ink Flood', c: 0.14, k: 'area', r: 100, m: 3, s: 0.8, d: '3× ink flood with stun' } },
-  { id: 'inkling', fam: 'myth', name: 'Inkling', tier: 5, summon: 1, lvId: 'ink1', dmg: 345, rate: 1.2, range: 130, melee: 1, splash: 45, info: 'Spawned by the Ink Titan with 30% of its attack', sp: { n: 'Ink Jab', c: 0.12, k: 'area', r: 50, m: 2, d: '2× ink jab' } },
+  { id: 'ink1', fam: 'myth', name: 'Ink Drop', tier: 5, grow: 1, lvId: 'ink1', dmg: 240, rate: 1.1, range: 120, melee: 1, splash: 45, slow: [0.4, 1], info: 'Living ink. Forge more and tap Merge to grow it: Small, Medium, Large', sp: { n: 'Ink Splash', c: 0.12, k: 'area', r: 60, m: 2, d: '2× ink splash' } },
+  { id: 'ink2', fam: 'myth', name: 'Ink Brute', tier: 5, grow: 2, lvId: 'ink1', dmg: 640, rate: 1.15, range: 135, melee: 1, splash: 55, slow: [0.45, 1.2], info: 'Medium living ink: bigger and much stronger', sp: { n: 'Ink Wave', c: 0.13, k: 'slowzone', r: 80, m: 2.4, f: 0.45, t: 2, d: '2.4× ink wave that slows' } },
+  { id: 'ink3', fam: 'myth', name: 'Ink Titan', tier: 5, grow: 3, lvId: 'ink1', dmg: 1500, rate: 1.2, range: 160, melee: 1, splash: 70, brk: [0.25, 3], stun: [0.15, 0.8], info: 'Large living ink. Can spawn Inklings', sp: { n: 'Ink Flood', c: 0.14, k: 'area', r: 100, m: 3, s: 0.8, d: '3× ink flood with stun' } },
+  { id: 'inkling', fam: 'myth', name: 'Inkling', tier: 5, summon: 1, lvId: 'ink1', dmg: 450, rate: 1.2, range: 130, melee: 1, splash: 45, info: 'Spawned by the Ink Titan with 30% of its attack', sp: { n: 'Ink Jab', c: 0.12, k: 'area', r: 50, m: 2, d: '2× ink jab' } },
   // sword Mythic: draws one of four swords (grey, blue, purple, gold), each with its own power
-  { id: 'keeper', fam: 'myth', name: 'Sword Keeper', tier: 5, swords: 1, dmg: 460, rate: 1.3, range: 140, melee: 1, splash: 40, info: 'Red-haired swordsman who draws one of four swords', sp: { n: 'Soaring Sword', c: 0.15, k: 'swords', cnt: 4, m: 2, d: 'Throws 4 flying swords at 2×' } },
-  { id: 'chef', fam: 'myth', name: 'Grand Chef', tier: 5, dmg: 560, rate: 1.5, range: 130, melee: 1, splash: 50, info: 'Giant cleaver: the raiders are his ingredients', sp: { n: 'Dice', c: 0.15, k: 'flurry', cnt: 5, m: 1, d: '5 extra lightning-fast chops' } },
+  { id: 'keeper', fam: 'myth', name: 'Sword Keeper', tier: 5, swords: 1, dmg: 760, rate: 1.3, range: 140, melee: 1, splash: 40, info: 'Black-haired swordsman who draws one of four swords', sp: { n: 'Soaring Sword', c: 0.15, k: 'swords', cnt: 4, m: 2, d: 'Throws 4 flying swords at 2×' } },
+  { id: 'chef', fam: 'myth', name: 'Grand Chef', tier: 5, dmg: 820, rate: 1.5, range: 130, melee: 1, splash: 50, info: 'Giant cleaver: the raiders are his ingredients', sp: { n: 'Dice', c: 0.15, k: 'flurry', cnt: 5, m: 1, d: '5 extra lightning-fast chops' } },
   // archers (added later; kept at the end so saved games keep their unit numbers)
-  { id: 'storm', fam: 'myth', name: 'Storm Archer', tier: 5, easy: 1, sup: 1, dmg: 400, rate: 1.2, range: 215, proj: 'zap', chain: 4, stun: [0.12, 0.6], info: 'Support and stunner: lightning arrows jump to 4 raiders', sp: { n: 'Thunder Arrows', c: 0.12, k: 'multi', cnt: 3, m: 1.6, d: '3 lightning arrows at 1.6×' } },
-  { id: 'jewel', fam: 'myth', name: 'Crystal Dragon', tier: 5, dmg: 300, rate: 1.25, range: 160, proj: 'icebreath', splash: 40,
+  { id: 'storm', fam: 'myth', name: 'Storm Archer', tier: 5, easy: 1, sup: 1, dmg: 620, rate: 1.2, range: 215, proj: 'zap', chain: 4, stun: [0.16, 0.7], info: 'Support and stunner: lightning arrows jump to 4 raiders', sp: { n: 'Thunder Arrows', c: 0.12, k: 'multi', cnt: 3, m: 1.6, d: '3 lightning arrows at 1.6×' } },
+  { id: 'jewel', fam: 'myth', name: 'Crystal Dragon', tier: 5, dmg: 400, rate: 1.25, range: 160, proj: 'icebreath', splash: 40,
     gl: { max: 10, cost: 1, rate: [0.95, 0.87, 0.79, 0.71, 0.63, 0.54, 0.46, 0.38, 0.30], mul: [1, 1.3, 1.7, 2.2, 2.8, 3.6, 4.6, 5.6, 7, 9],
       stages: [{ range: 160, splash: 40 }, { range: 175, splash: 50 }, { range: 190, splash: 60 }, { range: 205, splash: 72 }, { range: 225, splash: 90, proj: 'bluefire', burn: [0.6, 3] }] },
     info: 'A small gem dragon. Feed it battle gems to level it up (Lv 1 to 10). Each try can fail, and a failure sends it back to Lv 1. At Lv 10 it bursts into blue flames and is the strongest unit in the game', sp: { n: 'Shard Spray', c: 0.12, k: 'multi', cnt: 3, m: 1.5, d: '3 crystal shards at 1.5×' } },
-  { id: 'wanderer', fam: 'myth', name: 'Sand Wanderer', tier: 5, dmg: 240, rate: 1.3, range: 140, melee: 1, stack: { n: 120, per: 0.005, tf: 3.5, range: 175, splash: 65 }, info: 'Weak at first. Every raider he finishes makes him stronger; at 120 he becomes the Sand King', sp: { n: 'Twin Cut', c: 0.14, k: 'flurry', cnt: 2, m: 1, d: '2 extra quick cuts' } },
-  { id: 'breaker', fam: 'myth', name: 'Mountain Breaker', tier: 5, dmg: 6200, rate: 0.16, range: 233, melee: 1, splash: 70, boss: 1, info: 'Very slow: one blow every 6 seconds, but each one hits like a landslide', sp: { n: 'Aftershock', c: 0.25, k: 'area', r: 110, m: 1.2, d: '1.2× quake around the target' } },
-  { id: 'caravan', fam: 'myth', name: 'Caravan Trader', tier: 5, easy: 1, sup: 1, dmg: 300, rate: 1.0, range: 190, proj: 'coin', orbs: 30, info: 'Support and economy: a desert trader whose caravan earns more coins every wave it stays on the board', sp: { n: 'Lucky Deal', c: 0.12, k: 'coins', v: 8, d: '+8 coins' } },
-  { id: 'sunarch', fam: 'myth', name: 'Sun Archer', tier: 5, dmg: 410, rate: 1.1, range: 240, proj: 'sunarrow', splash: 55, burn: [0.15, 2], info: 'Golden longbow: sun arrows splash and burn', sp: { n: 'Sunburst', c: 0.1, k: 'area', r: 85, m: 2.6, d: '2.6× burst of sunlight around the target' } },
+  { id: 'wanderer', fam: 'myth', name: 'Sand Wanderer', tier: 5, dmg: 340, rate: 1.3, range: 140, melee: 1, stack: { n: 100, per: 0.005, tf: 3.5, range: 175, splash: 65 }, info: 'Weak at first. Damaging raiders marks them for 3s; every marked takedown makes him stronger; at 100 he becomes the Sand King', sp: { n: 'Twin Cut', c: 0.14, k: 'flurry', cnt: 2, m: 1, d: '2 extra quick cuts' } },
+  { id: 'breaker', fam: 'myth', name: 'Mountain Breaker', tier: 5, dmg: 8500, rate: 0.16, range: 233, melee: 1, splash: 70, boss: 1, info: 'Very slow: one blow every 6 seconds, but each one hits like a landslide', sp: { n: 'Aftershock', c: 0.25, k: 'area', r: 110, m: 1.2, d: '1.2× quake around the target' } },
+  { id: 'caravan', fam: 'myth', name: 'Caravan Trader', tier: 5, easy: 1, sup: 1, dmg: 420, rate: 1.0, range: 190, proj: 'coin', orbs: 30, info: 'Support and economy: a desert trader whose caravan earns more coins every wave it stays on the board', sp: { n: 'Lucky Deal', c: 0.12, k: 'coins', v: 8, d: '+8 coins' } },
+  { id: 'sunarch', fam: 'myth', name: 'Sun Archer', tier: 5, dmg: 760, rate: 1.1, range: 240, proj: 'sunarrow', splash: 55, burn: [0.15, 2], info: 'Golden longbow: sun arrows splash and burn', sp: { n: 'Sunburst', c: 0.13, k: 'area', r: 85, m: 2.6, d: '2.6× burst of sunlight around the target' } },
   // Limit Break forms (design doc "Limit Break, Red Sands and account levels"): unlocked with red orbs, earned in battle.
   // Damage per hit is the doc's number at level 1; each form levels with its base Mythic in the Armory.
   { id: 'keeper_x', lbOf: 'keeper', fam: 'myth', name: 'Ronin of a Thousand Swords', tier: 5, dmg: 2000, rate: 1.5, range: 140, melee: 1, splash: 40, burn: [0.3, 2], swCrit: [0.3, 3], info: 'The Sword Keeper after years of wandering, the Sun Sword raised overhead',
@@ -118,7 +118,7 @@ const UNITS: Unit[] = [
     act: { n: 'Ink Twins', d: 'Tap: 2 Inklings appear on empty tiles next to it. 45s cooldown', free: 1, cd: 45, k: 'spawn', cnt: 2 } },
   { id: 'wanderer_x', lbOf: 'wanderer', fam: 'myth', name: 'Dune Emperor', tier: 5, dmg: 1700, rate: 1.5, range: 175, melee: 1, splash: 40, stack: { n: 500, per: 0.003, tf: 1, range: 175, splash: 40 }, info: 'The Sand King risen to emperor',
     sp: { n: 'Sand Blades', c: 0.14, k: 'multi', cnt: 6, m: 2, d: '6 sand cuts at 2× through the raiders closest to the gate' },
-    pas: { n: 'Endless Hunt', d: 'Each finishing blow: +0.3% damage, up to +150% (500 raiders). Team: all allies deal +10% damage', k: 'all', v: 0.1 },
+    pas: { n: 'Endless Hunt', d: 'Each marked takedown: +0.3% damage, up to +150% (500 raiders). Team: all allies deal +10% damage', k: 'all', v: 0.1 },
     ult: { n: 'Great Sandstorm', d: '2× damage to every raider on the board', g: 11, k: 'nova', m: 2 },
     act: { n: 'Mirage Step', d: 'Tap: for 6s every blow hits every raider in reach. 45s cooldown', free: 1, cd: 45, k: 'mirage', t: 6 } },
   { id: 'jewel_x', lbOf: 'jewel', fam: 'myth', name: 'Prism Crystal Dragon', tier: 5, dmg: 5000, rate: 1.3, range: 225, proj: 'bluefire', splash: 55, burn: [0.6, 3], info: 'The Crystal Dragon past Level 10, splitting light into every colour',
@@ -132,22 +132,73 @@ const UNITS: Unit[] = [
     ult: { n: 'Royal Banquet', d: 'Chops through up to 15 raiders at 8× each, then every ally attacks 20% faster for 6s', g: 10, k: 'banquet', cnt: 15, m: 8, v: 0.2, t: 6 },
     act: { n: 'Serve the Team', d: "Tap: spend 2 gems to fill every ally's ultimate gauge by 30%. Once per wave", free: 1, k: 'serve', gems: 2, v: 30 } },
   // Falconer (design doc "New Mythics"): a hunter who picks off weak raiders
-  { id: 'falcon', fam: 'myth', name: 'Falconer', tier: 5, dmg: 650, rate: 1.2, range: 230, proj: 'bolt', orbs: 60, bossPct: [0.015, 0.0025], info: 'Boss hunter: his falcons tear a share of a boss\'s current health with every hit, hunt the weakest raiders, and wounded raiders take double damage from everyone',
+  { id: 'falcon', fam: 'myth', name: 'Falconer', tier: 5, dmg: 960, rate: 1.2, range: 230, proj: 'bolt', orbs: 60, bossPct: [0.015, 0.0025], info: 'Boss hunter: his falcons tear a share of a boss\'s current health with every hit, hunt the weakest raiders, and wounded raiders take double damage from everyone',
     sp: { n: 'Falcon Dive', c: 0.15, k: 'weakest', cnt: 3, m: 2.5, d: '3 falcons dive at the weakest raiders for 2.5×' },
     pas: { n: 'Hunting Instinct', d: 'Team: raiders under 20% health take double damage from every defender. Talons: every hit on a boss also takes 1.5% of its current health, +0.25% per Armory level (3.75% at Lv 10)', k: 'execute', v: 1 },
     ult: { n: 'Sky Hunt', d: 'The whole cast of falcons strikes the 8 weakest raiders for 5× each', g: 10, k: 'skyhunt', cnt: 8, m: 5 },
-    act: { n: 'Mark Prey', d: 'Tap: the raider furthest along the road takes +30% damage from every defender for 8s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.3, t: 8 } },
+    act: { n: 'Mark Prey', d: 'Tap: the raider furthest along the road takes +30% damage from every defender for 8s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.3, t: 8 },
+    lbAct: { n: 'Call Flock', d: 'Limit Break only: spend 5 battle gems to add a falcon (+1 Falcon Dive target). At 5 falcons, Apex Hunter can wake', free: 1, cd: 0, k: 'flock', gems: 5 } },
   // Storm Dragon: the third dragon (with Sun and Crystal); thunder from a storm cloud, chains and stuns
-  { id: 'stormdrg', fam: 'myth', name: 'Storm Dragon', tier: 5, dmg: 400, rate: 1.3, range: 215, proj: 'zap', chain: 3, stun: [0.12, 0.6], info: 'Stunner: lightning breath jumps to 3 raiders and can stun them',
+  { id: 'stormdrg', fam: 'myth', name: 'Storm Dragon', tier: 5, dmg: 620, rate: 1.3, range: 215, proj: 'zap', chain: 3, stun: [0.12, 0.6], info: 'Stunner: lightning breath jumps to 3 raiders and can stun them',
     sp: { n: 'Thunderclap', c: 0.12, k: 'area', r: 110, m: 2.5, s: 0.8, d: '2.5× thunderclap with a 0.8s stun' },
     pas: { n: 'Charged Air', d: 'Team: all allies attack 8% faster', k: 'allspd', v: 0.08 },
-    ult: { n: 'Thunderstorm', d: 'Calls a storm: 10 lightning strikes on raiders in reach, 4× each with a stun', g: 10, k: 'thunder', cnt: 10, m: 4 } },
+    ult: { n: 'Thunderstorm', d: 'Calls a storm: 10 lightning strikes on raiders in reach, 4× each with a stun', g: 10, k: 'thunder', cnt: 10, m: 4 },
+    act: { n: 'Storm Fusion', d: 'Limit Break only: tap to absorb a neighbouring Storm Archer so Tempest Dragon can wake', free: 1, cd: 0, k: 'fuseStorm' } },
   // Tri-Crown Dragon (team, 3 players): Sun, Crystal and Storm Dragon fused by a Triple Bond. Never bought or crafted.
-  { id: 'tridragon', fam: 'myth', name: 'Tri-Crown Dragon', tier: 5, team: 1, dmg: 1100, rate: 1.3, range: 235, proj: 'sunfire', splash: 70, boss: 0.3,
+  { id: 'tridragon', fam: 'myth', name: 'Tri-Crown Dragon', tier: 5, team: 1, dmg: 1650, rate: 1.3, range: 235, proj: 'sunfire', splash: 70, boss: 0.3,
     heads: 1, info: 'Three dragons in one: the sun head burns a crowd, the crystal head slows, the storm head chains lightning. Team play only',
     sp: { n: 'Three Roars', c: 0.12, k: 'area', r: 130, m: 3, s: 0.6, d: '3× roar from all three heads with a 0.6s stun' },
     pas: { n: 'Crown of Three', d: 'Team: all allies deal +15% damage and attack 8% faster', k: 'all', v: 0.15, x: [{ k: 'allspd', v: 0.08 }] },
-    ult: { n: 'Triple Breath', d: 'Fire, ice and lightning over the whole road: 8× damage to every raider, burn, a 50% slow for 3s and a 1s stun', g: 9, k: 'tribreath', m: 8 } }
+    ult: { n: 'Triple Breath', d: 'Fire, ice and lightning over the whole road: 8× damage to every raider, burn, a 50% slow for 3s and a 1s stun', g: 9, k: 'tribreath', m: 8 } },
+  // 8 new Limit Break forms (kept at the end so existing unit indices stay stable)
+  { id: 'blaze_x', lbOf: 'blaze', fam: 'myth', name: 'Solar Blade Sovereign', tier: 5, dmg: 2400, rate: 1.35, range: 150, melee: 1, splash: 75, burn: [0.45, 2.5],
+    info: 'The Flame Sword Master tempered to solar incandescence, cleaving crowds in blinding fire',
+    sp: { n: 'Solar Cleave', c: 0.15, k: 'area', r: 95, m: 3, d: '3× solar fire slash around the target' },
+    pas: { n: 'Solar Aura', d: 'Allies on neighbouring tiles deal +30% damage', k: 'aura', v: 0.3 },
+    ult: { n: 'Solar Inferno', d: 'A vast wave of solar flame: 6× damage with burn to everything in a wide blast', g: 10, k: 'inferno', m: 6, r: 175 },
+    act: { n: 'Cinder Detonate', d: 'Tap: detonates every burning raider on the road for 4× damage (1.5× to others). 45s cooldown', free: 1, cd: 45, k: 'detonate', m: 4, m0: 1.5 } },
+  { id: 'colossus_x', lbOf: 'colossus', fam: 'myth', name: 'Citadel Engine', tier: 5, dmg: 2800, rate: 1.0, range: 165, melee: 1, splash: 90, brk: [0.35, 3.5], stun: [0.25, 1.0],
+    info: 'A walking fortress of brass and steam, crushing whole waves under piston fists',
+    sp: { n: 'Siege Piston', c: 0.15, k: 'area', r: 100, m: 3.5, s: 1.0, d: '3.5× shockwave slam with a 1s stun' },
+    pas: { n: 'Citadel Furnace', d: 'Team: Ranged and Tech allies deal +25% damage', k: 'fams', fams: ['shot', 'tech'], v: 0.25 },
+    ult: { n: 'Citadel Stomp', d: 'Crushes the earth: 9× damage and a 2.5s stun to everything in reach', g: 10, k: 'stomp', m: 9, s: 2.5 },
+    act: { n: 'Steam Vent', d: 'Tap: vents superheated steam across the road for 2× damage and a 2s stun (1s on bosses). 45s cooldown', free: 1, cd: 45, k: 'steamvent', m: 2, s: 2 } },
+  { id: 'sundragon_x', lbOf: 'sundragon', fam: 'myth', name: 'Solar Flare Dragon', tier: 5, dmg: 1650, rate: 1.3, range: 235, proj: 'sunfire', splash: 90, boss: 0.4, burn: [0.35, 2.5],
+    info: 'The Sun Dragon crowned in coronal fire, scorching the whole road',
+    sp: { n: 'Coronal Burst', c: 0.14, k: 'area', r: 150, m: 3, d: '3× solar blast across the road' },
+    pas: { n: 'High Noon', d: 'Team: all allies deal +18% damage', k: 'all', v: 0.18 },
+    ult: { n: 'Supernova', d: 'Explodes like a star: 6× damage to every raider on the board, with burn', g: 12, k: 'nova', m: 6 },
+    act: { n: 'Solar Eclipse', d: 'Tap: sears every raider on the road for 2.5× damage with burn and +25% team damage for 6s. 55s cooldown', free: 1, cd: 55, k: 'eclipse', m: 2.5, v: 0.25, t: 6 } },
+  { id: 'stormdrg_x', lbOf: 'stormdrg', fam: 'myth', name: 'Tempest Dragon', tier: 5, dmg: 950, rate: 1.35, range: 230, proj: 'zap', chain: 5, stun: [0.2, 0.9],
+    info: 'Storm Dragon fused with the Storm Archer, ruling the sky in chained lightning',
+    sp: { n: 'Tempest Clap', c: 0.13, k: 'area', r: 125, m: 2.5, s: 1.1, d: '2.5× thunderclap with a 1.1s stun' },
+    pas: { n: 'Eye of the Storm', d: 'Team: all allies attack 15% faster', k: 'allspd', v: 0.15 },
+    ult: { n: 'Great Tempest', d: '10 lightning strikes on raiders in reach, 4× each with a stun', g: 10, k: 'thunder', cnt: 10, m: 4 },
+    act: { n: 'Chain Surge', d: 'Tap: lightning leaps through up to 8 raiders for 3× damage and a 1.5s stun. 40s cooldown', free: 1, cd: 40, k: 'chainsurge', cnt: 8, m: 3, s: 1.5 } },
+  { id: 'breaker_x', lbOf: 'breaker', fam: 'myth', name: 'Worldbreaker', tier: 5, dmg: 16500, rate: 0.22, range: 250, melee: 1, splash: 85, boss: 1.5, missX: 0.5,
+    info: 'A colossus of living stone whose blows split the desert floor',
+    sp: { n: 'Tectonic Rift', c: 0.26, k: 'area', r: 130, m: 1.35, d: '1.35× quake around the target' },
+    pas: { n: 'Crushing Weight', d: '+150% damage to bosses. Never misses slowed or stunned raiders, and halves miss rate against freely walking raiders' },
+    ult: { n: 'World Landslide', d: 'Every raider on the road takes 3.5× damage', g: 25, k: 'allhit', m: 3.5 },
+    act: { n: 'Fault Line', d: 'Tap: shatters all shields on the road and stuns every raider for 2.5s (bosses 1.25s). 50s cooldown', free: 1, cd: 50, k: 'faultline', s: 2.5 } },
+  { id: 'falcon_x', lbOf: 'falcon', fam: 'myth', name: 'Apex Hunter', tier: 5, dmg: 2400, rate: 1.4, range: 245, proj: 'bolt', bossPct: [0.025, 0.003],
+    info: 'Master of the full falcon cast, tearing bosses apart and executing wounded raiders',
+    sp: { n: 'Apex Dive', c: 0.16, k: 'weakest', cnt: 6, m: 3, d: '6 falcons dive at the weakest raiders for 3×' },
+    pas: { n: 'Apex Instinct', d: 'Team: raiders under 25% health take double damage from every defender. Talons: every hit on a boss also takes 2.5% of its current health, +0.3% per Armory level', k: 'execute', v: 1, hp: 0.25 },
+    ult: { n: 'Apex Hunt', d: 'The whole cast strikes the 12 weakest raiders for 6× each', g: 10, k: 'skyhunt', cnt: 12, m: 6 },
+    act: { n: 'Apex Mark', d: 'Tap: the raider furthest along the road takes +45% damage from every defender for 10s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.45, t: 10 } },
+  { id: 'sat_x', lbOf: 'sat', fam: 'myth', name: 'Aegis Orbital Array', tier: 5, sup: 1, dmg: 1350, rate: 1.15, range: 260, proj: 'signal', splash: 75, brk: [0.35, 3.5], stun: [0.2, 1.0],
+    info: 'An orbital relay network piercing resistances and empowering every Tech defender on the board',
+    sp: { n: 'Aegis Uplink', c: 0.15, k: 'shower', cnt: 3, m: 2.2, r: 60, d: '3 extra orbital beams at 2.2×' },
+    pas: { n: 'Aegis Network', d: 'Team Special penetration: every defender ignores 50% of Special resistance. Tech network: all Tech defenders on the board deal +35% damage', k: 'pen', v: 0.5, x: [{ k: 'fams', fams: ['tech'], v: 0.35 }] },
+    ult: { n: 'Aegis Strike', d: '6 beams from orbit at 5.5× splash with a 1.2s stun', g: 9, k: 'orbital', cnt: 6, m: 5.5, s: 1.2 },
+    act: { n: 'Ion Barrage', d: 'Tap: calls down 4 orbital ion blasts on the toughest raiders for 3× splash and a 1.2s stun. 45s cooldown', free: 1, cd: 45, k: 'ionbarrage', cnt: 4, m: 3, s: 1.2, r: 60 } },
+  { id: 'sunarch_x', lbOf: 'sunarch', fam: 'myth', name: 'Dawn Sovereign', tier: 5, dmg: 1650, rate: 1.35, range: 250, proj: 'sunarrow', splash: 70, burn: [0.3, 2.5],
+    info: 'Master of the solar bow, loosing volleys of dawnfire across the desert',
+    sp: { n: 'Dawn Volley', c: 0.14, k: 'multi', cnt: 3, m: 2.2, d: '3 sun arrows at 2.2×' },
+    pas: { n: 'Solar Precision', d: '35% chance to deal 3× damage', k: 'critc', c: 0.35, m: 3 },
+    ult: { n: 'Rain of Dawn', d: '9 burning sun arrows fall along the road at 3.5× each, with splash', g: 10, k: 'stars', cnt: 9, m: 3.5 },
+    act: { n: 'Dawn Call', d: 'Tap: itself and neighbours attack 65% faster, and all other allies attack 20% faster for 8s. 40s cooldown', free: 1, cd: 40, k: 'dawncall', v: 0.65, teamV: 0.2, t: 8 } }
 ];
 // the three dragons of a Triple Bond (a Limit Break form counts as its dragon)
 const TRI_DRAGONS = ['sundragon', 'jewel', 'stormdrg'];
@@ -211,11 +262,11 @@ const ABIL: Record<string, Partial<Unit>> = {
   clock: { pas: { n: 'Clockwork', d: 'Team: +1 coin for every raider defeated, and every ally fills its ultimate gauge 15% faster', k: 'coin', x: [{ k: 'allgauge', v: 0.15 }] }, ult: { n: 'Time Stop', d: 'Freezes every raider on the board for 3s (bosses 1.5s) and rains 25 coins', g: 12, k: 'timestop', s: 3 } },
   spirit: { pas: { n: 'Soaking Rain', d: 'Raiders it hits are soaked for 3s and lose 25% of their resistances. Rain on its neighbours: allies on the 4 tiles touching it (left, right, above, below) attack 10% faster, marked with a blue drop', k: 'auraspd', v: 0.1 }, ult: { n: 'Mirage Flood', d: 'A great wave pushes every raider in reach back down the road, 3× damage and slow', g: 12, k: 'flood', m: 3, push: 45 } },
   tortoise: { pas: { n: 'Shell Wall', d: 'Team: every raider takes +15% damage from all defenders', k: 'allbrk', v: 0.15 }, ult: { n: 'Fortress Barrage', d: 'The fort on its back fires 6 cannonballs at 4× splash', g: 10, k: 'salvo', cnt: 6, m: 4 } },
-  blaze: { pas: { n: 'Blazing Presence', d: 'Allies on neighbouring tiles deal +20% damage', k: 'aura', v: 0.2 }, ult: { n: 'Inferno Slash', d: 'A huge wave of flame: 7× damage with burn to everything near the target', g: 10, k: 'inferno', m: 7, r: 140 } },
-  astro: { pas: { n: 'Starlight', d: 'Team: all allies attack 12% faster and get +5% chance to deal double damage', k: 'allspd', v: 0.12, x: [{ k: 'crit', v: 0.05 }] }, ult: { n: 'Constellation', d: 'Draws a star map and drops 3 falling stars at 1.25×', g: 10, k: 'stars', cnt: 3, m: 1.25 } },
-  colossus: { pas: { n: 'Steam Engine', d: 'Team: Ranged and Tech allies deal +15% damage', k: 'fams', fams: ['shot', 'tech'], v: 0.15 }, ult: { n: 'Titan Stomp', d: 'Stomps the ground: 8× damage and a 2s stun to everything in reach', g: 10, k: 'stomp', m: 8, s: 2 } },
-  sundragon: { pas: { n: 'Midday Heat', d: 'Team: all allies deal +10% damage', k: 'all', v: 0.1 }, ult: { n: 'Solar Nova', d: 'Rises and explodes like the sun: 6× damage to every raider on the board, with burn', g: 12, k: 'nova', m: 6 } },
-  sat: { pas: { n: 'Target Lock', d: 'Team Special penetration: every defender ignores 30% of the raiders\' Special resistance. Signal boost: Tech defenders on the 4 tiles touching it deal +25% damage, marked with a signal icon', k: 'pen', v: 0.3, x: [{ k: 'ntech', v: 0.25 }] }, ult: { n: 'Orbital Strike', d: '5 beams from orbit at 6× splash with a 1s stun', g: 9, k: 'orbital', cnt: 5, m: 6, s: 1 } },
+  blaze: { pas: { n: 'Blazing Presence', d: 'Allies on neighbouring tiles deal +20% damage', k: 'aura', v: 0.2 }, ult: { n: 'Inferno Slash', d: 'A huge wave of flame: 7× damage with burn to everything near the target', g: 10, k: 'inferno', m: 7, r: 140 }, act: { n: 'Temper Blade', d: 'Limit Break only: spend 1 gem and sacrifice a neighbouring Blade defender (Bandit 15%, Twin Blade 35%, Desert Knight 65%, Samurai 100%). On fail, gains +10% damage permanently; on success, Solar Blade Sovereign can wake', free: 1, cd: 0, k: 'temper', gems: 1 } },
+  astro: { pas: { n: 'Starlight', d: 'Team: all allies attack 12% faster and get +5% chance to deal double damage', k: 'allspd', v: 0.12, x: [{ k: 'crit', v: 0.05 }] }, ult: { n: 'Constellation', d: 'Draws a star map and drops 5 falling stars at 2.5×', g: 10, k: 'stars', cnt: 5, m: 2.5 } },
+  colossus: { pas: { n: 'Steam Engine', d: 'Team: Ranged and Tech allies deal +15% damage', k: 'fams', fams: ['shot', 'tech'], v: 0.15 }, ult: { n: 'Titan Stomp', d: 'Stomps the ground: 8× damage and a 2s stun to everything in reach', g: 10, k: 'stomp', m: 8, s: 2 }, act: { n: 'Stoke Furnace', d: 'Limit Break only: sacrifice a neighbouring Tech or Creature defender for Steam Pressure (Common +1, Rare +2, Epic +3, Legendary +5). At 10 pressure, Citadel Engine can wake', free: 1, cd: 0, k: 'furnace' } },
+  sundragon: { pas: { n: 'Midday Heat', d: 'Team: all allies deal +10% damage', k: 'all', v: 0.1 }, ult: { n: 'Solar Nova', d: 'Rises and explodes like the sun: 6× damage to every raider on the board, with burn', g: 12, k: 'nova', m: 6 }, act: { n: 'Sun Hearth', d: 'Limit Break only: absorb a neighbouring Fire Dragon. At 2 Fire Dragons, Solar Flare Dragon can wake', free: 1, cd: 0, k: 'hearth' } },
+  sat: { pas: { n: 'Target Lock', d: 'Team Special penetration: every defender ignores 30% of the raiders\' Special resistance. Signal boost: Tech defenders on the 4 tiles touching it deal +25% damage, marked with a signal icon', k: 'pen', v: 0.3, x: [{ k: 'ntech', v: 0.25 }] }, ult: { n: 'Orbital Strike', d: '5 beams from orbit at 6× splash with a 1s stun', g: 9, k: 'orbital', cnt: 5, m: 6, s: 1 }, act: { n: 'Orbital Uplink', d: 'Limit Break only: requires all 4 orthogonal neighbours occupied by Tech defenders. Absorbs all 4 so Aegis Orbital Array can wake', free: 1, cd: 0, k: 'uplink' } },
   ink1: { pas: { n: 'Living Ink', d: 'Splash slows raiders. Forge another and tap Merge to grow' } },
   ink2: { pas: { n: 'Ink Frenzy', d: 'Every attack makes it 4% faster, up to +40%; it calms down after 2s without a target. Splash slows raiders. Forge one more Ink Drop and tap Merge to grow it into the Ink Titan' }, frenzy: { per: 0.04, max: 10, idle: 2 }, ult: { n: 'Ink Geyser', d: 'Ink bursts up under the raiders: 4× damage around the target, and they walk 50% slower for 3s', g: 10, k: 'inkgeyser', m: 4, r: 90 } },
   ink3: { pas: { n: 'Ink Armor', d: 'Armor break: raiders hit take +25% damage. Ink Slam: every 10th hit slams the ground for 1.5× in a wide circle and a 1s stun' }, slam: { every: 10, m: 1.5, r: 80, s: 1 }, act: { n: 'Spawn Inkling', d: 'When its gauge is full, tap the Titan: an Inkling appears on an empty tile next to it with 30% of the Titan\'s attack. Tap the Inkling later to Reabsorb it: the Titan gets +100 damage per hit for the rest of the battle', g: 6, cd: 300, k: 'spawn' } },
@@ -224,15 +275,20 @@ const ABIL: Record<string, Partial<Unit>> = {
   keeper: { pas: { n: 'Sword of Fate', d: 'The sword in his hand gives its power' }, act: { n: 'Draw Sword', d: 'When the gauge is full, tap to draw a random sword: Iron 50%, Frost 30%, Storm 15%, Sun 5%. 1 min cooldown', g: 8, cd: 60, k: 'draw' }, quick: { n: 'Quickstep', d: 'Every 30s: +60% attack speed for 8s', every: 30, dur: 8, v: 0.6 } },
   chef: { pas: { n: 'Sharp Knives', d: '15% chance to deal 3× damage. Chef\'s Tip: every 10 raiders he defeats, 40% chance of +1 gem', k: 'critc', c: 0.15, m: 3 }, tip: { every: 10, c: 0.4, gems: 1 }, act: { n: 'Into the Pot', d: 'Limit Break only: tap to put a Beast family defender from a neighbouring tile into his pot. Once Fennec Fox, War Camel, Desert Lion and White Tiger are all in, the Feast Master can wake', free: 1, cd: 0, k: 'pot' }, ult: { n: 'Fruit Salad', d: 'Chops through up to 10 raiders at 6× each', g: 9, k: 'chop', cnt: 10, m: 6 } },
   storm: { act: { n: 'Lightning Strike', d: 'Tap: a bolt hits the toughest raider for 15× and stuns it 1.5s. 35s cooldown', free: 1, cd: 35, k: 'strike', m: 15, s: 1.5 }, pas: { n: 'Thunder Drum', d: 'Team: Blade and Beast allies deal +15% damage', k: 'fams', fams: ['blade', 'beast'], v: 0.15 }, ult: { n: 'Thunderstorm', d: 'Lightning leaps through up to 8 raiders: 5× damage and a 1s stun each', g: 10, k: 'bolts', cnt: 8, m: 5, s: 1 } },
-  sunarch: { pas: { n: 'Golden Aim', d: '20% chance to deal 2.5× damage', k: 'critc', c: 0.2, m: 2.5 }, ult: { n: 'Rain of Light', d: '2 sun arrows fall along the road at 1.5× each, with splash', g: 10, k: 'stars', cnt: 2, m: 1.5 }, act: { n: 'Sunrise Call', d: 'Tap: it and allies on the 4 tiles touching it attack 50% faster for 8s. 40s cooldown', free: 1, cd: 40, k: 'haste', v: 0.5, t: 8 } },
+  sunarch: { pas: { n: 'Golden Aim', d: '20% chance to deal 2.5× damage', k: 'critc', c: 0.2, m: 2.5 }, ult: { n: 'Rain of Light', d: '6 sun arrows fall along the road at 3× each, with splash', g: 10, k: 'stars', cnt: 6, m: 3 }, act: { n: 'Sunrise Call', d: 'Tap: it and allies on the 4 tiles touching it attack 50% faster for 8s. 40s cooldown', free: 1, cd: 40, k: 'haste', v: 0.5, t: 8 }, lbAct: { n: 'Draw Solar Arrow', d: 'Limit Break only: spend 120 coins for a 30% chance to gain a Solar Arrow (+5% crit each; on miss fires a piercing sun volley). At 3 Solar Arrows, Dawn Sovereign can wake', free: 1, cd: 0, k: 'drawArrow', coins: 120 } },
   jewel: { pas: { n: 'Crystal Heart', d: 'Damage by level: Lv 2 ×1.3, Lv 3 ×1.7 (grows bigger), Lv 6 ×3.6 (bigger and stronger), Lv 9 ×7 (its biggest), Lv 10 ×9 with blue flames that burn' }, ult: { n: 'Prism Breath', d: 'Crystal breath cuts through up to 8 raiders at 5× each', g: 10, k: 'chop', cnt: 8, m: 5 }, act: { n: 'Level up', d: 'Tap to spend 1 battle gem on a level-up try. Success chance falls from 95% (Lv 1→2) to 30% (Lv 9→10). If a try fails, the dragon drops back to Lv 1', k: 'levelup' } },
-  wanderer: { pas: { n: 'Hunter\'s Path', d: 'Each finishing blow: +0.5% damage. At 120 he transforms into the Sand King: 3.5× damage, wider sweeps, and all allies deal +5% damage' }, ult: { n: 'Sand Vortex', d: 'Cuts through up to 6 raiders at 4× each', g: 8, k: 'chop', cnt: 6, m: 4 } },
-  breaker: { pas: { n: 'Crushing Weight', d: '+100% damage to bosses. Shockwave: each blow travels along the ground, so he reaches much further than other close fighters' }, ult: { n: 'Landslide', d: 'Every raider on the road takes 3×', g: 30, k: 'allhit', m: 3 }, act: { n: 'Earthquake', d: 'Tap: stuns every raider for 2s (bosses 1s). 60s cooldown', free: 1, cd: 60, k: 'freeze', s: 2 } }
+  wanderer: { pas: { n: 'Hunter\'s Path', d: 'Damaging a raider marks it for 3s; each marked takedown gives +0.5% damage. At 100 he transforms into the Sand King: 3.5× damage, wider sweeps, and all allies deal +5% damage' }, ult: { n: 'Sand Vortex', d: 'Cuts through up to 6 raiders at 4× each', g: 8, k: 'chop', cnt: 6, m: 4 } },
+  breaker: { pas: { n: 'Crushing Weight', d: '+100% damage to bosses. Shockwave: each blow travels along the ground, so he reaches much further than other close fighters' }, ult: { n: 'Landslide', d: 'Every raider on the road takes 3×', g: 30, k: 'allhit', m: 3 }, act: { n: 'Earthquake', d: 'Tap: stuns every raider for 2s (bosses 1s). 60s cooldown', free: 1, cd: 60, k: 'freeze', s: 2 }, lbAct: { n: 'Forge Hammer', d: 'Limit Break only: absorb a neighbouring Pebble Golem, Lava Walker or Crystal Golem. Once all 3 are absorbed, Worldbreaker can wake', free: 1, cd: 0, k: 'hammer' } }
 };
 UNITS.forEach(u => Object.assign(u, ABIL[u.id] || {}));
 /** Limit Break: base Mythic id -> its form, and what must be true in battle (see Upgrades: g.lbReady) */
-const LB_UNIT: Record<string, string> = { keeper: 'keeper_x', ink3: 'ink3_x', wanderer: 'wanderer_x', jewel: 'jewel_x', chef: 'chef_x' };
+const LB_UNIT: Record<string, string> = {
+  keeper: 'keeper_x', ink3: 'ink3_x', wanderer: 'wanderer_x', jewel: 'jewel_x', chef: 'chef_x',
+  blaze: 'blaze_x', colossus: 'colossus_x', sundragon: 'sundragon_x', stormdrg: 'stormdrg_x',
+  breaker: 'breaker_x', falcon: 'falcon_x', sat: 'sat_x', sunarch: 'sunarch_x'
+};
 const LB_BEASTS = ['fox', 'camel', 'lion', 'tiger'];
+const LB_HAMMER = ['golem', 'lava', 'crystal'];
 // a form levels with its base Mythic (the Ink line levels as Ink Drop)
 UNITS.forEach(u => { if (u.lbOf) { const b = UNITS.find(x => x.id === u.lbOf); u.lvId = (b && b.lvId) || u.lbOf; } });
 /* ==EXTENSIONS== New play styles plug in here instead of editing the big switch statements:
@@ -255,6 +311,7 @@ UNITS.forEach(u => { u.range = Math.round(u.range * (u.melee ? 0.9 : 0.82)); });
 // damage types: p = Physical (blades, arrows, bullets, claws, fists), s = Special (sound, static, fire, water, light), b = both
 const DMGTYPE: Record<string, string> = { sword: 'p', stone: 'p', fox: 'p', golem: 'p', twin: 'p', xbow: 'p', master: 'p', musket: 'p', lion: 'p', lance: 'p', rifle: 'p', tiger: 'p', chef: 'p', colossus: 'p', tortoise: 'p',
   radio: 's', speaker: 's', tv: 's', pc: 's', camel: 's', dragon: 's', roc: 's', clock: 's', spirit: 's', astro: 's', sundragon: 's', sat: 's', ink1: 's', ink2: 's', ink3: 's', inkling: 's', ink3_x: 's', keeper_x: 'b', wanderer_x: 'p', jewel_x: 'b', chef_x: 'p', falcon: 'p', stormdrg: 's', tridragon: 'b',
+  blaze_x: 'b', colossus_x: 'p', sundragon_x: 's', stormdrg_x: 's', breaker_x: 'p', falcon_x: 'p', sat_x: 's', sunarch_x: 'b',
   lava: 'b', crystal: 'b', blaze: 'b', keeper: 'b', storm: 's', caravan: 's', sunarch: 'b', jewel: 'b', wanderer: 'p', breaker: 'p' };
 UNITS.forEach(u => { u.dt = DMGTYPE[u.id] || 'p'; });
 /** Mythic roles: what each Mythic is for. A Limit Break keeps its Mythic's role and follows LB_RULE (CLAUDE.md). */
@@ -267,16 +324,16 @@ export const ROLES: Record<string, { n: string; d: string }> = {
   sup: { n: 'Supporter', d: 'boosts the team, weakens raiders or earns coins' },
 };
 export const ROLE: Record<string, string> = {
-  breaker: 'boss', falcon: 'boss', sat: 'boss',
-  chef: 'rapid', sunarch: 'rapid', keeper: 'rapid',
-  blaze: 'area', colossus: 'area', sundragon: 'area', tridragon: 'area',
-  jewel: 'grow', wanderer: 'grow', ink1: 'grow', ink2: 'grow', ink3: 'grow', inkling: 'grow',
-  clock: 'ctrl', storm: 'ctrl', stormdrg: 'ctrl', roc: 'ctrl', spirit: 'ctrl',
+  breaker: 'boss', breaker_x: 'boss', falcon: 'boss', falcon_x: 'boss', sat: 'boss', sat_x: 'boss',
+  chef: 'rapid', chef_x: 'rapid', sunarch: 'rapid', sunarch_x: 'rapid', keeper: 'rapid', keeper_x: 'rapid',
+  blaze: 'area', blaze_x: 'area', colossus: 'area', colossus_x: 'area', sundragon: 'area', sundragon_x: 'area', tridragon: 'area',
+  jewel: 'grow', jewel_x: 'grow', wanderer: 'grow', wanderer_x: 'grow', ink1: 'grow', ink2: 'grow', ink3: 'grow', ink3_x: 'grow', inkling: 'grow',
+  clock: 'ctrl', storm: 'ctrl', stormdrg: 'ctrl', stormdrg_x: 'ctrl', roc: 'ctrl', spirit: 'ctrl',
   astro: 'sup', tortoise: 'sup', caravan: 'sup',
 };
 const DT_NAME = { p: 'Physical', s: 'Special', b: 'Physical + Special' };
 // crowd control roles: stunners stop raiders, slowers make them walk slower. Control units deal less damage.
-const CC: Record<string, string> = { stormdrg: 'stun', tridragon: 'stun', radio: 'stun', speaker: 'stun', tv: 'stun', pc: 'stun', crystal: 'stun', dragon: 'stun', clock: 'stun', colossus: 'stun', sat: 'stun', ink3: 'stun', storm: 'stun',
+const CC: Record<string, string> = { stormdrg: 'stun', stormdrg_x: 'stun', tridragon: 'stun', radio: 'stun', speaker: 'stun', tv: 'stun', pc: 'stun', crystal: 'stun', dragon: 'stun', clock: 'stun', colossus: 'stun', colossus_x: 'stun', sat: 'stun', sat_x: 'stun', ink3: 'stun', storm: 'stun',
   golem: 'slow', camel: 'slow', lion: 'slow', roc: 'slow', spirit: 'slow', ink1: 'slow', ink2: 'slow' };
 UNITS.forEach(u => { u.cc = CC[u.id] || ''; });
 // stone raiders (kind 4): resist Physical and Special, but walk slowly. Every 5th wave from wave 4 is a stone wave.
@@ -311,20 +368,24 @@ function dmgThrough(dt: string, cls: string | undefined, boss: boolean, penP: nu
 }
 const UIDX = (id: string) => { if (!UIDX_MAP || UIDX_MAP.size !== UNITS.length) UIDX_MAP = new Map(UNITS.map((u, k) => [u.id, k])); const k = UIDX_MAP.get(id); return k === undefined ? -1 : k; };
 const MAX_MYTHIC = 3;
+// Armory unit level multiplier: compounding per level so every upgrade matters, with steeper gains for weaker tiers
+// so Commons, Rares and Epics stay viable in early/mid waves of later maps while Mythics remain clearly on top.
+const LV_STEP = [0.30, 0.28, 0.25, 0.22, 0.20, 0.19];
+const unitLvMult = (u: Pick<Unit, 'tier'>, lv: number) => Math.pow(1 + (LV_STEP[u.tier] ?? CFG.lvPct), Math.max(0, lv - 1));
 const NEXT_TIER = (t: number) => t === 0 ? 2 : t + 1;
-// Fresh accounts start with Commons; later rarities are unlocked by progression.
+// Fresh accounts start with a limited cross-rarity roster; the Oasis clear unlocks the rest.
 const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance'];
 const PRICE: Record<string, number> = {};
 const LEVELS: Level[] = [
   { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0, units: 25, hint: 'Mixed raiders: bring both Physical and Special' },
-  { name: 'Dune Road', waves: 60, hp: 30, cap: 100, spd: 1.05, units: 24, hint: 'Mostly fruits: Physical damage works best' },
-  { name: 'Rock Canyon', waves: 70, hp: 52, cap: 95, spd: 1.1, units: 23, hint: 'Mostly vegetables: Special damage works best' },
-  { name: 'Storm Plains', waves: 80, hp: 62, cap: 90, spd: 1.15, units: 22, hint: 'Mostly vegetables, fast raiders: bring Special damage and slowers' },
-  { name: 'Iron Citadel', waves: 100, hp: 35, cap: 90, spd: 1.2, units: 20, hint: 'Mixed raiders: bring both Physical and Special' },
+  { name: 'Dune Road', waves: 60, hp: 24, cap: 100, spd: 1.05, units: 24, hint: 'Mostly fruits: Physical damage works best' },
+  { name: 'Rock Canyon', waves: 70, hp: 22, cap: 95, spd: 1.1, units: 23, hint: 'Mostly vegetables: Special damage works best' },
+  { name: 'Storm Plains', waves: 80, hp: 18, cap: 90, spd: 1.15, units: 22, hint: 'Mostly vegetables, fast raiders: bring Special damage and slowers' },
+  { name: 'Iron Citadel', waves: 100, hp: 10, cap: 90, spd: 1.2, units: 20, hint: 'Mixed raiders: bring both Physical and Special' },
   // doom maps: nearly impossible for now. Their bosses mark a tile red; whatever still stands there after 3s is destroyed
-  { name: 'Ember Wadi', waves: 100, hp: 60, cap: 85, spd: 1.25, ft: 2, doom: 7, units: 21, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
-  { name: 'Black Dunes', waves: 120, hp: 90, cap: 85, spd: 1.3, ft: 3, doom: 6, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
-  { name: "The Last Qal'a", waves: 150, hp: 130, cap: 80, spd: 1.35, ft: 4, doom: 5, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' }
+  { name: 'Ember Wadi', waves: 100, hp: 22, cap: 85, spd: 1.25, ft: 2, doom: 7, units: 21, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
+  { name: 'Black Dunes', waves: 120, hp: 36, cap: 85, spd: 1.3, ft: 3, doom: 6, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
+  { name: "The Last Qal'a", waves: 150, hp: 55, cap: 80, spd: 1.35, ft: 4, doom: 5, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' }
 ];
 LEVELS.forEach((L, i) => { if (L.ft == null) L.ft = i; });   // units: how many defenders one player may have on the field (every unit counts as 1, Mythics too)
 const CFG = {
@@ -342,8 +403,8 @@ const CFG = {
 };
 // meta perks (fort tree): key -> per level effect
 const PERKS: Record<string, number> = {
-  coins: 20, bounty: 1, odds: 0.02, gems: 1, luck: 0.05, myth: 0.15, train: 0.05, boost: 3, boss: 5,
-  rich: 0.01, stand: 0.1, melee: 0.08, ranged: 0.08, stunx: 0.15, spdmg: 0.15, gauge: 0.1, crit: 0.03, slow: 0.04, bossdmg: 0.1
+  coins: 15, bounty: 1, odds: 0.02, gems: 1, luck: 0.03, myth: 0.1, train: 0.03, boost: 2, boss: 5,
+  rich: 0.005, stand: 0.06, melee: 0.04, ranged: 0.04, stunx: 0.1, spdmg: 0.08, gauge: 0.06, crit: 0.02, slow: 0.03, bossdmg: 0.06
 };
 
 function pathPos(d: number) { return TEAMN === 1 ? ringPos(d) : snakePos(d); }
@@ -403,4 +464,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

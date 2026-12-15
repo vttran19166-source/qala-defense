@@ -82,9 +82,9 @@ binding only works against Cloudflare, so local `wrangler dev` and the browser t
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
 
 ## Roster economy
-Stars are spent only on Armory levels. Commons are available to new accounts immediately, and Rare, Epic and
-Legendary defenders unlock free after clearing Oasis Gate. Each of the 20 directly purchasable regular Mythics costs
-100 orbs; Tri-Crown Dragon remains team-only and requires a Triple Bond. Save migration preserves owned Mythics and
+Stars are spent only on Armory levels. New accounts start with a limited roster of Common, Rare, Epic and Legendary
+defenders; clearing Oasis Gate unlocks the rest of the non-Mythic roster. Each of the 20 directly purchasable regular
+Mythics costs 100 orbs; Tri-Crown Dragon remains team-only and requires a Triple Bond. Save migration preserves owned Mythics and
 their purchase records, so existing players are not charged again and refunds retain the original currency and amount.
 
 ## Mythic balance
@@ -111,6 +111,14 @@ boss targets, crowds, Armory 1/10, and three-unit boards. The reports keep total
 occupied tiles, unlock-star requirements, Mythic orbs, recipes, and coin income distinct. These are measured
 combat-harness results, not full-map win-rate simulations. Companion-board DPS includes the companion's own
 damage as well as team effects; it is not an isolated aura measurement.
+
+For a real-enemy baseline, `tools/combat-baseline.test.ts` advances the actual fixed-step game to early, middle,
+late and boss waves, then measures one Samurai or Falconer at Armory 1/10 over five seeds. It uses generated enemy
+HP, classes, resistance, shields, boss traits, targeting and hit formulas; the optional damage trace separates
+flat-after-resistance damage from Samurai, ability and Falconer current-HP terms, then applies shield, boss,
+Juggernaut and critical multipliers. It reports damage per attack, total damage, DPS, kill rate, time-to-kill and
+boss health remaining. This is a one-defender combat baseline, not a full-map, three-copy or team simulation;
+the synthetic-target roster benches should not be used to infer current-HP damage against real wave HP.
 
 Evidence-backed numerical changes:
 

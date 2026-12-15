@@ -71,6 +71,30 @@ export const UNIT_ACT: readonly string[] = [
 ];
 export const unitArtPath = (key: string) => MANIFEST.basePath + (key.startsWith('boss') ? 'enemies/' + key : 'units/' + key.replace(/_(lb|tf)$/, '') + '/' + key) + '.webp';
 export const unitActPath = (key: string) => unitArtPath(key).replace(/\.webp$/, '_act.webp');
+/** Candidate URLs for a unit picture: bundled .webp first, then .png for newly added art. */
+export const unitArtPaths = (key: string): readonly string[] => {
+  const webp = unitArtPath(key);
+  return [webp, webp.replace(/\.webp$/, '.png')];
+};
+
+/** Optional Limit Break forms loaded silently when present (in .png or .webp); falls back to procedural LB_FORMS if absent. */
+export const OPTIONAL_UNIT_ART: readonly string[] = [
+  'blaze_lb', 'colossus_lb', 'sundragon_lb', 'stormdrg_lb',
+  'breaker_lb', 'falcon_lb', 'sat_lb', 'sunarch_lb',
+];
+
+/** Optional illustrated normal raiders (plus lazy per-theme variants foe_<cls>_t<theme>). */
+export const FOE_ART: readonly string[] = ['foe_fruit', 'foe_veg', 'foe_stone'];
+export const foeArtPaths = (key: string): readonly string[] => [
+  MANIFEST.basePath + 'enemies/' + key + '.png',
+  MANIFEST.basePath + 'enemies/' + key + '.webp',
+];
+
+/** Optional illustrated battlefield ground per map index 0..7. */
+export const envGroundPaths = (level: number): readonly string[] => [
+  MANIFEST.basePath + 'env/level' + level + '_ground.png',
+  MANIFEST.basePath + 'env/level' + level + '_ground.webp',
+];
 
 /** Characters can point at a different art key (e.g. a shared sheet); default is unit.<id>. */
 export const CHARACTER_ART: Record<string, string> = {};

@@ -71,7 +71,7 @@ describe('Samurai percentage damage', () => {
 
   it('applies the global boss-damage modifier to percentage damage after its calculation', () => {
     const result = attackSamurai('f', true, () => 0, 0, '', { pk: { bossdmg: 1 } });
-    expect(result.hp).toBeCloseTo(8908.81628, 5);
+    expect(result.hp).toBeCloseTo(8947.5854448, 5);
   });
 
   it('keeps Thousand Cuts percentage damage independent and applies it after its flat hit', () => {

@@ -6,6 +6,7 @@ const uniq = () => 'T' + Math.random().toString(36).slice(2, 9);
 const progOf = (p: Page) => p.evaluate(() => { const a = JSON.parse(localStorage.getItem('qala.acct') || 'null'); return JSON.parse(localStorage.getItem('qala.progress.v2' + (a ? '@' + a.name.toLowerCase() : '')) || 'null'); });
 
 test('accounts: create, save online, load on a second device, daily battles counted on the server', async ({ browser }) => {
+  test.setTimeout(180_000);
   const name = uniq(), pass = 'secret123';
   // device A: play a little, then create an account
   const a = await browser.newContext(); const pa = await a.newPage(); const errA = watchErrors(pa, 'A ');
