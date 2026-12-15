@@ -450,7 +450,7 @@ const SIGS: Record<string, { n: string; d: string }> = {
   wanderer: { n: 'Desert Compass', d: "Hunter's Path: +0.75% damage per marked takedown instead of +0.5%" },
   breaker: { n: 'Steady Stance', d: 'Misses 25% of blows on free-walking raiders instead of 40%' },
   sunarch: { n: 'Golden Sight', d: 'Golden Aim 30% instead of 20%' },
-  falcon: { n: "Hunter's Hood", d: 'Hunting Instinct works below 25% health instead of 20%' },
+  falcon: { n: "Hunter's Hood", d: 'Every Falconer starts with 1 falcon in his flock: Falcon Dive hits 1 more raider, and Expand the Flock needs only 4 more for the Apex Hunter' },
   ink1: { n: 'Ink Well', d: 'Spawn Inkling recharges 25% faster' },
   caravan: { n: "Merchant's Ledger", d: 'Drops 30 coins every 20 seconds instead of 20' },
 };

@@ -11,8 +11,8 @@ export function createStats(X: GameCtx) {
     * (1 + (u.melee ? P('melee') : P('ranged')) + g.richB() + g.standB()) * (u.melee ? 1 + CFG.melee : 1);
   g.spChance = u => u.sp ? u.sp.c! * (ulv(u) >= 5 ? 1.5 : 1) : 0;   // the Caravan Trader has no special
   g.spPower = u => ulv(u) >= 10 ? 2 : 1;
-  // signature items that raise a team aura (data.ts SIGS): Sky Roc, Fortress Tortoise, Star Astronomer, Orbital Tower, Storm Dragon, Falconer
-  const SIG_AURA: Record<string, Record<string, number>> = { roc: { slowall: 0.04 }, tortoise: { allbrk: 0.05 }, astro: { crit: 0.03 }, sat: { pen: 0.1 }, stormdrg: { allspd: 0.04 }, falcon: { execute: 0, executeHp: 0.05 } };
+  // signature items that raise a team aura (data.ts SIGS): Sky Roc, Fortress Tortoise, Star Astronomer, Orbital Tower, Storm Dragon
+  const SIG_AURA: Record<string, Record<string, number>> = { roc: { slowall: 0.04 }, tortoise: { allbrk: 0.05 }, astro: { crit: 0.03 }, sat: { pen: 0.1 }, stormdrg: { allspd: 0.04 } };
   function refreshAuras() {
     const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, penP: 0, penS: 0, crit: 0, exec: 0, execHp: 0 };
     g.cells.forEach((c, ci) => { if (!c || c.away! > 0) return; const p0 = UNITS[c.u].pas; if (!p0) return;
