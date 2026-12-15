@@ -692,8 +692,8 @@ const LB_WHEN = {
   blaze: 'Temper the Blade succeeds (neighbouring Blade defender + 1 battle gem; higher rarity = higher chance)',
   colossus: 'Fuel the Furnace reaches 10 Steam Pressure by feeding neighbouring Tech or Creature defenders',
   sundragon: '2 neighbouring Fire Dragons are absorbed via Dragon\'s Hearth',
-  stormdrg: 'a neighbouring Storm Archer is fused via Eye of the Storm',
-  breaker: 'Pebble Golem, Lava Walker and Crystal Golem are all fed into his Living Hammer',
+  stormdrg: 'a neighbouring Storm Archer is fused via Storm Fusion',
+  breaker: 'Pebble Golem, Lava Walker and Crystal Golem are all absorbed via Forge Hammer',
   falcon: '5 falcons are trained via Expand the Flock (5 battle gems each)',
   sat: 'all 4 touching tiles hold Tech defenders and Overload Uplink absorbs them',
   sunarch: '3 Solar Arrows are drawn via Draw the Golden Arrow (120 coins each, 30% chance)'
@@ -733,7 +733,7 @@ function formsOf(u) {
 function formCard(F, k, lv) {
   const f = F[k], b = F[0], ref = UNITS[UIDX(f.u.id)] || b.u, u = f.u.dt ? f.u : { ...f.u, dt: ref.dt, cc: ref.cc }, up = (a, z) => a > z * 1.001 ? ' class="up"' : '';
   const dmg = u.dmg * f.m * unitLvMult(u, lv), dmg0 = b.u.dmg * b.m * unitLvMult(b.u, lv);
-  const ab = [['sp', 'Skill', u.sp], ['pas', 'Passive', u.pas], ['ult', 'Ultimate', u.ult], ['act', 'Tap skill', u.act]].filter(r => r[2])
+  const ab = [['sp', 'Skill', u.sp], ['pas', 'Passive', u.pas], ['ult', 'Ultimate', u.ult], ['act', 'Tap skill', u.act], ['act', 'Tap skill', u.lbAct]].filter(r => r[2])
     .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
   return `<div class="fhd"><canvas id="udFP" width="168" height="168"></canvas><small class="freq">${esc(f.req)}.</small></div>
     <div class="stt"><div><small>Damage / hit</small><b${up(dmg, dmg0)}>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b${up(u.rate, b.u.rate)}>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b${up(u.range, b.u.range)}>${reachW(u)}</b></div><div><small>Area</small><b${up(u.splash || 0, b.u.splash || 0)}>${u.splash ? u.splash : 'single'}</b></div></div>
@@ -759,6 +759,7 @@ function unitDetail(i) {
   if (u.pas) h += `<div class="row"><img src="${iconURL(u.id, 'pas')}"><div><i class="ps">Passive</i><b>${u.pas.n}</b>: ${u.pas.d}.</div></div>`;
   if (u.ult) h += `<div class="row"><img src="${iconURL(u.id, 'ult')}"><div><i class="ul">Ultimate</i><b>${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.</div></div>`;
   if (u.act) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.act.n}</b>: ${u.act.d}.</div></div>`;
+  if (u.lbAct) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.lbAct.n}</b>: ${u.lbAct.d}.</div></div>`;
   if (u.quick) h += `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i class="ps">Auto</i><b>${u.quick.n}</b>: ${u.quick.d}.</div></div>`;
   if (u.swords) h += `<div class="row"><div><b>The four swords</b><div class="swl">${SWORDS.map(S => `<span><em style="background:${S.col}"></em><b style="color:${S.col}">${S.n}</b> ${Math.round(S.p * 100)}%: ${S.d}</span>`).join('')}</div></div></div>`;
   if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * unitLvMult(UNITS[UIDX(id)], lv))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
@@ -1093,15 +1094,17 @@ function qaSync() {
   const G = Shared.G, i = QA.i, c = G && G.cells[i];
   if (!c || G.over) { Shared.sel = -1; return qaClose(); }
   if (!NET.actionsAvailable()) { Shared.sel = -1; return qaClose(); }
-  const m = G.canMerge(i), a = G.canAct(i), u = UNITS[c.u];
-  if (!m && !a) { Shared.sel = -1; return qaClose(); }
-  $('qaM').style.display = m ? '' : 'none'; $('qaA').style.display = a ? '' : 'none';
-  if (a) { const t = '⚡ ' + u.act.n; if ($('qaA').textContent !== t) $('qaA').textContent = t; }
+  const u = UNITS[c.u], m = G.canMerge(i), a1 = u.act ? G.canAct(i, u.lbAct ? 1 : undefined) : false, a2 = u.lbAct ? G.canAct(i, 2) : false;
+  if (!m && !a1 && !a2) { Shared.sel = -1; return qaClose(); }
+  $('qaM').style.display = m ? '' : 'none'; $('qaA').style.display = a1 ? '' : 'none'; $('qaL').style.display = a2 ? '' : 'none';
+  if (a1 && u.act) { const t = '⚡ ' + u.act.n; if ($('qaA').textContent !== t) $('qaA').textContent = t; }
+  if (a2 && u.lbAct) { const t = '⚡ ' + u.lbAct.n; if ($('qaL').textContent !== t) $('qaL').textContent = t; }
   const r = cv.getBoundingClientRect(), [x, y] = cellCenter(i), el = $('qa');
   el.style.left = Math.round(r.left + x * cv._s) + 'px'; el.style.top = Math.round(r.top + (y - CH / 2) * cv._s) + 'px';
 }
 $('qaM').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', i0); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); Tutorial.onAction('merge', Shared.G); } };
-$('qaA').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const j = doAct('a', i0); closeSheets(); if (j >= 0) pulse(j); };
+$('qaA').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], j = doAct('a', i0, u0 && u0.lbAct ? 1 : undefined); closeSheets(); if (j >= 0) pulse(j); };
+$('qaL').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const j = doAct('a', i0, 2); closeSheets(); if (j >= 0) pulse(j); };
 $('qaI').onclick = () => { const i0 = QA.i; if (i0 < 0) return; qaClose(); openSel(i0); };
 document.addEventListener('pointerdown', e => { if (QA.i >= 0 && !e.target.closest('#qa') && e.target !== cv) { Shared.sel = -1; qaClose(); } }, true);
 function newUnitToast(j, quiet) { const u = UNITS[Shared.G.cells[j].u]; if (u.tier > 0) toast(TIERS[u.tier].name + ': ' + u.name + '!'); if (!quiet) pulse(j); }
@@ -1242,23 +1245,25 @@ function openSel(i) {
   if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
   if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.`]);
   if (u.act) chips.push(['act', u.act.n, `<b>Tap skill · ${u.act.n}</b>: ${u.act.d}.`]);
+  if (u.lbAct) chips.push(['lbact', u.lbAct.n, `<b>Tap skill · ${u.lbAct.n}</b>: ${u.lbAct.d}.`]);
   if (u.quick) chips.push(['sp', u.quick.n, `<b>Auto · ${u.quick.n}</b>: ${u.quick.d}.`]);
   if (u.swords) chips.push(['sw', SWORDS[c.sword || 0].n, '']);
   chips.push(['info', 'Info', u.info + '. ' + DT_NAME[u.dt] + ' attack: ' + dtHint(u.dt) + '.' + ccHint(u)]);
   openSel.chips = chips;
-  $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? 'ac' : ''}" id="sG"></span>` : ''}</button>`).join('');
+  $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s === 'lbact' ? 'act' : s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? 'ac' : ''}" id="sG"></span>` : ''}</button>`).join('');
   const dk = openSel.open && openSel.open.u === c.u ? openSel.open.k : -1; showChip(dk);
   $('sMy').innerHTML = mythRows(u); for (const c of $('sMy').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], UNITS[+c.dataset.p].tier === MYTH ? 0.8 : 1);
   $('sMerge').disabled = !Shared.G.canMerge(i);
   $('sMerge').style.display = u.tier < 4 ? '' : 'none'; openSel.key = forgeKey();
   $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = Shared.G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? 'Merge ink → grow' : u.grow === 2 ? 'Merge → Large' : 'Max size';
   $('sAct').style.display = u.act ? '' : 'none';
+  $('sLbAct').style.display = u.lbAct && !c.lb ? '' : 'none';
   $('sLB').style.display = Shared.G.canLB(i) ? '' : 'none';
   const mineCell = !Shared.G.team || modOf(i) === Shared.G.me;
-  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
+  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
   $('sGift').innerHTML = Shared.G.team && mineCell && Shared.G.giftLeft(Shared.G.me) && u.tier < MYTH ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-to="${p}" ${Shared.G.canGift(i, p) ? '' : 'disabled'}>Gift to ${esc(n)} · 1 per 20 waves</button>`).join('') : '';
   const busy = c.away > 0 || !!c.rf;
-  if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
+  if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
     $('sI').innerHTML += esc(c.rf ? ' · sent by ' + Shared.G.names[c.rf.p] + ', back home in ' + Math.ceil(c.rf.t) + 's' : ' · helping a teammate, back in ' + Math.ceil(c.away) + 's'); }
   // Triple Bond: each of the three players taps Bond on their dragon; all three bonded -> Tri-Crown Dragon
   const triD = ['sundragon', 'jewel', 'stormdrg'].includes(u.lbOf || u.id), TC = Shared.G.team && Shared.G.NP === 3 && triD ? Shared.G.triCells() : null;
@@ -1301,25 +1306,25 @@ $('sAb').addEventListener('click', e => { const b = e.target.closest('[data-ch]'
 $('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); toast(UNITS[Shared.G.cells[j].u].name + '!'); openSel(j); } };
 $('sTB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
-$('sAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
-function actLabel(c, u) {
-  if (!u.act) return '';
-  const A = u.act;
+$('sAct').onclick = () => { if (Shared.sel < 0) return; const u0 = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u], j = doAct('a', Shared.sel, u0 && u0.lbAct ? 1 : undefined); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
+$('sLbAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel, 2); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
+function actLabel(c, u, A = u.act) {
+  if (!A) return '';
   if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; }
   if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + Shared.G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')';
-  if (A.k === 'temper') return c.tmp ? 'Blade Tempered · ready!' : A.n + ' · 1 gem';
+  if (A.k === 'temper') return c.tempered ? 'Blade Tempered · ready!' : A.n + ' · 1 gem';
   if (A.k === 'furnace') { const p = c.prs || 0; return p >= 10 ? 'Steam 10/10 · ready!' : A.n + ' · ' + p + '/10 steam'; }
   if (A.k === 'hearth') { const d = c.drg || 0; return d >= 2 ? 'Hearth 2/2 · ready!' : A.n + ' · ' + d + '/2 dragons'; }
-  if (A.k === 'fuseStorm') return (c.fstorm || (Shared.sel >= 0 && Shared.G && Shared.G.canLB && Shared.G.canLB(Shared.sel))) ? 'Storm Fused · ready!' : A.n + ' · Storm Archer';
+  if (A.k === 'fuseStorm') return (c.stormFused || (Shared.sel >= 0 && Shared.G && Shared.G.canLB && Shared.G.canLB(Shared.sel))) ? 'Storm Fused · ready!' : A.n + ' · Storm Archer';
   if (A.k === 'hammer') { const h = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); return h >= 3 ? 'Hammer 3/3 · ready!' : A.n + ' · ' + h + '/3 golems'; }
   if (A.k === 'flock') { const f = c.flk || 0; return f >= 5 ? 'Flock 5/5 · ready!' : A.n + ' · ' + f + '/5 (5 gems)'; }
-  if (A.k === 'uplink') return A.n + ' · 4 Tech';
+  if (A.k === 'uplink') return c.synced ? 'Orbital Synced · ready!' : A.n + ' · 4 Tech';
   if (A.k === 'drawArrow') { const s = c.sarr || 0; return s >= 3 ? 'Solar Arrows 3/3 · ready!' : A.n + ' · ' + s + '/3 (120c)'; }
   if (A.k === 'serve' && c.serveWave === Shared.G.wave) return 'Used this wave';
   if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-  if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%';
-  if (u.act.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile';
-  return u.act.n + '!';
+  if (!A.free && c.mana < 100) return A.n + ' · ' + Math.floor(c.mana) + '%';
+  if (A.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile';
+  return A.n + '!';
 }
 function fmtN(n) { return n < 1000 ? (n < 10 ? n.toFixed(1) : Math.round(n) + '') : n < 1e6 ? (n / 1e3).toFixed(1) + 'K' : (n / 1e6).toFixed(2) + 'M'; }
 function selLive() {
@@ -1333,7 +1338,8 @@ function selLive() {
     `<div class="sbon">${bon.length ? 'Boosts ×' + f.mult.toFixed(2) + ': ' + bon.join(' · ') : 'No boosts yet'}</div>`;
   if ($('sG')) $('sG').style.width = Math.min(100, c.mana) + '%';
   { const lbb = $('sLB'), ok = Shared.G.canLB(Shared.sel); lbb.style.display = ok ? '' : 'none'; }
-  if (u.act) { const ok = Shared.G.canAct(Shared.sel); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = actLabel(c, u); }
+  if (u.act) { const ok = Shared.G.canAct(Shared.sel, u.lbAct ? 1 : undefined); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = actLabel(c, u, u.act); }
+  if (u.lbAct && !c.lb) { const okL = Shared.G.canAct(Shared.sel, 2); $('sLbAct').disabled = !okL; $('sLbAct').classList.toggle('rdy', okL); $('sLbAct').textContent = actLabel(c, u, u.lbAct); }
   if (u.grow) $('sInk').disabled = Shared.G.inkPartner(Shared.sel) < 0;
 }
 $('sSell').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], coins0 = Shared.G.coins; const r = doAct('s', Shared.sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : Shared.G.coins - coins0); if (r === RES_PENDING) return closeSheets(); Shared.G.cells[Shared.sel] ? openSel(Shared.sel) : closeSheets(); };

@@ -108,7 +108,7 @@ export interface Game extends PlayerState {
   sell(i: number): unknown; swap(i: number, j: number): unknown;
   canGift(i: number, to: number): boolean; gift(i: number, to: number): unknown; giftLeft(p?: number): boolean;
   canCraft(r: Recipe, p?: number): boolean; craft(r: Recipe, p?: number): unknown;
-  canAct(i: number): boolean; act(i: number): unknown;
+  canAct(i: number, mode?: number): boolean; act(i: number, mode?: number): unknown;
   canUp(k: number, p?: number): boolean; upgrade(k: number, p?: number): unknown; upCost(k: number, p?: number): { coins?: number; gems?: number };
   canRL(p?: number): boolean; upRL(p?: number): unknown; rlCost(p?: number): number;
   canRoulette(k: number, p?: number): boolean; rouletteCost(k: number): number; lbReady(i: number): boolean; canLB(i: number, p?: number): boolean; limitBreak(i: number, p?: number): number; rs?: number; roulette(k: number, p?: number): unknown; rouletteP(k: number, p?: number): number;

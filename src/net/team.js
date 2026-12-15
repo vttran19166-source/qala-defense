@@ -78,7 +78,7 @@ function applyAct(g, p, type, a, b) {
     case 's': if (mine(a)) g.sell(a); return 1;
     case 'w': if (mine(a) && mine(b)) g.swap(a, b); return 1;
     case 'k': return mine(a) ? g.inkMerge(a) : -1;
-    case 'a': return mine(a) ? g.act(a) : -1;
+    case 'a': return mine(a) ? g.act(a, Number.isInteger(b) ? b : undefined) : -1;
     case 'lb': return mine(a) ? g.limitBreak(a) : -1;
     case 'g': return mine(a) && Number.isInteger(b) ? g.gift(a, b) : -1;
     case 'rf': return mine(a) && Number.isInteger(b) ? g.send(a, b) : -1;

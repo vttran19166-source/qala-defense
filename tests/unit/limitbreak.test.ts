@@ -144,11 +144,16 @@ describe('Limit Break', () => {
   });
   it('grows Falconer flock with 5 gems x 5 -> Apex Hunter with 25% execute threshold', () => {
     const g = makeGame(0, () => 0.5, { lv: lv10, lbu: ['falcon'] });
-    g.cells[4] = cell('falcon'); g.gems = 25;
+    g.cells[4] = cell('falcon'); g.gems = 25; g.enemies = [raider(100, 1000)];
+    // mode 1 triggers normal tap skill (Mark Prey) without spending gems; mode 2 triggers Expand the Flock
+    expect(g.canAct(4, 1)).toBe(true); expect(g.canAct(4, 2)).toBe(true);
+    g.act(4, 1);
+    expect(g.gems).toBe(25); expect(g.enemies[0].markT).toBe(8); expect(g.canAct(4, 1)).toBe(false);
     for (let k = 1; k <= 5; k++) {
-      expect(g.canAct(4)).toBe(true); g.act(4);
+      expect(g.canAct(4, 2)).toBe(true); g.act(4, 2);
       expect(g.cells[4]!.flk).toBe(k);
     }
+    expect(g.canAct(4, 2)).toBe(false);
     expect(g.gems).toBe(0); expect(g.canLB(4)).toBe(true);
     g.limitBreak(4); expect(UNITS[g.cells[4]!.u].id).toBe('falcon_x'); expect(g.cells[4]!.flk).toBe(0);
     g.update(0.001);

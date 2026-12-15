@@ -10,8 +10,9 @@ test('every screen and panel opens without errors', async ({ page }) => {
   await page.click('#tT'); await page.waitForTimeout(200);
   await page.click('#tG'); await page.waitForTimeout(200);
   await page.click('#tU'); await page.waitForTimeout(200);
-  await page.locator('#ulist .ut').first().click(); await page.waitForTimeout(300);
+  await page.locator('#ulist .ut[title="Falconer"]').click(); await page.waitForTimeout(300);
   await expect(page.locator('#udet')).toBeVisible();
+  await expect(page.locator('#udF')).toContainText('Expand the Flock');
   await page.click('#udX'); await page.waitForTimeout(200);
   await page.click('#aBack'); await page.waitForTimeout(400);
   await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list

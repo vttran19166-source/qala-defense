@@ -8,8 +8,9 @@ export function createUpgrades(X: GameCtx) {
   // tap-to-use skills (Spawn Inkling, Draw Sword): gauge must be full and the cooldown over
   g.empCost = (c, A) => A.k === 'levelup' ? UNITS[c.u].gl!.cost : empCost(c, A);
   g.glChance = c => glChance(c);
-  g.canAct = i => withP(modOf(i), () => { const c = g.cells[i]; if (!c || g.over || g.breakT || X.busy(c)) return false; const u = UNITS[c.u];
-    if (canLbAct(i, c, u)) return true;
+  g.canAct = (i, mode) => withP(modOf(i), () => { const c = g.cells[i]; if (!c || g.over || g.breakT || X.busy(c)) return false; const u = UNITS[c.u];
+    if (mode === 2) return canLbAct(i, c, u);
+    if (mode !== 1 && canLbAct(i, c, u)) return true;
     const A = u.act; if (!A) return false;
     if (A.k === 'empower') return (c.pw || 0) < A.max && g.gems >= empCost(c, A);
     if (A.k === 'levelup') { const gl = u.gl; return (c.pw || 0) < gl!.max - 1 && g.gems >= gl!.cost; }
@@ -24,9 +25,9 @@ export function createUpgrades(X: GameCtx) {
     if (A.k === 'uplink') return X.metas[X.cp].lbu.has('sat') && !c.lb && !c.synced && uplinkReady(i);
     if (A.k === 'serve') return g.gems >= A.gems;
     return A.k !== 'spawn' || X.zoneHasEmpty(); });
-  g.act = i => withP(modOf(i), () => {
-    if (!g.canAct(i)) return -1;
-    const c = g.cells[i], u = UNITS[c!.u], useLb = canLbAct(i, c!, u), A = useLb ? u.lbAct : u.act, [cx, cy] = cellCenter(i);
+  g.act = (i, mode) => withP(modOf(i), () => {
+    if (!g.canAct(i, mode)) return -1;
+    const c = g.cells[i], u = UNITS[c!.u], useLb = mode === 2 || (mode !== 1 && canLbAct(i, c!, u)), A = useLb ? u.lbAct : u.act, [cx, cy] = cellCenter(i);
     if (A!.k === 'serve') c!.serveWave = g.wave;
     if (EXT.acts[A!.k]) { if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd; EXT.acts[A!.k]({ g, u, c: c!, U: A!, A, i, dmg: u.dmg * g.cellMult(c!, u), cx, cy, near: X.near, hit: X.hit, live: () => g.enemies.filter(e => e.hp > 0), pathPos, rnd }); return i; }
     if (A!.k === 'levelup') {
