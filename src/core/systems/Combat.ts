@@ -1,6 +1,7 @@
 /* Combat: hits and damage types, stun/slow/burn/armour break, chains, specials, ultimates, casts, firing.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_REF_HP } from '../raid';
+import { sigKey } from '../data';
 import { BOSS, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
@@ -24,7 +25,7 @@ export function createCombat(X: GameCtx) {
   function chefTip(c: Cell, e: Enemy) {
     const T = UNITS[c.u].tip; if (!T) return;
     c.kc = (c.kc || 0) + 1;
-    if (c.kc % T.every === 0 && rnd() < T.c) { g.gems += T.gems; const [x, y] = pathPos(e.d); g.fx.push({ k: 'ulttxt', n: '+' + T.gems + ' gem', u: 'chef', x, y: y - 16, t: 1.2, d: 1.2, c: '#7fd8ff' }); g.events.push('tip'); }
+    if (c.kc % T.every === 0 && rnd() < T.c * (X.sig('chef') ? 2 : 1)) { g.gems += T.gems; const [x, y] = pathPos(e.d); g.fx.push({ k: 'ulttxt', n: '+' + T.gems + ' gem', u: 'chef', x, y: y - 16, t: 1.2, d: 1.2, c: '#7fd8ff' }); g.events.push('tip'); }
   }
   function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any, hpPct = 0) {
     const hpBefore = e.hp;
@@ -42,7 +43,7 @@ export function createCombat(X: GameCtx) {
     const resistanceMultiplier = shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);
     dmg *= resistanceMultiplier;
     const flatAfterResistance = dmg;
-    if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1]; }
+    if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1] + (X.sig('spirit') && sigKey(u as Unit) === 'spirit' ? 2 : 0); }
     // the Raid Boss's battle health is a placeholder (it can't die in a battle): rules based on a share of its health use a normal boss's health
     const eh = e.raid ? RAID_REF_HP : e.hp, em = e.raid ? RAID_REF_HP : e.max;
     const samuraiPercent = u.pct ? eh * u.pct * (e.boss ? 1 / 3 : 1) : 0;
@@ -192,7 +193,7 @@ export function createCombat(X: GameCtx) {
       case 'crescent': for (const e of X.near(tx, ty, U.r)) { hit(e, dmg * U.m, u); hit(e, 0, { id: u.id, dt: u.dt }, undefined, e.boss ? U.p * 0.5 : U.p); } g.fx.push({ k: 'ult_crescent', x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.1, d: 1.1 }); break;
       case 'stars': { const list = X.near(cx, cy, u.range + 40); const tg: Enemy[] = []; for (let k = 0; k < U.cnt && list.length; k++) tg.push(list[Math.floor(rnd() * list.length)]); g.casts.push({ k: 'stars', t: 1.8, tick: 0.5, list: tg, dmg: dmg * U.m, u }); g.fx.push({ k: 'ult_map', x: cx, y: cy, pts: tg.map(e => pathPos(e.d)), t: 1.8, d: 1.8 }); break; }
       case 'tornado': g.casts.push({ k: 'tornado', t: U.dur, d: U.dur, tick: 0, pos: best.d, dmg: dmg * U.m, u }); break;
-      case 'timestop': for (const e of X.live()) stunE(e, e.boss ? U.s * 0.5 : U.s); g.tstopT = U.s; g.coins += 25; g.fx.push({ k: 'coins', x: cx, y: cy, t: 1.2, d: 1.2, n: 10 }); break;
+      case 'timestop': { const S = U.s + (X.sig('clock') ? 1 : 0); for (const e of X.live()) stunE(e, e.boss ? S * 0.5 : S); g.tstopT = S; }   /* Brass Mainspring: 4s */ g.coins += 25; g.fx.push({ k: 'coins', x: cx, y: cy, t: 1.2, d: 1.2, n: 10 }); break;
       case 'volley': g.casts.push({ k: 'volley', t: 1.3, tick: 0, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, u }); break;
       case 'deadeye': { const L = X.near(cx, cy, u.range + 60); if (L.length) { const e = L.sort((p, q) => q.hp - p.hp)[0], [x, y] = pathPos(e.d); hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_beam', x: cx, y: cy - 10, ang: Math.atan2(y - cy + 10, x - cx), len: Math.hypot(x - cx, y - cy + 10), col: '255,120,90', t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: 40, c: '#ff8a5a', u: 'rifle', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.3); } break; }
       case 'beam': { const ang = Math.atan2(ty - cy, tx - cx), ex = cx + Math.cos(ang) * 600, ey = cy + Math.sin(ang) * 600; for (const e of X.live()) { const [x, y] = pathPos(e.d), L2 = (ex - cx) ** 2 + (ey - cy) ** 2, q = Math.max(0, Math.min(1, ((x - cx) * (ex - cx) + (y - cy) * (ey - cy)) / L2)), px = cx + q * (ex - cx), py = cy + q * (ey - cy); if ((x - px) ** 2 + (y - py) ** 2 < 24 * 24) hit(e, dmg * U.m, u); } g.fx.push({ k: 'ult_beam', x: cx, y: cy - 10, ang, t: 0.8, d: 0.8 }); break; }
@@ -259,7 +260,7 @@ export function createCombat(X: GameCtx) {
     const [tx, ty] = pathPos(best.d);
     c.atkT = u.melee ? 0.25 : 0.18; c.ang = Math.atan2(ty - cy, tx - cx);
     // Boss Breakers swing slowly: 40% of their blows miss an ordinary raider that walks freely (never a boss, a slowed or a stunned one)
-    const missRate = BOSS.miss * (u0.missX ?? 1);
+    const missRate = BOSS.miss * (u0.missX ?? 1) * (sigKey(u0) === 'breaker' && X.sig('breaker') ? 25 / 40 : 1);   // Steady Stance: 25%
     if (ROLE[u0.lbOf || u0.id] === 'boss' && !best.boss && !(best.slowT > 0) && !(best.stunT > 0) && rnd() < missRate) {
       shot(u, cx, cy, best, false);
       if (g.fx.length < 160) g.fx.push({ k: 'sptxt', n: 'miss', u: u.id, x: tx, y: ty - 16, t: 0.6, d: 0.6, c: '#d9d2c3' });
@@ -270,7 +271,7 @@ export function createCombat(X: GameCtx) {
     const P2 = u.pas;
     const SW = u0.swords ? SWORDS[c.sword || 0] : null;
     if (SW && SW.crit && rnd() < SW.crit[0]) { dmg *= SW.crit[1]; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: SW.col }); }
-    if (P2 && ((P2.k === 'crit' && c.hits % P2.every === 0) || (P2.k === 'critc' && rnd() < P2.c + 0.05 * (c.sarr || 0)))) { dmg *= P2.m; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: TIERS[u.tier].color }); }
+    if (P2 && ((P2.k === 'crit' && c.hits % P2.every === 0) || (P2.k === 'critc' && rnd() < P2.c + 0.05 * (c.sarr || 0) + (sigKey(u0) === 'sunarch' && X.sig('sunarch') ? 0.1 : 0)))) { dmg *= P2.m; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: TIERS[u.tier].color }); }
     if (u.slam && c.hits % u.slam.every === 0) { area(tx, ty, u.slam.r, dmg * u.slam.m, u, u.slam.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: u.slam.r, t: 0.5, d: 0.5, c: '#5b3f8c' }); g.fx.push({ k: 'sptxt', n: 'Ink Slam', u: u.id, x: cx, y: cy - 30, t: 1, d: 1, c: '#c9a6ff' }); g.shake = Math.max(g.shake || 0, 0.25); }
     const coin = u.coin as number[] | undefined;   // [chance, coins]
     if (coin && rnd() < coin[0]) { g.coins += coin[1]; c.earned = (c.earned || 0) + coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); if (coin[1] >= 3) g.fx.push({ k: 'sptxt', n: '+' + coin[1], u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); }

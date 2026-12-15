@@ -429,6 +429,33 @@ function cellAt(x: number, y: number) {
   const col = Math.floor((x - GX) / CW), f = Math.floor((y - GY) / FH), ly = y - GY - f * FH, row = Math.floor(ly / CH);
   return col < 0 || col >= COLS || f < 0 || f >= TEAMN || row < 0 || row >= 3 ? -1 : (f * 3 + row) * COLS + col;
 }
+/** Signature items: forge a Mythic 40 times (solo or team) and its item is always on when you field it.
+   The effects are checked where each ability works (X.sig in the systems); this table is the text for the Armory. */
+const SIG_NEED = 40;
+const SIGS: Record<string, { n: string; d: string }> = {
+  keeper: { n: 'Sunforged Scabbard', d: 'Sun Sword 15% instead of 5% (Iron Sword 40% instead of 50%)' },
+  jewel: { n: "Dragon's Pearl", d: 'Level-up chance from Lv 9 to 10: 75% instead of 30%' },
+  blaze: { n: 'Ember Whetstone', d: 'Temper the Blade: +15% success chance with every Blade' },
+  sundragon: { n: 'Hearth Coal', d: "Dragon's Hearth needs 1 Fire Dragon instead of 2" },
+  chef: { n: 'Golden Ladle', d: "Chef's Tip gem chance doubled" },
+  clock: { n: 'Brass Mainspring', d: 'Time Stop lasts 4s instead of 3s' },
+  roc: { n: 'Storm Feather', d: 'Tailwind slows raiders 16% instead of 12%' },
+  spirit: { n: 'Deep Well', d: 'Soaking lasts 5s instead of 3s' },
+  tortoise: { n: 'Granite Shell', d: 'Shell Wall: raiders take +20% instead of +15%' },
+  astro: { n: 'Polished Lens', d: 'Starlight double-damage chance +8% instead of +5%' },
+  sat: { n: 'Signal Booster', d: 'Target Lock: Special penetration 40% instead of 30%' },
+  colossus: { n: 'Spare Furnace', d: 'Fuel the Furnace: every defender fed gives +1 more Steam' },
+  storm: { n: 'Copper Rod', d: 'Lightning Strike hits 2 raiders' },
+  stormdrg: { n: 'Thunder Scale', d: 'Charged Air: allies attack 12% faster instead of 8%' },
+  wanderer: { n: 'Desert Compass', d: "Hunter's Path: +0.75% damage per marked takedown instead of +0.5%" },
+  breaker: { n: 'Steady Stance', d: 'Misses 25% of blows on free-walking raiders instead of 40%' },
+  sunarch: { n: 'Golden Sight', d: 'Golden Aim 30% instead of 20%' },
+  falcon: { n: "Hunter's Hood", d: 'Hunting Instinct works below 25% health instead of 20%' },
+  ink1: { n: 'Ink Well', d: 'Spawn Inkling recharges 25% faster' },
+  caravan: { n: "Merchant's Ledger", d: 'Drops 30 coins every 20 seconds instead of 20' },
+};
+/** the signature-item key of a unit: its Mythic line (Limit Break forms and the Ink line share their Mythic's item) */
+const sigKey = (u: { id: string; lbOf?: string; lvId?: string }) => { const id = u.lbOf || u.id; return /^ink/.test(id) ? 'ink1' : u.lvId && SIGS[u.lvId] ? u.lvId : id; };
 function isBoss(L: Level, w: number) { return L.raid ? w === L.waves : w % 10 === 0 || w === L.waves; }   // a raid battle: only the Raid Boss
 /** Boss types: every boss wave has one trait (none for the first boss at wave 10 and the Stone Golem at 30, 60, 90…); each map's final boss has two.
    The trait follows the wave, so every player (host and guests) works it out the same way. */
@@ -465,4 +492,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { SIG_NEED, SIGS, sigKey, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

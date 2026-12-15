@@ -3,7 +3,7 @@ import { NETSRV } from './netroom';
 import { ACCT } from './account';
 import { levelInfo } from '../core/levels';
 import { Shared } from '../state/shared';
-import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show, spdLabel, useLocalProgress, waitForProgressReady } from '../ui/app.js';
+import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show, sigOwned, spdLabel, useLocalProgress, waitForProgressReady } from '../ui/app.js';
 import { $, srand, toast } from '../ui/dom.js';
 import { animDiff } from '../ui/effects.js';
 import { allTeamMetasReady, decodeTeamMeta, guestActionsEnabled, inspectTeamMeta, packTeamMeta, publishTeamMeta, slotForPeer } from './team-sync';
@@ -99,7 +99,7 @@ function doAct(type, a, b) {
 const sig = x => +(+x).toPrecision(3);
 const TEAM_UNIT_IDS = UNITS.map(u => u.id);
 const teamPerkKeys = () => TREE.flatMap(b => b.nodes.map(n => n.k));
-function packMeta() { return packTeamMeta(prog, ACCT.lbu, TEAM_UNIT_IDS, teamPerkKeys()); }
+function packMeta() { return packTeamMeta(prog, ACCT.lbu, TEAM_UNIT_IDS, teamPerkKeys(), sigOwned()); }
 function unpackMeta(m, name) { return decodeTeamMeta(m, name, TEAM_UNIT_IDS, teamPerkKeys()); }
 const metaReady = m => inspectTeamMeta(m, TEAM_UNIT_IDS.length, teamPerkKeys().length).state === 'ready';
 function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0, c.serveWave == null ? -1 : c.serveWave] : 0); }
@@ -309,7 +309,7 @@ const NET = {
     this.lastSnap = now; this.seq++;
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
-    const head = { gid: this.gid, sx: Shared.speed, s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
+    const head = { gid: this.gid, sx: Shared.speed, fg: Shared.G.pl.map(S => S.fg || {}), s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
       pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, st: this.startMsg, lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
@@ -376,6 +376,7 @@ function applySnap(h, E) {
   if (h.lk) Shared.G.leaks = h.lk; Shared.G.cbar = h.cb || 0; Shared.G.rfUsed = h.ru || [];
   Shared.G.cannon = h.cn ? { t: h.cn[0], taps: h.cn[1].map(a => a < 0 ? null : a / 1000), by: -1 } : null;
   Shared.G.marks = (h.mk || []).map(([i, t]) => { const o = Shared.G.marks.find(m => m.i === i); if (o) { if (!o.fired) o.t = t; return o; } return { i, t, d: 4.5 }; });
+  (h.fg || []).forEach((f, p) => { const S = Shared.G.pl[p]; if (S && f && typeof f === 'object') S.fg = f; });   // forges this battle (signature items)
   (h.pl || []).forEach((a, p) => { const S = Shared.G.pl[p]; if (!S) return; [S.coins, S.gems, S.cost, S.rl, S.up[0], S.up[1]] = a; S.boostT = a[6] / 10; S.boostCd = a[7] / 10; });
   const prevC = Shared.G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
   (h.c || []).forEach((v, i) => {

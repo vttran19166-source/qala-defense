@@ -19,7 +19,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const rnd: Rnd = rnd0 || Math.random;
   opts = opts || {};
   // one meta per player (levels, perks, owned units); solo has one
-  const metas = (opts.metas || [meta || {}]).map(m => ({ lv: m.lv || {}, pk: m.pk || {}, own: m.own ? new Set(m.own) : null, name: m.name || '', lbu: new Set<string>(m.lbu || []) }));
+  const metas = (opts.metas || [meta || {}]).map(m => ({ lv: m.lv || {}, pk: m.pk || {}, own: m.own ? new Set(m.own) : null, name: m.name || '', lbu: new Set<string>(m.lbu || []), sig: new Set<string>((m as any).sig || []) }));
   const NP = metas.length, TEAM = NP > 1;
   let cp = 0, curM = 0;                       // player whose turn it is inside the rules, and the ring being worked on
   const withP = <T>(p: number, f: () => T): T => { const o = cp, om = curM; cp = p; curM = p; try { return f(); } finally { cp = o; curM = om; } };
@@ -63,6 +63,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const X = {
     g, rnd, li, L, NP, TEAM, TH, metas, opts, withP, owns, P, Pmax, pk, inZone, each, ulv, hpFor,
     get cp() { return cp; }, set cp(v: number) { cp = v; },
+    sig: (id: string) => metas[cp].sig.has(id),   // signature item of this Mythic line for the current player
     get curM() { return curM; }, set curM(v: number) { curM = v; },
   } as GameCtx;
   // team: raiders enter at a different road row after every strategy break, so no field is always the front line
@@ -140,7 +141,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (c.ultT > 0) c.ultT -= dt;
       if (c.actCd! > 0) c.actCd! -= dt;
       const ud = UNITS[c.u].drip;   // Caravan Trader: drops coins every few seconds while raiders come (not during a strategy break)
-      if (ud && !(g.breakT > 0)) { c.dripT = (c.dripT || 0) + dt; if (c.dripT >= ud[0]) { c.dripT -= ud[0]; withP(modOf(i), () => { g.coins += ud[1]; }); const [dx, dy] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + ud[1] + ' coins', u: 'caravan', x: dx, y: dy - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); g.events.push('coin'); } }
+      if (ud && !(g.breakT > 0)) { c.dripT = (c.dripT || 0) + dt; if (c.dripT >= ud[0]) { c.dripT -= ud[0]; const pay = ud[1] + (metas[modOf(i)].sig.has('caravan') ? 10 : 0); withP(modOf(i), () => { g.coins += pay; }); const [dx, dy] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + pay + ' coins', u: 'caravan', x: dx, y: dy - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); g.events.push('coin'); } }
       const uq = UNITS[c.u].quick;
       if (uq) { c.qs = (c.qs == null ? uq.every : c.qs) - dt; if (c.qs <= 0) { c.qs += uq.every; c.qsT = uq.dur; const [qx, qy] = cellCenter(i); g.fx.push({ k: 'sptxt', n: uq.n, u: UNITS[c.u].id, x: qx, y: qy - 30, t: 1, d: 1, c: '#7cff9b' }); } if (c.qsT > 0) c.qsT -= dt; }
       if (c.atkT > 0) c.atkT -= dt;

@@ -7,6 +7,8 @@ export interface ProgressSnapshot {
 
 export interface PackedTeamMeta {
   v: 1;
+  /** signature items (Mythic lines), optional */
+  s?: string[];
   r: number;
   b: string[];
   o: number[];
@@ -48,7 +50,8 @@ export function packTeamMeta(
   progress: ProgressSnapshot,
   lbu: string[],
   unitIds: string[],
-  perkKeys: string[]
+  perkKeys: string[],
+  sig: string[] = []
 ): PackedTeamMeta {
   const indexes = new Map(unitIds.map((id, index) => [id, index]));
   const revision = Number.isSafeInteger(progress.upd) && (progress.upd || 0) >= 0
@@ -63,7 +66,8 @@ export function packTeamMeta(
       .filter((index): index is number => index != null),
     // whole numbers inside the allowed range: a level saved as text or above the cap by an older version must not block team play
     l: unitIds.map(id => clampInt(progress.lv[id], 1, 10, 1)),
-    k: perkKeys.map(key => clampInt(progress.pk[key], 0, 5, 0))
+    k: perkKeys.map(key => clampInt(progress.pk[key], 0, 5, 0)),
+    s: Array.from(new Set(sig.filter(x => typeof x === 'string'))).slice(0, 40)   // signature items
   };
 }
 
@@ -78,6 +82,7 @@ export function inspectTeamMeta(value: unknown, unitCount: number, perkCount: nu
   if (new Set(value.o).size !== value.o.length) return { state: 'invalid' };
   if (!Array.isArray(value.l) || !value.l.every(x => Number.isInteger(x) && x >= 1 && x <= 10)) return { state: 'invalid' };
   if (!Array.isArray(value.k) || !value.k.every(x => Number.isInteger(x) && x >= 0 && x <= 5)) return { state: 'invalid' };
+  if (value.s !== undefined && (!Array.isArray(value.s) || value.s.length > 40 || !value.s.every(x => typeof x === 'string'))) return { state: 'invalid' };   // signature items: optional
 
   if (version === 1) {
     if (!Number.isSafeInteger(value.r) || (value.r as number) < 0 ||
@@ -126,7 +131,7 @@ export function decodeTeamMeta(
   name: string,
   unitIds: string[],
   perkKeys: string[]
-): { own: string[]; lv: Record<string, number>; pk: Record<string, number>; name: string; lbu: Set<string> } | null {
+): { own: string[]; lv: Record<string, number>; pk: Record<string, number>; name: string; lbu: Set<string>; sig: string[] } | null {
   const status = inspectTeamMeta(value, unitIds.length, perkKeys.length);
   if (status.state !== 'ready') return null;
 
@@ -135,7 +140,7 @@ export function decodeTeamMeta(
   const pk: Record<string, number> = {};
   meta.l.forEach((level, index) => { if (level > 1 && unitIds[index]) lv[unitIds[index]] = level; });
   meta.k.forEach((level, index) => { if (level && perkKeys[index]) pk[perkKeys[index]] = level; });
-  return { own: meta.o.map(index => unitIds[index]), lv, pk, name, lbu: new Set(meta.b) };
+  return { own: meta.o.map(index => unitIds[index]), lv, pk, name, lbu: new Set(meta.b), sig: Array.isArray((meta as any).s) ? (meta as any).s : [] };
 }
 
 export function mergePresenceState(

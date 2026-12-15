@@ -7,7 +7,9 @@ export function createUpgrades(X: GameCtx) {
   const { g, inZone, rnd, withP } = X;
   // tap-to-use skills (Spawn Inkling, Draw Sword): gauge must be full and the cooldown over
   g.empCost = (c, A) => A.k === 'levelup' ? UNITS[c.u].gl!.cost : empCost(c, A);
-  g.glChance = c => glChance(c);
+  const hearthNeed = () => X.sig('sundragon') ? 1 : 2;   // Hearth Coal: 1 Fire Dragon is enough
+  const sigGl = (c: any) => (c.pw || 0) >= 8 && X.sig('jewel') ? 0.75 : glChance(c);   // Dragon's Pearl: Lv 9 to 10 at 75%
+  g.glChance = c => sigGl(c);
   g.canAct = (i, mode) => withP(modOf(i), () => { const c = g.cells[i]; if (!c || g.over || g.breakT || X.busy(c)) return false; const u = UNITS[c.u];
     if (mode === 2) return canLbAct(i, c, u);
     if (mode !== 1 && canLbAct(i, c, u)) return true;
@@ -20,7 +22,7 @@ export function createUpgrades(X: GameCtx) {
     if (A.k === 'pot') return X.metas[X.cp].lbu.has('chef') && !c.lb && potPick(i) >= 0;
     if (A.k === 'temper') return X.metas[X.cp].lbu.has('blaze') && !c.lb && !c.tempered && g.gems >= (A.gems || 1) && temperPick(i) >= 0;
     if (A.k === 'furnace') return X.metas[X.cp].lbu.has('colossus') && !c.lb && (c.prs || 0) < 10 && furnacePick(i) >= 0;
-    if (A.k === 'hearth') return X.metas[X.cp].lbu.has('sundragon') && !c.lb && (c.drg || 0) < 2 && hearthPick(i) >= 0;
+    if (A.k === 'hearth') return X.metas[X.cp].lbu.has('sundragon') && !c.lb && (c.drg || 0) < hearthNeed() && hearthPick(i) >= 0;
     if (A.k === 'fuseStorm') return X.metas[X.cp].lbu.has('stormdrg') && !c.lb && !c.stormFused && stormPick(i) >= 0;
     if (A.k === 'uplink') return X.metas[X.cp].lbu.has('sat') && !c.lb && !c.synced && uplinkReady(i);
     if (A.k === 'serve') return g.gems >= A.gems;
@@ -31,7 +33,7 @@ export function createUpgrades(X: GameCtx) {
     if (A!.k === 'serve') c!.serveWave = g.wave;
     if (EXT.acts[A!.k]) { if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd; EXT.acts[A!.k]({ g, u, c: c!, U: A!, A, i, dmg: u.dmg * g.cellMult(c!, u), cx, cy, near: X.near, hit: X.hit, live: () => g.enemies.filter(e => e.hp > 0), pathPos, rnd }); return i; }
     if (A!.k === 'levelup') {
-      const gl = u.gl, ok = rnd() < glChance(c!);
+      const gl = u.gl, ok = rnd() < sigGl(c!);
       g.gems -= gl!.cost;
       if (ok) { c!.pw = (c!.pw || 0) + 1; g.events.push('glup:' + i + ':' + (c!.pw + 1)); }
       else { const was = (c!.pw || 0) + 1; c!.pw = 0; g.events.push('glfail:' + i + ':' + was); }
@@ -42,7 +44,7 @@ export function createUpgrades(X: GameCtx) {
       g.fx.push({ k: 'ulttxt', n: 'Empowered Lv ' + c!.pw, u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#c084ff' }); g.flash = Math.max(g.flash, 0.12);
       return i;
     }
-    if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd;
+    if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd * (A!.k === 'spawn' && X.sig('ink1') ? 0.75 : 1);   // Ink Well: Inklings 25% sooner
     if (A!.k === 'haste') {   // Sunrise Call: itself and the 4 touching tiles attack faster for a while
       for (const j of [i].concat(X.neigh(i))) { const d = g.cells[j]; if (d && inZone(j)) { d.hasteT = A!.t; d.hasteV = A!.v; } }
       g.fx.push({ k: 'ulttxt', n: A!.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color }); g.flash = Math.max(g.flash, 0.15);
@@ -78,7 +80,7 @@ export function createUpgrades(X: GameCtx) {
       if (--d.n <= 0) g.cells[j] = null;
       const [x2, y2] = cellCenter(j); g.fx.push({ k: 'gift', x1: x2, y1: y2, x2: cx, y2: cy, u: id, t: 0.9, d: 0.9 });
       const rates: Record<string, number> = { sword: 0.15, twin: 0.35, master: 0.65, lance: 1 };
-      if (rnd() < (rates[id] ?? 0.15)) {
+      if (rnd() < (rates[id] ?? 0.15) + (X.sig('blaze') ? 0.15 : 0)) {   // Ember Whetstone: +15% with every Blade
         c!.tempered = 1;
         g.fx.push({ k: 'ulttxt', n: 'Blade Tempered!', u: u.id, x: cx, y: cy - 34, t: 1.6, d: 1.6, c: '#ffb84d' });
         g.events.push('temper:ok:' + i);
@@ -92,7 +94,7 @@ export function createUpgrades(X: GameCtx) {
     if (A!.k === 'furnace') {   // Iron Colossus: sacrifice neighbouring Tech or Creature defender for Steam Pressure
       const j = furnacePick(i), d = g.cells[j]!, du = UNITS[d.u];
       if (--d.n <= 0) g.cells[j] = null;
-      const gain = ({ 0: 1, 2: 2, 3: 3, 4: 5 } as Record<number, number>)[du.tier] || 1;
+      const gain = (({ 0: 1, 2: 2, 3: 3, 4: 5 } as Record<number, number>)[du.tier] || 1) + (X.sig('colossus') ? 1 : 0);   // Spare Furnace: +1 Steam
       c!.prs = (c!.prs || 0) + gain;
       const [x2, y2] = cellCenter(j); g.fx.push({ k: 'gift', x1: x2, y1: y2, x2: cx, y2: cy, u: du.id, t: 0.9, d: 0.9 });
       g.fx.push({ k: 'ulttxt', n: 'Steam ' + c!.prs + '/10', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#ffd98a' });
@@ -104,7 +106,7 @@ export function createUpgrades(X: GameCtx) {
       if (--d.n <= 0) g.cells[j] = null;
       c!.drg = (c!.drg || 0) + 1;
       const [x2, y2] = cellCenter(j); g.fx.push({ k: 'gift', x1: x2, y1: y2, x2: cx, y2: cy, u: 'dragon', t: 1, d: 1 });
-      g.fx.push({ k: 'ulttxt', n: 'Sun Hearth ' + c!.drg + '/2', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#ffb84d' });
+      g.fx.push({ k: 'ulttxt', n: 'Sun Hearth ' + c!.drg + '/' + hearthNeed(), u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#ffb84d' });
       g.events.push('hearth:' + i + ':' + c!.drg);
       return i;
     }
@@ -173,7 +175,7 @@ export function createUpgrades(X: GameCtx) {
       if (A!.k === 'chainsurge') { const targets = live.slice().sort((a, b) => b.d - a.d).slice(0, A!.cnt); const pts = [[cx, cy - 14]]; for (const e of targets) { X.hit(e, dmg * A!.m, u, A!.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); }
       if (A!.k === 'faultline') for (const e of live) { if (e.sh) { const sh = e.sh; e.sh = ''; e.shN = 0; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: sh }); g.events.push('shbreak'); } X.stunE(e, e.boss ? A!.s * 0.5 : A!.s); }
       if (A!.k === 'ionbarrage') { const sorted = live.slice().sort((a, b) => b.hp - a.hp); for (let k = 0; k < A!.cnt && sorted.length; k++) { const e = sorted[k % sorted.length], [x, y] = pathPos(e.d); X.area(x, y, A!.r, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_orbit', x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: A!.r, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); } }
-      if (A!.k === 'strike' && live.length) { const t = live.reduce((a, b) => b.hp > a.hp ? b : a); const [x, y] = pathPos(t.d); X.hit(t, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_cuts', pts: [[x - 10, y - 260], [x, y]], col: '150,215,255', bolt: 1, t: 0.8, d: 0.8 }); }
+      if (A!.k === 'strike' && live.length) { for (const t of live.slice().sort((a, b) => b.hp - a.hp).slice(0, X.sig('storm') ? 2 : 1)) { const [x, y] = pathPos(t.d); X.hit(t, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_cuts', pts: [[x - 10, y - 260], [x, y]], col: '150,215,255', bolt: 1, t: 0.8, d: 0.8 }); } }   // Copper Rod: 2 raiders
       g.fx.push({ k: 'ulttxt', n: A!.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color });
       g.shake = Math.max(g.shake || 0, A!.k === 'freeze' || A!.k === 'faultline' || A!.k === 'steamvent' ? 0.5 : 0.3); g.flash = Math.max(g.flash, A!.k === 'flare' || A!.k === 'eclipse' || A!.k === 'detonate' ? 0.35 : 0.2);
       return i;
@@ -190,7 +192,8 @@ export function createUpgrades(X: GameCtx) {
       return j;
     }
     if (A!.k === 'draw') {
-      let r = rnd(), k = 0; while (k < SWORDS.length - 1 && r >= SWORDS[k].p) { r -= SWORDS[k].p; k++; }
+      const pw = X.sig('keeper') ? [0.4, 0.3, 0.15, 0.15] : SWORDS.map(s => s.p);   // Sunforged Scabbard: Sun Sword 15%
+      let r = rnd(), k = 0; while (k < SWORDS.length - 1 && r >= pw[k]) { r -= pw[k]; k++; }
       c!.sword = k; const S = SWORDS[k];
       g.fx.push({ k: 'swordraw', x: cx, y: cy, col: S.col, tier: k, t: 1.2, d: 1.2 }); g.fx.push({ k: 'ulttxt', n: S.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.6, d: 1.6, c: S.col });
       if (k >= 2) { g.shake = 0.35; g.flash = k === 3 ? 0.4 : 0.2; } g.events.push('sword:' + k);
@@ -223,7 +226,7 @@ export function createUpgrades(X: GameCtx) {
     if (id === 'chef') return LB_BEASTS.every(b => (c.pot || []).includes(b));   // all four Beasts in the pot
     if (id === 'blaze') return !!c.tempered;                                      // tempered with a Blade ally
     if (id === 'colossus') return (c.prs || 0) >= 10;                             // 10 Steam Pressure
-    if (id === 'sundragon') return (c.drg || 0) >= 2;                             // 2 Fire Dragons absorbed
+    if (id === 'sundragon') return (c.drg || 0) >= hearthNeed();                             // 2 Fire Dragons absorbed
     if (id === 'stormdrg') return !!c.stormFused;                                 // Storm Archer absorbed
     if (id === 'breaker') return LB_HAMMER.every(h => (c.ham || []).includes(h)); // Golem, Lava Walker & Crystal Golem absorbed
     if (id === 'falcon') return (c.flk || 0) >= 5;                                // 5 falcons in the flock

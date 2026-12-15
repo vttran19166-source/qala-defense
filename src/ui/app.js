@@ -13,7 +13,7 @@ import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels'
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
 import { RAID_BASE, RAID_HP, RAID_REWARD, RAID_LEVEL } from '../core/raid';
-import { BOSS_TRAITS } from '../core/data';
+import { BOSS_TRAITS, SIGS, SIG_NEED, sigKey } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
@@ -763,6 +763,9 @@ function unitDetail(i) {
     <div class="stt"><div><small>Damage / hit</small><b>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div></div>
     <div class="row">${u.info}.${u.splash ? ' Hits a small area.' : ''}${u.stun && !u.cc ? ' Can stun.' : ''}${u.slow && !u.cc ? ' Slows raiders.' : ''}</div>
     ${u.sp ? `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>` : ''}`;
+  { const sk = u.tier === MYTH && !u.team ? sigKey(u) : null, S = sk && SIGS[sk];
+    if (S) { const n = Math.min(SIG_NEED, (prog.forged || {})[sk] || 0), on = n >= SIG_NEED;
+      h += `<div class="row sigrow${on ? ' on' : ''}"><div><i class="sg">Signature item</i><b>${esc(S.n)}</b>: ${esc(S.d)}. <small>${on ? 'Unlocked ✓' : 'Forge this Mythic ' + SIG_NEED + ' times to unlock: ' + n + '/' + SIG_NEED}</small></div></div>`; } }
   if (u.pas) h += `<div class="row"><img src="${iconURL(u.id, 'pas')}"><div><i class="ps">Passive</i><b>${u.pas.n}</b>: ${u.pas.d}.</div></div>`;
   if (u.ult) h += `<div class="row"><img src="${iconURL(u.id, 'ult')}"><div><i class="ul">Ultimate</i><b>${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.</div></div>`;
   if (u.act) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.act.n}</b>: ${u.act.d}.</div></div>`;
@@ -863,7 +866,7 @@ function resumeBattle() {
   const b = savedBattle(); if (!b) return menu();
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(b.rs ? RS_THEME : b.li);
-  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu }, b.rs ? { redSands: 1 } : undefined);
+  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu, sig: sigOwned() }, b.rs ? { redSands: 1 } : undefined);
   Object.assign(G, b.s); G.casts = []; G.fx = []; G.events = []; G.src = null;
   Shared.G = G; Shared.sel = -1; Shared.paused = true;
   document.body.classList.remove('teamplay'); renderTeamBar();
@@ -878,7 +881,7 @@ function start(i) {
   if (PLAYS.left() <= 0) { toast('No battles left today. New battles in ' + untilReset()); return; }
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(i);
-  Shared.G = makeGame(i, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu }); Shared.sel = -1; Shared.paused = false; show(null);
+  Shared.G = makeGame(i, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu, sig: sigOwned() }); Shared.sel = -1; Shared.paused = false; show(null);
   clearBattle(); PLAYS.use(); document.body.classList.remove('teamplay'); renderTeamBar(); saveBattle();
   $('hLv').textContent = (i + 1) + '. ' + Shared.G.L.name;
   closeSheets(); toast('Wave 1 is coming');
@@ -898,7 +901,7 @@ function awardXp(gx, ex) {
 function launchRS() {
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(RS_THEME); clearBattle();
-  Shared.G = makeGame(RS_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu }, { redSands: 1 }); Shared.sel = -1; Shared.paused = false; show(null);
+  Shared.G = makeGame(RS_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu, sig: sigOwned() }, { redSands: 1 }); Shared.sel = -1; Shared.paused = false; show(null);
   document.body.classList.remove('teamplay'); renderTeamBar(); saveBattle();
   $('hLv').textContent = 'Red Sands';
   closeSheets(); toast('Red Sands: hold out as long as you can');
@@ -978,7 +981,7 @@ async function startRaid() {
 function launchRaid(trait) {
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(RAID_BASE); clearBattle();
-  Shared.G = makeGame(RAID_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu }, { raid: { trait } }); Shared.sel = -1; Shared.paused = false; show(null);
+  Shared.G = makeGame(RAID_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu, sig: sigOwned() }, { raid: { trait } }); Shared.sel = -1; Shared.paused = false; show(null);
   document.body.classList.remove('teamplay'); renderTeamBar();
   $('hLv').textContent = 'Monthly Raid';
   closeSheets(); toast('Monthly Raid: build up for 10 waves, then hit the Raid Boss for 90 seconds');
@@ -1000,7 +1003,19 @@ function finishRaid() {
     raidPub = null; claimRaidReward();
   }).catch(e => { console.warn(e); $('eS').textContent = 'Not counted: no connection'; });
 }
+/* ---------- Signature items: forge a Mythic 40 times and its item is always on (data.ts SIGS) ---------- */
+/** the Mythic lines whose item this account has unlocked */
+export function sigOwned() { const f = prog.forged || {}; return Object.keys(SIGS).filter(k => (f[k] || 0) >= SIG_NEED); }
+/** add this battle's forges (my own) to the account; called once when a battle ends */
+function addForges(G) {
+  const S = G && G.pl && G.pl[G.team ? G.me : 0], fg = S && S.fg; if (!fg) return;
+  const had = sigOwned(); prog.forged = prog.forged || {};
+  for (const [id, n] of Object.entries(fg)) { const k = sigKey(UNITS[UIDX(id)]); prog.forged[k] = (prog.forged[k] || 0) + (Number(n) || 0); }
+  for (const k of sigOwned()) if (!had.includes(k)) setTimeout(() => toast('Signature item unlocked: ' + SIGS[k].n + '!'), 600);
+  S.fg = {};   // counted
+}
 function finish() {
+  addForges(Shared.G);
   if (Shared.G.rs) return finishRS();
   if (Shared.G.L && Shared.G.L.raid) return finishRaid();
   $('eRetry').style.display = Shared.G.team ? 'none' : '';   // team battles: no Play again (the team has to meet up again)

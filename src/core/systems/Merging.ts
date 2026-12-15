@@ -26,7 +26,9 @@ export function createMerging(X: GameCtx) {
       const i = g.cells.findIndex((c, j) => inZone(j) && c && !X.busy(c) && c.u === UIDX(id));
       if (--g.cells[i]!.n <= 0) g.cells[i] = null;
     }
-    return X.placeUnit(UIDX(r.m));
+    const j = X.placeUnit(UIDX(r.m));
+    if (j >= 0) { const S: any = g.pl[X.cp]; if (S) (S.fg = S.fg || {})[r.m] = (S.fg[r.m] || 0) + 1; }   // forges this battle, for signature items
+    return j;
   });
   g.sell = i => withP(modOf(i), () => {
     const c = g.cells[i]; if (!c || c.lb || X.busy(c)) return;   // a Limit Break form can't be sold
