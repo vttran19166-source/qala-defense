@@ -432,14 +432,16 @@ function cellAt(x: number, y: number) {
 /** Signature items: forge a Mythic 40 times (solo or team) and its item is always on when you field it.
    The effects are checked where each ability works (X.sig in the systems); this table is the text for the Armory. */
 const SIG_NEED = 40;
+/** forges needed for a line's item: the team-only Tri-Crown Dragon is rare, so 10 */
+const sigNeed = (k: string) => k === 'tridragon' ? 10 : SIG_NEED;
 const SIGS: Record<string, { n: string; d: string }> = {
   keeper: { n: 'Sunforged Scabbard', d: 'Sun Sword 15% instead of 5% (Iron Sword 40% instead of 50%)' },
   jewel: { n: "Dragon's Pearl", d: 'Level-up chance from Lv 9 to 10: 75% instead of 30%' },
   blaze: { n: 'Ember Whetstone', d: 'Temper the Blade: +15% success chance with every Blade' },
   sundragon: { n: 'Hearth Coal', d: "Dragon's Hearth needs 1 Fire Dragon instead of 2" },
   chef: { n: 'Golden Ladle', d: "Chef's Tip gem chance 50% instead of 40% (Feast Master 60% instead of 50%)" },
-  clock: { n: 'Brass Mainspring', d: 'Time Stop lasts 4s instead of 3s' },
-  roc: { n: 'Storm Feather', d: 'Tailwind slows raiders 16% instead of 12%' },
+  clock: { n: 'Brass Mainspring', d: 'Time Stop lasts 4s instead of 3s and rains 40 coins instead of 25' },
+  roc: { n: 'Storm Feather', d: 'Tailwind slows raiders 16% instead of 12%, and Dive also stuns raiders for 1s' },
   spirit: { n: 'Deep Well', d: 'Soaking lasts 5s instead of 3s' },
   tortoise: { n: 'Granite Shell', d: 'Shell Wall: raiders take +20% instead of +15%' },
   astro: { n: 'Polished Lens', d: 'Starlight double-damage chance +8% instead of +5%' },
@@ -451,8 +453,9 @@ const SIGS: Record<string, { n: string; d: string }> = {
   breaker: { n: 'Steady Stance', d: 'Misses 25% of blows on free-walking raiders instead of 40%' },
   sunarch: { n: 'Golden Sight', d: 'Golden Aim 30% instead of 20%' },
   falcon: { n: "Hunter's Hood", d: 'Every Falconer starts with 2 falcons in his flock: Falcon Dive hits 2 more raiders, and Expand the Flock needs only 3 more for the Apex Hunter' },
-  ink1: { n: 'Ink Well', d: 'Spawn Inkling recharges 25% faster' },
+  ink1: { n: 'Ink Well', d: 'Spawn Inkling recharges 25% faster and makes 1 more Inkling' },
   caravan: { n: "Merchant's Ledger", d: 'Drops 30 coins every 20 seconds instead of 20' },
+  tridragon: { n: 'Crown Jewel', d: 'Team only, 10 forges: every Triple Breath gives each of the three players 1 gem' },
 };
 /** the signature-item key of a unit: its Mythic line (Limit Break forms and the Ink line share their Mythic's item) */
 const sigKey = (u: { id: string; lbOf?: string; lvId?: string }) => { const id = u.lbOf || u.id; return /^ink/.test(id) ? 'ink1' : u.lvId && SIGS[u.lvId] ? u.lvId : id; };
@@ -492,4 +495,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { SIG_NEED, SIGS, sigKey, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

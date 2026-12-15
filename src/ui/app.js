@@ -13,7 +13,7 @@ import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels'
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
 import { RAID_BASE, RAID_HP, RAID_REWARD, RAID_LEVEL } from '../core/raid';
-import { BOSS_TRAITS, SIGS, SIG_NEED, sigKey } from '../core/data';
+import { BOSS_TRAITS, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
@@ -763,9 +763,9 @@ function unitDetail(i) {
     <div class="stt"><div><small>Damage / hit</small><b>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div></div>
     <div class="row">${u.info}.${u.splash ? ' Hits a small area.' : ''}${u.stun && !u.cc ? ' Can stun.' : ''}${u.slow && !u.cc ? ' Slows raiders.' : ''}</div>
     ${u.sp ? `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>` : ''}`;
-  { const sk = u.tier === MYTH && !u.team ? sigKey(u) : null, S = sk && SIGS[sk];
-    if (S) { const n = Math.min(SIG_NEED, (prog.forged || {})[sk] || 0), on = n >= SIG_NEED;
-      h += `<div class="row sigrow${on ? ' on' : ''}"><div><i class="sg">Signature item</i><b>${esc(S.n)}</b>: ${esc(S.d)}. <small>${on ? 'Unlocked ✓' : 'Forge this Mythic ' + SIG_NEED + ' times to unlock: ' + n + '/' + SIG_NEED}</small></div></div>`; } }
+  { const sk = u.tier === MYTH ? sigKey(u) : null, S = sk && SIGS[sk], need = sk ? sigNeed(sk) : SIG_NEED;
+    if (S) { const n = Math.min(need, (prog.forged || {})[sk] || 0), on = n >= need;
+      h += `<div class="row sigrow${on ? ' on' : ''}"><div><i class="sg">Signature item</i><b>${esc(S.n)}</b>: ${esc(S.d)}. <small>${on ? 'Unlocked ✓' : 'Forge this Mythic ' + need + ' times to unlock: ' + n + '/' + need}</small></div></div>`; } }
   if (u.pas) h += `<div class="row"><img src="${iconURL(u.id, 'pas')}"><div><i class="ps">Passive</i><b>${u.pas.n}</b>: ${u.pas.d}.</div></div>`;
   if (u.ult) h += `<div class="row"><img src="${iconURL(u.id, 'ult')}"><div><i class="ul">Ultimate</i><b>${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.</div></div>`;
   if (u.act) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.act.n}</b>: ${u.act.d}.</div></div>`;
@@ -1005,7 +1005,7 @@ function finishRaid() {
 }
 /* ---------- Signature items: forge a Mythic 40 times and its item is always on (data.ts SIGS) ---------- */
 /** the Mythic lines whose item this account has unlocked */
-export function sigOwned() { const f = prog.forged || {}; return Object.keys(SIGS).filter(k => (f[k] || 0) >= SIG_NEED); }
+export function sigOwned() { const f = prog.forged || {}; return Object.keys(SIGS).filter(k => (f[k] || 0) >= sigNeed(k)); }
 /** add this battle's forges (my own) to the account; called once when a battle ends */
 function addForges(G) {
   const S = G && G.pl && G.pl[G.team ? G.me : 0], fg = S && S.fg; if (!fg) return;

@@ -166,7 +166,7 @@ export function createUpgrades(X: GameCtx) {
       if (A!.k === 'mark') { const live = g.enemies.filter(e => e.hp > 0); if (live.length) { const t = live.reduce((a, b) => b.d > a.d ? b : a); t.markT = A!.t; t.markV = A!.v; const [x, y] = pathPos(t.d); g.fx.push({ k: 'crit', x, y, t: 0.8, d: 0.8, c: '#ff8a3a' }); } }
       if (A!.k === 'serve') { g.gems -= A!.gems; g.cells.forEach((d, j) => { if (d && inZone(j)) d.mana = Math.min(100, d.mana + A!.v); }); }
       const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0);
-      if (A!.k === 'dive') for (const e of live) { if (!e.boss) e.d = Math.max(0, e.d - A!.push); X.slowE(e, A!.f, A!.t); }
+      if (A!.k === 'dive') { const st = X.sig('roc'); for (const e of live) { if (!e.boss) e.d = Math.max(0, e.d - A!.push); X.slowE(e, A!.f, A!.t); if (st) X.stunE(e, 1); } }   // Storm Feather: Dive also stuns 1s
       if (A!.k === 'freeze') for (const e of live) e.stunT = Math.max(e.stunT || 0, e.boss ? A!.s / 2 : A!.s);
       if (A!.k === 'flare') for (const e of live) X.hit(e, dmg * A!.m, u);
       if (A!.k === 'detonate') for (const e of live) { const burning = (e.burnT || 0) > 0; X.hit(e, dmg * (burning ? A!.m : A!.m0), u); if (burning) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 50, c: '#ff7a1a', u: u.id, t: 0.5, d: 0.5 }); } }
@@ -182,7 +182,7 @@ export function createUpgrades(X: GameCtx) {
     }
     if (A!.k === 'spawn') {
       let j = -1;
-      for (let k = 0; k < (A!.cnt || 1); k++) {
+      for (let k = 0; k < (A!.cnt || 1) + (X.sig('ink1') ? 1 : 0); k++) {   // Ink Well: +1 Inkling
         const empty = g.cells.map((d, q) => d || !inZone(q) ? -1 : q).filter(q => q >= 0), nb = empty.filter(q => X.neigh(i).includes(q)); if (!empty.length) break;
         j = (nb.length ? nb : empty)[0];
         g.cells[j] = { u: UIDX('inkling'), n: 1, cd: 0.3, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 };

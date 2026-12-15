@@ -75,6 +75,7 @@ export function createMerging(X: GameCtx) {
     if (!T.every(j => g.cells[j]!.bond)) return i;
     for (const j of T) { const [x, y] = cellCenter(j); g.fx.push({ k: 'gift', x1: x, y1: y, x2: cellCenter(i)[0], y2: cellCenter(i)[1], u: UNITS[g.cells[j]!.u].id, t: 1.2, d: 1.2 }); if (j !== i) g.cells[j] = null; }
     g.cells[i] = { u: UIDX('tridragon'), n: 1, cd: 0.5, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 };
+    for (const S of g.pl as any[]) (S.fg = S.fg || {}).tridragon = (S.fg.tridragon || 0) + 1;   // every bonded player forged it (signature items)
     g.flash = Math.max(g.flash, 0.6); g.shake = Math.max(g.shake, 0.6); g.events.push('tribond:' + modOf(i)); X.refreshAuras();
     return i;
   };

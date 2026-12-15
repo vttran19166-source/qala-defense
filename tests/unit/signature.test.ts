@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { makeGame, UNITS, RECIPES, SIGS, SIG_NEED, sigKey } from '../../src/core/game';
+import { makeGame, UNITS, RECIPES, SIGS, SIG_NEED, sigKey, sigNeed } from '../../src/core/game';
 import { rng, idx, cell } from './helpers';
 
 // Signature items (data.ts SIGS): forge a Mythic 40 times and its item is on whenever you field it.
@@ -11,6 +11,7 @@ describe('Signature items', () => {
     for (const r of RECIPES) expect(SIGS[sigKey(UNITS[idx(r.m)])], r.m).toBeTruthy();
     expect(sigKey(UNITS[idx('ink3')])).toBe('ink1');
     expect(sigKey(UNITS[idx('jewel_x')])).toBe('jewel');
+    expect(sigNeed('tridragon')).toBe(10); expect(SIGS.tridragon.n).toBe('Crown Jewel');
   });
   it("Dragon's Pearl: Crystal Dragon Lv 9 to 10 at 75%, other levels unchanged", () => {
     const a = withSig([]), b = withSig(['jewel']);
@@ -46,5 +47,13 @@ describe('Signature items', () => {
     r.need.forEach((id, k) => { g.cells[k] = cell(id, 1); });
     (g as any).own = null; const j = g.craft(r);
     expect(j).toBeGreaterThanOrEqual(0); expect(g.pl[0].fg.clock).toBe(1);
+  });
+  it('Brass Mainspring: Time Stop rains 40 coins; Ink Well: 1 more Inkling; Storm Feather: Dive stuns', () => {
+    const ts = (sig: string[]) => { const g: any = withSig(sig, 3); g.cells[8] = { ...cell('clock', 1), mana: 100 }; g.update(0.05); const c0 = g.coins; g.cells[8].mana = 100; g.cells[8].cd = 0; for (let k = 0; k < 40 && !g.tstopT; k++) g.update(0.05); return g.coins - c0; };
+    expect(ts(['clock']) - ts([])).toBeGreaterThanOrEqual(14);
+    const inks = (sig: string[]) => { const g: any = withSig(sig, 4); g.cells[8] = { ...cell('ink3', 1), mana: 100, actCd: 0 }; g.act(8); return g.cells.filter((c: any) => c && UNITS[c.u].id === 'inkling').length; };
+    expect(inks(['ink1']) - inks([])).toBe(1);
+    const dive = (sig: string[]) => { const g: any = withSig(sig, 5); g.cells[8] = { ...cell('roc', 1), mana: 100, actCd: 0 }; for (let k = 0; k < 200 && !g.enemies.length; k++) g.update(0.05); g.act(8); return g.enemies.some((e: any) => e.stunT > 0); };
+    expect(dive(['roc'])).toBe(true); expect(dive([])).toBe(false);
   });
 });
