@@ -233,7 +233,7 @@ const TREE = [
     { k: 'coins', name: 'War chest', d: '+15 starting coins', max: 3, c: 40 },
     { k: 'bounty', name: 'Bounty', d: '+1 coin per raider', max: 2, c: 90 },
     { k: 'odds', name: 'Talent scouts', d: 'Better recruit odds', max: 3, c: 140 },
-    { k: 'rich', name: 'Treasury might', d: '+0.5% damage per 100 coins held, per level (up to 2,000 coins)', max: 3, c: 200 }] },
+    { k: 'rich', name: 'Treasury might', d: '+0.5% damage per 100 coins held, per level (no limit)', max: 3, c: 200 }] },
   { n: 'War', nodes: [
     { k: 'train', name: 'Drill yard', d: '+3% damage for all', max: 5, c: 40 },
     { k: 'boost', name: 'Battle cry', d: 'All defenders deal +4% damage per level', max: 3, c: 90 },
