@@ -437,7 +437,7 @@ const SIGS: Record<string, { n: string; d: string }> = {
   jewel: { n: "Dragon's Pearl", d: 'Level-up chance from Lv 9 to 10: 75% instead of 30%' },
   blaze: { n: 'Ember Whetstone', d: 'Temper the Blade: +15% success chance with every Blade' },
   sundragon: { n: 'Hearth Coal', d: "Dragon's Hearth needs 1 Fire Dragon instead of 2" },
-  chef: { n: 'Golden Ladle', d: "Chef's Tip gem chance doubled" },
+  chef: { n: 'Golden Ladle', d: "Chef's Tip gem chance 50% instead of 40% (Feast Master 60% instead of 50%)" },
   clock: { n: 'Brass Mainspring', d: 'Time Stop lasts 4s instead of 3s' },
   roc: { n: 'Storm Feather', d: 'Tailwind slows raiders 16% instead of 12%' },
   spirit: { n: 'Deep Well', d: 'Soaking lasts 5s instead of 3s' },

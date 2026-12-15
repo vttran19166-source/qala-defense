@@ -25,7 +25,7 @@ export function createCombat(X: GameCtx) {
   function chefTip(c: Cell, e: Enemy) {
     const T = UNITS[c.u].tip; if (!T) return;
     c.kc = (c.kc || 0) + 1;
-    if (c.kc % T.every === 0 && rnd() < T.c * (X.sig('chef') ? 2 : 1)) { g.gems += T.gems; const [x, y] = pathPos(e.d); g.fx.push({ k: 'ulttxt', n: '+' + T.gems + ' gem', u: 'chef', x, y: y - 16, t: 1.2, d: 1.2, c: '#7fd8ff' }); g.events.push('tip'); }
+    if (c.kc % T.every === 0 && rnd() < T.c + (X.sig('chef') ? 0.1 : 0)) { g.gems += T.gems; const [x, y] = pathPos(e.d); g.fx.push({ k: 'ulttxt', n: '+' + T.gems + ' gem', u: 'chef', x, y: y - 16, t: 1.2, d: 1.2, c: '#7fd8ff' }); g.events.push('tip'); }
   }
   function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any, hpPct = 0) {
     const hpBefore = e.hp;
