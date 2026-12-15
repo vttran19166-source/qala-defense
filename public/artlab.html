@@ -34,14 +34,42 @@ button:disabled{opacity:.5}
 const STYLE = 'Keep the exact same art style as the reference picture: thick dark-brown outline, flat cel shading with at most 3 or 4 shades per part, the same colours and chibi proportions. '
   + 'Strict rules: no visible eyes (hair or a covering hides the upper face), no horns, no halo, no wings on people. Full body with both feet visible, centred, plain flat pure white background, no ground, no shadow, no text. ';
 const JOBS = {
-  blaze_lb: { name: 'Solar Blade Sovereign (Flame Sword Master Limit Break)', refs: ['/assets/units/blaze/blaze.webp'],
+  colossus_lb: { name: 'Citadel Engine (Iron Colossus Limit Break)', refs: ['/assets/units/colossus/colossus.webp'],
+    prompt: 'Redraw the character from the reference picture as its Limit Break form, a walking fortress. Keep its design: the same massive bulky steam-powered iron golem, much wider than tall, '
+      + 'the same tiny round iron helmet head sunk low between the shoulders whose front is one flat dark plate with only a horizontal vent grille and nothing else, the same steel-grey riveted plates. '
+      + 'Upgrade it: brass trim on every plate, small fortress battlements on both shoulders, four short chimneys puffing round steam clouds, and giant piston fists with shiny brass pistons. '
+      + 'A wide, heavy stomping stance with one fist raised. ' },
+  stormdrg_lb: { name: 'Tempest Dragon (Storm Dragon Limit Break)', refs: ['/assets/units/stormdrg/stormdrg.webp'],
+    prompt: 'Redraw the character from the reference picture as its Limit Break form. Keep its design: the same long upright indigo dragon body with no legs rising out of a puffy dark thundercloud, '
+      + 'the same crest of indigo fin-like scales hanging over the upper half of its face and hiding it completely, the same confident toothy grin below it, the pale yellow belly and the electric-yellow zigzag fins. No horns. '
+      + 'Upgrade it: bigger and grander, a larger dark storm cloud with small yellow lightning bolts in it, wide wings with crackling electric-yellow edges, '
+      + 'and in its front claws a glowing golden lightning bow with a bolt of lightning nocked. ' },
+  breaker_lb: { name: 'Worldbreaker (Mountain Breaker Limit Break)', refs: ['/assets/units/breaker/breaker.webp'],
+    prompt: 'Redraw the character from the reference picture as his Limit Break form, a colossus of living stone. Keep his design: the same short, very broad show-off strongman with a tiny head on huge shoulders, '
+      + 'the same black topknot with a gold ring and the thick shaggy black fringe hiding the upper half of his face, the same proud grin, the dark slate vest and the red sash with a gold buckle. '
+      + 'Upgrade him: both gauntlets grown into enormous boulders of mountain rock with bright glowing orange magma cracks, boulder armour on both shoulders, glowing cracks running up his arms. '
+      + 'Pose: both giant fists raised high above his head, about to smash the ground. ' },
+  falcon_lb: { name: 'Apex Hunter (Falconer Limit Break)', refs: ['/assets/units/falcon/falcon.webp'],
+    prompt: 'Redraw the character from the reference picture as his Limit Break form, master of a whole flock. Keep his design: the same tall, straight-backed calm man with brown hair in a short ponytail, '
+      + 'the thick loose fringe hiding the upper half of his face, the short neat brown beard and calm closed mouth, the forest-green coat with leather-brown straps. '
+      + 'Upgrade him: a long coat with a short mantle of brown and gold feathers on the shoulders, a golden falconry glove, and three falcons: one on his raised glove and two flying close beside him with spread wings. '
+      + 'Every falcon wears a small plain leather falconry hood that covers its whole head down to the beak. ' },
+  sat_lb: { name: 'Aegis Orbital Array (Orbital Tower Limit Break)', refs: ['/assets/units/sat/sat.webp'],
+    prompt: 'Redraw the object from the reference picture as its Limit Break form. Keep its design: the same round purple hovering tower floating above the floor, the silver rings, the small brass gears and the row of tiny lights on its base. '
+      + 'Upgrade it: taller, with gold trim, three silver rings spinning around it at different angles, two small satellite dishes on top, and four small hexagonal blue shield panels floating around it. '
+      + 'It has no face: no eyes, no mouth, no face-like shapes. ' },
+  sunarch_lb: { name: 'Dawn Sovereign (Sun Archer Limit Break)', refs: ['/assets/units/sunarch/sunarch.webp'],
+    prompt: 'Redraw the object from the reference picture as its Limit Break form. Keep its design: the same tall walking crossbow turret on three long thin spindly legs, white and sunny-yellow with orange edges, the small crank and the bundle of golden bolts on its back. '
+      + 'Upgrade it: a bigger, grander golden crossbow loaded with three glowing golden bolts at once, golden armour plates on its post, and a larger flat golden sun ornament on the rod above it with long pointed rays. '
+      + 'The sun ornament is plain flat gold with no dot, no ring and no face. It has no face anywhere. ' },
+  blaze_lb: { name: 'Blue Flame Sword Master (done)', refs: ['/assets/units/blaze/blaze.webp'],
     prompt: 'Redraw the character from the reference picture as his Limit Break form. Keep his design identical: the same spiky red hair covering the eyes, the same open grin, '
       + 'the same red sleeveless coat with a torn hem, orange sash, dark trousers and brown boots. Change only his pose and add much more fire: a wide, low battle stance with his feet apart, '
       + 'both hands gripping a larger flaming greatsword held diagonally across his body, blade pointing up and back. The hem of his coat turns into flames, a flame trail runs along the sword, '
       + 'small embers float around his feet and a soft sun-flame glow sits behind his back, all drawn in the same cel style. ' },
-  sundragon_lb: { name: 'Solar Flare Dragon (Sun Dragon Limit Break)', refs: ['/assets/units/sundragon/sundragon.webp'],
+  sundragon_lb: { name: 'Solar Flare Dragon (done)', refs: ['/assets/units/sundragon/sundragon.webp'],
     prompt: 'Redraw the creature from the reference picture as its Limit Break form: the same golden petal mane and face, grown bigger and upright with large flame-feather wings and a burning tail. ' },
-  keeper_lb: { name: 'Ronin of a Thousand Swords (Sword Keeper Limit Break)', refs: ['/assets/units/keeper/keeper_lb.webp'],
+  keeper_lb: { name: 'Ronin of a Thousand Swords (done)', refs: ['/assets/units/keeper/keeper_lb.webp'],
     prompt: 'Redraw the character from the reference picture in the same pose and design. ' },
   free: { name: 'Free prompt (pick your own reference below)', refs: [], prompt: '' },
 };
