@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qal'a Defense: Art Lab</title>
+<style>
+body{margin:0;background:#0f4c5c;color:#fff8ea;font:15px/1.4 system-ui,sans-serif;padding:14px;max-width:720px;margin:auto}
+h1{font-size:21px;margin:4px 0}p{margin:0 0 10px;opacity:.88}small{opacity:.8}
+.c{background:#13606f;border:2px solid #f2b705;border-radius:14px;padding:10px;margin-bottom:12px}
+label{display:block;font-weight:700;margin:8px 0 4px}
+select,textarea,button{font:inherit;border-radius:10px;border:2px solid #2b1d12}
+select{width:100%;padding:8px}textarea{width:100%;box-sizing:border-box;min-height:190px;padding:8px}
+button{background:linear-gradient(#ffcf4a,#e6a215);color:#2b1d12;font-weight:800;padding:10px 14px;cursor:pointer}
+button:disabled{opacity:.5}
+.refs{display:flex;gap:8px;flex-wrap:wrap}.refs img{width:84px;height:84px;object-fit:contain;background:#fff;border-radius:10px}
+.out{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pic{background:#fff;border-radius:12px;overflow:hidden;position:relative}.pic img{width:100%;display:block}
+.pic a{position:absolute;left:6px;bottom:6px;background:#2b1d12;color:#fff;border-radius:8px;padding:4px 9px;text-decoration:none;font-size:13px;font-weight:700}
+#st{font-weight:700;margin:8px 0}
+</style></head><body>
+<h1>Art Lab</h1>
+<p>Makes character pictures with the picture model on our own server (Cloudflare Workers AI, free daily allowance, 150 a day). The in-game picture goes in as the reference, so the design stays the same. Download the one you like and send it to Claude to put in the game.</p>
+<div class="c" id="acct"><b id="who">Checking your account…</b><div id="claimBox" hidden><p>The Art Lab has no owner yet. Only the owner can make pictures.</p><button id="claim">Make my account the owner</button></div></div>
+<div class="c">
+  <label for="unit">Character</label>
+  <select id="unit"></select>
+  <label>Reference pictures (sent with the prompt)</label>
+  <div class="refs" id="refs"></div>
+  <label for="prompt">Prompt</label>
+  <textarea id="prompt"></textarea>
+  <p style="margin-top:8px"><button id="go">Make 2 pictures</button> <small id="left"></small></p>
+  <div id="st"></div>
+</div>
+<div class="out" id="out"></div>
+<script>
+const STYLE = 'Keep the exact same art style as the reference picture: thick dark-brown outline, flat cel shading with at most 3 or 4 shades per part, the same colours and chibi proportions. '
+  + 'Strict rules: no visible eyes (hair or a covering hides the upper face), no horns, no halo, no wings on people. Full body with both feet visible, centred, plain flat pure white background, no ground, no shadow, no text. ';
+const JOBS = {
+  blaze_lb: { name: 'Solar Blade Sovereign (Flame Sword Master Limit Break)', refs: ['/assets/units/blaze/blaze.webp'],
+    prompt: 'Redraw the character from the reference picture as his Limit Break form. Keep his design identical: the same spiky red hair covering the eyes, the same open grin, '
+      + 'the same red sleeveless coat with a torn hem, orange sash, dark trousers and brown boots. Change only his pose and add much more fire: a wide, low battle stance with his feet apart, '
+      + 'both hands gripping a larger flaming greatsword held diagonally across his body, blade pointing up and back. The hem of his coat turns into flames, a flame trail runs along the sword, '
+      + 'small embers float around his feet and a soft sun-flame glow sits behind his back, all drawn in the same cel style. ' },
+  sundragon_lb: { name: 'Solar Flare Dragon (Sun Dragon Limit Break)', refs: ['/assets/units/sundragon/sundragon.webp'],
+    prompt: 'Redraw the creature from the reference picture as its Limit Break form: the same golden petal mane and face, grown bigger and upright with large flame-feather wings and a burning tail. ' },
+  keeper_lb: { name: 'Ronin of a Thousand Swords (Sword Keeper Limit Break)', refs: ['/assets/units/keeper/keeper_lb.webp'],
+    prompt: 'Redraw the character from the reference picture in the same pose and design. ' },
+  free: { name: 'Free prompt (pick your own reference below)', refs: [], prompt: '' },
+};
+const $ = id => document.getElementById(id);
+let acct = null; try { acct = JSON.parse(localStorage.getItem('qala.acct') || 'null'); } catch (e) {}
+const H = () => acct ? { 'content-type': 'application/json', 'x-qala-acct': encodeURIComponent(acct.name), authorization: 'Bearer ' + acct.token } : { 'content-type': 'application/json' };
+const api = async (op, body) => { const r = await fetch('/api/art/' + op, { method: body ? 'POST' : 'GET', headers: H(), body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => ({ ok: false, error: 'Server error ' + r.status })); };
+async function me() {
+  if (!acct) { $('who').textContent = 'Sign in to the game first (on this phone, in this browser), then open this page again.'; $('go').disabled = true; return; }
+  const d = await api('me');
+  if (!d.ok) { $('who').textContent = 'Could not check your account: ' + (d.error || '?'); $('go').disabled = true; return; }
+  $('claimBox').hidden = d.claimed;
+  $('who').textContent = d.admin ? 'Signed in as ' + acct.name + ': you own the Art Lab.' : d.claimed ? 'Signed in as ' + acct.name + ', but the Art Lab belongs to another account.' : 'Signed in as ' + acct.name + '.';
+  $('go').disabled = !d.admin; $('left').textContent = d.admin ? d.left + ' pictures left today' : '';
+}
+$('claim').onclick = async () => { const d = await api('claim', {}); if (!d.ok) alert(d.error); me(); };
+for (const [k, j] of Object.entries(JOBS)) { const o = document.createElement('option'); o.value = k; o.textContent = j.name; $('unit').appendChild(o); }
+async function toPng(url) {   // the reference as a PNG on white, at most 768 px (the model wants PNG)
+  const img = new Image(); img.src = url; await img.decode();
+  const s = Math.min(1, 768 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/png');
+}
+let refUrls = [];
+function pick() {
+  const j = JOBS[$('unit').value]; $('prompt').value = j.prompt ? STYLE + j.prompt : STYLE; refUrls = j.refs.slice();
+  $('refs').innerHTML = refUrls.map(u => `<img src="${u}" alt="">`).join('') || '<small>No reference. Type a path like /assets/units/lion/lion.webp:</small> <input id="refIn" style="flex:1;padding:6px;border-radius:8px">';
+  const ri = $('refIn'); if (ri) ri.onchange = () => { refUrls = ri.value.trim() ? [ri.value.trim()] : []; };
+}
+$('unit').onchange = pick; pick();
+$('go').onclick = async () => {
+  $('go').disabled = true; $('st').textContent = 'Making 2 pictures… this can take up to a minute each.';
+  try {
+    const refs = await Promise.all(refUrls.map(toPng)), key = $('unit').value;
+    for (let k = 0; k < 2; k++) {
+      const d = await api('gen', { prompt: $('prompt').value, refs, seed: Math.floor(Math.random() * 1e9) });
+      if (!d.ok) { $('st').textContent = d.error || 'Something went wrong'; break; }
+      const src = 'data:image/' + (d.image.startsWith('/9j/') ? 'jpeg' : 'png') + ';base64,' + d.image, n = key + '_' + Date.now() % 100000 + '.png';
+      const div = document.createElement('div'); div.className = 'pic'; div.innerHTML = `<img src="${src}" alt=""><a href="${src}" download="${n}">Download</a>`;
+      $('out').prepend(div); $('st').textContent = 'Done. Download the one you like and send it to Claude.';
+    }
+  } catch (e) { $('st').textContent = 'Error: ' + e.message; }
+  me();
+};
+me();
+</script>
+</body></html>

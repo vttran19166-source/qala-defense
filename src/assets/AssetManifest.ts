@@ -65,7 +65,7 @@ export const UNIT_ACT: readonly string[] = [
   'jewel_lb', 'ink3_lb', 'ink1', 'ink2', 'ink3', 'inkling',
   'tiger', 'speaker', 'tv', 'pc', 'lava', 'crystal', 'dragon',
   'roc', 'clock', 'spirit', 'tortoise', 'keeper', 'storm', 'caravan',
-  'wanderer_tf', 'keeper_lb', 'wanderer_lb', 'chef_lb', 'stormdrg', 'tridragon',
+  'wanderer_tf', 'wanderer_lb', 'chef_lb', 'stormdrg', 'tridragon',   // keeper_lb: one pose only since the 50/50-hair Ronin (Dec 2026)
   // bosses: the other step of the walk, a roar, a dizzy stance (see src/render/boss.js)
   'boss0', 'boss1', 'boss2', 'boss3', 'boss4', 'boss_stone',
 ];
