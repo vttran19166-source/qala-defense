@@ -1,5 +1,6 @@
 /* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
+import { RAID_BOSS_HP, RAID_BOSS_TIME } from '../raid';
 import { BOSS, CFG, FOE_CLASS, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
@@ -16,8 +17,9 @@ export function createWaves(X: GameCtx) {
     if (isBoss(L, g.wave)) {
       const hp = hpFor(g.wave) * (CFG.bossMult + g.wave * 0.08) * (L.bossX || 1);
       { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; const bt = bossTraits(L, g.wave), run = bt.includes('run'), bhp = hp * bt.reduce((a, k) => a * BOSS.hpX[k], 1) * (bt.length > 1 ? BOSS.duoHp : 1);
-        g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp: bhp, max: bhp, boss: true, spd: 38 * L.spd * (rock ? 0.75 : 1) * (run ? BOSS.runSpd : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0, bt, callT: BOSS.callEvery, shCd: BOSS.shFirst }); }
-      g.bossT = (g.wave === L.waves ? CFG.finalTime : CFG.bossTime) + Pmax('boss');
+        const rhp = L.raid ? RAID_BOSS_HP : bhp;   // the Raid Boss can't die inside a battle: its real health is the shared total
+        g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp: rhp, max: rhp, boss: true, raid: L.raid ? 1 : 0, spd: 38 * L.spd * (rock ? 0.75 : 1) * (run ? BOSS.runSpd : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0, bt, callT: BOSS.callEvery, shCd: BOSS.shFirst }); }
+      g.bossT = L.raid ? RAID_BOSS_TIME : (g.wave === L.waves ? CFG.finalTime : CFG.bossTime) + Pmax('boss');
       g.spawnLeft = 0;
       g.events.push('boss');
     } else {

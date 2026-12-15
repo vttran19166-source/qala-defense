@@ -24,6 +24,7 @@ export const ACCT = {
   red: 0,
   lbu: [] as string[],
   rs: null as RedSandsState | null,
+  raid: null as any,   // Monthly Raid: this account's raid battles and reward (server: accounts.ts raidInfo)
   rsAt: 0,
   playsAt: 0,
   lastSaved: 0,
@@ -39,6 +40,7 @@ export const ACCT = {
     if (data && typeof data.red === 'number') this.red = data.red;
     if (data && Array.isArray(data.lbu)) this.lbu = data.lbu;
     if (data && data.rs) { this.rs = data.rs; this.rsAt = Date.now(); }
+    if (data && data.raid) this.raid = data.raid;
     return { status: r.status, data };
   },
   setPlays(p: ServerPlays) { this.plays = p; this.playsAt = Date.now(); },
@@ -79,6 +81,12 @@ export const ACCT = {
     const { data } = await this.call('POST', 'play', { name: this.name() });
     return { ok: !!data.ok, error: data.error };
   },
+  /** Monthly Raid: the public state (countdown, shared health); no sign-in needed */
+  async raidState(): Promise<any> { const r = await fetch(BASE() + '/api/raid', { cache: 'no-store' }); return r.json(); },
+  /** starts a raid battle (2 a day); the answer carries this week's Raid Boss trait */
+  async raidStart(): Promise<any> { const { data } = await this.call('POST', 'raid-start', { name: this.name() }); return data; },
+  /** reports the damage dealt to the Raid Boss; the server checks it and adds it to the shared total */
+  async raidFinish(dmg: number): Promise<any> { const { data } = await this.call('POST', 'raid-finish', { name: this.name(), dmg }); return data; },
   /** starts today's Red Sands run on the server (once a day) */
   async rsStart(): Promise<{ ok: boolean; error?: string }> {
     const { data } = await this.call('POST', 'rs-start', { name: this.name() });

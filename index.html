@@ -330,6 +330,7 @@ details li{margin:4px 0}
   <button class="big arm" id="openArm">Armory · upgrades <span class="star" id="mStars">0</span></button>
   <button class="big" id="resumeB" hidden>Continue battle</button>
   <button class="big team" id="openTeam">Team play · up to 3</button>
+  <div class="rscard raidcard" id="raidCard" hidden></div>   <!-- Monthly Raid: countdown and shared health on the start screen -->
 </div></div>
 <!-- Battle: the map list, Red Sands and how to play, opened from the Battle gate on the start screen -->
 <div class="ov" id="maps"><div class="card">
@@ -633,6 +634,12 @@ details li{margin:4px 0}
 .gname{color:var(--gold);font-weight:800}
 .rscard{margin-top:8px;border:2.5px solid var(--ol);border-radius:16px;padding:10px 12px;background:linear-gradient(180deg,#8a2a1c,#4e140e);box-shadow:inset 0 0 0 2px #e2734f,0 4px 0 var(--ol)}
 .rscard.lock{filter:saturate(.45) brightness(.85)}
+/* Monthly Raid card: gold instead of red, with the shared health bar */
+.rscard.raidcard{background:linear-gradient(180deg,#7a5a12,#3e2c08);box-shadow:inset 0 0 0 2px #f2c14e,0 4px 0 var(--ol)}
+.rscard.raidcard .rsh b{color:#ffe7a8}
+.raidbar{position:relative;height:18px;border:2px solid var(--ol);border-radius:10px;background:#3a1f12;overflow:hidden;margin:6px 0 2px}
+.raidbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#ff8a5c,#d8432a)}
+.raidbar span{position:relative;display:block;text-align:center;font:800 11px/14px Rubik,sans-serif;color:#fff8ea;text-shadow:0 1px 0 #2b1d12}
 .rscard .rsh{display:flex;justify-content:space-between;align-items:center}.rscard .rsh b{font:24px/1 Lalezar,serif;color:#ffd9b0}
 .rscard small{display:block;color:#ffe9dc;font-size:13px;margin:4px 0}
 .rscard .big{background:linear-gradient(180deg,#ff8a5a,#d8402c);border:3px solid var(--ol);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 4px 0 var(--ol);margin-top:6px}

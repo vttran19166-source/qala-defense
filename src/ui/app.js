@@ -12,6 +12,8 @@ import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
+import { RAID_BASE, RAID_HP, RAID_REWARD, RAID_LEVEL } from '../core/raid';
+import { BOSS_TRAITS } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
@@ -353,7 +355,7 @@ function menu() {
   $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
   rb.hidden = !sb; if (sb) rb.innerHTML = 'Continue battle · ' + esc(sb.rs ? 'Red Sands' : LEVELS[sb.li].name) + ' <small>wave ' + sb.w + '</small>';
-  renderRS();
+  renderRS(); renderRaid();
   if (TEAMN !== 1) { setLayout(1); fit(); } document.body.classList.remove('teamplay'); if ($('teamBar')) $('teamBar').hidden = true;
   closeSheets(); show('menu');
 }
@@ -846,7 +848,7 @@ const BKEY = 'qala.battle.v1';
 // computed or per-player fields that makeGame rebuilds (the coins, gems... accessors read g.pl), plus short-lived effects
 const BSKIP = new Set(['L', 'casts', 'fx', 'events', 'src', 'coins', 'gems', 'cost', 'up', 'boostT', 'boostCd', 'boostDur', 'luck', 'rl']);
 function saveBattle() {
-  const G = Shared.G; if (!G || G.team || G.mirror || G.over) return;
+  const G = Shared.G; if (!G || G.team || G.mirror || G.over || (G.L && G.L.raid)) return;   // raid battles are not resumed
   try {
     const o = {}; for (const k of Object.keys(G)) { const v = G[k]; if (typeof v === 'function' || BSKIP.has(k)) continue; o[k] = v; }
     localStorage.setItem(BKEY, JSON.stringify({ v: 1, li: G.li, rs: G.rs ? 1 : 0, at: Date.now(), w: G.wave, s: o }));
@@ -937,8 +939,70 @@ function renderRS() {
     const g = $('rsGo'); if (g) g.onclick = startRS;
   });
 }
+/* ---------- Monthly Raid: one Raid Boss shared by every player (../core/raid.ts, server: ../server/raid.ts) ---------- */
+let raidPub = null, raidPubAt = 0;
+const fmtDur = ms => { const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return d ? d + 'd ' + h + 'h ' + mm + 'm' : h ? h + 'h ' + mm + 'm' : mm + 'm'; };
+/** the Caravan Trader: earned with enough raid battles once the community defeated that month's boss (the server decides) */
+function claimRaidReward() {
+  const r = ACCT.signedIn() ? ACCT.raid : null; if (!r || !r.reward || owned(r.rewardId || RAID_REWARD)) return;
+  prog.own.push(r.rewardId || RAID_REWARD); save(); toast('Monthly Raid reward: ' + UNITS[UIDX(r.rewardId || RAID_REWARD)].name + ' is yours!');
+}
+async function renderRaid(force) {
+  const el = $('raidCard'); if (!el) return;
+  try { if (!(await ACCT.available())) { el.hidden = true; return; } } catch (e) { el.hidden = true; return; }
+  if (force || !raidPub || Date.now() - raidPubAt > 60000) { try { raidPub = await ACCT.raidState(); raidPubAt = Date.now(); } catch (e) { console.warn('[raid] could not load the raid state', e); } }
+  const p = raidPub; if (!p || !p.ok) { el.hidden = true; return; }
+  el.hidden = false; claimRaidReward();
+  const age = Date.now() - raidPubAt, me = ACCT.signedIn() ? ACCT.raid : null, reward = UNITS[UIDX(RAID_REWARD)].name;
+  let st = '', bar = '', btn = '';
+  if (!p.open) st = `Opens in <b class="raidT">${fmtDur(p.opensIn - age)}</b>. One giant boss for every player together. Play 3 raid battles in the month and help defeat it to earn the <b>${reward}</b>.`;
+  else {
+    const pct = Math.max(0, Math.min(100, p.left / p.max * 100)), tr = me && me.trait ? BOSS_TRAITS[me.trait] : null;
+    bar = `<div class="raidbar"><i style="width:${pct.toFixed(1)}%"></i><span>${p.defeated ? 'Defeated!' : pct.toFixed(1) + '% left'}</span></div>`;
+    st = `Ends in <b class="raidT">${fmtDur(p.endsIn - age)}</b>${tr ? ' · this week: ' + tr.i + ' ' + tr.n : ''}.`;
+    if (!ACCT.signedIn()) st += ' Sign in to join: your raid battles are kept on your account.';
+    else if (me) {
+      st += ` Your raid battles this month: ${me.battles}${me.battles < me.need ? ' of ' + me.need + ' for the ' + reward : ' ✓'}.${me.reward ? ' ' + reward + ' earned!' : ''}`;
+      btn = me.left > 0 ? `<button class="big" id="raidGo">Raid battle · ${me.left} left today</button>` : `<button class="big" disabled>No raid battles left today</button>`;
+    }
+  }
+  el.innerHTML = `<div class="rsh"><b>Monthly Raid</b></div>${bar}<small>${st}</small><span class="hint">${esc(RAID_LEVEL.hint)}</span>${btn}`;
+  const g = $('raidGo'); if (g) g.onclick = startRaid;
+}
+setInterval(() => { const m = $('menu'); if (m && m.classList.contains('on')) renderRaid(); }, 30000);   // the countdown ticks on the main screen
+async function startRaid() {
+  const b = $('raidGo'); if (b) b.disabled = true;
+  try { const r = await ACCT.raidStart(); if (!r || !r.ok) { toast((r && r.error) || 'Could not start the raid'); renderRaid(true); return; } launchRaid(r.trait); }
+  catch (e) { console.warn(e); toast('No connection to the server'); if (b) b.disabled = false; }
+}
+function launchRaid(trait) {
+  if (TEAMN !== 1) { setLayout(1); fit(); }
+  setTheme(RAID_BASE); clearBattle();
+  Shared.G = makeGame(RAID_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu }, { raid: { trait } }); Shared.sel = -1; Shared.paused = false; show(null);
+  document.body.classList.remove('teamplay'); renderTeamBar();
+  $('hLv').textContent = 'Monthly Raid';
+  closeSheets(); toast('Monthly Raid: build up for 10 waves, then hit the Raid Boss for 90 seconds');
+}
+function finishRaid() {
+  const G = Shared.G, dmg = Math.floor(G.raidDmg || 0);
+  Shared.paused = true; closeSheets(); clearBattle();
+  $('eT').textContent = 'Monthly Raid';
+  $('eP').textContent = G.won ? `You dealt ${fmtN(dmg)} damage to the Raid Boss.` : `${G.reason} before the Raid Boss left. Damage dealt: ${fmtN(dmg)}.`;
+  $('eS').textContent = 'Stars: counting…'; $('eX').textContent = '';
+  $('eNext').style.display = 'none'; $('eRetry').style.display = 'none';
+  show('end');
+  ACCT.raidFinish(dmg).then(r => {
+    if (!r || !r.ok) { $('eS').textContent = 'Not counted: ' + ((r && r.error) || 'no connection'); return; }
+    prog.stars += r.stars; save();
+    $('eS').textContent = '+' + r.stars + ' stars · ' + prog.stars + ' total';
+    const sh = r.shared, mine = r.raid ? ' · your raid battles this month: ' + r.raid.battles : '';
+    $('eX').textContent = (sh ? (sh.defeatedAt ? 'The Raid Boss is defeated!' : 'Shared health left: ' + (Math.max(0, 1 - sh.dmg / RAID_HP) * 100).toFixed(1) + '%') : '') + mine;
+    raidPub = null; claimRaidReward();
+  }).catch(e => { console.warn(e); $('eS').textContent = 'Not counted: no connection'; });
+}
 function finish() {
   if (Shared.G.rs) return finishRS();
+  if (Shared.G.L && Shared.G.L.raid) return finishRaid();
   $('eRetry').style.display = Shared.G.team ? 'none' : '';   // team battles: no Play again (the team has to meet up again)
   Shared.paused = true; closeSheets(); clearBattle();
   $('brk').classList.remove('on');
@@ -1034,8 +1098,8 @@ $('brkGo').onclick = $('brkMini').onclick = () => { if (!Shared.G || !(Shared.G.
 // the BOSS banner that pops up over the board when a boss arrives
 function bossBanner() {
   const el = $('bossIn'), G = Shared.G, fin = G.wave === G.L.waves;
-  $('bossInW').textContent = 'Wave ' + G.wave + (fin ? ' · final' : '');
-  $('bossInN').textContent = G.L.doom ? 'DOOM BOSS' : fin ? 'FINAL BOSS' : 'BOSS';
+  $('bossInW').textContent = G.L.raid ? 'Monthly Raid' : 'Wave ' + G.wave + (fin ? ' · final' : '');
+  $('bossInN').textContent = G.L.raid ? 'RAID BOSS' : G.L.doom ? 'DOOM BOSS' : fin ? 'FINAL BOSS' : 'BOSS';
   $('bossInT').innerHTML = traitLine(bossTraits(G.L, G.wave));
   el.style.setProperty('--bc', G.L.doom ? '#d8402c' : fin ? '#8a5ad8' : '#ff6a3d');
   el.style.setProperty('--boardH', $('cv').getBoundingClientRect().height + 'px');
@@ -1796,7 +1860,7 @@ function hud() {
   $('hCoin').textContent = Shared.G.coins; $('hGem').textContent = Shared.G.gems;
   { // wave plaque: a big countdown and what it counts down to
     const clk = v => { v = Math.max(0, Math.ceil(v)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
-    const [tv, tl] = Shared.G.breakT > 0 ? [clk(Shared.G.breakT), 'Strategy break'] : boss ? [clk(Shared.G.bossT), 'Boss ' + fmtHp(boss.hp) + ' HP'] : [clk(CFG.waveTime - Shared.G.waveT), isBoss(L, Shared.G.wave + 1) ? 'Boss next' : 'Next wave'];
+    const [tv, tl] = Shared.G.breakT > 0 ? [clk(Shared.G.breakT), 'Strategy break'] : boss ? [clk(Shared.G.bossT), boss.raid ? 'Raid damage ' + fmtN(Shared.G.raidDmg || 0) : 'Boss ' + fmtHp(boss.hp) + ' HP'] : [clk(CFG.waveTime - Shared.G.waveT), isBoss(L, Shared.G.wave + 1) ? 'Boss next' : 'Next wave'];
     const h = '<b>' + tv + '</b><small>' + tl + '</small>'; if (hud.tm !== h) { hud.tm = h; $('hTm').innerHTML = h; }
   }
   { const urg = !!boss && Shared.G.breakT <= 0 && Shared.G.bossT <= 10;

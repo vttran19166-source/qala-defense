@@ -1,5 +1,6 @@
 /* Combat: hits and damage types, stun/slow/burn/armour break, chains, specials, ultimates, casts, firing.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
+import { RAID_REF_HP } from '../raid';
 import { BOSS, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
@@ -42,20 +43,22 @@ export function createCombat(X: GameCtx) {
     dmg *= resistanceMultiplier;
     const flatAfterResistance = dmg;
     if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1]; }
-    const samuraiPercent = u.pct ? e.hp * u.pct * (e.boss ? 1 / 3 : 1) : 0;
-    if (u.pct) dmg += e.hp * u.pct * (e.boss ? 1 / 3 : 1);   // Samurai: 3% of current health, 1% on bosses
+    // the Raid Boss's battle health is a placeholder (it can't die in a battle): rules based on a share of its health use a normal boss's health
+    const eh = e.raid ? RAID_REF_HP : e.hp, em = e.raid ? RAID_REF_HP : e.max;
+    const samuraiPercent = u.pct ? eh * u.pct * (e.boss ? 1 / 3 : 1) : 0;
+    if (u.pct) dmg += eh * u.pct * (e.boss ? 1 / 3 : 1);   // Samurai: 3% of current health, 1% on bosses
     // Ability percentage damage bypasses resistance but still follows shield and boss modifiers below.
-    const abilityPercent = hpPct ? e.hp * hpPct : 0;
-    if (hpPct) dmg += e.hp * hpPct;
+    const abilityPercent = hpPct ? eh * hpPct : 0;
+    if (hpPct) dmg += eh * hpPct;
     const BP = (u as Unit).bossPct;                              // Falconer's Talons: share of a boss's current health, grows with Armory level
-    const falconerPercent = BP && e.boss && dmg > 0 ? e.hp * (BP[0] + BP[1] * (ulv(u as Unit) - 1)) : 0;
-    if (BP && e.boss && dmg > 0) dmg += e.hp * (BP[0] + BP[1] * (ulv(u as Unit) - 1));
+    const falconerPercent = BP && e.boss && dmg > 0 ? eh * (BP[0] + BP[1] * (ulv(u as Unit) - 1)) : 0;
+    if (BP && e.boss && dmg > 0) dmg += eh * (BP[0] + BP[1] * (ulv(u as Unit) - 1));
     const shieldMultiplier = shield ? u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1 : 1;
     if (shield) dmg *= u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1;   // the blocked type does nothing; both types: half
     const bossMultiplier = e.boss ? 1 + P('bossdmg') : 1;
     if (e.boss) dmg *= bossMultiplier;
-    const juggernautMultiplier = e.bt && e.bt.includes('jug') && dmg < e.max * BOSS.jugCut ? BOSS.jugX : 1;
-    if (e.bt && e.bt.includes('jug') && dmg < e.max * BOSS.jugCut) dmg *= BOSS.jugX;   // Juggernaut: small hits do half
+    const juggernautMultiplier = e.bt && e.bt.includes('jug') && dmg < em * BOSS.jugCut ? BOSS.jugX : 1;
+    if (e.bt && e.bt.includes('jug') && dmg < em * BOSS.jugCut) dmg *= BOSS.jugX;   // Juggernaut: small hits do half
     const crc = P('crit') + g.aura.crit;
     let criticalMultiplier = 1;
     if (dmg > 0 && crc && rnd() < crc) { dmg *= 2; criticalMultiplier = 2; if (rnd() < 0.3) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5 }); } }
@@ -75,6 +78,7 @@ export function createCombat(X: GameCtx) {
       };
       traceDamage(trace);
     }
+    if (e.raid && dmg > 0) g.raidDmg = (g.raidDmg || 0) + dmg;   // Monthly Raid: every bit of damage on the Raid Boss counts
     e.hp -= dmg; e.hitT = 0.12;
     if (u.stack && g.src && dmg > 0) {
       e.wMark = g.t + 3;

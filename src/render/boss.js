@@ -92,7 +92,8 @@ export function bossRing(c, key, r, t) {
   c.restore();
 }
 function barAt(c, x, y, e, key, txt) {
-  const w = 78, f = Math.max(0, Math.min(1, e.hp / e.max)), col = FOE_COL[e.cls] || BOSS_COL[key] || '#e4572e';
+  if (e.raid) { const d = (Shared.G && Shared.G.raidDmg) || 0; txt = 'Raid damage ' + (d >= 1e6 ? (d / 1e6).toFixed(2) + 'M' : d >= 1e3 ? (d / 1e3).toFixed(1) + 'K' : Math.round(d)); }   // the Raid Boss never runs out of health in a battle
+  const w = 78, f = e.raid ? 1 : Math.max(0, Math.min(1, e.hp / e.max)), col = FOE_COL[e.cls] || BOSS_COL[key] || '#e4572e';
   c.save();
   c.fillStyle = '#2b1d12'; c.beginPath(); if (c.roundRect) c.roundRect(x - w / 2 - 2.5, y - 2.5, w + 5, 12, 5); else c.rect(x - w / 2 - 2.5, y - 2.5, w + 5, 12); c.fill();
   c.fillStyle = '#4a2a1c'; c.fillRect(x - w / 2, y, w, 7);
@@ -140,7 +141,7 @@ export function bossSeen(e, key) {
   // The page's own banner (app.js) opens on a boss wave with the wave on top and "BOSS" below. Say the same in the small
   // line and put this boss's name in the big one. A plain boss gets its own colour; doom and final bosses keep the page's.
   const G = Shared.G, L = G && G.L, doom = !!(L && L.doom), fin = !!(L && G.wave === L.waves);
-  small.textContent = (doom ? 'Doom boss' : fin ? 'Final boss' : 'Boss') + (G && G.wave ? ' · Wave ' + G.wave : '');
+  small.textContent = L && L.raid ? 'Raid boss · 90 seconds' : (doom ? 'Doom boss' : fin ? 'Final boss' : 'Boss') + (G && G.wave ? ' · Wave ' + G.wave : '');
   big.textContent = NAMES[key] || 'Boss';
   let tl = el.querySelector('em'); if (!tl) { tl = document.createElement('em'); el.appendChild(tl); }
   tl.innerHTML = traitLine(e.bt || (G && L ? bossTraits(L, G.wave) : []));

@@ -429,7 +429,7 @@ function cellAt(x: number, y: number) {
   const col = Math.floor((x - GX) / CW), f = Math.floor((y - GY) / FH), ly = y - GY - f * FH, row = Math.floor(ly / CH);
   return col < 0 || col >= COLS || f < 0 || f >= TEAMN || row < 0 || row >= 3 ? -1 : (f * 3 + row) * COLS + col;
 }
-function isBoss(L: Level, w: number) { return w % 10 === 0 || w === L.waves; }
+function isBoss(L: Level, w: number) { return L.raid ? w === L.waves : w % 10 === 0 || w === L.waves; }   // a raid battle: only the Raid Boss
 /** Boss types: every boss wave has one trait (none for the first boss at wave 10 and the Stone Golem at 30, 60, 90…); each map's final boss has two.
    The trait follows the wave, so every player (host and guests) works it out the same way. */
 const BOSS_TRAITS: Record<string, { n: string; i: string; tip: string }> = {
@@ -441,6 +441,7 @@ const BOSS_TRAITS: Record<string, { n: string; i: string; tip: string }> = {
 const BOSS = { jugCut: 0.003, jugX: 0.6, callEvery: 8, callN: 3, shEvery: 18, shFirst: 6, shHits: (w: number) => 12 + Math.floor(w / 5), runSpd: 1.3, runCC: 0.5, miss: 0.4,
   hpX: { jug: 1, call: 1, shield: 0.9, run: 0.7 } as Record<string, number>, duoHp: 0.85 };   // health: a trait that only makes it harder costs some health
 function bossTraits(L: Level, w: number): string[] {
+  if (L.raid) return w === L.waves && L.rt ? [L.rt] : [];   // the Raid Boss: this week's trait
   if (!isBoss(L, w) || (w % 30 === 0 && w < L.waves) || (w === 10 && w < L.waves)) return [];   // the first boss is plain: a learning boss
   const k = ['jug', 'call', 'shield', 'run'][Math.floor((w - 1) / 10) % 4];
   return w === L.waves ? [k, k === 'jug' ? 'shield' : 'jug'] : [k];

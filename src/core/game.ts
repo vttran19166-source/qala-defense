@@ -11,6 +11,7 @@ import { createUpgrades } from './systems/Upgrades';
 import { createCombat } from './systems/Combat';
 import { createWaves } from './systems/Waves';
 import { RED_SANDS, RS_START, rsGrowth, rsMods } from './redsands';
+import { RAID_LEVEL } from './raid';
 export * from './data';
 
 function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game {
@@ -27,7 +28,8 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const Pmax = (k: string) => Math.max(...metas.map(m => (m.pk[k] || 0) * PERKS[k]));
   const pk = new Proxy({} as Record<string, number>, { get: (_, k) => metas[cp].pk[k as string] });
   const RS = !!opts.redSands;                 // Red Sands: endless survival map (./redsands.ts)
-  const L = RS ? RED_SANDS : LEVELS[li];
+  const RAID = opts.raid as { trait?: string } | undefined;   // Monthly Raid battle (./raid.ts)
+  const L = RAID ? { ...RAID_LEVEL, rt: RAID.trait } : RS ? RED_SANDS : LEVELS[li];
   const CANNON_NEED = 150, CANNON_TIME = 9, CANNON_HIT = 0.22, CANNON_BOSS = 0.25;   // 9 game seconds = 6 real seconds
   const TH = TEAM ? (opts.teamHp || [1, 1, 1.9, 3.2][NP]) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
   const g = ({
@@ -104,7 +106,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     if (isBoss(L, g.wave)) {
       if (boss) {
         g.bossT -= dt;
-        if (g.bossT <= 0) { g.over = true; g.reason = 'The boss was not defeated in time'; return; }
+        if (g.bossT <= 0) { g.over = true; if (L.raid) { g.won = true; g.reason = 'The Raid Boss withdrew'; } else g.reason = 'The boss was not defeated in time'; return; }   // a raid battle ends when its time is up
       } else {
         if (g.wave >= L.waves) { g.over = true; g.won = true; return; }
         g.waveT += dt;

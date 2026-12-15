@@ -35,6 +35,8 @@ export interface Level {
   /** unit limit per player: defenders on the field, every unit counts as 1 */
   units?: number;
   hint?: string;
+  /** Monthly Raid battle (see ./raid.ts); rt: this week's Raid Boss trait */
+  raid?: number; rt?: string;
   bossX?: number; doom?: number; ft?: unknown;
   [extra: string]: any;
 }
@@ -92,7 +94,7 @@ export interface Game extends PlayerState {
   enemies: Enemy[]; cells: (Cell | null)[]; fx: Fx[]; events: string[];
   spawnLeft: number; spawnT: number; bossT: number; breakT: number; breakAt: number; nBrk: number;
   giftUsed: number[]; picked: unknown[]; ready: unknown[]; marks: any[]; markT: number; names: string[];
-  over: boolean; won: boolean; reason: string; kills: number; leaks: number[]; spawnRow(): number; rfUsed: number[][]; rfLeft(p?: number): number; canSend(i: number, to: number): boolean; send(i: number, to: number): number; cbar: number; cannonNeed: number; cannon: { t: number; taps: (number | null)[]; by: number } | null; canCannon(p: number): boolean; fireCannon(p: number): number; cannonTap(p: number, acc: number): number; cannonPower(acc: number | null): number; triCells(): number[] | null; canBond(i: number): boolean; bond(i: number): number;
+  over: boolean; won: boolean; reason: string; kills: number; raidDmg?: number; leaks: number[]; spawnRow(): number; rfUsed: number[][]; rfLeft(p?: number): number; canSend(i: number, to: number): boolean; send(i: number, to: number): number; cbar: number; cannonNeed: number; cannon: { t: number; taps: (number | null)[]; by: number } | null; canCannon(p: number): boolean; fireCannon(p: number): number; cannonTap(p: number, acc: number): number; cannonPower(acc: number | null): number; triCells(): number[] | null; canBond(i: number): boolean; bond(i: number): number;
   buffs: any[]; casts: any[]; shake: number; flash: number; tstopT: number;
   aura: Aura; pl: PlayerState[]; eidN?: number; splitSeen?: boolean | number; shieldSeen?: boolean | number; src?: Cell | null;
 

@@ -8,10 +8,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Account, handleApi } from './accounts';
 import { ArtStore, handleArt } from './art';
+import { RaidStore, handleRaid } from './raid';
 import { mergePresenceState } from '../net/team-sync';
-export { Account, ArtStore };
+export { Account, ArtStore, RaidStore };
 
-export interface Env { ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ARTS: DurableObjectNamespace<ArtStore>; AI?: any; ASSETS: Fetcher }
+export interface Env { ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ARTS: DurableObjectNamespace<ArtStore>; RAIDS: DurableObjectNamespace<RaidStore>; AI?: any; ASSETS: Fetcher }
 interface PeerInfo { peer: string; p: Record<string, unknown>; t: number }
 
 const MAX_MSG = 16 * 1024;        // bytes per incoming message
@@ -30,6 +31,7 @@ export default {
     }
     if (url.pathname === '/health') return new Response('ok');
     if (url.pathname.startsWith('/api/art/')) return handleArt(req, env as any, url.pathname.slice(9));
+    if (url.pathname === '/api/raid') return handleRaid(req, env);   // Monthly Raid: countdown and shared health
     if (url.pathname.startsWith('/api/')) return handleApi(req, env);
     return env.ASSETS.fetch(req);
   }

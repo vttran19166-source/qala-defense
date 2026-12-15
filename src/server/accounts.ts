@@ -5,6 +5,8 @@
 //   save   the player's progress (JSON text) and when it was last changed
 //   plays  today's battle count. The server decides the day, so changing the phone's clock does not help.
 import { DurableObject } from 'cloudflare:workers';
+import { RAID_MAX_DMG, RAID_MIN_MS, RAID_NEED, RAID_PER_DAY, RAID_REWARD, raidDay, raidSeason, raidStars, raidTrait } from '../core/raid';
+import { type RaidStore, raidNow, raidStub } from './raid';
 import { levelInfo, RED_SANDS_LEVEL } from '../core/levels';
 import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
 
@@ -139,7 +141,8 @@ interface Plays { day: string; n: number }
 interface Fails { n: number; until: number }
 interface RedSands { day: string; started: number; done: boolean; wave: number; gained: number }
 
-export interface AcctEnv { ACCOUNTS: DurableObjectNamespace<Account> }
+export interface AcctEnv { ACCOUNTS: DurableObjectNamespace<Account>; RAIDS?: DurableObjectNamespace<RaidStore> }
+interface RaidRec { n: number; battles: number; day: string; today: number; started: number; active: boolean }
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer | Uint8Array) => Array.from(b instanceof Uint8Array ? b : new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
@@ -206,9 +209,23 @@ export class Account extends DurableObject {
     try { const s = await this.get<Save>('save'); const p = s ? JSON.parse(s.p) : null; if (p) { lv = levelInfo(p.xp || 0).lv; doom = !!(p.fc && p.fc[RS_FIRST_DOOM]); } } catch { /* no save yet */ }
     return { open: lv >= RED_SANDS_LEVEL && doom, lv, doom, playedToday: !!today, running: !!(today && !today.done), wave: today ? today.wave : 0, gained: today ? today.gained : 0, resetIn };
   }
+  /** Monthly Raid (../core/raid.ts): this account's raid battles; reward = the Caravan Trader once earned */
+  private async raidInfo() {
+    const env = this.env as AcctEnv, now = raidNow(this.env as any), s = raidSeason(now), day = raidDay(now);
+    let rec = (await this.get<RaidRec>('raid')) || null;
+    let reward = !!(await this.get<boolean>('raidReward'));
+    // a month you played enough of: the reward is yours once the community defeated that month's boss (also after it ended)
+    if (!reward && rec && rec.battles >= RAID_NEED && env.RAIDS) {
+      try { const m: any = await (await raidStub(env as any).fetch(new Request('https://raid/state?n=' + rec.n))).json(); if (m && m.defeatedAt) { reward = true; await this.put('raidReward', true); } } catch { /* try again next time */ }
+    }
+    if (rec && rec.n !== s.n) rec = null;   // a new month: count again
+    const today = rec && rec.day === day ? rec.today : 0;
+    return { open: s.open, n: s.n, left: s.open ? Math.max(0, RAID_PER_DAY - today) : 0, perDay: RAID_PER_DAY, battles: rec ? rec.battles : 0, need: RAID_NEED,
+      running: !!(rec && rec.active && rec.day === day), trait: raidTrait(now), reward, rewardId: RAID_REWARD };
+  }
   private async me(auth: Auth) {
     const save = (await this.get<Save>('save')) || null;
-    return { ok: true, name: auth.name, tz: auth.tz, save, plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth) };
+    return { ok: true, name: auth.name, tz: auth.tz, save, plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth), raid: await this.raidInfo() };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -269,6 +286,27 @@ export class Account extends DurableObject {
       if (p.left <= 0) return json({ ok: false, error: 'No battles left today', plays: p }, 429);
       await this.put('plays', { day: p.day, n: p.n + 1 } satisfies Plays);
       return json({ ok: true, plays: { ...p, n: p.n + 1, left: p.left - 1 } });
+    }
+    if (op === 'raid-start' && req.method === 'POST') {
+      const now = raidNow(this.env as any), s = raidSeason(now), day = raidDay(now);
+      if (!s.open) return err('The Monthly Raid has not started yet', 403);
+      const old = (await this.get<RaidRec>('raid')) || null, rec: RaidRec = old && old.n === s.n ? old : { n: s.n, battles: 0, day, today: 0, started: 0, active: false };
+      if (rec.day !== day) { rec.day = day; rec.today = 0; }
+      if (rec.today >= RAID_PER_DAY) return json({ ok: false, error: 'No raid battles left today', raid: await this.raidInfo() }, 429);
+      rec.today++; rec.started = now; rec.active = true;   // the battle counts when it starts, so leaving early can't give extra tries
+      await this.put('raid', rec);
+      return json({ ok: true, trait: raidTrait(now), raid: await this.raidInfo() });
+    }
+    if (op === 'raid-finish' && req.method === 'POST') {
+      const now = raidNow(this.env as any), s = raidSeason(now), rec = await this.get<RaidRec>('raid');
+      if (!rec || !rec.active || rec.n !== s.n) return err('No raid battle to finish', 409);
+      if (now - rec.started < RAID_MIN_MS) return err('That raid battle was too short to count', 409);
+      const dmg = Math.max(0, Math.min(RAID_MAX_DMG, Math.floor(Number(body.dmg) || 0)));   // anything above the most a battle can do is cut
+      rec.active = false; rec.battles++;
+      await this.put('raid', rec);
+      let shared: any = null;
+      try { shared = await (await raidStub(this.env as any).fetch(new Request('https://raid/add?n=' + s.n, { method: 'POST', body: JSON.stringify({ dmg }) }))).json(); } catch (e) { console.error('[raid] could not add damage', e); }
+      return json({ ok: true, dmg, stars: raidStars(dmg), shared, raid: await this.raidInfo() });
     }
     if (op === 'rs-start' && req.method === 'POST') {
       const s = await this.redSands(auth);
