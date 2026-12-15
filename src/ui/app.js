@@ -256,8 +256,8 @@ const BUYGATE = [-1, -1, 0, 0, 0, 1];         // Rare, Epic and Legendary units 
 const gateOf = u => u.tier === MYTH ? mythicGateMap(u.id) : BUYGATE[u.tier];
 const acctLv = () => levelInfo(prog.xp).lv;
 // open: the map is cleared or the account level reached. Locked text names both ways in.
-const gateOpen = u => { const m = MYTH_GATE[u.id]; return m ? cleared(m[0]) || acctLv() >= m[1] : cleared(gateOf(u)); };
-const gateName = u => { const m = MYTH_GATE[u.id]; return m ? LEVELS[m[0]].name + ' or Lv ' + m[1] : LEVELS[gateOf(u)].name; };
+const gateOpen = u => { const m = MYTHIC_GATE[u.id]; return m ? cleared(m[0]) || acctLv() >= m[1] : cleared(gateOf(u)); };
+const gateName = u => { const m = MYTHIC_GATE[u.id]; return m ? LEVELS[m[0]].name + ' or Lv ' + m[1] : LEVELS[gateOf(u)].name; };
 const isRarityFree = u => u.tier >= 2 && u.tier < MYTH;
 const REFUND_MS = 3 * 24 * 3600 * 1000;
 const isGemBuy = u => MYTHIC_ORB_COST[u.id] != null;
@@ -687,7 +687,7 @@ const LB_WHEN = {
   jewel: 'the Crystal Dragon reaches level 10 during the battle',
   keeper: 'the Sword Keeper holds the Sun Sword',
   ink3: 'the Ink Titan has reabsorbed at least 2 Inklings',
-  wanderer: 'the Sand King defeats 200 more raiders after transforming',
+  wanderer: 'the Sand King takes down 150 more marked raiders after transforming (250 total)',
   chef: 'all four Beast family defenders are in the Chef\'s pot (Fennec Fox, War Camel, Desert Lion and White Tiger), put in with a new tap skill, Into the Pot, from a neighbouring tile',
   blaze: 'Temper the Blade succeeds (neighbouring Blade defender + 1 battle gem; higher rarity = higher chance)',
   colossus: 'Fuel the Furnace reaches 10 Steam Pressure by feeding neighbouring Tech or Creature defenders',
@@ -716,7 +716,7 @@ function unitBtns(u, i) {
 function formsOf(u) {
   const F = [], base = u.lvId ? UNITS[UIDX(u.lvId)] : u;
   if (base.stack) {
-    F.push({ n: base.name, u: base, m: 1, req: 'Starting form. Each raider it finishes adds +' + +(base.stack.per * 100).toFixed(1) + '% damage' });
+    F.push({ n: base.name, u: base, m: 1, req: 'Starting form. Each marked raider defeated adds +' + +(base.stack.per * 100).toFixed(1) + '% damage' });
     F.push({ n: base.tfU.name, tf: 1, u: base.tfU, m: base.stack.tf, req: 'Defeat ' + base.stack.n + ' raiders in one battle. It then transforms for the rest of the battle' });
   } else if (base.grow) {
     F.push({ n: 'Ink Drop', u: UNITS[UIDX('ink1')], m: 1, req: 'Forged from its recipe' });
@@ -761,7 +761,7 @@ function unitDetail(i) {
   if (u.act) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.act.n}</b>: ${u.act.d}.</div></div>`;
   if (u.quick) h += `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i class="ps">Auto</i><b>${u.quick.n}</b>: ${u.quick.d}.</div></div>`;
   if (u.swords) h += `<div class="row"><div><b>The four swords</b><div class="swl">${SWORDS.map(S => `<span><em style="background:${S.col}"></em><b style="color:${S.col}">${S.n}</b> ${Math.round(S.p * 100)}%: ${S.d}</span>`).join('')}</div></div></div>`;
-  if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * (1 + CFG.lvPct * (lv - 1)))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
+  if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * unitLvMult(UNITS[UIDX(id)], lv))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
   { const F = formsOf(u); if (F.length) h += `<div class="row frow"><div><b>Forms</b><div class="fsw">${F.map((f, k) => `<button data-fk="${k}" class="${k ? '' : 'on'} ${f.lb ? 'lbf' : ''}">${esc(f.n)}</button>`).join('')}</div><div id="udF">${formCard(F, 0, lv)}</div></div></div>`; }
   if (rec) h += `<div class="row"><div><b style="color:#ffb070">Recipe</b> ${mini(rec.need)}</div></div>`;
   if (uses.length) h += `<div class="row"><div><b style="color:#ffb070">Mythics</b> ${mini(uses.map(r => r.m))}</div></div>`;
@@ -788,7 +788,7 @@ function unitDetail(i) {
     const x = 110, y = 118, g = c2.createRadialGradient(x, y - 10, 8, x, y - 10, 90); g.addColorStop(0, 'rgba(255,46,46,.45)'); g.addColorStop(1, 'rgba(255,46,46,0)');
     c2.fillStyle = g; c2.beginPath(); c2.ellipse(x, y - 10, 90, 84, 0, 0, 7); c2.fill();
     c2.strokeStyle = 'rgba(255,46,46,.95)'; c2.lineWidth = 3; c2.beginPath(); c2.ellipse(x, y + 40, 48, 14, 0, 0, 7); c2.stroke();
-    c2.save(); c2.shadowColor = 'rgba(255,40,40,.9)'; c2.shadowBlur = 24; drawLBPreview(c2, L, x, y, { t: 1.3, ang: 0, a: 0, melee: L.melee, sp: 0, ult: 0, ...F.base }); c2.restore();
+    c2.save(); c2.shadowColor = 'rgba(255,40,40,.9)'; c2.shadowBlur = 24; drawLBPreview(c2, L, x, y, { t: 1.3, ang: 0, a: 0, melee: L.melee, sp: 0, ult: 0, ...(F && F.base) }); c2.restore();
   }
   const g2 = $('udP').getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); drawUnit(g2, u, 42, 84, u.tier === MYTH ? 1.25 : 1.6, { t: 0, ang: 0, a: 0 });
   for (const c of $('udB').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], 0.85);

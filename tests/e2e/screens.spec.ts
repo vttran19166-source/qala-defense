@@ -7,6 +7,12 @@ test('every screen and panel opens without errors', async ({ page }) => {
   await page.goto('/');
   await page.click('#openArm'); await page.waitForTimeout(600);
   await expect(page.locator('#armory')).toBeVisible();
+  await page.click('#tT'); await page.waitForTimeout(200);
+  await page.click('#tG'); await page.waitForTimeout(200);
+  await page.click('#tU'); await page.waitForTimeout(200);
+  await page.locator('#ulist .ut').first().click(); await page.waitForTimeout(300);
+  await expect(page.locator('#udet')).toBeVisible();
+  await page.click('#udX'); await page.waitForTimeout(200);
   await page.click('#aBack'); await page.waitForTimeout(400);
   await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls button, #lvls .lvl').first().click();
