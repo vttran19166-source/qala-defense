@@ -765,7 +765,7 @@ function unitDetail(i) {
     ${u.sp ? `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>` : ''}`;
   { const sk = u.tier === MYTH ? sigKey(u) : null, S = sk && SIGS[sk], need = sk ? sigNeed(sk) : SIG_NEED;
     if (S) { const n = Math.min(need, (prog.forged || {})[sk] || 0), on = n >= need;
-      h += `<div class="row sigrow${on ? ' on' : ''}"><div><i class="sg">Signature item</i><b>${esc(S.n)}</b>: ${esc(S.d)}. <small>${on ? 'Unlocked ✓' : 'Forge this Mythic ' + need + ' times to unlock: ' + n + '/' + need}</small></div></div>`; } }
+      h += `<div class="row sigrow${on ? ' on' : ''}"><div><i class="sg">Signature item</i><b>${esc(S.n)}</b>: ${esc(S.d)}. <div class="sigbar${on ? ' on' : ''}"><i style="width:${(100 * n / need).toFixed(1)}%"></i><span>${on ? 'Unlocked ✓' : n + ' / ' + need + ' forges'}</span></div></div></div>`; } }
   if (u.pas) h += `<div class="row"><img src="${iconURL(u.id, 'pas')}"><div><i class="ps">Passive</i><b>${u.pas.n}</b>: ${u.pas.d}.</div></div>`;
   if (u.ult) h += `<div class="row"><img src="${iconURL(u.id, 'ult')}"><div><i class="ul">Ultimate</i><b>${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.</div></div>`;
   if (u.act) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.act.n}</b>: ${u.act.d}.</div></div>`;
