@@ -118,7 +118,7 @@ const PARTS = {
       for (let k = 0; k < 5; k++) { const q = (t * 0.8 + k / 5) % 1, x = -30 + k * 15, y = 10 - q * 60; c.fillStyle = `rgba(255,215,94,${1 - q})`; c.beginPath(); c.arc(x, y, 1.4, 0, TAU); c.fill(); }
     },
   },
-  // Solar Blade Sovereign (Flame Sword Master LB): radiant solar sunburst behind shoulders, orbiting solar scimitars in front
+  // Blue Flame Sword Master (Flame Sword Master LB; fallback drawing): radiant solar sunburst behind shoulders, orbiting solar scimitars in front
   solarblade: {
     behind(c, t) {
       c.save(); c.translate(0, -14);
@@ -463,7 +463,7 @@ export const LB_FORMS = {
   ink3: { name: 'Ink Kraken', parts: 'kraken', scale: 0.98, body: 'kraken', base: {} },
   wanderer: { name: 'Dune Emperor', parts: 'emperor', scale: 1.18, hero: 'wanderer_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
   chef: { name: 'Feast Master', parts: 'feast', scale: 1.16, hero: 'chef_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
-  blaze: { name: 'Solar Blade Sovereign', parts: 'solarblade', scale: 1.18, base: {}, tint: [['#fff0b8', '#ff6a1a'], 0.22], wash: 0.08 },
+  blaze: { name: 'Blue Flame Sword Master', parts: 'solarblade', scale: 1.18, base: {}, tint: [['#d8f0ff', '#2f8cff'], 0.22], wash: 0.08 },   // drawn only if blaze_lb.webp is missing
   colossus: { name: 'Citadel Engine', parts: 'citadel', scale: 1.2, base: {}, tint: [['#ffd98a', '#b85a2a'], 0.2], wash: 0.06 },
   sundragon: { name: 'Solar Flare Dragon', parts: 'solarflare', scale: 1.2, base: {}, tint: [['#fff8c8', '#ff8c1a'], 0.24], wash: 0.09 },
   stormdrg: { name: 'Tempest Dragon', parts: 'tempest', scale: 1.2, base: {}, tint: [['#d8f4ff', '#3a78ff'], 0.24], wash: 0.08 },

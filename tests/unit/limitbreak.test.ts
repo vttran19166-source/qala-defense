@@ -82,7 +82,7 @@ describe('Limit Break', () => {
     expect(g.over).toBe(false);
     expect(g.cells.filter(c => c && UNITS[c.u].id === 'inkling').length).toBeGreaterThan(0);   // Ink Twins
   });
-  it('tempers Flame Sword Master: fail grants +10% dmg stack, success unlocks Solar Blade Sovereign', () => {
+  it('tempers Flame Sword Master: fail grants +10% dmg stack, success unlocks Blue Flame Sword Master', () => {
     const g = makeGame(0, () => 0.5, { lv: lv10, lbu: ['blaze'] });   // 0.5 fails sword (15%) & twin (35%), succeeds master (65%) & lance (100%)
     const ci = 7, nb = neighbours(ci);
     g.cells[ci] = cell('blaze'); g.gems = 5;

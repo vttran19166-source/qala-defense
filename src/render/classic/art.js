@@ -986,6 +986,7 @@ function drawFx(c, f, t, opt) {
       const col = f.u === 'lance' ? '#ffd84d' : f.u === 'shield' ? '#a5e6a8' : f.u === 'lava' ? '#ff8a3d' : f.u === 'golem' ? '#c7ccd1' : '#ffffff';
       c.globalAlpha = 1 - k;
       if (f.u === 'fox' || f.u === 'lion' || f.u === 'tiger') { const big = f.u === 'fox' ? 1 : 1.6; for (let i = -1; i <= 1; i++) ln(c, -8 * big, i * 4 * big - 6 * big + k * 8 * big, 6 * big, i * 4 * big + 2 * big + k * 8 * big, '#fff', (f.big ? 3 : 2) * big - k); }
+      else if (f.u === 'blaze_x') { c.strokeStyle = '#2f8cff'; c.lineWidth = 7 - k * 3; c.beginPath(); c.arc(-4, 0, 16 + k * 14, -1.5 + k, 1.3 + k); c.stroke(); c.strokeStyle = '#bfe6ff'; c.lineWidth = 2.4; c.stroke(); }   // Blue Flame Sword Master
       else if (f.u === 'blaze') { c.strokeStyle = '#ff8a1f'; c.lineWidth = 6 - k * 3; c.beginPath(); c.arc(-4, 0, 14 + k * 12, -1.4 + k, 1.2 + k); c.stroke(); c.strokeStyle = '#ffd166'; c.lineWidth = 2; c.stroke(); }
       else if (f.u === 'master') { c.strokeStyle = '#e9d7ff'; c.lineWidth = 4 - k * 2; c.beginPath(); c.arc(0, 0, 10 + k * 14, k * 6, k * 6 + 4.5); c.stroke(); }
       else if (f.u === 'shield' || f.u === 'golem' || f.u === 'lava' || f.u === 'crystal') { c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.ellipse(0, 4, 6 + k * 16, 3 + k * 6, 0, 0, 7); c.stroke(); for (let i = 0; i < 4; i++) circ(c, -8 + i * 5, 2 - k * 10, 1.6, '#b98d52'); }
@@ -999,7 +1000,7 @@ function drawFx(c, f, t, opt) {
     case 'arc': { c.globalAlpha = f.t / f.d; c.strokeStyle = f.c; c.lineWidth = 2; c.beginPath(); c.moveTo(f.x1, f.y1); const mx = (f.x1 + f.x2) / 2 + (Math.random() - 0.5) * 12, my = (f.y1 + f.y2) / 2 + (Math.random() - 0.5) * 12; c.lineTo(mx, my); c.lineTo(f.x2, f.y2); c.stroke(); break; }
     case 'burst': {
       c.globalAlpha = 1 - k; c.strokeStyle = f.c; c.lineWidth = 4; c.beginPath(); c.arc(f.x, f.y, f.r * (0.3 + k * 0.8), 0, 7); c.stroke();
-      const col = f.u === 'blaze' || f.u === 'fire' || f.u === 'cauldron' || f.u === 'lava' || f.u === 'slime' || f.u === 'dragon' || f.u === 'sundragon' ? '#ff8a1f' : f.u === 'golem' ? '#9aa0a8' : f.u === 'master' ? '#e9d7ff' : f.u === 'sword' ? '#fff' : '#fff2d6';
+      const col = f.u === 'blaze_x' ? '#4aa8ff' : f.u === 'blaze' || f.u === 'fire' || f.u === 'cauldron' || f.u === 'lava' || f.u === 'slime' || f.u === 'dragon' || f.u === 'sundragon' ? '#ff8a1f' : f.u === 'golem' ? '#9aa0a8' : f.u === 'master' ? '#e9d7ff' : f.u === 'sword' ? '#fff' : '#fff2d6';
       for (let i = 0; i < 10; i++) { const a = i * 0.628 + k; circ(c, f.x + Math.cos(a) * f.r * k, f.y + Math.sin(a) * f.r * k * 0.7, 3 * (1 - k) + 1, col); }
       if (f.u === 'master') { c.strokeStyle = 'rgba(127,224,224,.8)'; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(f.x, f.y, f.r * 0.3 * (i + 1) * (0.5 + k), k * 10 + i, k * 10 + i + 4); c.stroke(); } }
       break;
@@ -1034,11 +1035,11 @@ function drawFx(c, f, t, opt) {
     case 'ult_spikes': { c.globalAlpha = Math.min(1, (1 - k) * 3); const q = Math.min(1, k * 5);
       for (const [x, y] of f.pts) for (let j = -1; j <= 1; j++) { const h = (14 - Math.abs(j) * 5) * q; c.fillStyle = j ? '#7fe3f5' : '#c8f6ff'; c.beginPath(); c.moveTo(x + j * 5 - 3, y + 3); c.lineTo(x + j * 5 + j * 2, y + 3 - h); c.lineTo(x + j * 5 + 3, y + 3); c.closePath(); c.fill(); c.strokeStyle = '#2a6a80'; c.lineWidth = 1; c.stroke(); }
       c.strokeStyle = 'rgba(150,240,255,' + (1 - k) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(f.x, f.y, 20 + k * 60, 0, 7); c.stroke(); break; }
-    case 'ult_inferno': { const q = Math.min(1, k * 2.5); c.globalAlpha = 1 - k * k;
-      ln(c, f.x0, f.y0, f.x0 + (f.x - f.x0) * q, f.y0 + (f.y - f.y0) * q, 'rgba(255,140,40,.85)', 10 * (1 - k));
-      const R = f.r * (0.3 + q * 0.7); const gg = c.createRadialGradient(f.x, f.y, R * 0.2, f.x, f.y, R); gg.addColorStop(0, 'rgba(255,240,180,.9)'); gg.addColorStop(0.5, 'rgba(255,140,40,.6)'); gg.addColorStop(1, 'rgba(200,40,20,0)'); c.fillStyle = gg; c.beginPath(); c.arc(f.x, f.y, R, 0, 7); c.fill();
-      for (let i = 0; i < 10; i++) { const aa = i * 0.628 + k, rr = R * 0.75, px = f.x + Math.cos(aa) * rr, py = f.y + Math.sin(aa) * rr * 0.6, h = 18 * (1 - k) + 6; c.fillStyle = i % 2 ? '#ffd166' : '#ff6a1f'; c.beginPath(); c.moveTo(px - 4, py); c.quadraticCurveTo(px - 2, py - h * 0.6, px, py - h); c.quadraticCurveTo(px + 2, py - h * 0.6, px + 4, py); c.closePath(); c.fill(); }
-      c.strokeStyle = '#fff3c4'; c.lineWidth = 3 * (1 - k); c.beginPath(); c.arc(f.x, f.y, R, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); break; }
+    case 'ult_inferno': { const q = Math.min(1, k * 2.5), B = f.u === 'blaze_x'; c.globalAlpha = 1 - k * k;   // B: the Blue Flame Sword Master's fire is blue
+      ln(c, f.x0, f.y0, f.x0 + (f.x - f.x0) * q, f.y0 + (f.y - f.y0) * q, B ? 'rgba(60,150,255,.85)' : 'rgba(255,140,40,.85)', 10 * (1 - k));
+      const R = f.r * (0.3 + q * 0.7); const gg = c.createRadialGradient(f.x, f.y, R * 0.2, f.x, f.y, R); gg.addColorStop(0, B ? 'rgba(225,245,255,.9)' : 'rgba(255,240,180,.9)'); gg.addColorStop(0.5, B ? 'rgba(60,150,255,.6)' : 'rgba(255,140,40,.6)'); gg.addColorStop(1, B ? 'rgba(20,60,200,0)' : 'rgba(200,40,20,0)'); c.fillStyle = gg; c.beginPath(); c.arc(f.x, f.y, R, 0, 7); c.fill();
+      for (let i = 0; i < 10; i++) { const aa = i * 0.628 + k, rr = R * 0.75, px = f.x + Math.cos(aa) * rr, py = f.y + Math.sin(aa) * rr * 0.6, h = 18 * (1 - k) + 6; c.fillStyle = B ? (i % 2 ? '#bfe6ff' : '#2f8cff') : i % 2 ? '#ffd166' : '#ff6a1f'; c.beginPath(); c.moveTo(px - 4, py); c.quadraticCurveTo(px - 2, py - h * 0.6, px, py - h); c.quadraticCurveTo(px + 2, py - h * 0.6, px + 4, py); c.closePath(); c.fill(); }
+      c.strokeStyle = B ? '#e6f6ff' : '#fff3c4'; c.lineWidth = 3 * (1 - k); c.beginPath(); c.arc(f.x, f.y, R, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); break; }
     case 'ult_nova': { const R = 30 + k * 520; c.globalAlpha = 1 - k; const gg = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, R); gg.addColorStop(0, 'rgba(255,255,240,1)'); gg.addColorStop(0.3, 'rgba(255,220,120,.85)'); gg.addColorStop(0.7, 'rgba(255,140,40,.4)'); gg.addColorStop(1, 'rgba(255,100,20,0)'); c.fillStyle = gg; c.beginPath(); c.arc(f.x, f.y, R, 0, 7); c.fill();
       c.save(); c.translate(f.x, f.y); c.rotate(k * 2); c.fillStyle = 'rgba(255,240,180,.7)'; for (let i = 0; i < 16; i++) { c.rotate(Math.PI / 8); c.beginPath(); c.moveTo(-4, 20); c.lineTo(0, 20 + R * 0.9); c.lineTo(4, 20); c.closePath(); c.fill(); } c.restore();
       c.strokeStyle = '#fff3c4'; c.lineWidth = 6 * (1 - k); c.beginPath(); c.arc(f.x, f.y, R * 0.55, 0, 7); c.stroke(); break; }

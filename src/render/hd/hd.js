@@ -365,7 +365,7 @@ const PARTS = [];
 // ---------- attack and hit effects ----------
 // Shapes with an outline, like the characters: a star where a hit lands, a crescent for a blade, claw marks for a beast,
 // a small flash where a shot leaves, a ring for a pulse or a special, a dust puff. Sizes are in board units.
-const FXCOL = { cream: ['#fffbe9', '#ffd76a'], gold: ['#fff6c2', '#ffb31f'], cyan: ['#f0fdff', '#5fd2f5'], fire: ['#ffeeb0', '#ff7b2e'], white: ['#ffffff', '#f1e2c0'], dust: ['#f6ead0', '#dcc497'] };
+const FXCOL = { blue: ['#e6f6ff', '#2f8cff'], cream: ['#fffbe9', '#ffd76a'], gold: ['#fff6c2', '#ffb31f'], cyan: ['#f0fdff', '#5fd2f5'], fire: ['#ffeeb0', '#ff7b2e'], white: ['#ffffff', '#f1e2c0'], dust: ['#f6ead0', '#dcc497'] };
 const FAMFX = { blade: 'white', ranged: 'gold', beast: 'cream', tech: 'cyan', elem: 'fire', myth: 'gold' };
 const CHIP = { cream: 0xffd76a, gold: 0xffc23a, cyan: 0x7fdcff, fire: 0xff8a3d, white: 0xfff3d2, dust: 0xe3cfa2 };
 const FXS = [];
@@ -394,7 +394,7 @@ function updateFx(dt) {
 }
 // when a defender strikes: each kind of fighter has its own mark
 function attackFx(u, x, y, flip, sc, special) {
-  const c = FAMFX[u.fam] || 'cream', fx = x + 19 * flip * sc, fy = y - 7 * sc, left = flip < 0;
+  const c = u.id === 'blaze_x' ? 'blue' : FAMFX[u.fam] || 'cream', fx = x + 19 * flip * sc, fy = y - 7 * sc, left = flip < 0;
   if (u.melee && u.fam === 'beast') spawnFx('cel.claw.' + c, fx, fy, 15 * sc, 27 * sc, 0.22, { flip: left, rot: flip * 0.25, vx: flip * 26, hold: 0.5 });
   else if (u.melee) spawnFx('cel.slash.' + c, fx - 4 * flip * sc, fy, 20 * sc, 36 * sc, 0.19, { flip: left, rot: -flip * 0.7, spin: flip * 8, hold: 0.5 });
   else if (u.fam === 'tech') { spawnFx('cel.ring.' + c, x, y - 6 * sc, 9 * sc, 38 * sc, 0.3, { hold: 0.35 }); spawnFx('cel.flash.' + c, fx, fy, 6 * sc, 14 * sc, 0.13, { pop: true, rot: Math.random() * 1.6 }); }

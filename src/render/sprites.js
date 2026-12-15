@@ -81,9 +81,9 @@ function mood(key, t, seed, o) {
   } else if (m === 'nervous') {    // jitters, and glances the other way
     o.dx += 0.7 * Math.sin(t * 23 + ph * 9); o.dy += 0.4 * Math.sin(t * 31 + ph * 5);
     const u = (t / 2.2 + ph) % 1; if (u > 0.82) o.turn = -1;
-  } else if (m === 'playful') {    // rolls right round
+  } else if (m === 'playful') {    // a happy hop with a wiggle (no full roll: the upright Sun Dragon drawings would turn upside down)
     const u = (t / 3 + ph) % 1;
-    if (u < 0.24) { const q = u / 0.24, e = q * q * (3 - 2 * q); o.rot += 6.2832 * e; o.dy -= 6 * Math.sin(Math.PI * q); }
+    if (u < 0.3) { const q = u / 0.3; o.dy -= 5 * Math.sin(Math.PI * q); o.rot += 0.14 * Math.sin(q * 12.566); }
   } else if (m === 'vain') { o.sy *= 1 + 0.028 * Math.sin(t * 1.4 + ph); o.rot -= 0.035; }                                                // slow breathing, chin up
   else if (m === 'busy') { o.rot += 0.03 * Math.sin(t * 9 + ph); o.dy += 0.8 * Math.sin(t * 13 + ph); }                                   // never quiet
   else if (m === 'restless') { o.dx += 1.6 * Math.sin(t * 4.3 + ph); o.rot += 0.05 * Math.sin(t * 5.1 + ph); }                            // never stands still
