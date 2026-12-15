@@ -3,7 +3,7 @@ import { NETSRV } from './netroom';
 import { ACCT } from './account';
 import { levelInfo } from '../core/levels';
 import { Shared } from '../state/shared';
-import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show, spdLabel, waitForProgressReady } from '../ui/app.js';
+import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show, spdLabel, useLocalProgress, waitForProgressReady } from '../ui/app.js';
 import { $, srand, toast } from '../ui/dom.js';
 import { animDiff } from '../ui/effects.js';
 import { allTeamMetasReady, decodeTeamMeta, guestActionsEnabled, inspectTeamMeta, packTeamMeta, publishTeamMeta, slotForPeer } from './team-sync';
@@ -196,7 +196,7 @@ const NET = {
     });
   },
   async open(code, host) {
-    if (!await waitForProgressReady()) { tmMsg('Account progress is still syncing. Wait, then try joining again.'); return false; }
+    if (!await waitForProgressReady()) { useLocalProgress(); toast('Your online save did not answer; joining with this phone\'s progress.'); }   // never block a join on the account server
     const initialMeta = packMeta();
     if (!metaReady(initialMeta)) { tmMsg('Account progression is incomplete. Team play is waiting for a valid roster.'); return false; }
     const R = await this.api();
@@ -240,6 +240,17 @@ const NET = {
     lobbyPresence(); teamStatus();
   },
   others() { return this.peers.filter(p => !p.sameTab && p.kind === 'viewer' && p.presence && p.presence.nm); },
+  /** who gets the two guest seats: one seat per player name (a phone that reconnected leaves its old connection behind for
+     a while; the newest one wins), never another host, players whose account has synced first, then the most recently active */
+  pickGuests() {
+    const byName = new Map();
+    for (const p of this.others()) {
+      if (p.presence.host) continue;
+      const k = String(p.presence.nm).trim().toLowerCase(), o = byName.get(k);
+      if (!o || (p.updatedAt || 0) > (o.updatedAt || 0)) byName.set(k, p);
+    }
+    return [...byName.values()].sort((a, b) => (metaReady(b.presence.mt) ? 1 : 0) - (metaReady(a.presence.mt) ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 2);
+  },
   me() { return this.peers.find(p => p.sameTab); },
   onPeers(ch) {
     renderLobby();
@@ -259,7 +270,7 @@ const NET = {
   },
   // ----- host side -----
   async start(li) {
-    const guests = this.others().slice(0, 2);
+    const guests = this.pickGuests();
     if (!guests.length) return tmMsg('Wait for at least one friend to join with your code.');
     const syncing = guests.find(p => !metaReady(p.presence.mt));
     if (syncing) return tmMsg('Waiting for ' + String(syncing.presence.nm || 'a player').slice(0, 12) + ' to sync account progress.');
@@ -437,9 +448,9 @@ function renderLobby() {
   $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${ZONECOL[k] || '#888'}"><i></i><span class="${p.lv >= 60 ? 'gname' : ''}">${esc(p.nm.slice(0, 20))}</span>${p.lv >= 10 ? ' <b class="lvb10">Lv ' + p.lv + '</b>' : ''}${p.host ? ' · host' : ''}<small>${k < 3 ? ZONENAME(k, Math.min(3, list.length)) : 'too many players'} · ${p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small></li>`).join('');
   $('tmHostCtl').hidden = NET.role !== 'host'; $('tmWait').hidden = NET.role === 'host';
   if (NET.role === 'host') {
-    const syncing = others.find(p => !metaReady(p.presence.mt));
-    $('tmGo').disabled = !others.length || !!syncing;
-    $('tmGo').textContent = syncing ? 'Syncing ' + String(syncing.presence.nm || 'player').slice(0, 12) + '…' : others.length ? 'Start with ' + (others.length + 1) + ' players' : 'Waiting for friends…';
+    const seats = NET.pickGuests(), syncing = seats.find(p => !metaReady(p.presence.mt));
+    $('tmGo').disabled = !seats.length || !!syncing;
+    $('tmGo').textContent = syncing ? 'Syncing ' + String(syncing.presence.nm || 'player').slice(0, 12) + '…' : seats.length ? 'Start with ' + (seats.length + 1) + ' players' : 'Waiting for friends…';
   }
 }
 $('openTeam').onclick = () => {

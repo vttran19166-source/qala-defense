@@ -67,6 +67,8 @@ export function waitForProgressReady(timeoutMs = 10000) {
     progressReadyWaiters.add(finish);
   });
 }
+/** team play: the online save did not answer in time, so use the progress stored on this device */
+export function useLocalProgress() { console.warn('[account] online progress did not sync in time; using this device\'s progress'); markProgressReady(); }
 function markProgressReady() {
   if (progressReady) return;
   progressReady = true;
@@ -87,7 +89,8 @@ const CLOUD = {
       // the game's own server: progress lives in the player's account (see net/account.ts)
       if (ACCT.signedIn() && await ACCT.available()) {
         const me = await ACCT.me();
-        if (!me) { this.srv = false; this.ready = false; acctUI(); if (!ACCT.signedIn()) toast('Please sign in again to keep saving online'); return; }
+        // the account could not be loaded: carry on with this phone's progress, so team play is never blocked waiting for it
+        if (!me) { this.srv = false; this.ready = false; acctUI(); console.warn('[account] could not load the online save; using this device\'s progress'); if (!ACCT.signedIn()) toast('Please sign in again to keep saving online'); markProgressReady(); return; }
         this.fromServer(me, false); return;
       }
       if (!window.claude || !window.claude.use) { if (!ACCT.signedIn()) markProgressReady(); return; }
@@ -1084,11 +1087,11 @@ function drawMarks(t) {
 function closeSheets() { Shared.sel = -1; qaClose(); for (const s of ['sel', 'roul', 'upg', 'forge']) $(s).classList.remove('on'); }
 // QUICK ACTIONS: tapping a full stack or a defender whose tap skill is ready shows small buttons right above it
 // (Merge, the tap skill, and i for the full info). Defenders with nothing ready open the info sheet as before.
-const QA = { i: -1 };
+const QA = { i: -1, at: 0 };
 const qaMine = i => !(Shared.G.team && modOf(i) !== Shared.G.me);
 const qaHas = i => NET.actionsAvailable() && !!Shared.G.cells[i] && qaMine(i) && (Shared.G.canMerge(i) || Shared.G.canAct(i));
 function qaClose() { if (QA.i < 0) return; QA.i = -1; $('qa').hidden = true; }
-function qaOpen(i) { closeSheets(); Shared.sel = i; QA.i = i; $('qa').hidden = false; qaSync(); }
+function qaOpen(i) { closeSheets(); Shared.sel = i; QA.i = i; QA.at = performance.now(); $('qa').hidden = false; qaSync(); }
 function qaSync() {
   if (QA.i < 0) return;
   const G = Shared.G, i = QA.i, c = G && G.cells[i];
@@ -1106,6 +1109,7 @@ $('qaM').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Share
 $('qaA').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], j = doAct('a', i0, u0 && u0.lbAct ? 1 : undefined); closeSheets(); if (j >= 0) pulse(j); };
 $('qaL').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const j = doAct('a', i0, 2); closeSheets(); if (j >= 0) pulse(j); };
 $('qaI').onclick = () => { const i0 = QA.i; if (i0 < 0) return; qaClose(); openSel(i0); };
+for (const [id, t0] of [['sel', () => openSel.at || 0], ['qa', () => QA.at]]) $(id).addEventListener('click', e => { if (performance.now() - t0() < 450 && e.target.closest('button')) { e.stopPropagation(); e.preventDefault(); } }, true);
 document.addEventListener('pointerdown', e => { if (QA.i >= 0 && !e.target.closest('#qa') && e.target !== cv) { Shared.sel = -1; qaClose(); } }, true);
 function newUnitToast(j, quiet) { const u = UNITS[Shared.G.cells[j].u]; if (u.tier > 0) toast(TIERS[u.tier].name + ': ' + u.name + '!'); if (!quiet) pulse(j); }
 const cellsSnap = () => Shared.G.cells.map(c => c ? { u: c.u, n: c.n } : null);
@@ -1235,6 +1239,8 @@ function mythRows(u) {
 $('sMy').addEventListener('click', e => { const b = e.target.closest('[data-fm]'); if (!b) return; fSel = b.dataset.fm; closeSheets(); renderForge(); $('forge').classList.add('on'); });
 // selecting tiles
 function openSel(i) {
+  if (!$('sel').classList.contains('on') || openSel.cell !== i) { openSel.at = performance.now(); sellArm = -1; }   // a fresh open: see the ghost-click guard below
+  openSel.cell = i;
   $('roul').classList.remove('on'); $('upg').classList.remove('on');
   Shared.sel = i; const c = Shared.G.cells[i], u = UNITS[c.u], T = TIERS[u.tier];
   $('sN').textContent = u.name + ' ×' + c.n + ' · Lv ' + ulvl(u);
@@ -1274,6 +1280,7 @@ function openSel(i) {
   $('sRf').innerHTML = Shared.G.team && mineCell && !busy && !u.summon && !u.grow ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-rf="${p}" ${Shared.G.canSend(i, p) ? '' : 'disabled'}>Send to ${esc(n)} · 20s</button>`).join('') + `<small>Reinforcements: ${rfl} of 2 left in these 20 waves</small>` : '';
   if (!(Shared.G.team && busy)) $('sSell').style.display = T.sell ? '' : 'none';
   if (T.sell) $('sSell').textContent = 'Sell · +' + (T.sell.coins ? T.sell.coins + ' coins' : T.sell.gems + (T.sell.gems > 1 ? ' gems' : ' gem'));   // the refund, on the button
+  if (T.sell && sellArm === i && performance.now() - sellArmT < 3000) $('sSell').textContent = 'Tap again to sell';   // keep the question while it stands
   $('sel').classList.add('on');
   selLive();
 }
@@ -1342,7 +1349,11 @@ function selLive() {
   if (u.lbAct && !c.lb) { const okL = Shared.G.canAct(Shared.sel, 2); $('sLbAct').disabled = !okL; $('sLbAct').classList.toggle('rdy', okL); $('sLbAct').textContent = actLabel(c, u, u.lbAct); }
   if (u.grow) $('sInk').disabled = Shared.G.inkPartner(Shared.sel) < 0;
 }
-$('sSell').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], coins0 = Shared.G.coins; const r = doAct('s', Shared.sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : Shared.G.coins - coins0); if (r === RES_PENDING) return closeSheets(); Shared.G.cells[Shared.sel] ? openSel(Shared.sel) : closeSheets(); };
+let sellArm = -1, sellArmT = 0;   // Epic and higher: the first tap on Sell asks, a second tap within 3 s sells
+$('sSell').onclick = () => { if (Shared.sel < 0) return;
+  const cu = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u];
+  if (cu && cu.tier >= 3 && !(sellArm === Shared.sel && performance.now() - sellArmT < 3000)) { sellArm = Shared.sel; sellArmT = performance.now(); $('sSell').textContent = 'Tap again to sell'; buzz(15); return; }
+  sellArm = -1; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], coins0 = Shared.G.coins; const r = doAct('s', Shared.sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : Shared.G.coins - coins0); if (r === RES_PENDING) return closeSheets(); Shared.G.cells[Shared.sel] ? openSel(Shared.sel) : closeSheets(); };
 $('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); Tutorial.onAction('merge', Shared.G); } };
 $('sRf').addEventListener('click', e => { const b = e.target.closest('[data-rf]'); if (!b || Shared.sel < 0) return; const to = +b.dataset.rf, r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? 'Reinforcements on the way to ' + Shared.G.names[to] + ' for 20 seconds!' : 'No empty tile in that field'); });
 $('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || Shared.sel < 0) return; const r = doAct('g', Shared.sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + Shared.G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });

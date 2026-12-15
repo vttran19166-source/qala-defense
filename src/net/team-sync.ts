@@ -42,6 +42,8 @@ export interface PresenceRoom {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
+const clampInt = (v: unknown, lo: number, hi: number, dflt: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
+
 export function packTeamMeta(
   progress: ProgressSnapshot,
   lbu: string[],
@@ -55,12 +57,13 @@ export function packTeamMeta(
   return {
     v: 1,
     r: revision,
-    b: lbu.filter((id): id is string => typeof id === 'string').slice(0, 5),
+    b: Array.from(new Set(lbu.filter((id): id is string => typeof id === 'string'))).slice(0, 5),
     o: Array.from(new Set(progress.own))
       .map(id => indexes.get(id))
       .filter((index): index is number => index != null),
-    l: unitIds.map(id => progress.lv[id] || 1),
-    k: perkKeys.map(key => progress.pk[key] || 0)
+    // whole numbers inside the allowed range: a level saved as text or above the cap by an older version must not block team play
+    l: unitIds.map(id => clampInt(progress.lv[id], 1, 10, 1)),
+    k: perkKeys.map(key => clampInt(progress.pk[key], 0, 5, 0))
   };
 }
 
