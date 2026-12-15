@@ -12,14 +12,16 @@ describe('Mythic batch (Dec 2026)', () => {
     expect(tips).toBeGreaterThan(0);
     expect(g.gems).toBeGreaterThan(gems0);
   });
-  it('Caravan Trader pays more each wave it stays, capped at 40', () => {
-    const with_ = makeGame(0, rng(5)), without = makeGame(0, rng(5));
-    with_.cells[8] = cell('caravan', 1); without.cells[8] = cell('rifle', 1); with_.cells[0] = without.cells[0] = cell('rifle', 3);
-    run(with_, 300); run(without, 300);
-    const waves = with_.cells[8]!.tw;
-    expect(waves).toBeGreaterThan(5);
-    let expected = 0; for (let w = 1; w <= waves; w++) expected += Math.min(40, 6 + 2 * (w - 1));
-    expect(with_.coins - without.coins).toBeGreaterThan(expected * 0.8);   // plus its own Lucky Deal coins, minus kills it didn't make
+  it('Caravan Trader: 5% of held coins at the end of every wave, 20 coins every 20 s, no ultimate', () => {
+    const u = UNITS[idx('caravan')];
+    expect(u.ult).toBeUndefined(); expect(u.coin).toEqual([0.65, 2]); expect(u.drip).toEqual([20, 20]); expect(u.pas!.k).toBe('dividend');
+    // Dividends Profits: hold 1,000 coins when a wave ends -> +50
+    const g = makeGame(0, rng(5)); g.cells[8] = cell('caravan', 1); run(g, 1);
+    const w0 = g.wave; g.coins = 1000; while (g.wave === w0) g.update(0.05);
+    expect(g.coins).toBeGreaterThanOrEqual(1050);
+    // the drop: 20 coins every 20 seconds
+    const h = makeGame(0, rng(6)); h.cells[8] = cell('caravan', 1); h.cells[8]!.dripT = 19.9; const c0 = h.coins; h.update(0.2);
+    expect(h.coins - c0).toBeGreaterThanOrEqual(20);
   });
   it('Rain Cloud speeds up only the 4 touching tiles', () => {
     const g = makeGame(0, rng(6)); g.cells[7] = cell('spirit', 1); g.cells[8] = cell('xbow', 1); g.cells[1] = cell('xbow', 1); g.cells[9] = cell('xbow', 1);

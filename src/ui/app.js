@@ -667,6 +667,7 @@ function renderArmory() {
       const T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
       let btn;
       if (u.team) btn = '<button class="gate" disabled>Team only</button>';
+      else if (u.raid && !has) btn = '<button class="gate" disabled title="Earned in the Monthly Raid">Monthly Raid</button>';
       else if (!has) {
         const g = gateOf(u), pv = prevInFam(u);
         btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateName(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>${MYTHIC_ORB_COST[u.id]} ●</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
@@ -705,6 +706,7 @@ const LB_WHEN = {
 function unitBtns(u, i) {
   const has = owned(u.id), lv = ulvl(u), cost = upCostStars(u, lv);
   if (u.team) return '<button class="gate" disabled>Team only: made by a Triple Bond of three dragons</button>';
+  if (u.raid && !has) return '<button class="gate" disabled>Monthly Raid reward: play at least 3 raid battles in a month and help the community defeat the Raid Boss</button>';
   if (!has) {
     const g = gateOf(u), pv = prevInFam(u);
     return !gateOpen(u) ? `<button class="gate" disabled>${MYTHIC_GATE[u.id] ? 'Clear ' + LEVELS[MYTHIC_GATE[u.id][0]].name + ' or reach account level ' + MYTHIC_GATE[u.id][1] : 'Clear ' + LEVELS[g].name + ' to unlock'}</button>` : pv && !owned(pv) ? `<button class="gate" disabled>Own ${UNITS[UIDX(pv)].name} first</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>Buy · ${MYTHIC_ORB_COST[u.id]} orbs ●${prog.gems < MYTHIC_ORB_COST[u.id] ? ' (you have ' + prog.gems + ')' : ''}</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
@@ -758,7 +760,7 @@ function unitDetail(i) {
   let h = `<div class="udh" style="--tc:${T.color}"><canvas width="168" height="184" id="udP"></canvas><div><b>${u.name}</b><small>${T.name} · ${u.melee ? 'Melee' : 'Ranged'} · ${rangeName(u)}</small>${roleOf(u) ? `<small>${roleTag(u)} ${esc(roleOf(u).d)}.</small>` : ''}<small>${dtTag(u)}${ccTag(u)} ${dtHint(u.dt)}.${ccHint(u)}</small><small>${has ? 'Level ' + lv + '/10' : 'Not owned yet'}</small></div></div>
     <div class="stt"><div><small>Damage / hit</small><b>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div></div>
     <div class="row">${u.info}.${u.splash ? ' Hits a small area.' : ''}${u.stun && !u.cc ? ' Can stun.' : ''}${u.slow && !u.cc ? ' Slows raiders.' : ''}</div>
-    <div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>`;
+    ${u.sp ? `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>` : ''}`;
   if (u.pas) h += `<div class="row"><img src="${iconURL(u.id, 'pas')}"><div><i class="ps">Passive</i><b>${u.pas.n}</b>: ${u.pas.d}.</div></div>`;
   if (u.ult) h += `<div class="row"><img src="${iconURL(u.id, 'ult')}"><div><i class="ul">Ultimate</i><b>${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.</div></div>`;
   if (u.act) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.act.n}</b>: ${u.act.d}.</div></div>`;
@@ -1247,7 +1249,7 @@ function openSel(i) {
   $('sN').style.color = T.color;
   $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged') + ' · ') + dtTag(u) + ccTag(u) + ' ' + vsTag(u) + ' ' + roleTag(u);
   const pct = Math.round(Shared.G.spChance(u) * 100);
-  const chips = [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]];
+  const chips = u.sp ? [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]] : [];   // the Caravan Trader has no skill
   if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
   if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.`]);
   if (u.act) chips.push(['act', u.act.n, `<b>Tap skill · ${u.act.n}</b>: ${u.act.d}.`]);
@@ -1660,7 +1662,7 @@ function boostBadges(c, u, x, y, t) {
   if (u.frenzy && c.fz) pillText(ctx, '+' + Math.round(c.fz * u.frenzy.per * 100) + '% speed', x, y + CH / 2 - 4, '#c9a6ff', 7, null, true);
   if (c.absorb) pillText(ctx, '+' + c.absorb + ' dmg', x + CW / 2 - 16, y - CH / 2 + 10, '#c9a6ff', 7, null, true);
   if (u.pas && (u.pas.k === 'coin' || u.pas.k === 'coinhit') && c.earned) pillText(ctx, '+' + c.earned + ' coins', x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
-  if (u.pas && u.pas.k === 'trade' && c.tw) pillText(ctx, 'Route ' + c.tw + ' · +' + Math.min(40, 6 + 2 * c.tw), x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
+  if (u.pas && u.pas.k === 'dividend' && (!Shared.G.team || modOf(i) === Shared.G.me)) pillText(ctx, 'Next +' + Math.floor(Math.max(0, Shared.G.coins) * (u.pas.v || 0)), x, y + CH / 2 - 4, '#f2c14e', 7, null, true);   // Dividends Profits at the end of this wave
   // Limit Break: progress toward the condition, and a pulsing button-badge when it is ready
   const i = Shared.G.cells.indexOf(c), lbOn = !c.lb && ACCT.lbu.includes(u.id);
   if (lbOn && u.id === 'chef') pillText(ctx, 'Pot ' + (c.pot || []).length + '/4', x, y + CH / 2 - 4, '#ffb070', 7, null, true);

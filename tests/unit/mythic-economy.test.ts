@@ -12,8 +12,9 @@ import {
 } from '../../src/core/progression';
 
 describe('Mythic economy', () => {
-  it('sets exactly 100 orbs for all 20 directly purchasable regular Mythics', () => {
-    expect(REGULAR_MYTHIC_IDS).toHaveLength(20);
+  it('sets exactly 100 orbs for all 19 directly purchasable regular Mythics (Caravan Trader is the Monthly Raid reward)', () => {
+    expect(REGULAR_MYTHIC_IDS).toHaveLength(19);
+    expect(MYTHIC_ORB_COST.caravan).toBeUndefined();
     expect(Object.keys(MYTHIC_ORB_COST).sort()).toEqual([...REGULAR_MYTHIC_IDS].sort());
     for (const id of REGULAR_MYTHIC_IDS) {
       expect(UNITS[UIDX(id)].tier).toBe(MYTH);

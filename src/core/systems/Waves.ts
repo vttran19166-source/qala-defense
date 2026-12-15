@@ -10,10 +10,9 @@ export function createWaves(X: GameCtx) {
     g.wave++;
     g.waveT = 0;
     each(() => { g.coins += CFG.waveCoins + g.wave; if (g.wave % 5 === 0) g.gems += 1; });
-    // Caravan Trader's Trade Route: pays its owner more for every wave it has stayed on the board
-    g.cells.forEach((c, i) => { if (!c || !UNITS[c.u].pas || UNITS[c.u].pas!.k !== 'trade') return;
-      c.tw = (c.tw || 0) + 1; const pay = Math.min(40, 6 + 2 * (c.tw - 1));
-      X.withP(modOf(i), () => { g.coins += pay; }); const [x, y] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + pay + ' coins', u: 'caravan', x, y: y - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); });
+    // Caravan Trader's Dividends Profits: at the end of every wave (so before this one starts) 5% of the coins its owner holds
+    if (g.wave > 1) g.cells.forEach((c, i) => { const pas = c && UNITS[c.u].pas; if (!pas || pas.k !== 'dividend') return;
+      let pay = 0; X.withP(modOf(i), () => { pay = Math.floor(Math.max(0, g.coins) * (pas.v || 0)); g.coins += pay; }); if (pay <= 0) return; const [x, y] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + pay + ' coins', u: 'caravan', x, y: y - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); });
     if (isBoss(L, g.wave)) {
       const hp = hpFor(g.wave) * (CFG.bossMult + g.wave * 0.08) * (L.bossX || 1);
       { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; const bt = bossTraits(L, g.wave), run = bt.includes('run'), bhp = hp * bt.reduce((a, k) => a * BOSS.hpX[k], 1) * (bt.length > 1 ? BOSS.duoHp : 1);

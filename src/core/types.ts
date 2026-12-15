@@ -20,7 +20,7 @@ export interface Unit {
   dmg: number; rate: number; range: number;
   melee?: boolean | number; proj?: string; splash?: number; chain?: number;
   stun?: number[]; slow?: number[]; burn?: number[]; brk?: number[]; bossPct?: number[];
-  boss?: number; team?: number; heads?: number; soak?: number[]; coin?: number[]; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
+  boss?: number; team?: number; heads?: number; soak?: number[]; coin?: number[]; drip?: number[]; raid?: number; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
   sp?: UnitSpecial; pas?: { k?: string; d?: string; [extra: string]: any }; ult?: UnitUlt; act?: UnitAct; lbAct?: UnitAct;
   orbs?: number; lvId?: string; info?: string;
   gl?: GemLevels; glU?: Unit[];
@@ -52,7 +52,7 @@ export interface Enemy {
 export interface Cell {
   u: number; n: number; cd: number; atkT: number; ang: number; sp: number;
   mana: number; hits: number; ultT: number;
-  actCd?: number; serveWave?: number; sword?: number; pw?: number; st?: number; tf?: number;
+  actCd?: number; dripT?: number; serveWave?: number; sword?: number; pw?: number; st?: number; tf?: number;
   [extra: string]: any;
 }
 

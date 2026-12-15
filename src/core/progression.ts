@@ -22,8 +22,8 @@ export const MYTHIC_GATE: Record<string, readonly [number, number]> = {
 export const REGULAR_MYTHIC_IDS = [
   'roc', 'clock', 'spirit', 'tortoise', 'blaze', 'astro', 'colossus', 'sundragon',
   'sat', 'ink1', 'keeper', 'chef', 'storm', 'sunarch', 'jewel', 'wanderer',
-  'breaker', 'caravan', 'falcon', 'stormdrg'
-] as const;
+  'breaker', 'falcon', 'stormdrg'
+] as const;   // caravan: the Monthly Raid reward, never sold for orbs
 
 export const MYTHIC_ORB_COST: Record<string, number> = Object.fromEntries(
   REGULAR_MYTHIC_IDS.map(id => [id, 100])
@@ -80,7 +80,7 @@ export function orderMythicIds(ids: readonly string[]): string[] {
     return {
       id,
       index,
-      teamOnly: unit && unit.team ? 1 : 0,
+      teamOnly: unit && unit.team ? 2 : unit && unit.raid ? 1 : 0,   // raid rewards near the end, team-only Mythics last
       map: mythicGateMap(id),
       accountLevel: gate ? gate[1] : Number.MAX_SAFE_INTEGER,
       orbs: MYTHIC_ORB_COST[id] ?? unit?.orbs ?? 0

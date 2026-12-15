@@ -9,7 +9,7 @@ export function createStats(X: GameCtx) {
   g.standB = () => g.enemies.length >= g.cap * 0.5 ? P('stand') : 0;
   g.unitMult = u => (1 + CFG.upPct * g.up[u.tier < 4 ? 0 : 1]) * (1 + 0.02 * P('boost')) * unitLvMult(u, ulv(u)) * (1 + P('train')) * (u.tier === MYTH ? 1 + P('myth') : 1)
     * (1 + (u.melee ? P('melee') : P('ranged')) + g.richB() + g.standB()) * (u.melee ? 1 + CFG.melee : 1);
-  g.spChance = u => u.sp!.c! * (ulv(u) >= 5 ? 1.5 : 1);
+  g.spChance = u => u.sp ? u.sp.c! * (ulv(u) >= 5 ? 1.5 : 1) : 0;   // the Caravan Trader has no special
   g.spPower = u => ulv(u) >= 10 ? 2 : 1;
   function refreshAuras() {
     const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, penP: 0, penS: 0, crit: 0, exec: 0, execHp: 0 };

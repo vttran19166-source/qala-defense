@@ -137,6 +137,8 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (c.away! > 0) { c.away! -= dt; return; }
       if (c.ultT > 0) c.ultT -= dt;
       if (c.actCd! > 0) c.actCd! -= dt;
+      const ud = UNITS[c.u].drip;   // Caravan Trader: drops coins every few seconds while raiders come (not during a strategy break)
+      if (ud && !(g.breakT > 0)) { c.dripT = (c.dripT || 0) + dt; if (c.dripT >= ud[0]) { c.dripT -= ud[0]; withP(modOf(i), () => { g.coins += ud[1]; }); const [dx, dy] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + ud[1] + ' coins', u: 'caravan', x: dx, y: dy - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); g.events.push('coin'); } }
       const uq = UNITS[c.u].quick;
       if (uq) { c.qs = (c.qs == null ? uq.every : c.qs) - dt; if (c.qs <= 0) { c.qs += uq.every; c.qsT = uq.dur; const [qx, qy] = cellCenter(i); g.fx.push({ k: 'sptxt', n: uq.n, u: UNITS[c.u].id, x: qx, y: qy - 30, t: 1, d: 1, c: '#7cff9b' }); } if (c.qsT > 0) c.qsT -= dt; }
       if (c.atkT > 0) c.atkT -= dt;
