@@ -13,14 +13,29 @@
    SIZE. Frames differ in how much of them the figure fills, so ART_BOX (src/assets/ArtBox.ts) holds each
    figure's measured height and half width. All characters therefore stand the same height at the same scale,
    and a portrait is shrunk until the whole figure is inside its card. */
-import { UNIT_ACT, UNIT_ART, unitActPath, unitArtPath } from '../assets/AssetManifest';
+import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_ART, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths } from '../assets/AssetManifest';
 import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
 
 const IMG = new Map();      // key -> picture
 const ACT = new Map();      // key -> strip of three more poses, once loaded
-const ACT_SET = new Set(UNIT_ACT), asked = new Set();
-const waiters = [], actWaiters = [];
+const FOE_IMG = new Map();  // key -> illustrated normal raider picture
+const ENV_IMG = new Map();  // level index -> illustrated ground picture
+const ACT_SET = new Set(UNIT_ACT), asked = new Set(), foeAsked = new Set(), envAsked = new Set();
+const waiters = [], actWaiters = [], foeWaiters = [], envWaiters = [];
 let left = 0, started = false;
+
+function loadFirst(urls, onOk, onFail) {
+  if (typeof Image === 'undefined' || !urls || !urls.length) { if (onFail) onFail(); return; }
+  let idx = 0;
+  const next = () => {
+    if (idx >= urls.length) { if (onFail) onFail(); return; }
+    const im = new Image();
+    im.decoding = 'async';
+    im.src = urls[idx++];
+    im.decode().then(() => onOk(im), () => next());
+  };
+  next();
+}
 
 const H_STD = 68;           // how tall a fighter stands on the board at scale 1, in board units
 const FEET = 0.82;          // the feet line, as a share of the frame's height
@@ -97,17 +112,74 @@ export const Sprites = {
   },
   /** called once when every picture has been tried (loaded or failed), so caches can rebuild */
   onReady(fn) { if (started && left === 0) fn(); else waiters.push(fn); },
-  /** called each time a character's extra poses arrive */
+  /** called each time a character's extra poses or optional Limit Break art arrive */
   onAct(fn) { actWaiters.push(fn); },
+  /** called each time an optional normal raider picture arrives */
+  onFoe(fn) { foeWaiters.push(fn); },
+  /** called each time an optional battlefield ground texture arrives */
+  onEnv(fn) { envWaiters.push(fn); },
   load() {
     if (started || typeof Image === 'undefined') return;
     started = true; left = UNIT_ART.length;
     const done = () => { if (--left === 0) for (const fn of waiters.splice(0)) settle(fn); };
     for (const key of UNIT_ART) {
-      const im = new Image();
-      im.decoding = 'async'; im.src = unitArtPath(key);
-      im.decode().then(() => { IMG.set(key, im); done(); }, e => { console.error('[art] could not load', key, e); done(); });
+      loadFirst(unitArtPaths(key), im => { IMG.set(key, im); done(); }, () => { console.error('[art] could not load', key); done(); });
     }
+    // Optional Limit Break forms (.png or .webp): loaded silently, falling back to procedural LB_FORMS when absent.
+    for (const key of OPTIONAL_UNIT_ART) {
+      if (IMG.has(key)) continue;
+      loadFirst([...unitArtPaths(key)].reverse(), im => { IMG.set(key, im); for (const fn of actWaiters) settle(fn); });
+    }
+    // Optional illustrated normal raiders (.png or .webp): loaded silently, falling back to procedural drawings when absent.
+    for (const key of FOE_ART) {
+      foeAsked.add(key);
+      loadFirst(foeArtPaths(key), im => { FOE_IMG.set(key, im); for (const fn of foeWaiters) settle(fn); });
+    }
+  },
+  /** Optional illustrated normal raider key for enemy `e` on raider theme `theme`, or '' if none loaded. */
+  foeKey(e, theme) {
+    if (!this.on || !e) return '';
+    const base = (e.kind === 4 || e.cls === 'r') ? 'foe_stone'
+      : e.cls === 'v' ? 'foe_veg'
+      : e.cls === 'f' ? 'foe_fruit'
+      : (e.kind === 1 || e.kind === 2) ? 'foe_veg' : 'foe_fruit';
+    const th = Math.min(4, Math.max(0, theme | 0));
+    const tKey = base + '_t' + th;
+    if (!foeAsked.has(tKey) && typeof Image !== 'undefined') {
+      foeAsked.add(tKey);
+      loadFirst(foeArtPaths(tKey), im => { FOE_IMG.set(tKey, im); for (const fn of foeWaiters) settle(fn); });
+    }
+    if (FOE_IMG.has(tKey)) return tKey;
+    if (FOE_IMG.has(base)) return base;
+    return '';
+  },
+  /** Draw an illustrated normal raider centered horizontally with feet near +r * 1.05. */
+  drawFoe(c, key, r, glow) {
+    if (!this.on) return false;
+    const im = FOE_IMG.get(key);
+    if (!im) return false;
+    const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+    if (!sw || !sh) return false;
+    const h = r * 2.55, w = h * sw / sh, y0 = r * 1.05 - h;
+    c.save();
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    c.drawImage(im, -w / 2, y0, w, h);
+    if (glow > 0) {
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha *= Math.min(1, glow);
+      c.drawImage(im, -w / 2, y0, w, h);
+    }
+    c.restore();
+    return true;
+  },
+  /** Optional illustrated battlefield ground for map index `level` (0..7), or null if absent/still loading. */
+  envGround(level) {
+    const lv = Math.max(0, level | 0);
+    if (!envAsked.has(lv) && typeof Image !== 'undefined') {
+      envAsked.add(lv);
+      loadFirst(envGroundPaths(lv), im => { ENV_IMG.set(lv, im); for (const fn of envWaiters) settle(fn); });
+    }
+    return ENV_IMG.get(lv) || null;
   },
   /** fetch a character's extra poses (once); until they arrive it stays on its first picture */
   need(key) {

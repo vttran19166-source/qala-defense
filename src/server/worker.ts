@@ -8,6 +8,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Account, handleApi } from './accounts';
 import { ArtStore, handleArt } from './art';
+import { mergePresenceState } from '../net/team-sync';
 export { Account, ArtStore };
 
 export interface Env { ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ARTS: DurableObjectNamespace<ArtStore>; AI?: any; ASSETS: Fetcher }
@@ -67,7 +68,8 @@ export class Room extends DurableObject<Env> {
     let m: any; try { m = JSON.parse(raw); } catch (e) { return; }
     const me = ws.deserializeAttachment() as PeerInfo | null; if (!me) return;
     if (m.t === 'pres' && m.p && typeof m.p === 'object') {
-      me.p = m.p; me.t = Date.now();
+      me.p = mergePresenceState(me.p, m.p, m.partial === true);
+      me.t = Date.now();
       ws.serializeAttachment(me);
       this.broadcastPeers({ updated: [me.peer] });
     } else if (m.t === 'ev' && typeof m.topic === 'string' && m.topic.length < 24) {

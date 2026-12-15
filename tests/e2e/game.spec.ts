@@ -22,10 +22,12 @@ test('menu loads and a battle runs', async ({ page }) => {
 });
 
 test('fixed timestep: game speed does not depend on frame rate', async ({ page }) => {
+  // Use Classic 2D so we measure the fixed-timestep loop rather than SwiftShader software-WebGL stalls (HD PixiJS is covered in the next test)
+  await page.addInitScript(() => localStorage.setItem('qala.gfx', 'classic'));
   await page.goto('/');
   await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());   // Battle opens the map list
   await page.locator('#lvls button, #lvls .lvl').first().click();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(2000);
   // measure game time over ~3 s of real time, normal and with the main thread made slow
   const measure = () => page.evaluate(async () => { const G = (window as any).__qala.G; const t0 = G.t, r0 = performance.now(); await new Promise(r => setTimeout(r, 3000)); return (G.t - t0) / ((performance.now() - r0) / 1000); });
   const normal = await measure();

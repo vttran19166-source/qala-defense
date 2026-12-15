@@ -3,9 +3,12 @@ import { NETSRV } from './netroom';
 import { ACCT } from './account';
 import { levelInfo } from '../core/levels';
 import { Shared } from '../state/shared';
-import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show, spdLabel } from '../ui/app.js';
+import { TREE, closeSheets, fit, menu, pickResult, prog, roulResult, setTheme, show, spdLabel, waitForProgressReady } from '../ui/app.js';
 import { $, srand, toast } from '../ui/dom.js';
 import { animDiff } from '../ui/effects.js';
+import { allTeamMetasReady, decodeTeamMeta, guestActionsEnabled, inspectTeamMeta, packTeamMeta, publishTeamMeta, slotForPeer } from './team-sync';
+import { applyRecruitAcknowledgement, canQueueRecruit } from './recruit-request';
+import { missingStartAcknowledgements, resolveGuestStart, resolveSnapshotStart } from './team-start';
 
 /* ==TEAM== daily plays, team lobby and networked play (host runs the game, guests follow its snapshots) */
 
@@ -61,6 +64,7 @@ function renderPlays() {
 
 // ---------- actions: solo and host apply them, guests send them to the host ----------
 const RES_PENDING = -9;
+const RES_REJECTED = -10;
 function applyAct(g, p, type, a, b) {
   const mine = i => Number.isInteger(i) && i >= 0 && i < g.cells.length && modOf(i) === p;
   switch (type) {
@@ -87,19 +91,17 @@ function applyAct(g, p, type, a, b) {
   return -1;
 }
 function doAct(type, a, b) {
-  if (NET.role === 'guest') { NET.send(type, a, b); return RES_PENDING; }
+  if (NET.role === 'guest') return NET.send(type, a, b) ? RES_PENDING : RES_REJECTED;
   return applyAct(Shared.G, Shared.G.me, type, a, b);
 }
 
 // ---------- compact encodings for the network (every message must stay under 4 KB) ----------
 const sig = x => +(+x).toPrecision(3);
-function packMeta() { return { b: ACCT.lbu.slice(), o: prog.own.map(id => UIDX(id)).filter(i => i >= 0), l: UNITS.map(u => prog.lv[u.id] || 1), k: TREE.flatMap(b => b.nodes.map(n => prog.pk[n.k] || 0)) }; }
-function unpackMeta(m, name) {
-  const keys = TREE.flatMap(b => b.nodes.map(n => n.k)), lv = {}, pk = {};
-  (m.l || []).forEach((v, i) => { if (UNITS[i] && v > 1) lv[UNITS[i].id] = Math.min(10, v | 0); });
-  (m.k || []).forEach((v, i) => { if (keys[i] && v) pk[keys[i]] = Math.min(5, v | 0); });
-  return { own: (m.o || []).filter(i => UNITS[i]).map(i => UNITS[i].id), lv, pk, name, lbu: (m.b || []).filter(x => typeof x === 'string').slice(0, 5) };
-}
+const TEAM_UNIT_IDS = UNITS.map(u => u.id);
+const teamPerkKeys = () => TREE.flatMap(b => b.nodes.map(n => n.k));
+function packMeta() { return packTeamMeta(prog, ACCT.lbu, TEAM_UNIT_IDS, teamPerkKeys()); }
+function unpackMeta(m, name) { return decodeTeamMeta(m, name, TEAM_UNIT_IDS, teamPerkKeys()); }
+const metaReady = m => inspectTeamMeta(m, TEAM_UNIT_IDS.length, teamPerkKeys().length).state === 'ready';
 function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0, c.serveWave == null ? -1 : c.serveWave] : 0); }
 function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max), (e.boss ? 1 : 0) | ((e.kind & 3) << 1) | (e.v << 3) | (e.kind === 4 ? 512 : 0) | (e.stunT > 0 ? 16 : 0) | (e.slowT > 0 ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.brkT > 0 ? 128 : 0) | (e.cls === 'v' ? 256 : 0) | (e.split ? 1024 : 0) | (e.mini ? 2048 : 0) | (e.sh === 'p' ? 4096 : e.sh === 's' ? 8192 : 0), Math.round(e.spd)]; }
 
@@ -168,21 +170,64 @@ function teamStatus() {
 // ---------- the network ----------
 const NET = {
   role: null, room: null, code: '', peers: [], slots: [], gid: '', seq: 0, lastSnap: 0, lastStart: 0, startMsg: null,
-  q: [], qseq: 0, lastSeq: {}, res: {}, hostPeer: null, chunks: {}, pendingRoul: null, unsub: [],
+  q: [], qseq: 0, lastSeq: {}, res: {}, hostPeer: null, chunks: {}, pendingRoul: null, pendingRecruit: null, unsub: [],
+  connected: false, everConnected: false, recoveryRequired: false, lastMeta: '',
   async api() { if (ROOM.R) return ROOM.R; if (ROOM.state === 'none') return null; return Promise.race([ROOM.wait, new Promise(r => setTimeout(() => r(null), 12000))]); },
   name() { if (ACCT.signedIn() && ACCT.name()) return ACCT.name().slice(0, 12); return ($('tmName').value || '').trim().slice(0, 12) || 'Player'; },   // signed in: always your account name
+  actionsAvailable() { return this.role !== 'guest' || guestActionsEnabled(this.connected, this.recoveryRequired); },
+  blockUnsafeResume() {
+    if (this.recoveryRequired) return;
+    this.recoveryRequired = true;
+    if (Shared.G && Shared.G.team && !Shared.G.over) {
+      Shared.paused = true;
+      toast('Team connection lost. This slot cannot be safely resumed; rejoin after the host restarts.');
+    }
+  },
+  refreshMeta() {
+    if (!this.room) return Promise.resolve(false);
+    const meta = packMeta(), fingerprint = JSON.stringify(meta);
+    if (fingerprint === this.lastMeta) return Promise.resolve(true);
+    this.lastMeta = fingerprint;
+    return publishTeamMeta(this.room, meta, TEAM_UNIT_IDS.length, teamPerkKeys().length).catch(e => {
+      if (this.lastMeta === fingerprint) this.lastMeta = '';
+      console.warn('Team metadata sync failed', e);
+      tmMsg('Could not sync your roster. Leave and rejoin before starting a team battle.');
+      return false;
+    });
+  },
   async open(code, host) {
+    if (!await waitForProgressReady()) { tmMsg('Account progress is still syncing. Wait, then try joining again.'); return false; }
+    const initialMeta = packMeta();
+    if (!metaReady(initialMeta)) { tmMsg('Account progression is incomplete. Team play is waiting for a valid roster.'); return false; }
     const R = await this.api();
     if (!R) { teamStatus(); tmMsg(ROOM.state === 'none' ? 'Team play is not available in this view (see above).' : 'Team play did not answer yet. Wait a moment and try again.'); return false; }
     try { this.room = await R.join('qala-' + code); } catch (e) { const c = e && e.code; tmMsg(c === 'not_permitted' ? 'Your access to this game does not allow team rooms. Ask the owner to invite you by name in Share.' : 'Could not open the team room (' + (c || 'error') + '). Try again in a moment.'); return false; }
-    this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.lastSeq = {}; this.res = {}; this.chunks = {};
+    this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.lastSeq = {}; this.res = {}; this.chunks = {}; this.pendingRecruit = null;
+    this.connected = this.room.connected(); this.everConnected = false; this.recoveryRequired = false; this.lastMeta = JSON.stringify(initialMeta);
     try { localStorage.setItem('qala.name', this.name()); } catch (e) {}
-    try { await this.room.presence({ nm: this.name(), lv: levelInfo(prog.xp).lv, host: host ? 1 : 0, mt: packMeta(), pl: PLAYS.left(), st: 'lobby', q: [] }); }
-    catch (e) { tmMsg('Could not join the team room (' + (e && e.code || 'error') + ').'); try { await this.room.leave(); } catch (e2) {} this.room = null; this.role = null; return false; }
+    // Subscribe before publishing presence: the host may start as soon as this peer appears.
+    this.unsub.push(this.room.onConnection(connected => {
+      this.connected = connected;
+      if (connected) {
+        if (this.everConnected && this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over) this.blockUnsafeResume();
+        this.everConnected = true;
+      } else if (this.everConnected && this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over) this.blockUnsafeResume();
+      else if (!connected && this.everConnected && this.role === 'host' && Shared.G && Shared.G.team && !Shared.G.over) {
+        Shared.G.won = false; Shared.G.over = true; Shared.G.reason = 'Team connection lost';
+      }
+    }));
     this.unsub.push(this.room.onPeers(ch => { this.peers = ch.peers; this.onPeers(ch); }));
     this.unsub.push(this.room.on('start', m => this.onStart(m)));
     this.unsub.push(this.room.on('snap', m => this.onSnap(m)));
     this.unsub.push(this.room.on('bye', m => { if (this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over && m.data && m.data.gid === this.gid) { Shared.G.over = true; Shared.G.won = !!m.data.wn; Shared.G.reason = m.data.o ? m.data.rs : 'The host ended the battle'; } }));   // the bye carries the result, so a guest who missed the last snapshot still gets the win
+    try { await this.room.presence({ nm: this.name(), lv: levelInfo(prog.xp).lv, host: host ? 1 : 0, mt: initialMeta, pl: PLAYS.left(), st: 'lobby', q: [] }); }
+    catch (e) {
+      tmMsg('Could not join the team room (' + (e && e.code || 'error') + ').');
+      for (const u of this.unsub) try { u(); } catch (e2) {}
+      this.unsub = [];
+      try { await this.room.leave(); } catch (e2) {}
+      this.room = null; this.role = null; return false;
+    }
     renderLobby(); lobbyPresence(); teamStatus();
     return true;
   },
@@ -191,6 +236,7 @@ const NET = {
     this.unsub = [];
     if (this.room) { try { if (this.role === 'host' && this.gid) await this.room.emit('bye', { gid: this.gid, o: Shared.G && Shared.G.over ? 1 : 0, wn: Shared.G && Shared.G.won ? 1 : 0, rs: Shared.G && Shared.G.reason || '' }); } catch (e) {} try { await this.room.leave(); } catch (e) {} }
     this.room = null; this.role = null; this.gid = ''; this.peers = [];
+    this.connected = false; this.everConnected = false; this.recoveryRequired = false; this.lastMeta = '';
     lobbyPresence(); teamStatus();
   },
   others() { return this.peers.filter(p => !p.sameTab && p.kind === 'viewer' && p.presence && p.presence.nm); },
@@ -199,12 +245,24 @@ const NET = {
     renderLobby();
     if (!Shared.G || !Shared.G.team || Shared.G.over) return;
     if (this.role === 'guest' && ch.left.some(p => p.peer === this.hostPeer)) { Shared.G.over = true; Shared.G.reason = 'The host left the battle'; }
-    if (this.role === 'host') for (const p of ch.left) { const s = this.slots.indexOf(p.peer); if (s > 0) toast(Shared.G.names[s] + ' left. Their units keep fighting.'); }
+    if (this.role === 'host') {
+      for (const p of ch.left) {
+        const s = slotForPeer(this.slots, p.peer);
+        if (s > 0) toast(Shared.G.names[s] + ' disconnected. Their slot cannot be safely reassigned during this battle.');
+      }
+      for (const p of ch.joined) {
+        if (slotForPeer(this.slots, p.peer) < 0 && p.presence && p.presence.gid === this.gid) {
+          toast('A returning connection could not be verified for an existing slot; its actions are not accepted.');
+        }
+      }
+    }
   },
   // ----- host side -----
   async start(li) {
     const guests = this.others().slice(0, 2);
     if (!guests.length) return tmMsg('Wait for at least one friend to join with your code.');
+    const syncing = guests.find(p => !metaReady(p.presence.mt));
+    if (syncing) return tmMsg('Waiting for ' + String(syncing.presence.nm || 'a player').slice(0, 12) + ' to sync account progress.');
     const tired = guests.find(p => !(p.presence.pl > 0));
     if (tired) return tmMsg(String(tired.presence.nm).slice(0, 12) + ' has no battles left today.');
     if (PLAYS.left() <= 0) return tmMsg('You have no battles left today.');
@@ -212,57 +270,87 @@ const NET = {
     this.slots = [me ? me.peer : 'host'].concat(guests.map(p => p.peer));
     const names = [this.name()].concat(guests.map(p => String(p.presence.nm || 'Friend').slice(0, 12)));
     const metas = [packMeta()].concat(guests.map(p => p.presence.mt || {}));
+    if (!allTeamMetasReady(metas, TEAM_UNIT_IDS.length, teamPerkKeys().length)) return tmMsg('Team roster synchronization is incomplete. Wait for every player to finish syncing.');
     this.gid = Math.random().toString(36).slice(2, 8);
     const seed = (Math.random() * 1e9) | 0;
     this.startMsg = { gid: this.gid, li, seed, slots: this.slots, names, metas };
     this.lastSeq = {}; this.res = {};
+    if (!beginTeamGame(this.startMsg, 0)) { this.gid = ''; this.startMsg = null; return tmMsg('The team roster could not be initialized. Please sync and try again.'); }
     this.room.emit('start', this.startMsg).catch(e => tmMsg('Could not start (' + (e && e.code) + '). The host needs Contributor access or higher.'));
     this.lastStart = performance.now();
-    beginTeamGame(this.startMsg, 0);
   },
   hostTick(now) {
-    if (this.role !== 'host' || !Shared.G || !Shared.G.team) return;
+    if (this.role !== 'host' || !this.connected || !Shared.G || !Shared.G.team || Shared.G.over) return;
     // read guests' queued actions from their presence
     for (const peer of this.peers) {
       if (peer.sameTab) continue;
-      const slot = this.slots.indexOf(peer.peer); if (slot <= 0) continue;
+      const slot = slotForPeer(this.slots, peer.peer); if (slot <= 0) continue;
       const pr = peer.presence || {}; if (pr.gid !== this.gid) continue;
       const q = Array.isArray(pr.q) ? pr.q : [];
       let last = this.lastSeq[peer.peer] || 0;
-      for (const it of q) { if (!Array.isArray(it) || !(it[0] > last)) continue; last = it[0]; const r = applyAct(Shared.G, slot, String(it[1]), it[2], it[3]); const R = this.res[slot] || (this.res[slot] = {}); if (it[1] === 'o') R.o = [it[0], r]; if (it[1] === 'h' && r !== -1) R.h = [it[0], r >= 0 && Shared.G.cells[r] ? UNITS[Shared.G.cells[r].u].id : '-']; }
+      for (const it of q) { if (!Array.isArray(it) || !(it[0] > last)) continue; last = it[0]; const r = applyAct(Shared.G, slot, String(it[1]), it[2], it[3]); const R = this.res[slot] || (this.res[slot] = {}); if (it[1] === 'o') R.o = [it[0], r]; if (it[1] === 'r') R.r = [it[0], r]; if (it[1] === 'h' && r !== -1) R.h = [it[0], r >= 0 && Shared.G.cells[r] ? UNITS[Shared.G.cells[r].u].id : '-']; }
       this.lastSeq[peer.peer] = last;
     }
     // keep announcing the start until every guest has picked it up
-    const missing = this.slots.slice(1).some(pe => { const p = this.peers.find(x => x.peer === pe); return p && (p.presence || {}).gid !== this.gid; });
+    const missing = missingStartAcknowledgements(this.slots, this.peers, this.gid);
     if (missing && now - this.lastStart > 2000) { this.lastStart = now; this.room.emit('start', this.startMsg).catch(() => {}); }
     if (now - this.lastSnap < 300) return;
     this.lastSnap = now; this.seq++;
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
     const head = { gid: this.gid, sx: Shared.speed, s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
-      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
+      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, st: this.startMsg, lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
   },
   // ----- guest side -----
   send(type, a, b) {
+    if (!this.actionsAvailable()) {
+      toast(this.recoveryRequired ? 'This team connection cannot safely resume. Rejoin after the host restarts.' : 'Waiting for the team connection.');
+      return false;
+    }
+    if (type === 'r' && !canQueueRecruit(this)) return false;
     this.q.push([++this.qseq, type, a == null ? null : a, b == null ? null : b]);
+    if (type === 'r') this.pendingRecruit = this.qseq;
     if (this.q.length > 12) this.q.shift();
     if (type === 'o') this.pendingRoul = this.qseq;
     if (type === 'h') this.pendingPick = this.qseq;
     this.room && this.room.presence({ q: this.q }).catch(() => {});
+    return true;
   },
   onStart(m) {
-    const d = m.data; if (this.role !== 'guest' || !d || !Array.isArray(d.slots)) return;
-    const me = this.me(); const slot = me ? d.slots.indexOf(me.peer) : -1;
-    if (slot < 1 || d.gid === this.gid) return;
-    if (PLAYS.left() <= 0) { tmMsg('You have no battles left today.'); return; }
-    this.hostPeer = m.peer; this.gid = d.gid;
-    beginTeamGame(d, slot);
+    if (this.role !== 'guest' || !m) return;
+    this.acceptStart(m.data, m.peer);
+  },
+  acceptStart(d, senderPeer) {
+    if (this.role !== 'guest') return false;
+    const peers = this.room ? this.room.peers() : this.peers;
+    this.peers = peers;
+    const me = peers.find(p => p.sameTab);
+    const decision = resolveGuestStart(
+      d, senderPeer, me && me.peer, this.hostPeer, this.gid, !!(Shared.G && Shared.G.team),
+      metas => allTeamMetasReady(metas, TEAM_UNIT_IDS.length, teamPerkKeys().length)
+    );
+    if (decision.kind === 'duplicate') return true;
+    if (decision.kind !== 'initialize') return false;
+    if (PLAYS.left() <= 0) { tmMsg('You have no battles left today.'); return false; }
+    if (!beginTeamGame(d, decision.slot)) { this.refreshMeta(); tmMsg('Waiting for the host to send a complete team roster.'); return false; }
+    this.hostPeer = senderPeer; this.gid = d.gid; this.recoveryRequired = false;
     this.room.presence({ gid: d.gid, st: 'play' }).catch(() => {});
+    return true;
   },
   onSnap(m) {
-    const d = m.data; if (this.role !== 'guest' || !d || d.gid !== this.gid || !Shared.G || !Shared.G.team) return;
+    const d = m.data; if (this.role !== 'guest' || this.recoveryRequired || !d) return;
+    if (!Shared.G || !Shared.G.team || d.gid !== this.gid) {
+      const peers = this.room ? this.room.peers() : this.peers;
+      const me = peers.find(p => p.sameTab);
+      const decision = resolveSnapshotStart(
+        d.gid, d.st, m.peer, me && me.peer, this.hostPeer, this.gid, !!(Shared.G && Shared.G.team),
+        metas => allTeamMetasReady(metas, TEAM_UNIT_IDS.length, teamPerkKeys().length)
+      );
+      if (decision.kind === 'initialize') this.acceptStart(d.st, m.peer);
+    }
+    if (this.recoveryRequired || d.gid !== this.gid || !Shared.G || !Shared.G.team) return;
     const box = this.chunks[d.s] || (this.chunks[d.s] = { parts: {}, head: null });
     if (d.k) box.parts[d.k] = d.e; else box.head = d;
     if (!box.head || Object.keys(box.parts).length < box.head.n - 1) return;
@@ -301,14 +389,22 @@ function applySnap(h, E) {
   const R = h.res && h.res[Shared.G.me];
   if (R && R.o && NET.pendingRoul && R.o[0] === NET.pendingRoul) { NET.pendingRoul = null; roulResult(R.o[1]); }
   if (R && R.h && NET.pendingPick && R.h[0] === NET.pendingPick) { NET.pendingPick = null; pickResult(R.h[1]); Shared.brkKey = ''; }
+  if (R && R.r) {
+    const ack = applyRecruitAcknowledgement(NET, R.r[0], R.r[1], Shared.pendRec, performance.now());
+    if (ack.matched) Shared.pendRec = ack.pendingAt;
+  }
   if (h.o) { Shared.G.over = true; Shared.G.won = !!h.wn; Shared.G.reason = h.rs; }
 }
 
 // ---------- starting a team battle on every device ----------
 function beginTeamGame(d, slot) {
+  if (!d || !Array.isArray(d.slots) || !Array.isArray(d.names) || !Array.isArray(d.metas) ||
+    d.slots.length < 2 || d.slots.length > 3 || d.names.length !== d.slots.length ||
+    d.metas.length !== d.slots.length || !Number.isInteger(slot) || slot < 0 || slot >= d.slots.length) return false;
+  const metas = d.metas.map((m, i) => unpackMeta(m, d.names[i]));
+  if (metas.some(m => !m)) return false;
   setLayout(d.slots.length); fit();
   setTheme(d.li);
-  const metas = d.metas.map((m, i) => unpackMeta(m, d.names[i]));
   Shared.G = makeGame(d.li, srand(d.seed), null, { metas });
   Shared.G.setMe(slot); Shared.G.mirror = NET.role === 'guest';
   Shared.speed = 1; spdLabel(); Shared.sel = -1; Shared.paused = false; show(null); closeSheets();
@@ -317,6 +413,7 @@ function beginTeamGame(d, slot) {
   document.body.classList.add('teamplay');
   renderTeamBar(); fit(); requestAnimationFrame(() => fit()); lobbyPresence();
   toast('Team battle! You hold the ' + ZONENAME(slot, d.slots.length).toLowerCase());
+  return true;
 }
 function renderTeamBar() {
   const el = $('teamBar'); if (!el) return;
@@ -339,7 +436,11 @@ function renderLobby() {
   const others = NET.others(), list = [{ nm: NET.name() + ' (you)', pl: PLAYS.left(), host: NET.role === 'host', lv: levelInfo(prog.xp).lv }].concat(others.map(p => ({ nm: String(p.presence.nm || 'Friend'), pl: p.presence.pl, host: !!p.presence.host, lv: +p.presence.lv || 0 })));
   $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${ZONECOL[k] || '#888'}"><i></i><span class="${p.lv >= 60 ? 'gname' : ''}">${esc(p.nm.slice(0, 20))}</span>${p.lv >= 10 ? ' <b class="lvb10">Lv ' + p.lv + '</b>' : ''}${p.host ? ' · host' : ''}<small>${k < 3 ? ZONENAME(k, Math.min(3, list.length)) : 'too many players'} · ${p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small></li>`).join('');
   $('tmHostCtl').hidden = NET.role !== 'host'; $('tmWait').hidden = NET.role === 'host';
-  if (NET.role === 'host') { $('tmGo').disabled = !others.length; $('tmGo').textContent = others.length ? 'Start with ' + (others.length + 1) + ' players' : 'Waiting for friends…'; }
+  if (NET.role === 'host') {
+    const syncing = others.find(p => !metaReady(p.presence.mt));
+    $('tmGo').disabled = !others.length || !!syncing;
+    $('tmGo').textContent = syncing ? 'Syncing ' + String(syncing.presence.nm || 'player').slice(0, 12) + '…' : others.length ? 'Start with ' + (others.length + 1) + ' players' : 'Waiting for friends…';
+  }
 }
 $('openTeam').onclick = () => {
   $('tmName').value = localStorage.getItem('qala.name') || '';
@@ -348,7 +449,7 @@ $('openTeam').onclick = () => {
 };
 $('tmName').addEventListener('change', () => { try { localStorage.setItem('qala.name', NET.name()); } catch (e) {} lobbyPresence(); });
 $('tmOpen').addEventListener('click', e => { const b = e.target.closest('[data-join]'); if (!b) return; $('tmCode').value = b.dataset.join.toUpperCase(); $('tmJoin').click(); });
-$('tmX').onclick = async () => { if (NET.room && !(Shared.G && Shared.G.team && !Shared.G.over)) await NET.leave(); menu(); };
+$('tmX').onclick = async () => { if (NET.room && (!(Shared.G && Shared.G.team && !Shared.G.over) || NET.recoveryRequired)) await NET.leave(); menu(); };
 $('tmCreate').onclick = async () => {
   if (PLAYS.left() <= 0) return tmMsg('You have no battles left today. New battles in ' + untilReset() + '.');
   const code = Array.from({ length: 4 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('');
@@ -366,4 +467,4 @@ $('tmGo').onclick = () => NET.start(+$('tmLvl').value);
 $('tmLeave').onclick = async () => { await NET.leave(); renderLobby(); tmMsg('You left the team.'); };
 /* ==TEAM END== */
 
-export { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset };
+export { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset };

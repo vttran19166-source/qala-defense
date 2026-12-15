@@ -1,18 +1,18 @@
 /* Stats: damage and speed multipliers (levels, perks, auras, buffs), special chance/power, unit info read-outs.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, MYTH, SWORDS, UNITS, isMid, modOf } from '../data';
+import { CFG, MYTH, SWORDS, UNITS, isMid, modOf, unitLvMult } from '../data';
 import type { GameCtx } from '../context';
 
 export function createStats(X: GameCtx) {
   const { P, g, metas, ulv, withP } = X;
-  g.richB = () => Math.floor(Math.max(0, g.coins) / 100) * P('rich');   // Treasury Might: no cap
+  g.richB = () => Math.min(20, Math.floor(Math.max(0, g.coins) / 100)) * P('rich');   // Treasury Might: capped at 2,000 coins
   g.standB = () => g.enemies.length >= g.cap * 0.5 ? P('stand') : 0;
-  g.unitMult = u => (1 + CFG.upPct * g.up[u.tier < 4 ? 0 : 1]) * (1 + 0.025 * P('boost')) * (1 + CFG.lvPct * (ulv(u) - 1)) * (1 + P('train')) * (u.tier === 3 || u.tier === 4 ? 1 + P('myth') : 1)
+  g.unitMult = u => (1 + CFG.upPct * g.up[u.tier < 4 ? 0 : 1]) * (1 + 0.02 * P('boost')) * unitLvMult(u, ulv(u)) * (1 + P('train')) * (u.tier === MYTH ? 1 + P('myth') : 1)
     * (1 + (u.melee ? P('melee') : P('ranged')) + g.richB() + g.standB()) * (u.melee ? 1 + CFG.melee : 1);
   g.spChance = u => u.sp!.c! * (ulv(u) >= 5 ? 1.5 : 1);
   g.spPower = u => ulv(u) >= 10 ? 2 : 1;
   function refreshAuras() {
-    const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, penP: 0, penS: 0, crit: 0, exec: 0 };
+    const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, penP: 0, penS: 0, crit: 0, exec: 0, execHp: 0 };
     g.cells.forEach(c => { if (!c || c.away! > 0) return; const p0 = UNITS[c.u].pas; if (!p0) return; for (const p of [p0].concat(p0.x || [])) {
       if (p.k === 'pen') A.penS = Math.max(A.penS, p.v);   // Orbital Tower: Special penetration for the team
       if (p.k === 'penp') A.penP = Math.max(A.penP, p.v);  // (for future Physical penetration supports)
@@ -24,7 +24,7 @@ export function createStats(X: GameCtx) {
       if (p.k === 'slowall') A.slowAll = Math.max(A.slowAll, p.v);
       if (p.k === 'fams') for (const f of p.fams) A.fam[f] = Math.max(A.fam[f] || 0, p.v);
       if (p.k === 'allbrk') A.brk = Math.max(A.brk, p.v);
-      if (p.k === 'execute') A.exec = Math.max(A.exec, p.v);   // Falconer: wounded raiders take more
+      if (p.k === 'execute') { A.exec = Math.max(A.exec, p.v); A.execHp = Math.max(A.execHp, p.hp || 0.2); }   // Falconer / Apex Hunter: wounded raiders take more
       if (p.k === 'allgauge') A.gauge = Math.max(A.gauge, p.v);
       if (p.k === 'coin') A.coin = 1; } });
     if (g.cells.some(c => c && c.tf)) A.all += 0.05;
@@ -37,7 +37,7 @@ export function createStats(X: GameCtx) {
     g.aura = A;
   }
   g.buffV = () => g.buffs.reduce((a, b) => a + b.v, 0);
-  g.cellMult = (c, u) => g.unitMult(u) * (u.stack ? (1 + u.stack.per! * Math.min(c.st || 0, u.stack.n)) * (c.tf ? u.stack.tf : 1) : 1) * (u.gl ? u.gl.mul[Math.min(u.gl.max - 1, c.pw || 0)] : 1 + 0.3 * (c.pw || 0)) * (1 + (c.mid ? 0.1 : 0) + (c.rally || 0) + (c.techB || 0) + (g.aura.fam[u.fam] || 0) + g.aura.all + g.buffV() + (u.swords ? SWORDS[c.sword || 0].dmg : 0));
+  g.cellMult = (c, u) => g.unitMult(u) * (u.stack ? (1 + u.stack.per! * Math.min(c.st || 0, u.stack.n)) * (c.tf ? u.stack.tf : 1) : 1) * (u.gl ? u.gl.mul[Math.min(u.gl.max - 1, c.pw || 0)] : 1 + 0.3 * (c.pw || 0)) * (1 + (c.mid ? 0.1 : 0) + (c.rally || 0) + (c.techB || 0) + (g.aura.fam[u.fam] || 0) + g.aura.all + g.buffV() + (u.swords ? SWORDS[c.sword || 0].dmg : 0) + 0.1 * (c.tmp || 0));
   g.cellRate = (c, u) => u.rate * c.n * (1 + (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0) + (u.quick && c.qsT > 0 ? u.quick.v : 0) + (c.hasteT > 0 ? c.hasteV : 0) + (u.frenzy ? (c.fz || 0) * u.frenzy.per : 0));
   g.cellInfo = i => withP(modOf(i), () => g.cellInfo0(i));
   g.cellInfo0 = i => { const c = g.cells[i]; if (!c) return null; const u = UNITS[c.u], m = g.cellMult(c, u), dmg = u.dmg * m, rate = g.cellRate(c, u);

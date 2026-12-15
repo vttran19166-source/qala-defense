@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout, unitLvMult } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -11,12 +11,16 @@ import { Persona } from '../render/persona.js';
 import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
-import { RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
-import { NET, PLAYS, RES_PENDING, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
+import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
+import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
+import { recruitButtonDisabled } from '../net/recruit-request';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
+import { Sprites } from '../render/sprites.js';
+import { UNIT_ART } from '../assets/AssetManifest';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
 import { drawLBForm, hasLB, lbName, LB_FORMS } from '../render/classic/limitbreak.js';
 import { RM, SFX, animForge, animMerge, animMove, animRecruit, animRoulette, animSell, drawNewTag, drawVFX, elMid, floatAt, forgeFrom, glAnim, nowS, sfxLabels, squish, trackDeaths, trackWave, unitAnim } from './effects.js';
+import { Tutorial } from './tutorial.js';
 
 const BASE_SPEED = 1.5, SIM_STEP = 1 / 60;
 let spdAcc = 0;   // carries the half steps of 1.5× from one tick to the next   // the game's '1×' runs 50% faster than real time
@@ -46,10 +50,33 @@ if (!prog) { prog = freshProg(); if (ACCT.signedIn()) prog.upd = 0; try { localS
 const rosterMigration = normProg(prog);
 const loadUpd = prog.upd || 0;
 let progKey = pkey();   // where the progress on screen belongs
+let progressReady = !ACCT.signedIn() && !(window.claude && window.claude.use);
+const progressReadyWaiters = new Set();
+export function waitForProgressReady(timeoutMs = 10000) {
+  if (progressReady) return Promise.resolve(true);
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); progressReadyWaiters.delete(finish); resolve(true);
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true; progressReadyWaiters.delete(finish); resolve(false);
+    }, timeoutMs);
+    progressReadyWaiters.add(finish);
+  });
+}
+function markProgressReady() {
+  if (progressReady) return;
+  progressReady = true;
+  const waiters = Array.from(progressReadyWaiters); progressReadyWaiters.clear();
+  waiters.forEach(f => f());
+}
 function save() {
   if (pkey() !== progKey) { if (adoptProg(readP(pkey()) || freshProg())) save(); return; }   // signed out underneath us: never write an account's items into the guest save
   normalizeRarityOwnership(prog);
-  prog.upd = Date.now(); try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} CLOUD.push(); }
+  prog.upd = Date.now(); try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} CLOUD.push(); NET.refreshMeta(); }
 // cloud save: every signed-in player's progress lives in their own private folder, so it follows them to any device
 const CLOUD = {
   doc: null, ready: false, dirty: false, busy: false, tm: 0, tries: 0,
@@ -63,9 +90,10 @@ const CLOUD = {
         if (!me) { this.srv = false; this.ready = false; acctUI(); if (!ACCT.signedIn()) toast('Please sign in again to keep saving online'); return; }
         this.fromServer(me, false); return;
       }
-      if (!window.claude || !window.claude.use) return;
-      const user = await window.claude.use('user'), db = await window.claude.use('db'); if (!user || !db) return;
-      const id = await user.id(); if (!id) return;
+      if (!window.claude || !window.claude.use) { if (!ACCT.signedIn()) markProgressReady(); return; }
+      const user = await window.claude.use('user'), db = await window.claude.use('db');
+      if (!user || !db) { markProgressReady(); return; }
+      const id = await user.id(); if (!id) { markProgressReady(); return; }
       const doc = db.collection('data/users/' + id).doc('progress');
       const snap = await Promise.race([doc.get(), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 10000))]);
       let cloudUpd = 0;
@@ -75,12 +103,21 @@ const CLOUD = {
           const rosterChanged = adoptProg(c);
           this.doc = doc; this.ready = true; this.dirty = false;
           if (rosterChanged) save();
+          markProgressReady();
           return;
         }
-      } else if (!snap || (snap.metadata && snap.metadata.fromCache)) { if (++this.tries < 3) setTimeout(() => this.link(), 20000); return; }
+      } else if (!snap || (snap.metadata && snap.metadata.fromCache)) {
+        if (++this.tries < 3) { setTimeout(() => this.link(), 20000); return; }
+        console.warn('Cloud progress unavailable; continuing with the local save');
+        this.doc = doc; this.ready = true; markProgressReady(); return;
+      }
       this.doc = doc; this.ready = true;
       if (this.dirty || (prog.upd || 0) > cloudUpd) this.push();
-    } catch (e) { if (++this.tries < 3) setTimeout(() => this.link(), 20000); }
+      markProgressReady();
+    } catch (e) {
+      if (++this.tries < 3) setTimeout(() => this.link(), 20000);
+      else { console.warn('Cloud progress sync failed; continuing with the local save', e); markProgressReady(); }
+    }
   },
   /** after signing in or opening the game: take the account's progress when it is newer (or when asked to) */
   fromServer(me, preferServer) {
@@ -90,7 +127,7 @@ const CLOUD = {
     if (!c && legacy) { const rosterChanged = adoptProg(legacy); legacy = null; if (rosterChanged) save(); else this.push(); }
     else if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) { if (adoptProg(c)) save(); }
     else if (!c || (prog.upd || 0) > (s.upd || 0) || this.dirty) this.push();
-    renderPlays(); acctUI();
+    renderPlays(); acctUI(); markProgressReady(); NET.refreshMeta();
   },
   push() { if (!this.ready) { this.dirty = true; return; } clearTimeout(this.tm); this.tm = setTimeout(() => this.write(), 1500); },
   async write() {
@@ -113,6 +150,7 @@ const CLOUD = {
 function adoptProg(c) {
   const rosterChanged = normProg(c);
   prog = c; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) {}
+  NET.refreshMeta();
   if ($('menu').classList.contains('on')) menu(); else if ($('armory').classList.contains('on')) renderArmory();
   return rosterChanged;
 }
@@ -189,37 +227,37 @@ acctUI();
 // fort tree: row k unlocks after clearing ROWGATE[k]; each node also needs the one above it
 const TREE = [
   { n: 'Economy', nodes: [
-    { k: 'coins', name: 'War chest', d: '+20 starting coins', max: 3, c: 40 },
+    { k: 'coins', name: 'War chest', d: '+15 starting coins', max: 3, c: 40 },
     { k: 'bounty', name: 'Bounty', d: '+1 coin per raider', max: 2, c: 90 },
     { k: 'odds', name: 'Talent scouts', d: 'Better recruit odds', max: 3, c: 140 },
-    { k: 'rich', name: 'Treasury might', d: '+1% damage per 100 coins you hold, per level (no cap)', max: 3, c: 200 }] },
+    { k: 'rich', name: 'Treasury might', d: '+0.5% damage per 100 coins held, per level (up to 2,000 coins)', max: 3, c: 200 }] },
   { n: 'War', nodes: [
-    { k: 'train', name: 'Drill yard', d: '+5% damage for all', max: 5, c: 40 },
-    { k: 'boost', name: 'Battle cry', d: 'All defenders deal +7.5% damage per level', max: 3, c: 90 },
+    { k: 'train', name: 'Drill yard', d: '+3% damage for all', max: 5, c: 40 },
+    { k: 'boost', name: 'Battle cry', d: 'All defenders deal +4% damage per level', max: 3, c: 90 },
     { k: 'boss', name: 'Watchtower', d: '+5s boss timer', max: 2, c: 160 },
-    { k: 'stand', name: 'Last stand', d: '+10% damage while 50+ raiders are on the road', max: 3, c: 200 }] },
+    { k: 'stand', name: 'Last stand', d: '+6% damage while 50+ raiders are on the road', max: 3, c: 200 }] },
   { n: 'Fortune', nodes: [
     { k: 'gems', name: 'Treasure vault', d: '+1 starting gem', max: 3, c: 40 },
-    { k: 'luck', name: 'Lucky wheel', d: '+5% roulette chance', max: 3, c: 90 },
-    { k: 'myth', name: 'Elite forge', d: '+15% Epic and Legendary damage', max: 3, c: 160 }] },
+    { k: 'luck', name: 'Lucky wheel', d: '+3% roulette chance', max: 3, c: 90 },
+    { k: 'myth', name: 'Elite forge', d: '+10% Mythic damage', max: 3, c: 160 }] },
   { n: 'Arsenal', nodes: [
-    { k: 'melee', name: 'Blade hall', d: '+8% melee damage', max: 5, c: 50 },
-    { k: 'ranged', name: 'Firing range', d: '+8% ranged damage', max: 5, c: 50 },
-    { k: 'stunx', name: 'Shock drills', d: 'Stuns and freezes last 15% longer', max: 3, c: 140 },
-    { k: 'spdmg', name: 'Secret techniques', d: 'Special skills deal +15% damage', max: 3, c: 200 }] },
+    { k: 'melee', name: 'Blade hall', d: '+4% melee damage', max: 5, c: 50 },
+    { k: 'ranged', name: 'Firing range', d: '+4% ranged damage', max: 5, c: 50 },
+    { k: 'stunx', name: 'Shock drills', d: 'Stuns and freezes last 10% longer', max: 3, c: 140 },
+    { k: 'spdmg', name: 'Secret techniques', d: 'Special skills deal +8% damage', max: 3, c: 200 }] },
   { n: 'Command', nodes: [
-    { k: 'gauge', name: 'War banners', d: 'Ultimates charge 10% faster', max: 3, c: 60 },
-    { k: 'crit', name: 'Sharp eyes', d: '+3% chance for any hit to deal 2×', max: 3, c: 100 },
-    { k: 'slow', name: 'Caltrops', d: 'Raiders walk 4% slower', max: 3, c: 150 },
-    { k: 'bossdmg', name: 'Giant hunters', d: '+10% damage to bosses', max: 3, c: 200 }] }
+    { k: 'gauge', name: 'War banners', d: 'Ultimates charge 6% faster', max: 3, c: 60 },
+    { k: 'crit', name: 'Sharp eyes', d: '+2% chance for any hit to deal 2×', max: 3, c: 100 },
+    { k: 'slow', name: 'Caltrops', d: 'Raiders walk 3% slower', max: 3, c: 150 },
+    { k: 'bossdmg', name: 'Giant hunters', d: '+6% damage to bosses', max: 3, c: 200 }] }
 ];
 const ROWGATE = [-1, 0, 1, 2];               // fort tree row 2 opens after Oasis Gate, row 3 after Dune Road, row 4 after Rock Canyon
 const BUYGATE = [-1, -1, 0, 0, 0, 1];         // Rare, Epic and Legendary units after Oasis Gate; Mythic gates stay separate
 const gateOf = u => u.tier === MYTH ? mythicGateMap(u.id) : BUYGATE[u.tier];
 const acctLv = () => levelInfo(prog.xp).lv;
 // open: the map is cleared or the account level reached. Locked text names both ways in.
-const gateOpen = u => { const m = MYTHIC_GATE[u.id]; return m ? cleared(m[0]) || acctLv() >= m[1] : cleared(gateOf(u)); };
-const gateName = u => { const m = MYTHIC_GATE[u.id]; return m ? LEVELS[m[0]].name + ' or Lv ' + m[1] : LEVELS[gateOf(u)].name; };
+const gateOpen = u => { const m = MYTH_GATE[u.id]; return m ? cleared(m[0]) || acctLv() >= m[1] : cleared(gateOf(u)); };
+const gateName = u => { const m = MYTH_GATE[u.id]; return m ? LEVELS[m[0]].name + ' or Lv ' + m[1] : LEVELS[gateOf(u)].name; };
 const isRarityFree = u => u.tier >= 2 && u.tier < MYTH;
 const REFUND_MS = 3 * 24 * 3600 * 1000;
 const isGemBuy = u => MYTHIC_ORB_COST[u.id] != null;
@@ -245,6 +283,7 @@ const prevInFam = u => { const f = FAMILIES.find(f => f.k === u.fam); if (!f) re
 const UCOST = [20, 0, 35, 60, 100, 150];   // star cost to level up grows steeply: base × level^1.5
 const upCostStars = (u, lv) => Math.round(UCOST[u.tier] * Math.pow(lv, 1.5) / 5) * 5;
 function foeMix(li) { const all = FOE_CLASS[li].flat(), f = all.filter(x => x === 'f').length; return (f === all.length ? '<span class="foe f">fruits, resist Special</span>, bring Physical' : f === 0 ? '<span class="foe v">vegetables, resist Physical</span>, bring Special' : '<span class="foe f">fruits</span> and <span class="foe v">vegetables</span>, bring both') + ', plus slow <span class="foe r">stones</span>'; }
+function foePill(li) { const all = FOE_CLASS[li].flat(), f = all.filter(x => x === 'f').length; return f === all.length ? '<span class="lpill lp-f">Fruits</span>' : f === 0 ? '<span class="lpill lp-v">Veggies</span>' : '<span class="lpill lp-m">Mixed</span>'; }
 const REC = ['Common defenders around Lv 4', 'Rares and Epics around Lv 5', 'Legendaries and Mythics around Lv 7', 'Everything at Lv 10', 'Everything maxed, plus luck', 'Nearly impossible for now', 'Nearly impossible for now', 'Nearly impossible for now'];
 const MS = [10, 20, 30, 40, 50, 60, 80], MSG = { 10: 2, 20: 3, 30: 4, 40: 5, 50: 8, 60: 12, 80: 20 };
 const msGems = (li, m) => Math.round(MSG[m] * (1 + 0.4 * li));
@@ -293,10 +332,11 @@ function renderTeamRec() {
   const rows = LEVELS.map((L, i) => { const r = prog.trec[i]; return r ? `<div><b>${esc(L.name)}</b> · ${r.won ? 'Cleared!' : 'Wave ' + r.w} · ${esc(r.names.join(', '))} · ${esc(r.d)}</div>` : ''; }).join('');
   $('tmRec').innerHTML = '<h3>Team records</h3>' + (rows || '<div>No team battles yet. Your best team result on each level shows here.</div>');
 }
-function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team', 'acct', 'maps', 'setOv']) $(o).classList.toggle('on', o === id); }
+function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team', 'acct', 'maps', 'setOv']) $(o).classList.toggle('on', o === id); Tutorial.sync(Shared.G); }
 // the start screen only holds the courtyard and your level: Battle opens the map list, the gear opens the settings
 $('openMaps').onclick = () => show('maps'); $('mapsX').onclick = () => menu();
 $('openSet').onclick = () => show('setOv'); $('setX').onclick = () => menu();
+if ($('tutReplay')) $('tutReplay').onclick = () => { menu(); Tutorial.replay(); };
 $('aLvl').onclick = () => $('openAcct').click();   // tap your level bar: your account
 
 /* ---------- menu ---------- */
@@ -305,7 +345,7 @@ function menu() {
   $('lvls').innerHTML = LEVELS.map((L, i) => {
     const lock = i + 1 > prog.unlocked, b = prog.best[i];
     const st = b === 'W' ? 'Cleared' : b ? 'Best wave ' + b : lock ? 'Locked' : 'New';
-    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><small>${L.waves} waves · max ${L.cap} on road · ${L.units || 54} units<br>Raiders: ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br><span class="hint">Hint: ${esc(L.hint || '')}</span><br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
+    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><span class="lvl-pills"><span class="lpill lp-w">${L.waves} Waves</span><span class="lpill lp-u">${L.units || 54} Units</span>${foePill(i)}${L.doom ? '<span class="lpill lp-doom">DOOM</span>' : ''}</span><small>Road cap ${L.cap} · ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br><span class="hint">Hint: ${esc(L.hint || '')}</span><br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
   }).join('');
   $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
@@ -316,20 +356,286 @@ function menu() {
 }
 $('lvls').addEventListener('click', e => { const b = e.target.closest('.lvl'); if (b && !b.disabled) start(+b.dataset.i); });
 const hero = $('hero'), hctx = hero.getContext('2d');
+// Pick up to 4 defenders from the player's owned roster for the living title scene
+let menuCastKey = '', menuCast = [];
+function getMenuCast() {
+  const own = (prog && Array.isArray(prog.own) && prog.own.length) ? prog.own : STARTER;
+  const key = own.length + ':' + own[own.length - 1];
+  if (key === menuCastKey && menuCast.length) return menuCast;
+  menuCastKey = key;
+  const valid = own.filter(id => UIDX(id) >= 0 && UNITS[UIDX(id)] && !UNITS[UIDX(id)].summon);
+  // Show a lively mix: include the player's strongest/newest unlocked defenders alongside a classic vanguard
+  const sorted = valid.slice().sort((a, b) => (UNITS[UIDX(b)].tier - UNITS[UIDX(a)].tier) || (valid.indexOf(b) - valid.indexOf(a)));
+  const pick = [];
+  for (const id of sorted) {
+    if (pick.length >= 4) break;
+    if (!pick.includes(id)) pick.push(id);
+  }
+  for (const fb of ['sword', 'musket', 'golem', 'dragon']) {
+    if (pick.length >= 4) break;
+    if (UIDX(fb) >= 0 && !pick.includes(fb)) pick.push(fb);
+  }
+  // Put melee defenders toward the front (right side of the defending line) and ranged behind
+  pick.sort((a, b) => (UNITS[UIDX(a)].melee ? 1 : 0) - (UNITS[UIDX(b)].melee ? 1 : 0));
+  menuCast = pick;
+  return menuCast;
+}
 function drawMenuArt(t) {
-  const w = hero.clientWidth || 400, h = 120, r = Math.min(2, window.devicePixelRatio || 1);
-  if (hero.width !== Math.round(w * r)) { hero.width = Math.round(w * r); hero.height = h * r; }
-  hctx.setTransform(r, 0, 0, r, 0, 0); hctx.clearRect(0, 0, w, h);
-  hctx.fillStyle = '#d9b77a'; hctx.fillRect(0, 92, w, 28);
-  const cast = ['sword', 'musket', 'dragon', 'blaze', 'golem'];
-  cast.forEach((id, k) => drawUnit(hctx, UNITS[UIDX(id)], 22 + k * 31, 100, 0.9, { t: t + k, ang: 0, a: (Math.sin(t * 2 + k) > 0.92) ? 0.6 : 0, melee: UNITS[UIDX(id)].melee }));
-  const foes = [[0, 0], [0, 1], [1, 0], [3, 1]];
-  foes.forEach(([kind, v], k) => {
-    const r = [8.5, 9.5, 11, 12][kind], wx = w - 20 - k * 31, wy = 100 - r * 0.95;
-    hctx.save(); hctx.translate(wx - P0, wy - P0);
-    drawEnemy(hctx, { d: 0, hp: 1, max: 1, kind, v, boss: false, stunT: 0, slowT: 0, hitT: 0 }, t + k * 0.3);
+  const w = hero.clientWidth || 400, h = hero.clientHeight || 164, r = Math.min(2, window.devicePixelRatio || 1);
+  const pw = Math.round(w * r), ph = Math.round(h * r);
+  if (hero.width !== pw || hero.height !== ph) { hero.width = pw; hero.height = ph; }
+  hctx.setTransform(r, 0, 0, r, 0, 0);
+  hctx.clearRect(0, 0, w, h);
+
+  // 1. Warm golden-hour sunset sky gradient
+  const sky = hctx.createLinearGradient(0, 0, 0, h * 0.78);
+  sky.addColorStop(0, '#172947');
+  sky.addColorStop(0.32, '#5c3c63');
+  sky.addColorStop(0.64, '#d96e43');
+  sky.addColorStop(0.88, '#f6b35c');
+  sky.addColorStop(1, '#ffe09b');
+  hctx.fillStyle = sky;
+  hctx.fillRect(0, 0, w, h);
+
+  // Subtle twilight stars high in the sky
+  hctx.fillStyle = '#fff6d6';
+  for (let s = 0; s < 10; s++) {
+    const sx = ((s * 67 + 23) % (w - 20)) + 10;
+    const sy = 8 + ((s * 29) % 34);
+    hctx.globalAlpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2.1 + s * 1.7));
+    hctx.beginPath(); hctx.arc(sx, sy, s % 3 === 0 ? 1.2 : 0.85, 0, 7); hctx.fill();
+  }
+  hctx.globalAlpha = 1;
+
+  // 2. Glowing sun & warm pulsing halo
+  const sunX = w * 0.74, sunY = h * 0.44;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 1.4);
+  const halo = hctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 72 + pulse * 8);
+  halo.addColorStop(0, 'rgba(255,248,205,.92)');
+  halo.addColorStop(0.28, 'rgba(255,210,115,.55)');
+  halo.addColorStop(0.65, 'rgba(240,126,64,.18)');
+  halo.addColorStop(1, 'rgba(240,126,64,0)');
+  hctx.fillStyle = halo;
+  hctx.beginPath(); hctx.arc(sunX, sunY, 80, 0, 7); hctx.fill();
+  hctx.fillStyle = '#fff3c4';
+  hctx.beginPath(); hctx.arc(sunX, sunY, 20, 0, 7); hctx.fill();
+
+  // 3. Drifting sunset clouds
+  for (let c = 0; c < 4; c++) {
+    const spd = 4.5 + c * 2.1;
+    const cw = 46 + (c % 2) * 18;
+    const cx = ((c * 118 + t * spd) % (w + cw * 2)) - cw;
+    const cy = 22 + (c % 3) * 15;
+    hctx.fillStyle = 'rgba(255,214,162,.24)';
+    hctx.beginPath();
+    hctx.ellipse(cx, cy, cw * 0.5, 6.5, 0, 0, 7);
+    hctx.ellipse(cx + cw * 0.22, cy - 3.5, cw * 0.3, 6, 0, 0, 7);
+    hctx.ellipse(cx - cw * 0.2, cy - 2, cw * 0.26, 5, 0, 0, 7);
+    hctx.fill();
+    hctx.fillStyle = 'rgba(255,240,196,.28)';
+    hctx.beginPath();
+    hctx.ellipse(cx + 3, cy + 2.5, cw * 0.42, 3, 0, 0, 7);
+    hctx.fill();
+  }
+
+  // 4. Layered desert dunes
+  const dune = (y0, amp, freq, phase, col) => {
+    hctx.fillStyle = col;
+    hctx.beginPath();
+    hctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += 16) {
+      const y = y0 + Math.sin(x * freq + phase) * amp + Math.cos(x * freq * 0.55 + phase * 1.3) * (amp * 0.45);
+      hctx.lineTo(x, y);
+    }
+    hctx.lineTo(w, h);
+    hctx.closePath();
+    hctx.fill();
+  };
+  dune(h * 0.57, 9, 0.014, 0.4, '#c77245');
+  dune(h * 0.65, 8, 0.017, 2.2, '#a85732');
+
+  // 5. Qal'a mudbrick fortress silhouette with fluttering desert banners
+  const fx = Math.max(18, w * 0.08), fy = h * 0.62;
+  hctx.save();
+  // Main curtain wall & towers
+  hctx.fillStyle = '#5e2f20';
+  hctx.fillRect(fx, fy - 24, 96, 30);
+  // Left watchtower
+  hctx.fillRect(fx - 8, fy - 38, 22, 44);
+  // Right watchtower
+  hctx.fillRect(fx + 82, fy - 34, 20, 40);
+  // Central bastion & dome
+  hctx.fillRect(fx + 30, fy - 42, 34, 48);
+  hctx.beginPath();
+  hctx.arc(fx + 47, fy - 42, 14, Math.PI, 0);
+  hctx.fill();
+  // Spire tip
+  hctx.fillRect(fx + 46, fy - 62, 2, 8);
+  // Crenellations (merlons)
+  for (let m = 0; m < 10; m++) hctx.fillRect(fx + 2 + m * 9.5, fy - 28, 5, 4);
+  for (let m = 0; m < 3; m++) hctx.fillRect(fx - 7 + m * 7.5, fy - 42, 4.5, 4);
+  for (let m = 0; m < 3; m++) hctx.fillRect(fx + 83 + m * 6.8, fy - 38, 4, 4);
+  // Warm sunlit rim on right edge of fortress
+  hctx.fillStyle = 'rgba(255,196,118,.28)';
+  hctx.fillRect(fx + 61, fy - 42, 3, 42);
+  hctx.fillRect(fx + 99, fy - 34, 3, 34);
+  hctx.fillRect(fx + 11, fy - 38, 3, 38);
+  // Flickering arched windows / braziers
+  const flick = 0.72 + 0.28 * Math.sin(t * 9.5);
+  hctx.fillStyle = `rgba(255,210,110,${flick.toFixed(2)})`;
+  for (const [wx, wy] of [[fx + 1, fy - 28], [fx + 44, fy - 31], [fx + 49, fy - 31], [fx + 90, fy - 25]]) {
+    hctx.beginPath(); hctx.arc(wx + 1.5, wy, 2.2, Math.PI, 0); hctx.lineTo(wx + 3.7, wy + 5); hctx.lineTo(wx - 0.7, wy + 5); hctx.closePath(); hctx.fill();
+  }
+  // Fluttering desert banners on the two watchtowers
+  const drawBanner = (bx, by, col, ph) => {
+    hctx.strokeStyle = '#3a1d12'; hctx.lineWidth = 1.4;
+    hctx.beginPath(); hctx.moveTo(bx, by); hctx.lineTo(bx, by - 16); hctx.stroke();
+    const w1 = Math.sin(t * 5.2 + ph) * 2.4;
+    const w2 = Math.sin(t * 5.2 + ph - 1.2) * 3.4;
+    hctx.fillStyle = col;
+    hctx.beginPath();
+    hctx.moveTo(bx, by - 15.5);
+    hctx.quadraticCurveTo(bx + 7, by - 14 + w1, bx + 15, by - 12.5 + w2);
+    hctx.lineTo(bx + 12, by - 10 + w2 * 0.8);
+    hctx.quadraticCurveTo(bx + 6, by - 9.5 + w1, bx, by - 8.5);
+    hctx.closePath();
+    hctx.fill();
+  };
+  drawBanner(fx + 3, fy - 42, '#e4572e', 0);
+  drawBanner(fx + 92, fy - 38, '#239a9b', 1.8);
+  hctx.restore();
+
+  // Foreground dune slope
+  dune(h * 0.72, 5, 0.02, 4.1, '#8c4424');
+
+  // 6. Lively foreground sand & cobble road
+  const roadY = h - 46;
+  const roadG = hctx.createLinearGradient(0, roadY, 0, h);
+  roadG.addColorStop(0, '#c89456');
+  roadG.addColorStop(0.22, '#e4be7e');
+  roadG.addColorStop(0.82, '#cfa161');
+  roadG.addColorStop(1, '#9f6e3a');
+  hctx.fillStyle = roadG;
+  hctx.fillRect(0, roadY, w, h - roadY);
+  // Road border stones
+  hctx.fillStyle = '#8b5c2e';
+  hctx.fillRect(0, roadY, w, 3);
+  hctx.fillStyle = 'rgba(255,244,210,.26)';
+  hctx.fillRect(0, roadY + 3, w, 1.5);
+  for (let st = 0; st < w; st += 26) {
+    hctx.fillStyle = 'rgba(120,76,34,.22)';
+    hctx.beginPath(); hctx.roundRect(st + 4, roadY + 12 + (st % 52 === 0 ? 0 : 12), 14, 7, 3); hctx.fill();
+  }
+
+  // 7. Approaching raiders marching from the right
+  const foes = [[0, 0], [0, 1], [1, 0], [2, 0], [3, 1]];
+  const marchSpan = w * 0.46;
+  const frontX = w * 0.56;
+  const foePos = foes.map(([kind, v], k) => {
+    const cycle = ((t * 0.14 + k / foes.length) % 1);
+    const wx = w + 16 - cycle * (marchSpan + 24);
+    const wy = roadY + 21 + (k % 2 === 0 ? -4 : 6);
+    const hitPhase = (t * 2.2 + k * 0.9) % 1;
+    const hitT = (wx < frontX + 68 && hitPhase < 0.18) ? 0.18 - hitPhase : 0;
+    return { kind, v, wx, wy, hitT, k };
+  });
+
+  // 8. Owned roster defenders patrolling & attacking on the left half of the road
+  const cast = getMenuCast();
+  const castSpacing = Math.min(44, (w * 0.44) / Math.max(1, cast.length));
+  const castStart = Math.max(24, w * 0.08);
+  const unitPos = cast.map((id, k) => {
+    const u = UNITS[UIDX(id)];
+    const patrol = Math.sin(t * 1.5 + k * 1.4) * 4.5;
+    const atkCycle = (t * (u.melee ? 1.5 : 1.15) + k * 0.73) % 1;
+    const lunge = (u.melee && atkCycle < 0.22) ? Math.sin((atkCycle / 0.22) * Math.PI) * 7 : 0;
+    const ux = castStart + k * castSpacing + patrol + lunge;
+    const uy = roadY + 25 + (k % 2 === 0 ? -5 : 5);
+    const atk = atkCycle < 0.26 ? (1 - atkCycle / 0.26) : 0;
+    return { u, ux, uy, atk, atkCycle, k };
+  });
+
+  // Draw defenders
+  for (const p of unitPos) {
+    // Soft ground shadow
+    hctx.fillStyle = 'rgba(43,29,18,.28)';
+    hctx.beginPath(); hctx.ellipse(p.ux, p.uy + 2, 13, 4.2, 0, 0, 7); hctx.fill();
+    drawUnit(hctx, p.u, p.ux, p.uy, p.u.tier === MYTH ? 0.78 : 0.92, {
+      t: t + p.k * 0.5,
+      ang: 0,
+      a: p.atk,
+      melee: p.u.melee
+    });
+    // Melee slash arc VFX
+    if (p.u.melee && p.atk > 0.15) {
+      hctx.save();
+      hctx.translate(p.ux + 14, p.uy - 14);
+      hctx.strokeStyle = p.u.tier >= 4 ? `rgba(255,190,70,${p.atk.toFixed(2)})` : `rgba(255,244,210,${p.atk.toFixed(2)})`;
+      hctx.lineWidth = 2.6;
+      hctx.lineCap = 'round';
+      hctx.beginPath();
+      hctx.arc(0, 0, 14, -0.95, 0.85);
+      hctx.stroke();
+      hctx.restore();
+    }
+  }
+
+  // Draw approaching raiders (sorted by y)
+  foePos.slice().sort((a, b) => a.wy - b.wy).forEach(f => {
+    const rad = [8.5, 9.5, 10.5, 12][f.kind] || 9.5;
+    hctx.fillStyle = 'rgba(43,29,18,.26)';
+    hctx.beginPath(); hctx.ellipse(f.wx, f.wy + 3, rad * 0.95, 3.6, 0, 0, 7); hctx.fill();
+    hctx.save();
+    hctx.translate(f.wx - P0, (f.wy - rad * 0.75) - P0);
+    drawEnemy(hctx, { d: 0, hp: 1, max: 1, kind: f.kind, v: f.v, boss: false, stunT: 0, slowT: 0, hitT: f.hitT }, t + f.k * 0.35);
     hctx.restore();
   });
+
+  // 9. Projectile sparks flying from ranged/special defenders to raiders + impact bursts
+  const leadFoe = foePos.reduce((best, f) => (!best || f.wx < best.wx) ? f : best, null);
+  if (leadFoe) {
+    for (const p of unitPos) {
+      if (p.u.melee) continue;
+      const progP = (p.atkCycle * 1.45) % 1;
+      const sx = p.ux + 10, sy = p.uy - 17;
+      const tx = Math.max(sx + 32, Math.min(w - 14, leadFoe.wx));
+      const ty = leadFoe.wy - 10;
+      const px = sx + (tx - sx) * progP;
+      const py = sy + (ty - sy) * progP - Math.sin(progP * Math.PI) * 14;
+      const col = p.u.dt === 's' ? '#7fd8ff' : p.u.tier >= 4 ? '#ff9f43' : '#ffe27a';
+      hctx.save();
+      // Glowing trail
+      hctx.strokeStyle = col;
+      hctx.globalAlpha = 0.55;
+      hctx.lineWidth = 2;
+      hctx.beginPath();
+      hctx.moveTo(px - 8, py + 1.5);
+      hctx.lineTo(px, py);
+      hctx.stroke();
+      // Spark head
+      hctx.globalAlpha = 1;
+      hctx.fillStyle = '#fff9e6';
+      hctx.beginPath(); hctx.arc(px, py, 2.4, 0, 7); hctx.fill();
+      // Impact burst near target
+      if (progP > 0.86) {
+        const b = (progP - 0.86) / 0.14;
+        hctx.strokeStyle = col;
+        hctx.globalAlpha = 1 - b;
+        hctx.lineWidth = 1.6;
+        hctx.beginPath(); hctx.arc(tx, ty, 3 + b * 10, 0, 7); hctx.stroke();
+      }
+      hctx.restore();
+    }
+  }
+
+  // 10. Floating golden sand motes drifting on the desert breeze
+  for (let m = 0; m < 20; m++) {
+    const mx = ((m * 37.3 + t * (12 + (m % 5) * 4.5)) % (w + 16)) - 8;
+    const my = 14 + ((m * 23.7 + Math.sin(t * 1.2 + m) * 10) % (h - 28));
+    const ma = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 3.1 + m * 1.9));
+    hctx.fillStyle = m % 3 === 0 ? `rgba(255,244,196,${ma.toFixed(2)})` : `rgba(255,208,118,${(ma * 0.85).toFixed(2)})`;
+    hctx.beginPath(); hctx.arc(mx, my, m % 4 === 0 ? 1.7 : 1.1, 0, 7); hctx.fill();
+  }
 }
 
 /* ---------- armory ---------- */
@@ -382,7 +688,15 @@ const LB_WHEN = {
   keeper: 'the Sword Keeper holds the Sun Sword',
   ink3: 'the Ink Titan has reabsorbed at least 2 Inklings',
   wanderer: 'the Sand King defeats 200 more raiders after transforming',
-  chef: 'all four Beast family defenders are in the Chef\'s pot (Fennec Fox, War Camel, Desert Lion and White Tiger), put in with a new tap skill, Into the Pot, from a neighbouring tile'
+  chef: 'all four Beast family defenders are in the Chef\'s pot (Fennec Fox, War Camel, Desert Lion and White Tiger), put in with a new tap skill, Into the Pot, from a neighbouring tile',
+  blaze: 'Temper the Blade succeeds (neighbouring Blade defender + 1 battle gem; higher rarity = higher chance)',
+  colossus: 'Fuel the Furnace reaches 10 Steam Pressure by feeding neighbouring Tech or Creature defenders',
+  sundragon: '2 neighbouring Fire Dragons are absorbed via Dragon\'s Hearth',
+  stormdrg: 'a neighbouring Storm Archer is fused via Eye of the Storm',
+  breaker: 'Pebble Golem, Lava Walker and Crystal Golem are all fed into his Living Hammer',
+  falcon: '5 falcons are trained via Expand the Flock (5 battle gems each)',
+  sat: 'all 4 touching tiles hold Tech defenders and Overload Uplink absorbs them',
+  sunarch: '3 Solar Arrows are drawn via Draw the Golden Arrow (120 coins each, 30% chance)'
 };
 // the full action buttons (level up / buy / refund / why it's locked), shown in the details panel
 function unitBtns(u, i) {
@@ -413,12 +727,12 @@ function formsOf(u) {
     for (const L of [1, 3, 6, 9, 10]) F.push({ n: 'Lv ' + L, lv: L, u: base.glU[glStage(L - 1)], m: base.gl.mul[L - 1], req: L === 1 ? 'Starting form' : 'Feed it battle gems up to Lv ' + L + '. A failed try sends it back to Lv 1' });
   } else F.push({ n: base.name, u: base, m: 1, req: 'Normal form' });
   const lbId = base.grow ? 'ink3' : base.id;
-  if (hasLB(lbId) && LB_UNIT[lbId]) { const L = UNITS[UIDX(LB_UNIT[lbId])]; F.push({ n: L.name, lb: lbId, u: L, m: 1, req: 'Limit Break: ' + LB_WHEN[lbId] + '. Unlock: Armory level 10 and 50 red orbs' }); }
+  if (hasLB(lbId) && LB_UNIT[lbId] && UIDX(LB_UNIT[lbId]) >= 0) { const L = UNITS[UIDX(LB_UNIT[lbId])]; F.push({ n: L.name, lb: lbId, u: L, m: 1, req: 'Limit Break: ' + (LB_WHEN[lbId] || '') + '. Unlock: Armory level 10 and 50 red orbs' }); }
   return F.length > 1 ? F : [];
 }
 function formCard(F, k, lv) {
   const f = F[k], b = F[0], ref = UNITS[UIDX(f.u.id)] || b.u, u = f.u.dt ? f.u : { ...f.u, dt: ref.dt, cc: ref.cc }, up = (a, z) => a > z * 1.001 ? ' class="up"' : '';
-  const dmg = u.dmg * f.m * (1 + CFG.lvPct * (lv - 1)), dmg0 = b.u.dmg * b.m * (1 + CFG.lvPct * (lv - 1));
+  const dmg = u.dmg * f.m * unitLvMult(u, lv), dmg0 = b.u.dmg * b.m * unitLvMult(b.u, lv);
   const ab = [['sp', 'Skill', u.sp], ['pas', 'Passive', u.pas], ['ult', 'Ultimate', u.ult], ['act', 'Tap skill', u.act]].filter(r => r[2])
     .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
   return `<div class="fhd"><canvas id="udFP" width="168" height="168"></canvas><small class="freq">${esc(f.req)}.</small></div>
@@ -437,7 +751,7 @@ function paintForm(f) {
 function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = MYTHIC_RECIPES.filter(r => r.need.includes(u.id));
   const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
-  const dmg = u.dmg * (1 + CFG.lvPct * (lv - 1));
+  const dmg = u.dmg * unitLvMult(u, lv);
   let h = `<div class="udh" style="--tc:${T.color}"><canvas width="168" height="184" id="udP"></canvas><div><b>${u.name}</b><small>${T.name} · ${u.melee ? 'Melee' : 'Ranged'} · ${rangeName(u)}</small>${roleOf(u) ? `<small>${roleTag(u)} ${esc(roleOf(u).d)}.</small>` : ''}<small>${dtTag(u)}${ccTag(u)} ${dtHint(u.dt)}.${ccHint(u)}</small><small>${has ? 'Level ' + lv + '/10' : 'Not owned yet'}</small></div></div>
     <div class="stt"><div><small>Damage / hit</small><b>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div></div>
     <div class="row">${u.info}.${u.splash ? ' Hits a small area.' : ''}${u.stun && !u.cc ? ' Can stun.' : ''}${u.slow && !u.cc ? ' Slows raiders.' : ''}</div>
@@ -453,7 +767,7 @@ function unitDetail(i) {
   if (uses.length) h += `<div class="row"><div><b style="color:#ffb070">Mythics</b> ${mini(uses.map(r => r.m))}</div></div>`;
   // Limit Break: the form, its kit, how it triggers, and the unlock (red orbs, kept on the server)
   const lbId = u.grow ? 'ink3' : u.id;
-  if (hasLB(lbId)) {
+  if (hasLB(lbId) && LB_UNIT[lbId] && UIDX(LB_UNIT[lbId]) >= 0) {
     const L = UNITS[UIDX(LB_UNIT[lbId])], have = ACCT.lbu.includes(lbId), lvNow = ulvl(u), red = ACCT.red;
     const kit = [['sp', 'Skill', L.sp], ['pas', 'Passive', L.pas], ['ult', 'Ultimate', L.ult], ['act', 'Tap skill', L.act]].filter(r => r[2])
       .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(L.id, sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
@@ -462,8 +776,8 @@ function unitDetail(i) {
       : lvNow < 10 ? `<button class="lbu" disabled>Reach Armory level 10 first (now ${lvNow})</button>`
       : `<button class="lbu" data-lbu="${lbId}" ${red < 50 ? 'disabled' : ''}>Unlock · 50 red orbs${red < 50 ? ' (you have ' + red + ')' : ''}</button>`;
     h += `<div class="row lbrow"><div><b class="lbt">Limit Break · ${esc(L.name)}</b><canvas id="udLB" width="440" height="380"></canvas>
-    <small><b>In battle:</b> ${LB_WHEN[lbId]}. Then a LIMIT BREAK button appears and it transforms for the rest of the battle (it can't be sold afterwards).</small>
-    <small><b>Stats at your level ${lvNow}:</b> ${fmtN(L.dmg * (1 + CFG.lvPct * (lvNow - 1)))} damage per hit, ${L.rate} attacks a second.</small>${kit}${lbBtn}</div></div>`;
+    <small><b>In battle:</b> ${LB_WHEN[lbId] || 'meet its battle condition'}. Then a LIMIT BREAK button appears and it transforms for the rest of the battle (it can't be sold afterwards).</small>
+    <small><b>Stats at your level ${lvNow}:</b> ${fmtN(L.dmg * unitLvMult(L, lvNow))} damage per hit, ${L.rate} attacks a second.</small>${kit}${lbBtn}</div></div>`;
   }
   h += '<div class="uda">' + unitBtns(u, i) + '</div>';
   $('udB').innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
@@ -500,7 +814,7 @@ function armAct(e) {
 $('ulist').addEventListener('click', armAct);
 $('udB').addEventListener('click', async e => {
   const lb = e.target.closest('button[data-lbu]');
-  if (lb) { lb.disabled = true; try { const r = await ACCT.lbUnlock(lb.dataset.lbu); toast(r.ok ? 'Limit Break unlocked!' : (r.error || 'Could not unlock')); } catch (er) { console.warn(er); toast('No connection to the server'); } renderArmory(); unitDetail(+$('udet').dataset.i); return; }
+  if (lb) { lb.disabled = true; try { const r = await ACCT.lbUnlock(lb.dataset.lbu); if (r.ok) NET.refreshMeta(); toast(r.ok ? 'Limit Break unlocked!' : (r.error || 'Could not unlock')); } catch (er) { console.warn(er); toast('No connection to the server'); } renderArmory(); unitDetail(+$('udet').dataset.i); return; }
  if (!e.target.closest('button[data-buy],button[data-up],button[data-rf]')) return; armAct(e); if ($('udet').classList.contains('on')) unitDetail(+$('udet').dataset.i); });
 $('tree').addEventListener('click', e => {
   const b = e.target.closest('button[data-pk]'); if (!b) return;
@@ -510,7 +824,8 @@ $('tree').addEventListener('click', e => {
 });
 
 /* ---------- game flow ---------- */
-const SKY = [null,
+const SKY = [
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#193256'/><stop offset='.28' stop-color='#3d5c84'/><stop offset='.54' stop-color='#d98a54'/><stop offset='.78' stop-color='#f7c676'/><stop offset='1' stop-color='#ffe5a8'/></linearGradient><radialGradient id='sun' cx='74%' cy='46%' r='42%'><stop offset='0' stop-color='#fffbe6'/><stop offset='.28' stop-color='#ffe08a' stop-opacity='.85'/><stop offset='.65' stop-color='#f59e42' stop-opacity='.32'/><stop offset='1' stop-color='#f59e42' stop-opacity='0'/></radialGradient><linearGradient id='d1' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#b86b42'/><stop offset='1' stop-color='#7a3f28'/></linearGradient><linearGradient id='d2' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#914a2c'/><stop offset='1' stop-color='#54281a'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><rect width='400' height='700' fill='url(#sun)'/><g fill='#fff4d2' opacity='.55'><circle cx='46' cy='58' r='1.3'/><circle cx='122' cy='38' r='1.7'/><circle cx='210' cy='62' r='1.2'/><circle cx='338' cy='44' r='1.5'/><circle cx='290' cy='86' r='1.1'/></g><g opacity='.32'><path d='M18 148 Q58 124 106 138 Q138 122 172 146 Q116 158 18 148Z' fill='#ffd8a6'/><path d='M220 118 Q266 96 318 112 Q352 100 388 120 Q320 132 220 118Z' fill='#ffe2b8'/></g><circle cx='296' cy='322' r='36' fill='#fff8d6' opacity='.94'/><path d='M0 338 Q78 296 168 326 T340 314 L400 326 V700 H0Z' fill='#d68a52' opacity='.75'/><g fill='#6e3824'><path d='M26 334 V266 H46 V252 H58 V266 H78 V278 H96 V244 L112 224 L128 244 V278 H148 V262 H168 V334Z'/><rect x='108' y='246' width='8' height='14' rx='4' fill='#ffcf6b' opacity='.85'/><rect x='48' y='282' width='6' height='10' rx='3' fill='#ffcf6b' opacity='.7'/><path d='M112 224 V206 L128 212 L112 218Z' fill='#d94e34'/></g><path d='M0 368 Q105 322 220 356 T400 342 V700 H0Z' fill='url(#d1)'/><g fill='#2c5d4e' opacity='.88'><path d='M332 346 Q336 314 344 292 L348 293 Q341 316 338 346Z'/><path d='M345 292 Q324 282 310 296 Q326 293 344 296Z'/><path d='M346 292 Q364 276 382 288 Q366 289 347 295Z'/><path d='M345 292 Q334 272 318 274 Q332 282 344 292Z'/><path d='M346 292 Q360 272 376 274 Q361 282 346 292Z'/><path d='M364 352 Q367 328 373 310 L376 311 Q371 330 369 352Z'/><path d='M374 310 Q358 302 348 312 Q360 310 374 313Z'/><path d='M375 310 Q388 300 398 308 Q387 309 375 313Z'/></g><path d='M0 412 Q120 374 252 404 T400 392 V700 H0Z' fill='url(#d2)'/><ellipse cx='316' cy='396' rx='66' ry='10' fill='#38b2ac' opacity='.45'/></svg>`,
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#4fa8e0'/><stop offset='.45' stop-color='#a9dcf2'/><stop offset='.62' stop-color='#fbe7b5'/></linearGradient><radialGradient id='g'><stop offset='0' stop-color='#fffbe6'/><stop offset='.4' stop-color='#fff0b0' stop-opacity='.8'/><stop offset='1' stop-color='#fff0b0' stop-opacity='0'/></radialGradient></defs><rect width='400' height='700' fill='url(#s)'/><circle cx='300' cy='130' r='90' fill='url(#g)'/><circle cx='300' cy='130' r='30' fill='#fffbe6'/><g fill='#fff' opacity='.85'><ellipse cx='80' cy='120' rx='40' ry='10'/><ellipse cx='110' cy='112' rx='26' ry='10'/><ellipse cx='200' cy='200' rx='34' ry='8'/></g><path d='M0 400 Q90 340 190 380 T400 360 V700 H0Z' fill='#f0c27a'/><path d='M0 450 Q120 400 250 440 T400 420 V700 H0Z' fill='#e2a95e'/><path d='M0 520 Q150 470 290 505 T400 495 V700 H0Z' fill='#d4934a'/><path d='M0 600 Q140 565 270 590 T400 585 V700 H0Z' fill='#bf7c3a'/><g fill='#8a5a2b' opacity='.7'><path d='M60 392 q6 -14 12 0 q4 -8 8 0 l2 10 h-24z'/><rect x='300' y='372' width='3' height='16'/><path d='M296 372 q5 -8 10 0z'/></g></svg>`,
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#7a3a5a'/><stop offset='.35' stop-color='#e0704f'/><stop offset='.6' stop-color='#ffc583'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><circle cx='120' cy='330' r='46' fill='#ffd9a0' opacity='.9'/><path d='M0 380 L30 380 L40 300 L120 300 L130 380 L210 380 L220 330 L260 330 L270 380 L400 380 V700 H0Z' fill='#b5533c'/><path d='M0 450 L60 450 L75 360 L170 360 L180 450 L260 450 L270 390 L360 390 L372 450 L400 450 V700 H0Z' fill='#8f3f2e'/><path d='M0 540 Q120 500 220 530 T400 520 V700 H0Z' fill='#6e2e22'/><g stroke='#5e2418' stroke-width='2' opacity='.5'><path d='M50 320 v50 M90 315 v60 M230 345 v30 M100 380 v60 M300 400 v40'/></g><g fill='#2d1f1a' opacity='.7'><path d='M150 150 q8 -5 16 0 q8 -5 16 0'/><path d='M220 120 q6 -4 12 0 q6 -4 12 0'/></g></svg>`,
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#1f2a38'/><stop offset='.4' stop-color='#3e4c5c'/><stop offset='.62' stop-color='#6b7a80'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><g fill='#2a3542'><ellipse cx='80' cy='120' rx='110' ry='40'/><ellipse cx='300' cy='90' rx='130' ry='46'/><ellipse cx='200' cy='170' rx='150' ry='38'/></g><g fill='#38475a'><ellipse cx='60' cy='200' rx='90' ry='26'/><ellipse cx='330' cy='210' rx='100' ry='28'/></g><path d='M250 175 L232 240 L250 240 L226 320 L268 228 L248 228 L262 175Z' fill='#fff6c4'/><g stroke='#a9c0d0' stroke-width='1.4' opacity='.45'><path d='M40 240 l-8 30 M90 260 l-8 30 M140 230 l-8 30 M300 250 l-8 30 M350 240 l-8 30 M190 270 l-8 30 M70 320 l-8 30 M330 330 l-8 30'/></g><path d='M0 400 Q100 360 220 390 T400 380 V700 H0Z' fill='#4f6b45'/><path d='M0 470 Q140 430 270 460 T400 450 V700 H0Z' fill='#3e573a'/><path d='M0 560 Q150 525 290 550 T400 545 V700 H0Z' fill='#2f4530'/></svg>`,
@@ -525,8 +840,7 @@ const BKEY = 'qala.battle.v1';
 // computed or per-player fields that makeGame rebuilds (the coins, gems... accessors read g.pl), plus short-lived effects
 const BSKIP = new Set(['L', 'casts', 'fx', 'events', 'src', 'coins', 'gems', 'cost', 'up', 'boostT', 'boostCd', 'boostDur', 'luck', 'rl']);
 function saveBattle() {
-  const G = Shared.G; if (!G || G.team || G.mirror) return;
-  if (G.over) return clearBattle();
+  const G = Shared.G; if (!G || G.team || G.mirror || G.over) return;
   try {
     const o = {}; for (const k of Object.keys(G)) { const v = G[k]; if (typeof v === 'function' || BSKIP.has(k)) continue; o[k] = v; }
     localStorage.setItem(BKEY, JSON.stringify({ v: 1, li: G.li, rs: G.rs ? 1 : 0, at: Date.now(), w: G.wave, s: o }));
@@ -560,6 +874,7 @@ function start(i) {
   clearBattle(); PLAYS.use(); document.body.classList.remove('teamplay'); renderTeamBar(); saveBattle();
   $('hLv').textContent = (i + 1) + '. ' + Shared.G.L.name;
   closeSheets(); toast('Wave 1 is coming');
+  Tutorial.onAction('battle_start', Shared.G);
 }
 // account XP and level-up rewards; lines for the end screen go into ex
 function awardXp(gx, ex) {
@@ -770,13 +1085,14 @@ function closeSheets() { Shared.sel = -1; qaClose(); for (const s of ['sel', 'ro
 // (Merge, the tap skill, and i for the full info). Defenders with nothing ready open the info sheet as before.
 const QA = { i: -1 };
 const qaMine = i => !(Shared.G.team && modOf(i) !== Shared.G.me);
-const qaHas = i => !!Shared.G.cells[i] && qaMine(i) && (Shared.G.canMerge(i) || Shared.G.canAct(i));
+const qaHas = i => NET.actionsAvailable() && !!Shared.G.cells[i] && qaMine(i) && (Shared.G.canMerge(i) || Shared.G.canAct(i));
 function qaClose() { if (QA.i < 0) return; QA.i = -1; $('qa').hidden = true; }
 function qaOpen(i) { closeSheets(); Shared.sel = i; QA.i = i; $('qa').hidden = false; qaSync(); }
 function qaSync() {
   if (QA.i < 0) return;
   const G = Shared.G, i = QA.i, c = G && G.cells[i];
   if (!c || G.over) { Shared.sel = -1; return qaClose(); }
+  if (!NET.actionsAvailable()) { Shared.sel = -1; return qaClose(); }
   const m = G.canMerge(i), a = G.canAct(i), u = UNITS[c.u];
   if (!m && !a) { Shared.sel = -1; return qaClose(); }
   $('qaM').style.display = m ? '' : 'none'; $('qaA').style.display = a ? '' : 'none';
@@ -784,7 +1100,7 @@ function qaSync() {
   const r = cv.getBoundingClientRect(), [x, y] = cellCenter(i), el = $('qa');
   el.style.left = Math.round(r.left + x * cv._s) + 'px'; el.style.top = Math.round(r.top + (y - CH / 2) * cv._s) + 'px';
 }
-$('qaM').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', i0); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
+$('qaM').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', i0); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); Tutorial.onAction('merge', Shared.G); } };
 $('qaA').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const j = doAct('a', i0); closeSheets(); if (j >= 0) pulse(j); };
 $('qaI').onclick = () => { const i0 = QA.i; if (i0 < 0) return; qaClose(); openSel(i0); };
 document.addEventListener('pointerdown', e => { if (QA.i >= 0 && !e.target.closest('#qa') && e.target !== cv) { Shared.sel = -1; qaClose(); } }, true);
@@ -798,6 +1114,7 @@ $('bRec').onclick = () => {
   const cost = Shared.G.cost, prev = cellsSnap();
   const i = doAct('r');
   if (i === RES_PENDING) { Shared.pendRec = performance.now(); squish($('bRec')); floatAt(elMid($('hCoin')), '−' + cost, '#ffd36b'); return; }
+  if (i === RES_REJECTED) return;
   if (i < 0) return toast('No free spot. Merge or sell first');
   animRecruit(i, prev[i], cost); newUnitToast(i, 1);
 };
@@ -820,10 +1137,11 @@ $('bUp1').onclick = () => { if (Shared.G && Shared.G.canUp(1) && doAct('u', 1)) 
 function buzz(p) { if (!navigator.vibrate) return; try { navigator.vibrate(p); } catch (e) { console.warn('vibrate failed', e); } }
 $('bMergeAll').onclick = () => {
   if (!Shared.G || Shared.G.over) return; let n = 0;
+  if (!NET.actionsAvailable()) return;
   const zc = Shared.G.zone(Shared.G.me);
   if (Shared.G.mirror) { for (const i of zc) if (Shared.G.canMerge(i)) { doAct('m', i); n++; } }
   else for (let k = 0; k < 6; k++) for (const i of zc) if (Shared.G.canMerge(i)) { const u0 = UNITS[Shared.G.cells[i].u], prev = cellsSnap(), j = doAct('m', i); if (j >= 0) animMerge(i, u0, j, prev); n++; }
-  if (n) buzz(40);
+  if (n) { buzz(40); Tutorial.onAction('merge', Shared.G); }
   toast(n ? n + ' merge' + (n > 1 ? 's' : '') + ' done' : 'No full stacks yet'); closeSheets();
 };
 // roulette
@@ -845,6 +1163,7 @@ function rouletteUnavailableReason(k) {
   if (!Shared.G.canRoulette(k)) return toast(rouletteUnavailableReason(k));
   NET.pendingK = k; roulPrev = cellsSnap(); const res = doAct('o', k);
   if (res === RES_PENDING) { toast('Spinning…'); return; }
+  if (res === RES_REJECTED) { NET.pendingK = null; roulPrev = null; return; }
   roulResult(res, k);
 });
 let roulPrev = null;
@@ -863,7 +1182,25 @@ function roulResult(res, k) {
 }
 // mythic
 const PURL = {};
-function portraitURL(id) { if (PURL[id]) return PURL[id]; const c = document.createElement('canvas'); c.width = 60; c.height = 64; portrait(c, UNITS[UIDX(id)], UNITS[UIDX(id)].tier === MYTH ? 0.75 : 0.95); return PURL[id] = c.toDataURL(); }
+const UNIT_ART_SET = new Set(UNIT_ART);
+function portraitURL(id) {
+  if (PURL[id]) return PURL[id];
+  const c = document.createElement('canvas'); c.width = 60; c.height = 64;
+  portrait(c, UNITS[UIDX(id)], UNITS[UIDX(id)].tier === MYTH ? 0.75 : 0.95);
+  const url = c.toDataURL();
+  // Don't permanently cache a procedural fallback while the bundled sprite is still decoding.
+  if (!UNIT_ART_SET.has(id) || !Sprites.on || Sprites.has(id)) PURL[id] = url;
+  return url;
+}
+function refreshArtUI() {
+  for (const k of Object.keys(PURL)) delete PURL[k];
+  if ($('armory').classList.contains('on')) renderArmory();
+  if ($('udet').classList.contains('on') && $('udet').dataset.i != null) unitDetail(+$('udet').dataset.i);
+  if ($('forge').classList.contains('on')) renderForge();
+  if ($('sel').classList.contains('on') && Shared.sel >= 0 && Shared.G && Shared.G.cells[Shared.sel]) openSel(Shared.sel);
+}
+Sprites.onReady(refreshArtUI);
+window.addEventListener('qala:art', refreshArtUI);
 function portrait(cv, u, sc) { const g2 = cv.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); drawUnit(g2, u, cv.width / 4, cv.height / 2 - 4, sc, { t: 0, ang: 0, a: 0 }); }
 let fSel = null;
 const recOf = id => RECIPES.find(r => r.m === id);
@@ -965,15 +1302,33 @@ $('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Sha
 $('sTB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
-function actLabel(c, u) { if (!u.act) return ''; const A = u.act; if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; } if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + Shared.G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')'; if (A.k === 'serve' && c.serveWave === Shared.G.wave) return 'Used this wave'; if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%'; if (u.act.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile'; return u.act.n + '!'; }
+function actLabel(c, u) {
+  if (!u.act) return '';
+  const A = u.act;
+  if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; }
+  if (A.k === 'empower') return (c.pw || 0) >= A.max ? 'Fully empowered (Lv 10)' : 'Empower · ' + Shared.G.empCost(c, A) + ' gems (Lv ' + (c.pw || 0) + '/' + A.max + ')';
+  if (A.k === 'temper') return c.tmp ? 'Blade Tempered · ready!' : A.n + ' · 1 gem';
+  if (A.k === 'furnace') { const p = c.prs || 0; return p >= 10 ? 'Steam 10/10 · ready!' : A.n + ' · ' + p + '/10 steam'; }
+  if (A.k === 'hearth') { const d = c.drg || 0; return d >= 2 ? 'Hearth 2/2 · ready!' : A.n + ' · ' + d + '/2 dragons'; }
+  if (A.k === 'fuseStorm') return (c.fstorm || (Shared.sel >= 0 && Shared.G && Shared.G.canLB && Shared.G.canLB(Shared.sel))) ? 'Storm Fused · ready!' : A.n + ' · Storm Archer';
+  if (A.k === 'hammer') { const h = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); return h >= 3 ? 'Hammer 3/3 · ready!' : A.n + ' · ' + h + '/3 golems'; }
+  if (A.k === 'flock') { const f = c.flk || 0; return f >= 5 ? 'Flock 5/5 · ready!' : A.n + ' · ' + f + '/5 (5 gems)'; }
+  if (A.k === 'uplink') return A.n + ' · 4 Tech';
+  if (A.k === 'drawArrow') { const s = c.sarr || 0; return s >= 3 ? 'Solar Arrows 3/3 · ready!' : A.n + ' · ' + s + '/3 (120c)'; }
+  if (A.k === 'serve' && c.serveWave === Shared.G.wave) return 'Used this wave';
+  if ((c.actCd || 0) > 0 && (A.free || c.mana >= 100)) { const s = Math.ceil(c.actCd); return 'Ready in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  if (!A.free && c.mana < 100) return u.act.n + ' · ' + Math.floor(c.mana) + '%';
+  if (u.act.k === 'spawn' && !Shared.G.cells.some(d => !d)) return 'Needs an empty tile';
+  return u.act.n + '!';
+}
 function fmtN(n) { return n < 1000 ? (n < 10 ? n.toFixed(1) : Math.round(n) + '') : n < 1e6 ? (n / 1e3).toFixed(1) + 'K' : (n / 1e6).toFixed(2) + 'M'; }
 function selLive() {
   const c = Shared.G.cells[Shared.sel]; if (!c) return; const u = UNITS[c.u], f = Shared.G.cellInfo(Shared.sel);
   const bon = [];
-  if (ulvl(u) > 1) bon.push('Level +' + Math.round((ulvl(u) - 1) * CFG.lvPct * 100) + '%');
+  if (ulvl(u) > 1) bon.push('Level +' + Math.round((unitLvMult(u, ulvl(u)) - 1) * 100) + '%');
   const tr = Shared.G.up[u.tier < 4 ? 0 : 1]; if (tr) bon.push('Training +' + tr * 20 + '%');
   if (f.rally) bon.push('Neighbour aura +' + Math.round(f.rally * 100) + '%'); if (f.fam) bon.push('Family banner +' + Math.round(f.fam * 100) + '%'); if (f.all) bon.push("Sun's Blessing +10%");
-  if (f.buff) bon.push("King's Roar +" + Math.round(f.buff * 100) + '%'); if (Shared.G.boostT > 0) bon.push('2× Power'); if (f.spd) bon.push('Speed +' + Math.round(f.spd * 100) + '%'); if (Shared.G.richB()) bon.push('Treasury +' + Math.round(Shared.G.richB() * 100) + '%'); if (Shared.G.standB()) bon.push('Last Stand +' + Math.round(Shared.G.standB() * 100) + '%'); if (prog.pk[u.melee ? 'melee' : 'ranged']) bon.push((u.melee ? 'Melee' : 'Ranged') + ' hall +' + prog.pk[u.melee ? 'melee' : 'ranged'] * 8 + '%');
+  if (f.buff) bon.push("King's Roar +" + Math.round(f.buff * 100) + '%'); if (Shared.G.boostT > 0) bon.push('2× Power'); if (f.spd) bon.push('Speed +' + Math.round(f.spd * 100) + '%'); if (Shared.G.richB()) bon.push('Treasury +' + Math.round(Shared.G.richB() * 100) + '%'); if (Shared.G.standB()) bon.push('Last Stand +' + Math.round(Shared.G.standB() * 100) + '%'); if (prog.pk[u.melee ? 'melee' : 'ranged']) bon.push((u.melee ? 'Melee' : 'Ranged') + ' hall +' + prog.pk[u.melee ? 'melee' : 'ranged'] * 4 + '%');
   $('sSt').innerHTML = `<div class="i-dmg" title="Damage per hit"><small>Damage / hit</small><b>${fmtN(f.dmg)}</b></div><div class="i-spd" title="Attacks per second"><small>Attacks / s</small><b>${f.rate.toFixed(2)}/s</b></div><div class="i-dps" title="Damage per second"><small>Damage / s</small><b>${fmtN(f.dps)}${f.area ? '+' : ''}</b></div><div class="i-rng" title="Reach"><small>Reach</small><b>${reachW(u)}</b></div>` +
     `<div class="sbon">${bon.length ? 'Boosts ×' + f.mult.toFixed(2) + ': ' + bon.join(' · ') : 'No boosts yet'}</div>`;
   if ($('sG')) $('sG').style.width = Math.min(100, c.mana) + '%';
@@ -982,7 +1337,7 @@ function selLive() {
   if (u.grow) $('sInk').disabled = Shared.G.inkPartner(Shared.sel) < 0;
 }
 $('sSell').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], coins0 = Shared.G.coins; const r = doAct('s', Shared.sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : Shared.G.coins - coins0); if (r === RES_PENDING) return closeSheets(); Shared.G.cells[Shared.sel] ? openSel(Shared.sel) : closeSheets(); };
-$('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); } };
+$('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); Tutorial.onAction('merge', Shared.G); } };
 $('sRf').addEventListener('click', e => { const b = e.target.closest('[data-rf]'); if (!b || Shared.sel < 0) return; const to = +b.dataset.rf, r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? 'Reinforcements on the way to ' + Shared.G.names[to] + ' for 20 seconds!' : 'No empty tile in that field'); });
 $('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || Shared.sel < 0) return; const r = doAct('g', Shared.sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + Shared.G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });
 // DRAG TO MOVE. Press one of your own defenders and drag: it follows the finger and, dropped on another tile of your field,
@@ -1293,6 +1648,11 @@ function boostBadges(c, u, x, y, t) {
   const i = Shared.G.cells.indexOf(c), lbOn = !c.lb && ACCT.lbu.includes(u.id);
   if (lbOn && u.id === 'chef') pillText(ctx, 'Pot ' + (c.pot || []).length + '/4', x, y + CH / 2 - 4, '#ffb070', 7, null, true);
   if (lbOn && u.id === 'ink3' && !c.absorb) pillText(ctx, 'Absorbed ' + (c.absorbed || 0) + '/2', x, y + CH / 2 - 4, '#c9a6ff', 7, null, true);
+  if (lbOn && u.id === 'colossus' && (c.prs || 0) > 0) pillText(ctx, 'Steam ' + Math.min(10, c.prs || 0) + '/10', x, y + CH / 2 - 4, '#ffd08a', 7, null, true);
+  if (lbOn && u.id === 'sundragon' && (c.drg || 0) > 0) pillText(ctx, 'Hearth ' + Math.min(2, c.drg || 0) + '/2', x, y + CH / 2 - 4, '#ff9a5a', 7, null, true);
+  if (lbOn && u.id === 'breaker' && c.ham) { const hm = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); if (hm > 0) pillText(ctx, 'Hammer ' + Math.min(3, hm) + '/3', x, y + CH / 2 - 4, '#e0c69a', 7, null, true); }
+  if (lbOn && u.id === 'falcon' && (c.flk || 0) > 0) pillText(ctx, 'Flock ' + Math.min(5, c.flk || 0) + '/5', x, y + CH / 2 - 4, '#ffe28a', 7, null, true);
+  if (lbOn && u.id === 'sunarch' && (c.sarr || 0) > 0) pillText(ctx, 'Arrows ' + Math.min(3, c.sarr || 0) + '/3', x, y + CH / 2 - 4, '#ffe066', 7, null, true);
   if (i >= 0 && Shared.G.canLB(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7); ctx.save(); ctx.globalAlpha = 0.75 + 0.25 * q; pillText(ctx, 'LIMIT BREAK!', x, y - CH / 2 + 2, '#ff6a4a', 8, null, true); ctx.restore(); }
 }
 // MERGE pills: drawn after the effects so slashes, coins and bursts never cover them. Fixed to the tile, and the
@@ -1428,7 +1788,9 @@ function hud() {
   { const n = Shared.G.unitCount(), mx = Shared.G.unitMax(), full = n >= mx;   // unit limit: every defender counts as 1
     $('rCost').textContent = full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost; $('rUnits').textContent = 'Units ' + n + ' / ' + mx;
     $('rUnits').classList.toggle('full', full); $('bRec').classList.toggle('full', full); }
-  $('bRec').disabled = !Shared.G.canRecruit() && !(Shared.G.unitCount() >= Shared.G.unitMax());
+  const actionsReady = NET.actionsAvailable();
+  $('bRec').disabled = recruitButtonDisabled(actionsReady, NET.role, NET.pendingRecruit, Shared.G.canRecruit(), Shared.G.unitCount() >= Shared.G.unitMax());
+  $('bMergeAll').disabled = !actionsReady;
   const bo = $('bBoost');
   bo.classList.toggle('live', Shared.G.boostT > 0);
   $('boTxt').textContent = Shared.G.boostT > 0 ? 'active ' + Math.ceil(Shared.G.boostT) + 's' : Shared.G.boostCd > 0 ? 'ready in ' + Math.ceil(Shared.G.boostCd) + 's' : 'double damage ' + Shared.G.boostDur + 's';
@@ -1438,13 +1800,13 @@ function hud() {
   const anyUp = Shared.G.canRL() || Shared.G.canUp(0) || Shared.G.canUp(1);
   $('bUpg').classList.toggle('rdy', anyUp); $('upTxt').textContent = 'luck Lv ' + Shared.G.rl + (anyUp ? ' · ready' : '');
   if ($('upg').classList.contains('on')) {
-    $('u0').textContent = Shared.G.up[0] >= CFG.upMax ? 'Maxed' : c0.coins + ' coins'; $('bUp0').disabled = !Shared.G.canUp(0); $('u0lv').textContent = Shared.G.up[0];
+    $('u0').textContent = Shared.G.up[0] >= CFG.upMax ? 'Maxed' : c0.coins + ' coins'; $('bUp0').disabled = !actionsReady || !Shared.G.canUp(0); $('u0lv').textContent = Shared.G.up[0];
     for (const k of [0, 1]) {   // effect preview: what the next level does for your strongest unit it trains
       const G = Shared.G, lv = G.up[k]; let best = 0, who = null;
       G.cells.forEach((c, j) => { if (!c || modOf(j) !== G.me) return; const u = UNITS[c.u]; if ((u.tier < 4) !== (k === 0)) return; const d = u.dmg * G.cellMult(c, u); if (d > best) { best = d; who = u; } });
       $('u' + k + 'fx').textContent = who && lv < CFG.upMax ? who.name + ': ' + fmtN(best) + ' → ' + fmtN(best * (1 + CFG.upPct * (lv + 1)) / (1 + CFG.upPct * lv)) + ' damage' : '';
     }
-    $('u1').textContent = Shared.G.up[1] >= CFG.upMax ? 'Maxed' : c1.gems + ' gems'; $('bUp1').disabled = !Shared.G.canUp(1); $('u1lv').textContent = Shared.G.up[1];
+    $('u1').textContent = Shared.G.up[1] >= CFG.upMax ? 'Maxed' : c1.gems + ' gems'; $('bUp1').disabled = !actionsReady || !Shared.G.canUp(1); $('u1lv').textContent = Shared.G.up[1];
     const o = Shared.G.odds(), names = ['Common', '', 'Rare', 'Epic', 'Legendary'];
     $('oddsBar').innerHTML = o.map((p, k) => `<i style="width:${p * 100}%;background:${TIERS[k].color}"></i>`).join('');
     $('oddsTxt').textContent = o.map((p, k) => names[k] ? names[k] + ' ' + (Math.round(p * 1000) / 10) + '%' : '').filter(Boolean).join(' · ');
@@ -1461,12 +1823,13 @@ function hud() {
   if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) { toast('You can build ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); buzz(50); } hud.mk = key; }
   mythReady = new Set(rdyL.flatMap(r => r.need));
   if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) {
-    const button = $('r' + k), disabled = !Shared.G.canRoulette(k);
+    const button = $('r' + k), disabled = !actionsReady || !Shared.G.canRoulette(k);
     $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%';
     $('r' + k + 'c').textContent = Shared.G.rouletteCost(k);
     button.disabled = disabled;
     button.title = disabled ? rouletteUnavailableReason(k) : '';
   }
+  Tutorial.sync(Shared.G);
 }
 function loop(now) {
   const raw = Math.min(0.25, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now;
@@ -1516,6 +1879,8 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
+Tutorial.init();
+requestAnimationFrame(() => Tutorial.sync(Shared.G));
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
 window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT, cellCenter };
 requestAnimationFrame(loop);

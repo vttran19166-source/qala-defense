@@ -1,7 +1,7 @@
 import { CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, pathPos, roadLines } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { CD_STAGE } from '../classic/creatures.js';
-import { defShield, drawGroup, groupScale, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
+import { defShield, drawEnvImage, drawGroup, groupScale, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
 import { STONE_COL, drawStone, slowOverlay, stoneShield, stunOverlay } from '../classic/status.js';
 import { drawFoe } from '../classic/foes.js';
 import { BOARDS, RGB, pulses, qalaGate, teamOverlay } from '../../ui/app.js';
@@ -54,7 +54,9 @@ const HDA = {
 // AI pictures arrived or were switched: bake the unit frames again
 window.addEventListener('qala:art', () => HDA.clear('unit.'));
 Sprites.onReady(() => { try { HDA.clear('unit.'); HDA.clear('enemy.'); } catch (e) { console.error('[HD] art refresh', e); } });   // rebake once the bundled pictures are in
-Sprites.onAct(() => { try { HDA.clear('unit.'); } catch (e) { console.error('[HD] pose refresh', e); } });   // a character's extra poses arrived: bake them
+Sprites.onAct(() => { try { HDA.clear('unit.'); } catch (e) { console.error('[HD] pose refresh', e); } });   // a character's extra poses or optional LB art arrived: bake them
+Sprites.onFoe(() => { try { HDA.clear('enemy.'); } catch (e) { console.error('[HD] foe refresh', e); } });   // an optional normal raider picture arrived: bake it
+Sprites.onEnv(() => { try { HDA.clear('env.'); HD.envKey = ''; } catch (e) { console.error('[HD] env refresh', e); } });   // an optional illustrated ground arrived: repaint
 // ---------- stand-in textures baked from the current drawings ----------
 const UB = { w: 170, h: 170, ox: 85, oy: 140 };      // unit bake box, feet at (ox, oy)
 const EB = { w: 72, h: 72, ox: 36, oy: 40 };          // raider bake box, body centre at (ox, oy)
@@ -72,18 +74,24 @@ function enemyR(e) { const stone = e.kind === 4; return (e.boss ? 18 : stone ? 1
 const BOSS_BOX = 3;   // an illustrated boss needs a box three raiders wide and tall
 function texEnemy(e, frame, pose) {
   const bk = bossKey(e); if (bk) frame = pose | 0;   // one baked picture per pose; its walk is done on the view (and above the board, see headroom.js)
-  const key = 'enemy.' + Shared.FTH + '.' + e.kind + '.' + (e.v || 0) + '|' + (e.boss ? 1 : 0) + (e.mini ? 'm' : '') + (e.split ? 's' : '') + '|' + (e.cls || '') + '|' + frame;
+  const fk = !bk && !e.boss ? Sprites.foeKey(e, Shared.FTH) : '';
+  if (fk) frame = 0;
+  const key = 'enemy.' + Shared.FTH + '.' + e.kind + '.' + (e.v || 0) + '|' + (e.boss ? 1 : 0) + (e.mini ? 'm' : '') + (e.split ? 's' : '') + '|' + (e.cls || '') + (fk ? '|sp:' + fk : '') + '|' + frame;
   const big = bk ? BOSS_BOX : e.boss ? 1.9 : 1;
   return HDA.get(key, () => HDA.bake(EB.w * big, EB.h * big, g => {
     const r = enemyR(e), stone = e.kind === 4, x = EB.ox * big, y = EB.oy * big;
     if (bk) { g.save(); g.translate(x, y); drawBoss(g, bk, r, frame ? { rot: 0, sx: 1, sy: 1, face: 1, pose: frame } : null); g.restore(); return; }
     g.save(); g.translate(x, y);
-    const foot = stone ? shade(STONE_COL[Shared.FTH] || STONE_COL[0], 0.55) : '#4a3520';
-    Shared.OUT = false; ell(g, -r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot); ell(g, r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot);
-    Shared.OUT = true; Shared.OUTW = e.boss ? 1.6 : 1.2;
-    const t = frame * 0.18;
-    if (stone) drawStone(g, e.v, r, e.boss, t, Shared.FTH); else if (Shared.FTH > 0) drawFoe(g, e.kind, e.v, r, e.boss, t, Shared.FTH); else fruit(g, e.kind, e.v, r, e.boss, t);
-    Shared.OUT = false;
+    if (fk) {
+      Sprites.drawFoe(g, fk, r, 0);
+    } else {
+      const foot = stone ? shade(STONE_COL[Shared.FTH] || STONE_COL[0], 0.55) : '#4a3520';
+      Shared.OUT = false; ell(g, -r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot); ell(g, r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot);
+      Shared.OUT = true; Shared.OUTW = e.boss ? 1.6 : 1.2;
+      const t = frame * 0.18;
+      if (stone) drawStone(g, e.v, r, e.boss, t, Shared.FTH); else if (Shared.FTH > 0) drawFoe(g, e.kind, e.v, r, e.boss, t, Shared.FTH); else fruit(g, e.kind, e.v, r, e.boss, t);
+      Shared.OUT = false;
+    }
     if (e.split) splitMark(g, r, 0.4, e);
     else if (e.mini) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1; g.beginPath(); g.moveTo(r * 0.15, -r * 0.95); g.lineTo(-r * 0.1, -r * 0.45); g.lineTo(r * 0.12, -r * 0.1); g.stroke(); }
     g.restore();
@@ -158,18 +166,49 @@ const projSprites = [];
 
 // ---------- the battlefield: painted once per level and size, in three-quarter style (raised platforms, curbs, soft light) ----------
 function paintGround(g) {
-  const B = BOARDS[Shared.THEME] || BOARDS[0], R = srand(11 + Shared.THEME), RR = (a, b) => a + R() * (b - a);
-  const gr = g.createLinearGradient(0, 0, W * 0.4, H); gr.addColorStop(0, B.ground[0]); gr.addColorStop(1, B.ground[1]); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  for (let k = 0; k < 900; k++) { g.fillStyle = R() < 0.5 ? 'rgba(80,50,20,.10)' : 'rgba(255,255,255,.16)'; const s = RR(0.6, 1.6); g.fillRect(RR(0, W), RR(0, H), s, s); }
+  const th = Shared.THEME | 0, B = BOARDS[th] || BOARDS[0], R = srand(11 + th), RR = (a, b) => a + R() * (b - a);
+  const envImg = Sprites.envGround(th);
+  if (envImg) {
+    drawEnvImage(g, envImg, W, H);
+    // Subtle dark wash so the road and raised stone platforms stay super readable over detailed art
+    g.fillStyle = 'rgba(18,12,8,.16)'; g.fillRect(0, 0, W, H);
+  } else {
+    const gr = g.createLinearGradient(0, 0, W * 0.4, H); gr.addColorStop(0, B.ground[0]); gr.addColorStop(1, B.ground[1]); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    for (let k = 0; k < 900; k++) { g.fillStyle = R() < 0.5 ? 'rgba(80,50,20,.10)' : 'rgba(255,255,255,.16)'; const s = RR(0.6, 1.6); g.fillRect(RR(0, W), RR(0, H), s, s); }
+  }
   // inner field: grass/sand with soft blades and an ambient-occlusion edge next to the road
   const fx0 = P0 + 21, fw = P1x - P0 - 42, fh = P1y - P0 - 42;
   const ao = (x, y, w, h, dir) => { const a = dir === 'v' ? g.createLinearGradient(x, 0, x + w, 0) : g.createLinearGradient(0, y, 0, y + h); a.addColorStop(0, 'rgba(20,10,0,.30)'); a.addColorStop(1, 'rgba(20,10,0,0)'); g.fillStyle = a; g.fillRect(x, y, w, h); };
   for (let f = 0; f < TEAMN; f++) {
     const fy0 = P0 + 21 + f * FH;
-    const fg = g.createLinearGradient(0, fy0, 0, fy0 + fh); fg.addColorStop(0, shade(B.field[0], 1.06)); fg.addColorStop(1, B.field[1]);
-    g.fillStyle = fg; g.fillRect(fx0, fy0, fw, fh);
-    g.lineCap = 'round';
-    for (let k = 0; k < 1400; k++) { const x = RR(fx0, fx0 + fw), y = RR(fy0, fy0 + fh), h = RR(1.5, 3.4); g.strokeStyle = R() < 0.5 ? 'rgba(40,80,20,.20)' : 'rgba(255,255,220,.22)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + RR(-0.8, 0.8), y - h); g.stroke(); }
+    if (envImg) {
+      // Let the illustrated ground shine through behind the raised stone platforms while tinting the inner court subtly
+      g.save(); g.globalAlpha = 0.28;
+      const fg = g.createLinearGradient(0, fy0, 0, fy0 + fh); fg.addColorStop(0, shade(B.field[0], 1.06)); fg.addColorStop(1, B.field[1]);
+      g.fillStyle = fg; g.fillRect(fx0, fy0, fw, fh);
+      g.restore();
+    } else {
+      const fg = g.createLinearGradient(0, fy0, 0, fy0 + fh); fg.addColorStop(0, shade(B.field[0], 1.06)); fg.addColorStop(1, B.field[1]);
+      g.fillStyle = fg; g.fillRect(fx0, fy0, fw, fh);
+      g.lineCap = 'round';
+      for (let k = 0; k < 1400; k++) { const x = RR(fx0, fx0 + fw), y = RR(fy0, fy0 + fh), h = RR(1.5, 3.4); g.strokeStyle = R() < 0.5 ? 'rgba(40,80,20,.20)' : 'rgba(255,255,220,.22)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + RR(-0.8, 0.8), y - h); g.stroke(); }
+      // Map-specific baked field accents when using procedural ground
+      if (th === 1) {
+        g.strokeStyle = 'rgba(175,125,52,.22)'; g.lineWidth = 1.2;
+        for (let k = 0; k < 22; k++) { const y0 = RR(fy0, fy0 + fh), x0 = RR(fx0 - 20, fx0 + fw); g.beginPath(); g.moveTo(x0, y0); g.bezierCurveTo(x0 + 20, y0 - 4, x0 + 44, y0 + 4, x0 + 68, y0); g.stroke(); }
+      } else if (th === 2) {
+        g.strokeStyle = 'rgba(95,38,18,.30)'; g.lineWidth = 0.9;
+        for (let k = 0; k < 16; k++) { let x = RR(fx0, fx0 + fw), y = RR(fy0, fy0 + fh); g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 4; j++) { x += RR(-10, 10); y += RR(-8, 8); g.lineTo(x, y); } g.stroke(); }
+      } else if (th === 3) {
+        for (let k = 0; k < 8; k++) { g.fillStyle = 'rgba(145,178,205,.26)'; g.beginPath(); g.ellipse(RR(fx0 + 16, fx0 + fw - 16), RR(fy0 + 12, fy0 + fh - 12), RR(10, 20), RR(4, 7), 0, 0, 7); g.fill(); }
+      } else if (th === 4) {
+        g.strokeStyle = 'rgba(217,166,58,.18)'; g.lineWidth = 1;
+        for (let x = fx0 + 20; x < fx0 + fw; x += 33) { g.beginPath(); g.moveTo(x, fy0); g.lineTo(x, fy0 + fh); g.stroke(); }
+      } else if (th >= 5) {
+        g.strokeStyle = 'rgba(255,90,30,.28)'; g.lineWidth = 1.1;
+        for (let k = 0; k < 14; k++) { let x = RR(fx0, fx0 + fw), y = RR(fy0, fy0 + fh); g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 4; j++) { x += RR(-12, 12); y += RR(-9, 9); g.lineTo(x, y); } g.stroke(); }
+      }
+    }
     ao(fx0, fy0, fw, 10, 'h'); ao(fx0, fy0, 8, fh, 'v');
   }
   // road: cobbles with a lit top edge and a dark lower lip (three-quarter look), curbs with a visible front face
@@ -218,9 +257,11 @@ function paintGround(g) {
   if (TEAMN === 1) gate(P0, P0);
   else { for (let k = 0; k < TEAMN; k++) gate(k % 2 ? P1x : P0, P0 + k * FH); qalaGate(g, TEAMN % 2 ? P0 : P1x, P0 + TEAMN * FH); }
   if (TEAMN > 1) teamOverlay(g);
-  // ambient light: warm from the top left, cooler and darker toward the bottom right, soft vignette
-  const lg = g.createLinearGradient(0, 0, W, H); lg.addColorStop(0, 'rgba(255,236,190,.20)'); lg.addColorStop(0.55, 'rgba(255,236,190,0)'); lg.addColorStop(1, 'rgba(40,30,70,.16)'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
-  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,10,0,.28)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  // ambient light & vignette tuned per map theme so every map has its own mood while keeping tiles crisp
+  const lightTop = th === 3 ? 'rgba(180,210,245,.16)' : th === 4 ? 'rgba(255,190,130,.14)' : th >= 5 ? 'rgba(255,110,60,.18)' : th === 2 ? 'rgba(255,205,155,.20)' : 'rgba(255,236,190,.20)';
+  const lightBot = th === 3 ? 'rgba(18,28,58,.24)' : th === 4 ? 'rgba(18,22,38,.26)' : th >= 5 ? 'rgba(55,8,12,.30)' : th === 2 ? 'rgba(72,26,12,.22)' : 'rgba(40,30,70,.16)';
+  const lg = g.createLinearGradient(0, 0, W, H); lg.addColorStop(0, lightTop); lg.addColorStop(0.55, 'rgba(255,236,190,0)'); lg.addColorStop(1, lightBot); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, th >= 5 ? 'rgba(32,6,6,.36)' : 'rgba(20,10,0,.28)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
 }
 
 // ---------- start-up ----------

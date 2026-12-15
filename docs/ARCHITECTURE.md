@@ -81,16 +81,11 @@ public samples page). Chosen pictures live in the `ArtStore` Durable Object (SQL
 binding only works against Cloudflare, so local `wrangler dev` and the browser tests use `wrangler.local.jsonc`
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
 
-## Roster progression and economy
-
-New accounts start with Common units. Clearing Oasis Gate unlocks Rare, Epic and Legendary units without a star
-requirement; map progression and Mythic unlock gates remain unchanged. Stars are used for Armory upgrades, not rarity
-unlocking.
-
-Each directly purchasable regular Mythic costs 100 orbs. Tri-Crown Dragon remains team-only through Triple Bond.
-Existing ownership and recorded purchase currency are preserved, so historical refunds return the original amount in
-the original currency. Mythic recruitment lists follow progression unlock order, including alternative account-level
-unlock conditions, with a stable order for equal gates.
+## Roster economy
+Stars are spent only on Armory levels. New accounts start with a limited roster of Common, Rare, Epic and Legendary
+defenders; clearing Oasis Gate unlocks the rest of the non-Mythic roster. Each of the 20 directly purchasable regular
+Mythics costs 100 orbs; Tri-Crown Dragon remains team-only and requires a Triple Bond. Save migration preserves owned Mythics and
+their purchase records, so existing players are not charged again and refunds retain the original currency and amount.
 
 ## Mythic balance
 
@@ -107,6 +102,64 @@ the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 
 | Ronin of a Thousand Swords (LB) | Rapid Striker | 3,000 | 9,750 |
 | Ink Kraken (LB) | Grower / area | 2,990 | 9,700 |
 | Normal Mythics | all roles | 450–1,000 | 1,500–3,200 |
+
+### Roster balance reassessment
+
+The current source-combat benches are `tools/tier-bench.test.ts` and `tools/mythic-bench.test.ts` (run with
+`tools/vitest.tools.config.ts`). They use deterministic five-seed 30s/45s encounters, Fruit/Vegetable resistance,
+boss targets, crowds, Armory 1/10, and three-unit boards. The reports keep total damage, per-defender output,
+occupied tiles, unlock-star requirements, Mythic orbs, recipes, and coin income distinct. These are measured
+combat-harness results, not full-map win-rate simulations. Companion-board DPS includes the companion's own
+damage as well as team effects; it is not an isolated aura measurement.
+
+For a real-enemy baseline, `tools/combat-baseline.test.ts` advances the actual fixed-step game to early, middle,
+late and boss waves, then measures one Samurai or Falconer at Armory 1/10 over five seeds. It uses generated enemy
+HP, classes, resistance, shields, boss traits, targeting and hit formulas; the optional damage trace separates
+flat-after-resistance damage from Samurai, ability and Falconer current-HP terms, then applies shield, boss,
+Juggernaut and critical multipliers. It reports damage per attack, total damage, DPS, kill rate, time-to-kill and
+boss health remaining. This is a one-defender combat baseline, not a full-map, three-copy or team simulation;
+the synthetic-target roster benches should not be used to infer current-HP damage against real wave HP.
+
+Evidence-backed numerical changes:
+
+| Unit | Previous | Current |
+| --- | --- | --- |
+| Crossbowman | 72 damage; +50% boss damage | 82 damage; +65% boss damage |
+| Desert Lion | 680 damage | 620 damage |
+| White Tiger | 660 damage | 600 damage |
+| Star Astronomer | Starfall: 5 × 2×; Constellation: 8 × 5× | Starfall: 2 × 1.5×; Constellation: 3 × 1.25× |
+| Sun Archer | 560 damage; 30% burn; 13% Sunburst; Rain of Light: 10 × 5× | 410 damage; 15% burn; 10% Sunburst; Rain of Light: 2 × 1.5× |
+
+The 450–1,000 normal-Mythic guideline above describes base damage per hit × attack rate, before procs and ultimates;
+it is not a hard cap on measured combat DPS. At Armory 1, Star Astronomer is 517 base DPS and Sun Archer is 451.
+Their effective output is compared across target class, boss, crowd, Armory 1/10 and board investments below, without
+imposing an arbitrary ceiling. Both retain their support/rapid-striker identities and unchanged team skills.
+
+Five-seed tuning review: Star Astronomer now measures 582/952 single-target Fruit/Vegetable DPS, 476/952 against
+bosses, 3,676/6,015 against 12-target crowds, and 2,786/4,560 at Armory 10. Sun Archer measures 812 single-target,
+756 boss, 6,533 crowd and 4,156 Armory 10 DPS. Three-copy boards at 30 targets measure 1,491/2,440 DPS per
+Astronomer and 2,003 per Sun Archer. The previous settings measured 1,820/2,978 single-target and 15,470/25,314
+crowd DPS for Astronomer, and 3,486 single-target and 30,263 crowd DPS for Sun Archer. In the two-unit support
+harness, Astronomer adds 2,275 DPS to Sun Archer's 2,003 baseline (4,278 total), so the lower ultimate output
+does not remove its measured team contribution. These are combat-harness measurements, not map-clear simulations.
+
+Mythic recruitment lists are display-sorted by their existing map/account progression gates, then lower orb costs;
+equal requirements retain roster order and team-only Mythics appear last. This ordering reuses the existing gate and
+price data and does not change unlock requirements, costs, or unit IDs.
+
+The broader 30s roster bench did not support blanket buffs to the other named candidates: Crystal Golem measured
+336 single-target and 2,843 crowd DPS against either class; Retro TV measured 199/326 single-target and
+1,690/2,765 crowd DPS (Fruit/Vegetable). Fire Dragon and Battle Computer each measured 453 Fruit single-target DPS
+and 4,782/5,484 Fruit crowd DPS. White Tiger remains a strong Fruit specialist (2,187 single-target, 3,807 crowd),
+while Sand Wanderer grows from 374 to 2,097 DPS at its 120-kill endpoint. Flame Sword Master, Iron Colossus,
+Grand Chef and Sword Keeper also retained strong measured crowd or single-target output; Sun Dragon's Vegetable
+crowd result was 9,609 DPS. These role-specific and growth results are why no blanket changes were applied to those
+units from the earlier candidate list.
+
+Caravan Trader remains an economy Mythic: its source formula pays 6, 8, …, 40 coins per wave while it stays on the
+board (494 additional coins over its first 20 payouts), separately from its combat coin effects. Its 240-star unlock
+requirement, 30 Mythic orbs and `fox + camel + musket` recipe are reported separately from DPS and board occupancy.
+The map unit limits below remain unchanged.
 
 Boss damage (`tools/boss-bench.test.ts`, one tile alone vs one full boss, share removed in the 60 s timer):
 current-health damage does not shrink as bosses grow, so it is kept to one Mythic. Falconer's Talons take

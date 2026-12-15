@@ -21,7 +21,7 @@ export interface Unit {
   melee?: boolean | number; proj?: string; splash?: number; chain?: number;
   stun?: number[]; slow?: number[]; burn?: number[]; brk?: number[]; bossPct?: number[];
   boss?: number; team?: number; heads?: number; soak?: number[]; coin?: number[]; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
-  sp?: UnitSpecial; pas?: { k?: string; d?: string; [extra: string]: any }; ult?: UnitUlt; act?: UnitAct;
+  sp?: UnitSpecial; pas?: { k?: string; d?: string; [extra: string]: any }; ult?: UnitUlt; act?: UnitAct; lbAct?: UnitAct;
   orbs?: number; lvId?: string; info?: string;
   gl?: GemLevels; glU?: Unit[];
   stack?: KillStack; tfU?: Unit;
@@ -44,6 +44,7 @@ export interface Enemy {
   boss: boolean; kind: number; v: number; cls?: string;
   slowT: number; slowF: number; stunT: number; hitT: number;
   burnT?: number; brkT?: number; chipT?: number; chipV?: number; split?: number; mini?: number;
+  wMark?: number; wMarks?: { c: Cell; until: number }[]; wDone?: number;
   [extra: string]: any;
 }
 
@@ -66,11 +67,22 @@ export interface Fx { k: string; t?: number; [extra: string]: any }
 
 export interface Aura {
   fam: Record<string, number>; famSpd: Record<string, number>;
-  all: number; slowAll: number; coin: number; penP: number; penS: number; crit: number; brk: number; gauge: number; allSpd: number; exec?: number;
+  all: number; slowAll: number; coin: number; penP: number; penS: number; crit: number; brk: number; gauge: number; allSpd: number; exec?: number; execHp?: number;
+}
+
+export interface DamageTrace {
+  time: number; unitId: string; enemyId: number; currentHp: number; maximumHp: number;
+  boss: boolean; foeClass?: string; damageType: string; shieldType: string;
+  attackCycle?: number;
+  resistanceMultiplier: number; flatBeforeResistance: number; flatAfterResistance: number;
+  samuraiPercent: number; abilityPercent: number; falconerPercent: number;
+  shieldMultiplier: number; bossMultiplier: number; juggernautMultiplier: number; criticalMultiplier: number;
+  finalFlat: number; finalSamuraiPercent: number; finalAbilityPercent: number; finalFalconerPercent: number;
+  finalDamage: number;
 }
 
 export interface Meta { lv?: Record<string, number>; pk?: Record<string, number>; own?: string[]; name?: string; lbu?: string[] }
-export interface GameOptions { metas?: Meta[]; teamHp?: number; [extra: string]: any }
+export interface GameOptions { metas?: Meta[]; teamHp?: number; traceDamage?: (trace: DamageTrace) => void; [extra: string]: any }
 
 export type Rnd = () => number;
 

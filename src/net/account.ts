@@ -68,11 +68,11 @@ export const ACCT = {
     return status === 200 && data.ok ? data : null;
   },
   /** stores progress; answers 'stale' with the newer server copy when another device saved later */
-  async save(p: string, upd: number): Promise<{ ok: boolean; stale?: ServerSave }> {
+  async save(p: string, upd: number): Promise<{ ok: boolean; stale?: ServerSave; error?: string }> {
     const { status, data } = await this.call('PUT', 'save', { name: this.name(), p, upd });
     if (status === 409 && data.save) return { ok: false, stale: data.save };
     if (data.ok) this.lastSaved = Date.now();
-    return { ok: !!data.ok };
+    return { ok: !!data.ok, error: data.error };
   },
   /** counts one battle on the server; false when today's battles are used up */
   async play(): Promise<{ ok: boolean; error?: string }> {

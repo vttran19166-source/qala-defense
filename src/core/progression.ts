@@ -1,4 +1,4 @@
-import { MYTH, RECIPES, UNITS } from './data';
+import { MYTH, RECIPES, STARTER, UNITS } from './data';
 import type { Unit } from './types';
 
 export interface RosterProgress {
@@ -99,10 +99,16 @@ export function normalizeRarityOwnership(progress: RosterProgress): boolean {
   const oasisCleared = progress.best?.[0] === 'W' || (progress.unlocked || 1) > 1;
   const own = new Set<string>();
 
+  for (const id of STARTER) {
+    if (UNIT_BY_ID.has(id)) own.add(id);
+  }
+
   for (const id of progress.own || []) {
     const unit = UNIT_BY_ID.get(id);
     if (!unit) continue;
-    if (unit.tier === 0 || unit.tier === MYTH || (oasisCleared && unit.tier >= 2 && unit.tier < MYTH)) own.add(id);
+    // Keep the limited cross-rarity starter roster and any units already earned.
+    // Progression adds the rest of the regular rarities after the Oasis clear.
+    own.add(id);
   }
 
   for (const unit of UNITS) {

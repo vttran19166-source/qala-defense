@@ -118,6 +118,262 @@ const PARTS = {
       for (let k = 0; k < 5; k++) { const q = (t * 0.8 + k / 5) % 1, x = -30 + k * 15, y = 10 - q * 60; c.fillStyle = `rgba(255,215,94,${1 - q})`; c.beginPath(); c.arc(x, y, 1.4, 0, TAU); c.fill(); }
     },
   },
+  // Solar Blade Sovereign (Flame Sword Master LB): radiant solar sunburst behind shoulders, orbiting solar scimitars in front
+  solarblade: {
+    behind(c, t) {
+      c.save(); c.translate(0, -14);
+      for (let k = 0; k < 12; k++) {
+        const a = t * 0.35 + k * TAU / 12, len = 56 + (k % 2 ? 18 : 6) + Math.sin(t * 5 + k) * 5;
+        c.save(); c.rotate(a);
+        c.beginPath(); c.moveTo(0, -5); c.lineTo(len, 0); c.lineTo(0, 5); c.closePath();
+        c.fillStyle = lg(c, 0, 0, len, 0, ['rgba(255,244,196,.85)', 'rgba(255,138,31,.65)', 'rgba(228,60,24,0)']);
+        c.fill(); c.restore();
+      }
+      c.restore();
+      // swirling ember ring at feet (back half)
+      for (let k = 0; k < 14; k++) {
+        const a = t * 2.1 + k * TAU / 14; if (Math.sin(a) >= 0) continue;
+        c.fillStyle = k % 2 ? 'rgba(255,190,70,.75)' : 'rgba(255,95,30,.7)';
+        c.beginPath(); c.arc(Math.cos(a) * 54, 24 + Math.sin(a) * 14, 2.4, 0, TAU); c.fill();
+      }
+    },
+    front(c, t) {
+      for (let k = 0; k < 2; k++) {
+        const a = t * 1.9 + k * Math.PI, s = Math.sin(a);
+        if (s < -0.1) continue;
+        const x = Math.cos(a) * 52, y = -4 + s * 16;
+        c.save(); c.translate(x, y); c.rotate(a * 0.6 + 0.4);
+        c.beginPath(); c.moveTo(-16, 4); c.quadraticCurveTo(2, -10, 22, -4); c.quadraticCurveTo(4, 0, -16, 4); c.closePath();
+        c.fillStyle = lg(c, -16, -6, 22, 4, ['#fff8d6', '#ff9d2e', '#e4421a']); c.fill();
+        c.strokeStyle = '#7a220c'; c.lineWidth = 0.8; c.stroke();
+        c.restore();
+      }
+      for (let k = 0; k < 6; k++) {
+        const q = (t * 0.9 + k / 6) % 1, x = Math.sin(k * 2.7 + t) * 38, y = 26 - q * 76;
+        c.fillStyle = `rgba(255,220,110,${(1 - q) * 0.9})`;
+        c.beginPath(); c.arc(x, y, 2 * (1 - q) + 0.6, 0, TAU); c.fill();
+      }
+    },
+  },
+  // Citadel Engine (Iron Colossus LB): twin fortress smokestacks & rotating brass gear behind, steam jets & furnace sparks in front
+  citadel: {
+    behind(c, t) {
+      // rotating golden cogwheel behind torso
+      c.save(); c.translate(0, -16); c.rotate(t * 0.7);
+      c.fillStyle = '#c8922e'; c.strokeStyle = '#4a3214'; c.lineWidth = 1.4;
+      for (let k = 0; k < 10; k++) {
+        c.save(); c.rotate(k * TAU / 10);
+        c.fillRect(-5, -52, 10, 12); c.strokeRect(-5, -52, 10, 12);
+        c.restore();
+      }
+      c.beginPath(); c.arc(0, 0, 42, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = '#3a3f4a'; c.beginPath(); c.arc(0, 0, 26, 0, TAU); c.fill(); c.stroke();
+      c.restore();
+      // twin iron fortress smokestacks with rising steam puffs
+      for (const sd of [-1, 1]) {
+        const sx = sd * 38;
+        c.fillStyle = lg(c, sx - 8, -72, sx + 8, -20, ['#6a7280', '#3d424d', '#242830']);
+        c.beginPath(); c.roundRect(sx - 7, -68, 14, 48, 3); c.fill();
+        c.strokeStyle = '#1b1e24'; c.lineWidth = 1.2; c.stroke();
+        c.fillStyle = '#d9a63a'; c.fillRect(sx - 8.5, -68, 17, 4.5);
+        for (let k = 0; k < 3; k++) {
+          const q = (t * 0.75 + k / 3 + (sd > 0 ? 0.5 : 0)) % 1;
+          c.fillStyle = `rgba(235,240,248,${(1 - q) * 0.65})`;
+          c.beginPath(); c.arc(sx + sd * q * 12, -72 - q * 32, 5 + q * 8, 0, TAU); c.fill();
+        }
+      }
+    },
+    front(c, t) {
+      // glowing furnace core vent & drifting forge sparks
+      const p = 0.6 + 0.4 * Math.sin(t * 6);
+      c.fillStyle = `rgba(255,140,40,${0.25 * p})`;
+      c.beginPath(); c.ellipse(0, 22, 48, 12, 0, 0, TAU); c.fill();
+      for (let k = 0; k < 6; k++) {
+        const q = (t * 1.1 + k / 6) % 1, sd = k % 2 ? 1 : -1;
+        c.fillStyle = `rgba(255,175,60,${1 - q})`;
+        c.beginPath(); c.arc(sd * (22 + q * 28), 10 - q * 38, 1.8 * (1 - q) + 0.7, 0, TAU); c.fill();
+      }
+    },
+  },
+  // Solar Flare Dragon (Sun Dragon LB): blazing layered solar wing-flares behind, orbiting miniature suns in front
+  solarflare: {
+    behind(c, t) {
+      c.save(); c.globalAlpha = 0.24;
+      for (let k = 0; k < 9; k++) {
+        const a = -Math.PI / 2 + (k - 4) * 0.28 + Math.sin(t * 1.2 + k) * 0.04;
+        c.fillStyle = k % 2 ? '#ffe082' : '#ff8a1f';
+        c.beginPath(); c.moveTo(0, -18); c.lineTo(Math.cos(a - 0.06) * 108, -18 + Math.sin(a - 0.06) * 108); c.lineTo(Math.cos(a + 0.06) * 108, -18 + Math.sin(a + 0.06) * 108); c.closePath(); c.fill();
+      }
+      c.restore();
+      for (const sd of [-1, 1]) {
+        const fl = Math.sin(t * 3.4 + (sd > 0 ? 0.5 : 0)) * 0.09;
+        c.save(); c.translate(sd * 16, -28); c.scale(sd * 1.12, 1.12); c.rotate(-0.18 + fl);
+        c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(26, -42, 66, -34); c.quadraticCurveTo(50, -14, 62, -2); c.quadraticCurveTo(38, 6, 0, 8); c.closePath();
+        c.fillStyle = lg(c, 0, -40, 66, 8, ['#fff8cc', '#ffb347', '#e8501a']); c.fill();
+        c.strokeStyle = '#fff2a6'; c.lineWidth = 1.6; c.stroke();
+        c.restore();
+      }
+    },
+    front(c, t) {
+      for (let k = 0; k < 3; k++) {
+        const a = t * 1.5 + k * TAU / 3, s = Math.sin(a);
+        if (s < 0) continue;
+        const x = Math.cos(a) * 50, y = -12 + s * 16;
+        c.fillStyle = 'rgba(255,190,60,.45)'; c.beginPath(); c.arc(x, y, 8.5, 0, TAU); c.fill();
+        c.fillStyle = '#fff6c2'; c.beginPath(); c.arc(x, y, 4.2, 0, TAU); c.fill();
+      }
+    },
+  },
+  // Tempest Dragon (Storm Dragon LB): thundercloud mantle & crackling lightning wings behind, storm vortex arcs in front
+  tempest: {
+    behind(c, t) {
+      // dark storm cloud bank behind shoulders
+      c.fillStyle = 'rgba(42,52,96,.68)';
+      for (const [cx, cy, r] of [[-42, -26, 20], [-20, -40, 24], [20, -40, 24], [42, -26, 20], [0, -46, 22]]) {
+        c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill();
+      }
+      // crackling cyan lightning arcs fanning behind
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      for (const sd of [-1, 1]) {
+        const j = Math.sin(t * 14 + sd) * 5;
+        c.strokeStyle = 'rgba(90,210,255,.55)'; c.lineWidth = 5;
+        c.beginPath(); c.moveTo(sd * 14, -26); c.lineTo(sd * 38, -42 + j); c.lineTo(sd * 48, -28); c.lineTo(sd * 68, -48 - j); c.stroke();
+        c.strokeStyle = '#e8fbff'; c.lineWidth = 2; c.stroke();
+      }
+    },
+    front(c, t) {
+      // whipping wind & electric rings around the base
+      c.strokeStyle = 'rgba(130,225,255,.8)'; c.lineWidth = 2.2;
+      for (let k = 0; k < 2; k++) {
+        const a = t * 4.5 + k * Math.PI;
+        c.beginPath(); c.ellipse(0, 16 - k * 14, 52 - k * 6, 12, 0, a, a + 1.8); c.stroke();
+      }
+    },
+  },
+  // Worldbreaker (Mountain Breaker LB): rising basalt spires & magma cracks behind, seismic shockwaves & orbiting boulders in front
+  worldbreaker: {
+    behind(c, t) {
+      const spires = [[-56, 32, -46, -42, -34, 32], [-34, 32, -24, -56, -12, 32], [12, 32, 24, -56, 34, 32], [34, 32, 46, -42, 56, 32]];
+      for (const [x1, y1, x2, y2, x3, y3] of spires) {
+        c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.lineTo(x3, y3); c.closePath();
+        c.fillStyle = lg(c, x2, y2, x2, y1, ['#6b5a52', '#3d312c', '#1e1614']); c.fill();
+        c.strokeStyle = '#ff6a24'; c.lineWidth = 1.2; c.stroke();
+      }
+      // magma glow rising from between the spires
+      const g = 0.55 + 0.45 * Math.sin(t * 4);
+      c.fillStyle = `rgba(255,100,30,${0.32 * g})`;
+      c.beginPath(); c.ellipse(0, 26, 62, 16, 0, 0, TAU); c.fill();
+    },
+    front(c, t) {
+      // pulsing seismic shockwave ring at feet
+      const q = (t * 0.85) % 1;
+      c.strokeStyle = `rgba(255,165,70,${(1 - q) * 0.85})`; c.lineWidth = 3 * (1 - q) + 0.8;
+      c.beginPath(); c.ellipse(0, 28, 22 + q * 48, 8 + q * 14, 0, 0, TAU); c.stroke();
+      // floating cracked boulders orbiting slowly
+      for (let k = 0; k < 3; k++) {
+        const a = t * 1.1 + k * TAU / 3, s = Math.sin(a);
+        if (s < 0) continue;
+        const x = Math.cos(a) * 52, y = 4 + s * 14;
+        c.save(); c.translate(x, y); c.rotate(a);
+        c.fillStyle = '#5a4d47'; c.strokeStyle = '#ff7b2e'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(-6, -4); c.lineTo(2, -7); c.lineTo(7, -1); c.lineTo(4, 6); c.lineTo(-5, 5); c.closePath(); c.fill(); c.stroke();
+        c.restore();
+      }
+    },
+  },
+  // Apex Hunter (Desert Falcon LB): sweeping golden-bronze gale wing trails behind, orbiting razor feather-darts in front
+  apexhunter: {
+    behind(c, t) {
+      for (const sd of [-1, 1]) {
+        const w = Math.sin(t * 5 + (sd > 0 ? 0.4 : 0)) * 0.08;
+        c.save(); c.translate(sd * 14, -22); c.scale(sd, 1); c.rotate(-0.2 + w);
+        for (let k = 0; k < 3; k++) {
+          c.beginPath(); c.moveTo(0, k * 6 - 4); c.quadraticCurveTo(32, -26 + k * 8, 64 - k * 8, -16 + k * 14);
+          c.quadraticCurveTo(34, -8 + k * 10, 0, k * 6 + 4); c.closePath();
+          c.fillStyle = lg(c, 0, 0, 64, 0, ['rgba(255,232,150,.85)', 'rgba(218,140,42,.7)', 'rgba(160,90,24,0)']);
+          c.fill();
+        }
+        c.restore();
+      }
+    },
+    front(c, t) {
+      for (let k = 0; k < 4; k++) {
+        const a = t * 2.4 + k * TAU / 4, s = Math.sin(a);
+        if (s < 0) continue;
+        const x = Math.cos(a) * 48, y = -10 + s * 18;
+        c.save(); c.translate(x, y); c.rotate(a + 0.8);
+        c.beginPath(); c.moveTo(-9, 0); c.lineTo(0, -3); c.lineTo(11, 0); c.lineTo(0, 3); c.closePath();
+        c.fillStyle = '#fff0b8'; c.strokeStyle = '#9c5a18'; c.lineWidth = 0.8; c.fill(); c.stroke();
+        c.restore();
+      }
+    },
+  },
+  // Aegis Orbital Array (Orbital Tower LB): hexagonal cyan Aegis lattice & dual relay dishes behind, orbiting targeting prisms in front
+  aegisarray: {
+    behind(c, t) {
+      c.save(); c.translate(0, -18);
+      // outer cyan radar ring & hexagonal shield frame
+      c.strokeStyle = 'rgba(80,220,255,.55)'; c.lineWidth = 2;
+      c.beginPath(); c.arc(0, 0, 52, 0, TAU); c.stroke();
+      c.rotate(t * 0.45);
+      c.strokeStyle = 'rgba(160,245,255,.75)'; c.lineWidth = 1.6;
+      c.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = k * TAU / 6, px = Math.cos(a) * 44, py = Math.sin(a) * 44;
+        if (k === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      c.closePath(); c.stroke();
+      c.restore();
+      // dual orbital relay dishes at shoulders
+      for (const sd of [-1, 1]) {
+        const dy = Math.sin(t * 2.5 + sd) * 3;
+        c.save(); c.translate(sd * 48, -26 + dy); c.rotate(sd * 0.4);
+        c.fillStyle = '#c8f4ff'; c.strokeStyle = '#1f5e8a'; c.lineWidth = 1.2;
+        c.beginPath(); c.arc(0, 0, 10, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+        c.strokeStyle = '#40d8ff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -13); c.stroke();
+        c.restore();
+      }
+    },
+    front(c, t) {
+      for (let k = 0; k < 3; k++) {
+        const a = -t * 1.8 + k * TAU / 3, s = Math.sin(a);
+        if (s < 0) continue;
+        const x = Math.cos(a) * 46, y = -8 + s * 16;
+        c.save(); c.translate(x, y);
+        c.fillStyle = 'rgba(130,245,255,.9)'; c.strokeStyle = '#1a5a8a'; c.lineWidth = 0.9;
+        c.beginPath(); c.moveTo(0, -7); c.lineTo(5, 0); c.lineTo(0, 7); c.lineTo(-5, 0); c.closePath(); c.fill(); c.stroke();
+        c.restore();
+      }
+    },
+  },
+  // Dawn Sovereign (Sun Archer LB): geometric golden astrolabe arc & dawn shafts behind (no halo), floating sun-arrows in front
+  dawnsovereign: {
+    behind(c, t) {
+      c.save(); c.translate(0, -14);
+      // geometric brass astrolabe wheel behind the torso
+      c.strokeStyle = 'rgba(242,193,78,.8)'; c.lineWidth = 2.2;
+      c.beginPath(); c.arc(0, 0, 48, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(255,240,180,.55)'; c.lineWidth = 1.2;
+      c.beginPath(); c.arc(0, 0, 38, 0, TAU); c.stroke();
+      c.rotate(t * 0.4);
+      for (let k = 0; k < 8; k++) {
+        const a = k * TAU / 8;
+        c.beginPath(); c.moveTo(Math.cos(a) * 38, Math.sin(a) * 38); c.lineTo(Math.cos(a) * 56, Math.sin(a) * 56); c.stroke();
+      }
+      c.restore();
+    },
+    front(c, t) {
+      // floating golden sun-arrows pointing outward in a fan
+      for (let k = 0; k < 4; k++) {
+        const sd = k < 2 ? -1 : 1, idx = k % 2, bob = Math.sin(t * 3.5 + k * 1.3) * 3;
+        const x = sd * (38 + idx * 12), y = -28 + idx * 24 + bob;
+        c.save(); c.translate(x, y); c.rotate(sd * (idx ? 0.15 : -0.15));
+        c.strokeStyle = '#ffe58a'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-12 * sd, 0); c.lineTo(12 * sd, 0); c.stroke();
+        c.fillStyle = '#fff8d6'; c.beginPath(); c.moveTo(16 * sd, 0); c.lineTo(8 * sd, -3.5); c.lineTo(8 * sd, 3.5); c.closePath(); c.fill();
+        c.restore();
+      }
+    },
+  },
 };
 
 
@@ -200,13 +456,21 @@ const BODIES = {
   },
 };
 
-/** The five Limit Break forms. base = the Mythic it grows from; how to draw that base at full power; size; recolour. */
+/** Limit Break forms. base = the Mythic it grows from; how to draw that base at full power; size; recolour. */
 export const LB_FORMS = {
   jewel: { name: 'Prism Crystal Dragon', parts: 'prism', scale: 1.2, body: 'prismFront', base: { lv: 10 } },
   keeper: { name: 'Ronin of a Thousand Swords', parts: 'sovereign', scale: 1.18, hero: 'keeper_lb', base: { sword: 3, scar: 1 }, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
   ink3: { name: 'Ink Kraken', parts: 'kraken', scale: 0.98, body: 'kraken', base: {} },
   wanderer: { name: 'Dune Emperor', parts: 'emperor', scale: 1.18, hero: 'wanderer_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
   chef: { name: 'Feast Master', parts: 'feast', scale: 1.16, hero: 'chef_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
+  blaze: { name: 'Solar Blade Sovereign', parts: 'solarblade', scale: 1.18, base: {}, tint: [['#fff0b8', '#ff6a1a'], 0.22], wash: 0.08 },
+  colossus: { name: 'Citadel Engine', parts: 'citadel', scale: 1.2, base: {}, tint: [['#ffd98a', '#b85a2a'], 0.2], wash: 0.06 },
+  sundragon: { name: 'Solar Flare Dragon', parts: 'solarflare', scale: 1.2, base: {}, tint: [['#fff8c8', '#ff8c1a'], 0.24], wash: 0.09 },
+  stormdrg: { name: 'Tempest Dragon', parts: 'tempest', scale: 1.2, base: {}, tint: [['#d8f4ff', '#3a78ff'], 0.24], wash: 0.08 },
+  breaker: { name: 'Worldbreaker', parts: 'worldbreaker', scale: 1.2, base: {}, tint: [['#ffe0b2', '#d94a1e'], 0.22], wash: 0.06 },
+  falcon: { name: 'Apex Hunter', parts: 'apexhunter', scale: 1.18, base: {}, tint: [['#fff0c2', '#d48b28'], 0.2], wash: 0.08 },
+  sat: { name: 'Aegis Orbital Array', parts: 'aegisarray', scale: 1.18, base: {}, tint: [['#d8ffff', '#2b9dff'], 0.22], wash: 0.08 },
+  sunarch: { name: 'Dawn Sovereign', parts: 'dawnsovereign', scale: 1.18, base: {}, tint: [['#fff6c4', '#f2a51a'], 0.22], wash: 0.08 },
 };
 
 // offscreen copy of the base drawing, recoloured with a 'color' blend: the new hues, the old light and

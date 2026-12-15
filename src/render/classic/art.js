@@ -1,6 +1,6 @@
 import { drawLBForm, hasLB } from './limitbreak.js';
 import { drawD } from '../interp';
-import { CH, CW, H, MYTH, UIDX, UNITS, W, pathPos } from '../../core/game';
+import { CH, COLS, CW, FH, GX, GY, H, MYTH, P0, P1x, P1y, TEAMN, UIDX, UNITS, W, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { HEROES, drawHero } from './heroes.js';
 import { drawAi, hasAi } from './aiart.js';
@@ -685,12 +685,21 @@ function drawEnemy(c, e, t) {
   if (stun) { c.translate(jx, 0); c.rotate(jr); }
   if (bk) drawBoss(c, bk, r, bw, glow);
   else {
-  const foot = stone ? shade(STONE_COL[Shared.FTH] || STONE_COL[0], 0.55) : '#4a3520';
-  ell(c, -r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot); ell(c, r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot);
-  Shared.OUT = true; Shared.OUTW = e.boss ? 1.6 : 1.2;
-  if (stone) drawStone(c, e.v, r, e.boss, t, Shared.FTH); else if (Shared.FTH > 0) drawFoe(c, e.kind, e.v, r, e.boss, t, Shared.FTH); else fruit(c, e.kind, e.v, r, e.boss, t);
-  Shared.OUT = false;
-  if (e.hitT > 0) { c.globalAlpha = e.hitT * 4; circ(c, 0, 0, r * 1.05, '#fff'); c.globalAlpha = 1; }
+    const fk = !e.boss ? Sprites.foeKey(e, Shared.FTH) : '';
+    if (fk) {
+      const rock = stun ? 0 : Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07) * 0.06;
+      c.save();
+      if (rock) c.rotate(rock);
+      Sprites.drawFoe(c, fk, r, glow);
+      c.restore();
+    } else {
+      const foot = stone ? shade(STONE_COL[Shared.FTH] || STONE_COL[0], 0.55) : '#4a3520';
+      ell(c, -r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot); ell(c, r * 0.4, r * 0.95, r * 0.28, r * 0.18, foot);
+      Shared.OUT = true; Shared.OUTW = e.boss ? 1.6 : 1.2;
+      if (stone) drawStone(c, e.v, r, e.boss, t, Shared.FTH); else if (Shared.FTH > 0) drawFoe(c, e.kind, e.v, r, e.boss, t, Shared.FTH); else fruit(c, e.kind, e.v, r, e.boss, t);
+      Shared.OUT = false;
+      if (e.hitT > 0) { c.globalAlpha = e.hitT * 4; circ(c, 0, 0, r * 1.05, '#fff'); c.globalAlpha = 1; }
+    }
   }
   if (bk) { c.save(); c.translate(0, bg.feet - bg.h * 0.5); c.scale(bg.h * 0.4 / r, bg.h * 0.4 / r); }   // status marks sit on its body, at its size
   if (e.split) splitMark(c, r, t, e);
@@ -715,9 +724,183 @@ function drawEnemy(c, e, t) {
   if (e.burnT > 0) for (let k = 0; k < 2; k++) { const q = (t * 2 + k * 0.5) % 1; c.fillStyle = 'rgba(255,' + (120 + q * 80) + ',40,' + (1 - q) + ')'; c.beginPath(); c.arc(x + (k ? 3 : -3), y - r * 0.6 - q * 8, 2 * (1 - q) + 0.6, 0, 7); c.fill(); }
 }
 
+// ---------- illustrated ground helper & map-specific atmospheres (all 8 maps) ----------
+function drawEnvImage(c, im, w, h) {
+  const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+  if (!sw || !sh) return;
+  const sc = Math.max(w / sw, h / sh), dw = sw * sc, dh = sh * sc;
+  c.save();
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  c.drawImage(im, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  c.restore();
+}
+// In Classic mode, blend an optional illustrated ground onto the cached board canvas without hiding the road or tiles.
+Sprites.onEnv(() => { Shared.boardCv = null; });
+function applyClassicEnvGround() {
+  const bcv = Shared.boardCv, th = Shared.THEME | 0;
+  if (!bcv || bcv._envApplied === th) return;
+  const im = Sprites.envGround(th);
+  if (!im) return;
+  bcv._envApplied = th;
+  const c = bcv.getContext('2d');
+  if (!c) return;
+  const sc = bcv.width / W;
+  c.save();
+  c.setTransform(sc, 0, 0, sc, 0, 0);
+  // Subtle illustrated texture inside each fort field (behind units, keeping tile marks legible)
+  for (let fi = 0; fi < TEAMN; fi++) {
+    const fy = GY - 2 + fi * FH, fw = CW * COLS + 4, fh = CH * 3 + 4;
+    c.save();
+    rrp(c, GX - 2, fy, fw, fh, 10); c.clip();
+    c.globalAlpha = 0.42;
+    drawEnvImage(c, im, W, H);
+    c.restore();
+  }
+  // Outer margin outside the road perimeter
+  c.save();
+  c.beginPath();
+  c.rect(0, 0, W, H);
+  c.rect(P0 - 21, P0 - 21, P1x - P0 + 42, (P1y - P0 + 42) + (TEAMN - 1) * FH);
+  c.clip('evenodd');
+  c.globalAlpha = 0.88;
+  drawEnvImage(c, im, W, H);
+  c.restore();
+  // Soft vignette so road and tiles stay super readable
+  const vg = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.72);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(18,10,4,.28)');
+  c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  c.restore();
+}
+
+function drawAtmosphere(c, t) {
+  const th = Shared.THEME | 0;
+  c.save();
+  if (th === 0) {
+    // Map 0 (Oasis Gate): warm golden sun motes + lush oasis palm frond silhouettes & water shimmer accents
+    const sg = c.createLinearGradient(0, 0, W * 0.55, H * 0.55);
+    sg.addColorStop(0, 'rgba(255,238,170,.12)'); sg.addColorStop(1, 'rgba(255,238,170,0)');
+    c.fillStyle = sg; c.fillRect(0, 0, W, H);
+    // Oasis water shimmer glint at top-right & bottom-left corners
+    for (const [wx, wy, ph] of [[W - 18, 14, 0], [18, H - 14, 2.2]]) {
+      const q = 0.5 + 0.5 * Math.sin(t * 2.2 + ph);
+      c.fillStyle = `rgba(64,196,210,${0.16 + 0.12 * q})`;
+      c.beginPath(); c.ellipse(wx, wy, 22, 8, -0.2, 0, 7); c.fill();
+      c.fillStyle = `rgba(220,252,255,${0.22 * q})`;
+      c.fillRect(wx - 8 + Math.sin(t + ph) * 3, wy - 1.5, 10, 1.2);
+    }
+    // Swaying oasis palm frond accents in corners
+    for (const [px, py, baseAng] of [[6, 6, 0.55], [W - 6, H - 6, -2.55]]) {
+      const sw = Math.sin(t * 1.4 + px) * 0.06;
+      c.save(); c.translate(px, py); c.rotate(baseAng + sw);
+      c.fillStyle = 'rgba(42,108,46,.32)';
+      for (let k = -2; k <= 2; k++) {
+        c.save(); c.rotate(k * 0.28);
+        c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(18, -5, 34, 0); c.quadraticCurveTo(18, 5, 0, 0); c.fill();
+        c.restore();
+      }
+      c.restore();
+    }
+    // Warm golden sun motes drifting lazily
+    for (let i = 0; i < 18; i++) {
+      const x = ((i * 89 + t * (6 + (i % 4) * 2.5)) % (W + 20)) - 10;
+      const y = ((i * 53 + Math.sin(t * 0.9 + i * 1.7) * 14 + H) % H);
+      const a = 0.22 + 0.25 * Math.sin(t * 2.1 + i * 2.3);
+      c.fillStyle = `rgba(255,240,175,${a})`;
+      c.beginPath(); c.arc(x, y, 1.1 + (i % 3) * 0.55, 0, 7); c.fill();
+    }
+  } else if (th === 1) {
+    // Map 1 (Dune Road): sweeping wind-blown golden sand streaks across the dunes
+    c.lineCap = 'round';
+    for (let i = 0; i < 22; i++) {
+      const spd = 65 + (i % 5) * 24, len = 26 + (i % 4) * 14;
+      const x = ((i * 73 + t * spd) % (W + len + 40)) - len;
+      const y = ((i * 41 + t * (10 + (i % 3) * 5) + Math.sin(t * 1.6 + i) * 6) % (H + 20)) - 10;
+      const a = 0.14 + 0.14 * Math.sin(t * 2.4 + i * 1.9);
+      c.strokeStyle = i % 3 === 0 ? `rgba(255,232,168,${a})` : `rgba(222,174,98,${a})`;
+      c.lineWidth = 0.9 + (i % 3) * 0.45;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + len, y + len * 0.16); c.stroke();
+    }
+  } else if (th === 2) {
+    // Map 2 (Rock Canyon): warm terracotta rim shadows + drifting red canyon dust motes
+    const topSh = c.createLinearGradient(0, 0, 0, 42);
+    topSh.addColorStop(0, 'rgba(92,34,14,.28)'); topSh.addColorStop(1, 'rgba(92,34,14,0)');
+    c.fillStyle = topSh; c.fillRect(0, 0, W, 42);
+    const botSh = c.createLinearGradient(0, H - 42, 0, H);
+    botSh.addColorStop(0, 'rgba(72,24,10,0)'); botSh.addColorStop(1, 'rgba(72,24,10,.30)');
+    c.fillStyle = botSh; c.fillRect(0, H - 42, W, 42);
+    for (let i = 0; i < 24; i++) {
+      const x = ((i * 67 + t * (10 + (i % 4) * 4)) % (W + 20)) - 10;
+      const y = ((i * 47 + Math.sin(t * 1.1 + i * 2.1) * 10 + H) % H);
+      const a = 0.2 + 0.2 * Math.sin(t * 1.8 + i);
+      c.fillStyle = i % 2 ? `rgba(224,118,74,${a})` : `rgba(255,178,128,${a * 0.85})`;
+      c.beginPath(); c.arc(x, y, 1.2 + (i % 3) * 0.6, 0, 7); c.fill();
+    }
+  } else if (th === 3) {
+    // Map 3 (Storm Plains): diagonal rain streaks + occasional subtle distant lightning flash
+    c.fillStyle = 'rgba(28,44,68,.09)'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(195,225,255,.32)'; c.lineCap = 'round';
+    for (let i = 0; i < 42; i++) {
+      const spd = 210 + (i % 5) * 38, len = 11 + (i % 3) * 5;
+      const rawY = (i * 37 + t * spd) % (H + 30);
+      const rawX = (i * 61 - t * spd * 0.34 + W * 20) % (W + 30);
+      c.lineWidth = i % 3 === 0 ? 1.1 : 0.75;
+      c.beginPath(); c.moveTo(rawX, rawY - len); c.lineTo(rawX - len * 0.34, rawY); c.stroke();
+    }
+    // Subtle distant lightning pulse every ~7.5 seconds
+    const cyc = (t * 0.133) % 1;
+    let flash = 0;
+    if (cyc > 0.92 && cyc < 0.945) flash = Math.sin((cyc - 0.92) / 0.025 * Math.PI) * 0.17;
+    else if (cyc > 0.955 && cyc < 0.975) flash = Math.sin((cyc - 0.955) / 0.02 * Math.PI) * 0.11;
+    if (flash > 0.005) {
+      c.fillStyle = `rgba(220,240,255,${flash})`;
+      c.fillRect(0, 0, W, H);
+    }
+  } else if (th === 4) {
+    // Map 4 (Iron Citadel): drifting orange forge embers & cool steel dust
+    const vg = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.74);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,26,38,.22)');
+    c.fillStyle = vg; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 20; i++) {
+      const q = (t * (0.14 + (i % 4) * 0.04) + i * 0.19) % 1;
+      const x = ((i * 83 + Math.sin(t * 2.2 + i * 1.5) * 14 + W) % W);
+      const y = H + 8 - q * (H + 16);
+      const a = Math.sin(q * Math.PI) * 0.75;
+      c.fillStyle = i % 3 === 0 ? `rgba(255,212,110,${a})` : `rgba(255,122,42,${a})`;
+      c.beginPath(); c.arc(x, y, 1.1 + (i % 3) * 0.45, 0, 7); c.fill();
+    }
+    for (let i = 0; i < 14; i++) {
+      const x = ((i * 97 + t * (12 + (i % 3) * 4)) % (W + 16)) - 8;
+      const y = ((i * 59 + Math.cos(t * 1.1 + i) * 8 + H) % H);
+      c.fillStyle = 'rgba(185,202,224,.22)';
+      c.fillRect(x, y, 1.4, 1.4);
+    }
+  } else {
+    // Maps 5-7 (Ember Wadi, Black Dunes, The Last Qal'a): rising glowing volcanic embers & ominous crimson haze
+    const lvl = Math.min(2, Math.max(0, th - 5));
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
+    const haze = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.26, W / 2, H / 2, Math.max(W, H) * 0.74);
+    haze.addColorStop(0, 'rgba(180,24,18,0)');
+    haze.addColorStop(1, `rgba(${165 + lvl * 20},${22 - lvl * 5},${18 + lvl * 6},${0.22 + lvl * 0.06 + pulse * 0.08})`);
+    c.fillStyle = haze; c.fillRect(0, 0, W, H);
+    const count = 26 + lvl * 7;
+    for (let i = 0; i < count; i++) {
+      const q = (t * (0.18 + (i % 5) * 0.045) + i * 0.137) % 1;
+      const x = ((i * 71 + Math.sin(t * 2.6 + i * 1.9) * 18 + t * 8 + W) % W);
+      const y = H + 10 - q * (H + 20);
+      const a = Math.sin(q * Math.PI) * (0.72 + lvl * 0.08);
+      const r = 1.1 + (i % 3) * 0.6;
+      c.fillStyle = i % 4 === 0 ? `rgba(255,235,145,${a})` : i % 2 ? `rgba(255,112,34,${a})` : `rgba(232,46,28,${a})`;
+      c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    }
+  }
+  c.restore();
+}
+
 // ---------- ongoing ultimate casts ----------
 function fmtHp(n) { n = Math.max(0, n); return n < 1000 ? Math.ceil(n) + '' : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0) + 'K' : (n / 1e6).toFixed(1) + 'M'; }
 function drawCasts(c, G, t) {
+  applyClassicEnvGround();
+  drawAtmosphere(c, t);
   for (const s of G.casts) {
     if (s.k === 'flame') { const q = Math.min(1, (s.d - s.t) * 4, s.t * 4); c.save(); c.translate(s.cx, s.cy); c.rotate(s.ang);
       for (let i = 0; i < 34; i++) { const d = ((t * 170 + i * 23) % (s.r + 20)), sp = (((i * 37) % 21) - 10) / 10 * 0.45 * d / s.r * 40, r = 3 + d * 0.11, f = d / (s.r + 20);
@@ -872,4 +1055,4 @@ function drawFx(c, f, t, opt) {
 }
 // ==ART END==
 
-export { projPose, projHead, F, aimOf, circ, defShield, drawCasts, drawEnemy, drawFx, drawGroup, drawUnit, ell, fmtHp, fruit, ln, mythAura, pillText, pose, pth, rrp, shade, shadeGrad, shine, splitMark };
+export { projPose, projHead, F, aimOf, circ, defShield, drawAtmosphere, drawCasts, drawEnemy, drawEnvImage, drawFx, drawGroup, drawUnit, ell, fmtHp, fruit, ln, mythAura, pillText, pose, pth, rrp, shade, shadeGrad, shine, splitMark };

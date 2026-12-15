@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeGame, UIDX, UNITS, setLayout, cellCenter, cellAt, pathPos, LOOP, rowStart, fieldPassAt, modOf, NCELLS, H } from '../../src/core/game';
+import { decodeTeamMeta, packTeamMeta } from '../../src/net/team-sync';
 const cell = (id: string, n = 1) => ({ u: UIDX(id), n, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 });
 const team = (np: number, seed = 1) => { setLayout(np); let s = seed; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   return makeGame(0, rnd, {}, { metas: Array.from({ length: np }, (_, p) => ({ name: 'P' + p, lv: {}, pk: {} })) } as any) as any; };
@@ -12,6 +13,48 @@ describe('stacked team map', () => {
     for (let p = 0; p < 3; p++) expect(Array.from({ length: 54 }, (_, i) => i).filter(i => modOf(i) === p).length).toBe(18);
     for (let i = 0; i < 54; i++) { const [x, y] = cellCenter(i); expect(cellAt(x, y)).toBe(i); }
     expect(cellCenter(18)[1] - cellCenter(0)[1]).toBe(256);
+  });
+
+  describe('player-specific roster synchronization', () => {
+    it('uses the synchronized guest roster for Recruit, Merge and Roulette without changing the host', () => {
+      setLayout(2);
+      const unitIds = UNITS.map(u => u.id);
+      const guestPacked = packTeamMeta(
+        { own: ['fox', 'xbow'], lv: { fox: 2 }, pk: {}, upd: 4 },
+        [], unitIds, []
+      );
+      const guestMeta = decodeTeamMeta(guestPacked, 'guest', unitIds, [])!;
+      const g = makeGame(0, () => 0, undefined, { metas: [
+        { name: 'host', own: ['fox'], lv: {}, pk: {} },
+        guestMeta
+      ] } as any) as any;
+      g.setMe(1);
+      g.pl[0].coins = 100; g.pl[0].gems = 7;
+      g.pl[1].coins = 100; g.pl[1].gems = 7;
+      g.cells[0] = cell('fox');
+      g.cells[18] = cell('fox', 2);
+      const hostCell = { ...g.cells[0] };
+      const hostResources = { coins: g.pl[0].coins, gems: g.pl[0].gems };
+
+      expect(g.canRecruit()).toBe(true);
+      expect(modOf(g.recruit())).toBe(1);
+      expect(g.cells[18].n).toBe(3);
+
+      expect(g.canMerge(18)).toBe(true);
+      expect(g.merge(18)).toBe(18);
+      expect(UNITS[g.cells[18].u].id).toBe('xbow');
+      expect(g.cells[18].n).toBe(1);
+
+      expect(g.canRoulette(0)).toBe(true);
+      expect(g.roulette(0)).toBe(18);
+      expect(g.cells[18].n).toBe(2);
+      expect(g.pl[1].coins).toBeLessThan(100);
+      expect(g.pl[1].gems).toBeLessThan(7);
+      expect(g.cells[0]).toEqual(hostCell);
+      expect(g.pl[0]).toEqual(expect.objectContaining(hostResources));
+      expect(g.ulv(UNITS[UIDX('fox')], 1)).toBe(2);
+      expect(g.ulv(UNITS[UIDX('fox')], 0)).toBe(1);
+    });
   });
   it('one road snakes through all fields: rows joined at alternating sides, back to the top after the last row', () => {
     setLayout(3);

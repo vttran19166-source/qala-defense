@@ -1,6 +1,8 @@
 // ---- Own multiplayer server (Cloudflare) ----
 // Same interface as the claude.ai room (emit/on/presence/onPeers/onConnection/join/leave),
 // so the team code works unchanged on either. Used when the game is opened from the server.
+import { mergePresenceState } from './team-sync';
+import { retryProbe } from './server-probe';
 /** A room: who is here (peers + their presence) and named events between them. */
 export interface RoomPeer { peer: string; by: null; isMe: boolean; sameTab: boolean; kind: 'viewer'; guest: boolean; presence: Record<string, any>; updatedAt?: number }
 export interface RoomEvent { topic: string; data: any; peer: string | null; by: null; isMe: boolean; sameTab: boolean; kind: 'viewer'; guest: boolean }
@@ -28,25 +30,38 @@ export const NETSRV = (() => {
     if (!onClaude && /^https?:$/.test(location.protocol)) return location.origin;
     return '';
   }
-  // Is a server reachable? (one quick check, cached)
+  // Cache success; retry transient failures on later checks.
   let probe: Promise<boolean> | null = null;
   function available(): Promise<boolean> {
     if (probe) return probe;
     const b = base();
-    if (!b) return (probe = Promise.resolve(false));
-    const p: Promise<boolean> = Promise.race([
-      // the server answers exactly 'ok'; other hosts may answer any path with the game page (200), which is not a server
-      fetch(b + '/health', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.trim() === 'ok').catch(() => false),
-      new Promise<boolean>(r => setTimeout(() => r(false), 5000))
-    ]);
-    probe = p;
-    return p;
+    if (!b) return Promise.resolve(false);
+    const check = () => new Promise<boolean>(resolve => {
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), 5000);
+      // The server answers exactly 'ok'; other hosts may serve the game page (200) at this path.
+      fetch(b + '/health', { cache: 'no-store' })
+        .then(r => r.ok ? r.text() : '')
+        .then(t => finish(t.trim() === 'ok'), () => finish(false));
+    });
+    const pending = retryProbe(check, 2, 250);
+    probe = pending.then(ok => {
+      if (!ok) probe = null;
+      return ok;
+    });
+    return probe;
   }
 
   function makeRoom(name: string): Room {
     const b = base(), wsUrl = b.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(name);
     let ws: WebSocket | null = null, me: string | null = null, open = false, closed = false, tries = 0;
-    let pres: Record<string, any> = {}, snap: readonly RoomPeer[] = Object.freeze([]);
+    let pres: Record<string, unknown> = {}, snap: readonly RoomPeer[] = Object.freeze([]);
     const peerL: ((c: PeersChange) => void)[] = [], connL: ((c: boolean) => void)[] = [], topicL: Record<string, ((e: RoomEvent) => void)[]> = {};
     const mk = (s: { peer: string; p?: Record<string, any>; t?: number }): RoomPeer => Object.freeze({ peer: s.peer, by: null, isMe: s.peer === me, sameTab: s.peer === me, kind: 'viewer', guest: false, presence: Object.freeze(s.p || {}), updatedAt: s.t });
     const setConn = (v: boolean) => { if (open !== v) { open = v; connL.forEach(f => { try { f(v); } catch (e) {} }); } };
@@ -57,7 +72,7 @@ export const NETSRV = (() => {
         let m: any; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.t === 'hi') {
           me = m.me; tries = 0; setConn(true);
-          if (Object.keys(pres).length) ws!.send(JSON.stringify({ t: 'pres', p: pres }));
+          if (Object.keys(pres).length) ws!.send(JSON.stringify({ t: 'pres', p: pres, partial: false }));
         } else if (m.t === 'peers') {
           snap = Object.freeze(m.peers.map(mk));
           const byId = (id: string) => snap.find(p => p.peer === id) || { peer: id };
@@ -84,10 +99,8 @@ export const NETSRV = (() => {
       },
       on: (topic: string, f: (e: RoomEvent) => void) => { (topicL[topic] = topicL[topic] || []).push(f); return () => { topicL[topic] = (topicL[topic] || []).filter(x => x !== f); }; },
       presence: async (patch: Record<string, any>) => {
-        const np: Record<string, any> = { ...pres };
-        for (const k in patch) { if (patch[k] === null) delete np[k]; else np[k] = patch[k]; }
-        pres = np;
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'pres', p: pres }));
+        pres = mergePresenceState(pres, patch, true);
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'pres', p: patch, partial: true }));
       },
       peers: () => snap,
       onPeers: (f: (c: PeersChange) => void) => { peerL.push(f); setTimeout(() => f({ peers: snap, joined: snap, left: [], updated: [] }), 0); return () => { const i = peerL.indexOf(f); if (i >= 0) peerL.splice(i, 1); }; },

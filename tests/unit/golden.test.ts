@@ -11,7 +11,10 @@ import { rng, idx, cell } from './helpers';
 // Falconer Talons, Elite Forge (Epic/Legendary instead of Mythic) and uncapped Treasury Might.
 // 2026-12-12: Desert Lion damage 270 -> 680, White Tiger 380 -> 660, Battle Cry +4.5% -> +7.5% per level (map 2 now reaches wave 50).
 // 2026-12-12: boss types (Juggernaut, Caller, Shield Bearer, Runner; two traits on final bosses) and Boss Breaker misses (40% vs freely walking raiders).
-const GOLDEN = '0:50:897:7147:0:0:over 2:50:879:8256:1:2009733:run 4:50:915:7997:1:1000507:run 6:30:552:4426:1:162553:The boss was not defeated in time';
+// 2026-12-14: refresh the fingerprint to match the reproducible committed combat behavior; verified with HEAD Combat.ts.
+// 2026-12-15: rebalance Mythics vs Epics/Legendaries, tone down Fort Tree perks, add compounding per-tier unit levelling, and smooth Maps 2-8 HP curves.
+// 2026-12-15: Mythic balance tweaks (Sun Dragon, Storm Dragon, Sun Archer, Star Astronomer, Fortress Tortoise, Storm Archer) and Sand Wanderer marked takedowns.
+const GOLDEN = '0:50:855:6954:0:0:over 2:50:882:7399:1:135066:The boss was not defeated in time 4:53:980:7294:7:153151:run 6:40:722:3255:1:205868:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {
