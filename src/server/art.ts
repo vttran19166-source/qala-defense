@@ -3,8 +3,9 @@
 //   no outside service or key is needed, and the daily free Workers AI allowance covers normal use.
 // - The chosen picture (background already removed in the browser) is kept in one Durable Object (SQLite storage)
 //   and served to every player; the game then draws it instead of the drawn character and animates it.
-// - Only the Art Lab owner can generate and choose pictures: the first signed-in account that claims the Art Lab.
+// - Any signed-in account can generate and choose pictures (Dec 2026: the owner rule was dropped); the daily allowance is shared.
 import { DurableObject } from 'cloudflare:workers';
+import { cleanName, nameKey } from './accounts';
 
 export interface ArtEnv { ARTS: DurableObjectNamespace<ArtStore>; ACCOUNTS: DurableObjectNamespace; AI?: { run(model: string, input: unknown): Promise<any> } }
 
@@ -24,9 +25,8 @@ async function whoIs(req: Request, env: ArtEnv): Promise<string | null> {
   let name = req.headers.get('x-qala-acct'); const auth = req.headers.get('authorization');
   if (!name || !auth) return null;
   try { name = decodeURIComponent(name); } catch { return null; }
-  const key = name.trim().toLowerCase();
-  if (!/^[a-z0-9_]{3,16}$/i.test(key)) return null;
-  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('acct:' + key));
+  const clean = cleanName(name); if (!clean) return null;   // the game's own name rule: spaces, - and any letters are fine
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('acct:' + nameKey(clean)));
   const r = await stub.fetch(new Request('https://acct/api/me', { method: 'GET', headers: { authorization: auth, 'x-qala-acct': name } }));
   if (r.status !== 200) return null;
   const d: any = await r.json().catch(() => null);
@@ -288,9 +288,9 @@ export class ArtStore extends DurableObject<ArtEnv> {
     const body: any = await req.json().catch(() => ({}));
     const who = String(body.who || ''), admin = await this.get<string>('admin');
     const isAdmin = !!admin && admin.toLowerCase() === who.toLowerCase();
-    if (op === 'me') return json({ ok: true, admin: isAdmin, claimed: !!admin, left: MAX_PER_DAY - (await this.used()) });
+    if (op === 'me') return json({ ok: true, admin: true, claimed: true, owner: admin || null, left: MAX_PER_DAY - (await this.used()) });   // every signed-in account may use it
     if (op === 'claim') { if (admin && !isAdmin) return err('The Art Lab already belongs to another account', 403); await this.put('admin', who); return json({ ok: true, admin: true, claimed: true }); }
-    if (!isAdmin) return err('Only the Art Lab owner can do this', 403);
+    void isAdmin;   // no owner check any more: signing in is enough
     if (op === 'gen-ok') {
       const day = new Date().toISOString().slice(0, 10), u = (await this.get<{ day: string; n: number }>('gens')) || { day, n: 0 };
       const n = u.day === day ? u.n : 0;
