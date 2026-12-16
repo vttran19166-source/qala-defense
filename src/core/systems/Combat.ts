@@ -1,6 +1,6 @@
 /* Combat: hits and damage types, stun/slow/burn/armour break, chains, specials, ultimates, casts, firing.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { RAID_REF_HP } from '../raid';
+import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
 import { sigKey } from '../data';
 import { BOSS, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
@@ -79,7 +79,11 @@ export function createCombat(X: GameCtx) {
       };
       traceDamage(trace);
     }
-    if (e.raid && dmg > 0) g.raidDmg = (g.raidDmg || 0) + dmg;   // Monthly Raid: every bit of damage on the Raid Boss counts
+    if (e.raid && dmg > 0) {   // Monthly Raid: every bit of damage on the Raid Boss counts; in a team raid each player's own share (+20% together)
+      const v = dmg * (g.team ? RAID_TEAM_BONUS : 1);
+      g.raidDmg = (g.raidDmg || 0) + v;
+      if (g.raidDmgP) g.raidDmgP[X.cp] = (g.raidDmgP[X.cp] || 0) + v;
+    }
     e.hp -= dmg; e.hitT = 0.12;
     if (u.stack && g.src && dmg > 0) {
       e.wMark = g.t + 3;

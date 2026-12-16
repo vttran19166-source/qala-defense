@@ -33,6 +33,8 @@ export interface RaidMilestone { at: number; stars?: number; orbs?: number; red?
 export const RAID_MILESTONES: readonly RaidMilestone[] = [{ at: 2.5e6, stars: 200 }, { at: 5e6, orbs: 20 }, { at: 1e7, red: 10 }];
 export const milestoneText = (m: RaidMilestone) => m.stars ? m.stars + ' stars' : m.orbs ? m.orbs + ' orbs' : m.red + ' red orbs';
 export const RAID_REWARD = 'caravan';
+/** team raid battles (2 or 3 players): every player's damage counts 20% more for playing together */
+export const RAID_TEAM_BONUS = 1.2;
 export const RAID_TRAITS = ['jug', 'shield', 'call', 'run'];   // the trait changes every week of the month
 
 /** the raid a moment falls in: n is the last raid that started (n < 0 before the first); open only during its week */

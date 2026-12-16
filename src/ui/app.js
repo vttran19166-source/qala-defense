@@ -1104,10 +1104,14 @@ function launchRaid(trait) {
   closeSheets(); toast('Monthly Raid: build up for 10 waves, then hit the Raid Boss for 90 seconds');
 }
 function finishRaid() {
-  const G = Shared.G, dmg = Math.floor(G.raidDmg || 0);
-  Shared.paused = true; closeSheets(); clearBattle();
-  $('eT').textContent = 'Monthly Raid';
-  $('eP').textContent = G.won ? `You dealt ${fmtN(dmg)} damage to the Raid Boss.` : `${G.reason} before the Raid Boss left. Damage dealt: ${fmtN(dmg)}.`;
+  const G = Shared.G, team = !!(G.team && G.raidDmgP), dmg = Math.floor(team ? G.raidDmgP[G.me || 0] || 0 : G.raidDmg || 0);
+  const all = team ? Math.floor(G.raidDmgP.reduce((a, b) => a + b, 0)) : dmg;
+  Shared.paused = true; closeSheets(); clearBattle(); $('brk').classList.remove('on');
+  $('eT').textContent = team ? 'Team Raid' : 'Monthly Raid';
+  $('eP').textContent = team
+    ? `Your team dealt ${fmtN(all)} damage to the Raid Boss (with the +20% team bonus). Your part: ${fmtN(dmg)}. ` + G.names.map((n, p) => n + ' ' + fmtN(G.raidDmgP[p] || 0)).join(' · ')
+    : G.won ? `You dealt ${fmtN(dmg)} damage to the Raid Boss.` : `${G.reason} before the Raid Boss left. Damage dealt: ${fmtN(dmg)}.`;
+  if (team && Shared.raidCounted === false) { $('eS').textContent = 'Not counted: this raid battle could not be started on your account'; $('eX').textContent = ''; $('eNext').style.display = 'none'; $('eRetry').style.display = 'none'; show('end'); return; }
   $('eS').textContent = 'Stars: counting…'; $('eX').textContent = '';
   $('eNext').style.display = 'none'; $('eRetry').style.display = 'none';
   show('end');
@@ -1134,13 +1138,19 @@ function addForges(G) {
 function finish() {
   addForges(Shared.G);
   if (Shared.G.rs) return finishRS();
-  if (Shared.G.L && Shared.G.L.raid) return finishRaid();
+  if (Shared.G.L && Shared.G.L.raid) {
+    if (Shared.G.team) {   // team raid: send the final result to the guests (as for any team battle), then leave the room
+      if (NET.role === 'host') { const fin = () => { if (NET.room) { NET.finalSnap = true; NET.lastSnap = 0; NET.hostTick(performance.now()); NET.finalSnap = false; } }; fin(); setTimeout(fin, 500); setTimeout(fin, 1000); }
+      setTimeout(() => NET.leave(), 1500);
+    }
+    return finishRaid();
+  }
   $('eRetry').style.display = Shared.G.team ? 'none' : '';   // team battles: no Play again (the team has to meet up again)
   Shared.paused = true; closeSheets(); clearBattle();
   $('brk').classList.remove('on');
   if (Shared.G.team) {
     // the host's loop stops here, so send the final result to the guests now (and again), or they never see the end or get the clear
-    if (NET.role === 'host') { const fin = () => { if (NET.room) { NET.lastSnap = 0; NET.hostTick(performance.now()); } }; fin(); setTimeout(fin, 500); setTimeout(fin, 1000); }
+    if (NET.role === 'host') { const fin = () => { if (NET.room) { NET.finalSnap = true; NET.lastSnap = 0; NET.hostTick(performance.now()); NET.finalSnap = false; } }; fin(); setTimeout(fin, 500); setTimeout(fin, 1000); }
     setTimeout(() => NET.leave(), 1500);
   }
   const i = Shared.G.li;

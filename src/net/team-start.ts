@@ -5,6 +5,8 @@ export interface TeamStartEnvelope {
   slots: string[];
   names: string[];
   metas: unknown[];
+  /** a team Monthly Raid battle: this week's boss trait */
+  raid?: { trait: string };
 }
 
 export type TeamStartDecision =

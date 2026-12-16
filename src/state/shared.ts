@@ -9,6 +9,7 @@ export const Shared = {
   speed: 1,                       // 1 or 2 (x the base speed)
   paused: true,
   sel: -1,                        // selected board tile, -1 = none
+  raidGid: '', raidCounted: null as boolean | null,   // team raid: the battle this device reported a raid start for, and whether it counts
   brkRes: '', brkKey: '',         // break-time reward state
   boardCv: null as HTMLCanvasElement | null,  // cached board background; set to null to redraw
 
