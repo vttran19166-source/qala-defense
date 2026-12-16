@@ -46,6 +46,7 @@ export const BODY_X: Record<string, readonly number[]> = {
   storm: [-0.005, -0.011, -0.026, -0.026],
   stormdrg: [0.007, -0.009, 0.08, -0.085],
   sunarch: [0.013, 0, 0.017, -0.009],
+  sunarch_lb: [-0.084],
   sundragon: [0, 0, 0, -0.13],
   sundragon_lb: [-0.007],
   sword: [-0.01, 0.044, 0.007, 0.032],

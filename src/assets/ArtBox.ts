@@ -56,6 +56,7 @@ export const ART_BOX: Record<string, ArtBoxEntry> = {
   stormdrg: [0.804, 0.297],
   stormdrg_lb: [0.5, 0.31, 0.645, 0.4],   // by hand: about 30% bigger than the Storm Dragon (its wide wings would make it small)
   sunarch: [0.804, 0.323],
+  sunarch_lb: [0.554, 0.203, 0.72, 0.264],   // by hand: about 30% bigger than the Sun Archer
   sundragon: [0.612, 0.339],
   sword: [0.804, 0.323],
   tiger: [0.679, 0.396],
