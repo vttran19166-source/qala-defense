@@ -93,7 +93,7 @@ const UNITS: Unit[] = [
   { id: 'inkling', fam: 'myth', name: 'Inkling', tier: 5, summon: 1, lvId: 'ink1', dmg: 450, rate: 1.2, range: 130, melee: 1, splash: 45, info: 'Spawned by the Ink Titan with 30% of its attack', sp: { n: 'Ink Jab', c: 0.12, k: 'area', r: 50, m: 2, d: '2× ink jab' } },
   // sword Mythic: draws one of four swords (grey, blue, purple, gold), each with its own power
   { id: 'keeper', fam: 'myth', name: 'Sword Keeper', tier: 5, swords: 1, dmg: 1100, rate: 1.3, range: 140, melee: 1, splash: 40, info: 'Black-haired swordsman who draws one of four swords', sp: { n: 'Soaring Sword', c: 0.15, k: 'swords', cnt: 4, m: 2, d: 'Throws 4 flying swords at 2×' } },
-  { id: 'chef', fam: 'myth', name: 'Grand Chef', tier: 5, dmg: 615, rate: 1.5, range: 130, melee: 1, splash: 50, info: 'Giant cleaver: the raiders are his ingredients', sp: { n: 'Dice', c: 0.15, k: 'flurry', cnt: 5, m: 1, d: '5 extra lightning-fast chops' } },
+  { id: 'chef', fam: 'myth', name: 'Grand Chef', tier: 5, dmg: 510, rate: 1.5, range: 130, melee: 1, splash: 50, info: 'Giant cleaver: the raiders are his ingredients', sp: { n: 'Dice', c: 0.15, k: 'flurry', cnt: 5, m: 1, d: '5 extra lightning-fast chops' } },
   // archers (added later; kept at the end so saved games keep their unit numbers)
   { id: 'storm', fam: 'myth', name: 'Storm Archer', tier: 5, easy: 1, sup: 1, dmg: 620, rate: 1.2, range: 215, proj: 'zap', chain: 4, stun: [0.16, 0.7], info: 'Support and stunner: lightning arrows jump to 4 raiders', sp: { n: 'Thunder Arrows', c: 0.12, k: 'multi', cnt: 3, m: 1.6, d: '3 lightning arrows at 1.6×' } },
   { id: 'jewel', fam: 'myth', name: 'Crystal Dragon', tier: 5, dmg: 400, rate: 1.25, range: 160, proj: 'icebreath', splash: 40,
@@ -126,7 +126,7 @@ const UNITS: Unit[] = [
     pas: { n: 'Unbreakable', d: 'It can never fall back a level. 25% chance to deal 3× damage', k: 'critc', c: 0.25, m: 3 },
     ult: { n: 'Blue Inferno', d: 'Blue fire rains on every raider on the board: 3× damage', g: 12, k: 'nova', m: 3 },
     act: { n: 'Diamond Hide', d: 'Tap: all allies deal +30% damage for 8s. 60s cooldown', free: 1, cd: 60, k: 'rally', v: 0.3, t: 8 } },
-  { id: 'chef_x', lbOf: 'chef', fam: 'myth', name: 'Feast Master', tier: 5, dmg: 1500, rate: 1.7, range: 130, melee: 1, splash: 50, tip: { every: 8, c: 0.5, gems: 1 }, info: 'The Grand Chef in royal dress, his pot full',
+  { id: 'chef_x', lbOf: 'chef', fam: 'myth', name: 'Feast Master', tier: 5, dmg: 1250, rate: 1.7, range: 130, melee: 1, splash: 50, tip: { every: 8, c: 0.5, gems: 1 }, info: 'The Grand Chef in royal dress, his pot full',
     sp: { n: 'Grand Dice', c: 0.16, k: 'flurry', cnt: 8, m: 1.5, d: '8 lightning-fast chops at 1.5×' },
     pas: { n: "Master's Tip", d: '30% chance to deal 3× damage. Every 8 raiders he defeats, 50% chance of +1 gem', k: 'critc', c: 0.3, m: 3 },
     ult: { n: 'Royal Banquet', d: 'Chops through up to 15 raiders at 8× each, then every ally attacks 20% faster for 6s', g: 10, k: 'banquet', cnt: 15, m: 8, v: 0.2, t: 6 },
