@@ -33,7 +33,41 @@ button:disabled{opacity:.5}
 <script>
 const STYLE = 'Keep the exact same art style as the reference picture: thick dark-brown outline, flat cel shading with at most 3 or 4 shades per part, the same colours and chibi proportions. '
   + 'Strict rules: no visible eyes (hair or a covering hides the upper face), no horns, no halo, no wings on people. Full body with both feet visible, centred, plain flat pure white background, no ground, no shadow, no text. ';
+// Attack poses: each Limit Break picture goes in as the reference and comes back in one more pose. Three per character
+// (second stance, wind-up, strike) make the strip <id>_act.webp; Claude cuts and lines them up with the first picture.
+const POSE = 'Redraw EXACTLY the same character from the reference picture: same design, same size in the picture, same camera angle, '
+  + 'facing right, same clothes, colours and items. Do not add or remove anything (no new weapons, no new effects, no extra falcons, swords or flames). '
+  + 'The body stays upright and does not tilt or lean: only the arms, legs, weapon, wings or moving parts change position. Only the pose changes: ';
+const P = (unit, ref, poses) => Object.fromEntries(poses.map(([k, label, text]) => [unit + '_' + k,
+  { name: label, refs: [ref], prompt: POSE + text + ' ' }]));
+const POSE_JOBS = {
+  ...P('blaze_lb', '/assets/units/blaze/blaze_lb.webp', [
+    ['p2', 'Pose 2/4 Blue Flame Sword Master: second stance', 'the same wide stance, the blue flame sword now held up in front of his chest with both hands, blade pointing up and slightly forward.'],
+    ['p3', 'Pose 3/4 Blue Flame Sword Master: wind-up', 'both hands raise the blue flame sword high over his right shoulder, blade pointing back behind his head, ready to slash.'],
+    ['p4', 'Pose 4/4 Blue Flame Sword Master: strike', 'the slash has just landed: both arms stretched forward to the right, the blue flame sword held level at waist height pointing right.']]),
+  ...P('breaker_lb', '/assets/units/breaker/breaker_lb.webp', [
+    ['p2', 'Pose 2/4 Worldbreaker: second stance', 'the giant stone hammer now rests on his right shoulder, held with both boulder fists, head of the hammer behind him.'],
+    ['p3', 'Pose 3/4 Worldbreaker: wind-up', 'both boulder fists lift the stone hammer straight up as high as his arms reach, hammer head pointing at the sky.'],
+    ['p4', 'Pose 4/4 Worldbreaker: strike', 'the stone hammer has just slammed down: arms stretched down and forward, the hammer head resting on the floor in front of his feet to the right.']]),
+  ...P('colossus_lb', '/assets/units/colossus/colossus_lb.webp', [
+    ['p2', 'Pose 2/4 Citadel Engine: second stance', 'both giant iron fists lowered and hanging at its sides, the right fist slightly forward.'],
+    ['p3', 'Pose 3/4 Citadel Engine: wind-up', 'both giant iron fists raised up above its shoulders, ready to slam down.'],
+    ['p4', 'Pose 4/4 Citadel Engine: strike', 'both giant iron fists slammed down onto the floor in front of it, arms stretched down, knuckles touching the floor.']]),
+  ...P('falcon_lb', '/assets/units/falcon/falcon_lb.webp', [
+    ['p2', 'Pose 2/4 Apex Hunter: second stance', 'the horse lifts one front hoof, the falcon on his glove half opens its wings, the two flying falcons have their wings in the down stroke.'],
+    ['p3', 'Pose 3/4 Apex Hunter: wind-up', 'he pulls his gloved arm back toward his chest, the falcon on the glove crouched low, ready to launch.'],
+    ['p4', 'Pose 4/4 Apex Hunter: strike', 'his gloved arm thrust forward to the right, the falcon just launched off the glove and flying forward to the right with wings spread, close to the glove.']]),
+  ...P('keeper_lb', '/assets/units/keeper/keeper_lb.webp', [
+    ['p2', 'Pose 2/4 Ronin: second stance', 'the same raised flaming sword lowered to shoulder height, held with both hands, blade pointing up. Hair exactly half white and half black as in the reference.'],
+    ['p3', 'Pose 3/4 Ronin: wind-up', 'both hands raise the flaming sword high above his head, blade pointing back behind him. Hair exactly half white and half black as in the reference.'],
+    ['p4', 'Pose 4/4 Ronin: strike', 'the slash has just landed: both arms stretched forward to the right, the flaming sword held level pointing right. Hair exactly half white and half black as in the reference.']]),
+  ...P('sat_lb', '/assets/units/sat/sat_lb.webp', [
+    ['p2', 'Pose 2/4 Aegis Orbital Array: second stance', 'the silver rings turned to different angles, the gears turned a little, the four blue shield panels moved slightly up.'],
+    ['p3', 'Pose 3/4 Aegis Orbital Array: wind-up', 'the four blue shield panels pulled in close to the tower, the two dishes on top tilted back, the rings tight around the body.'],
+    ['p4', 'Pose 4/4 Aegis Orbital Array: strike', 'the two dishes on top tilted forward to point right, the four blue shield panels pushed out wide, the rings spread far apart.']]),
+};
 const JOBS = {
+  ...POSE_JOBS,
   colossus_lb: { name: 'Citadel Engine (Iron Colossus Limit Break)', refs: ['/assets/units/colossus/colossus.webp'],
     prompt: 'Redraw the character from the reference picture as its Limit Break form, a walking fortress. Keep its design: the same massive bulky steam-powered iron golem, much wider than tall, '
       + 'the same tiny round iron helmet head sunk low between the shoulders whose front is one flat dark plate with only a horizontal vent grille and nothing else, the same steel-grey riveted plates. '
