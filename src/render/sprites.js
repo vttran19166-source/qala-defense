@@ -16,6 +16,7 @@
 import ASSETS from 'virtual:asset-list';
 import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_ART, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths } from '../assets/AssetManifest';
 import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
+import { BODY_X } from '../assets/BodyX';
 
 const IMG = new Map();      // key -> picture
 const ACT = new Map();      // key -> strip of three more poses, once loaded
@@ -260,7 +261,8 @@ export const Sprites = {
       st.still: draw it at rest (the HD renderer moves the whole view itself).
       st.glow: 0..1, a white flash over the figure (a boss being struck).
       st.nofit: allow it to reach past the canvas edge (a boss on the top road). Otherwise a figure that would be
-                cut off by its own canvas is drawn smaller, so a card always shows the whole character. */
+                cut off by its own canvas is drawn smaller, so a card always shows the whole character.
+      st.nocen: stand the picture's centre on x instead of the body's (2 or 3 figures sharing a tile keep their spacing). */
   draw(c, key, x, y, s, st) {
     if (!this.on) return false;
     let im = IMG.get(key); if (!im) return false;
@@ -268,7 +270,9 @@ export const Sprites = {
     const seed = x * 0.37 + y * 0.11, at = st.a > 0 ? (1 - st.a) * 0.36 : null;
     let pose = st.pose != null ? st.pose : st.still ? 0 : this.poseAt(key, st.t || 0, seed, at), sxp = 0, sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
     if (pose > 0) { const strip = ACT.get(key); if (strip) { sw = (strip.naturalWidth || strip.width) / 3; sh = strip.naturalHeight || strip.height; sxp = (pose - 1) * sw; im = strip; } else { this.need(key); pose = 0; } }
-    const [top0, half0, top = top0, half = half0] = this.box(key);   // the whole picture (a hand-set box may size on a part of it)
+    const [top0, half0, top = top0, half1 = half0] = this.box(key);   // the whole picture (a hand-set box may size on a part of it)
+    // a lone figure stands with its body (not its picture) on x: shift the frame by where the body sits in it (BodyX.ts)
+    const bx = st.nocen ? 0 : ((BODY_X[key] || [])[pose] || 0), half = half1 + Math.abs(bx) * sw / sh;
     let d = this.dim(key, s);
     if (!st.nofit && c.getTransform) {   // keep the whole figure inside its canvas
       const m = c.getTransform(), k = Math.hypot(m.a, m.b) || 1, fx = m.a * x + m.c * y + m.e, fy = m.b * x + m.d * y + m.f;
@@ -284,8 +288,9 @@ export const Sprites = {
       c.translate(x + m.dx * s * fl, y + m.dy * s); c.rotate(m.rot * fl); c.scale(m.sx * fl, m.sy);
     } else c.translate(x, y);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    c.drawImage(im, sxp, 0, sw, sh, -w / 2, -d * FEET, w, d);
-    if (st.glow > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha *= Math.min(1, st.glow); c.drawImage(im, sxp, 0, sw, sh, -w / 2, -d * FEET, w, d); }
+    const x0 = -w / 2 - bx * w;
+    c.drawImage(im, sxp, 0, sw, sh, x0, -d * FEET, w, d);
+    if (st.glow > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha *= Math.min(1, st.glow); c.drawImage(im, sxp, 0, sw, sh, x0, -d * FEET, w, d); }
     c.restore();
     return true;
   },

@@ -539,7 +539,7 @@ function drawGroup(c, u, n, cx, cy, st) {
     const stg = u.gl ? CD_STAGE(st.lv || 1) : -1;
     if (stg >= 0) crystalStage(c, u, cx, cy + 22, s, stg, st.t || 0, true);
     if (stg >= 2) { c.save(); c.shadowColor = 'rgba(110,205,255,.95)'; c.shadowBlur = [0, 0, 6, 10, 14][stg] * Math.abs(c.getTransform().a); }
-    (STACK_POS[n] || STACK_POS[1]).forEach(([dx, dy], k) => drawUnit(c, u, cx + dx, cy + 22 + dy, s, { ...st, t: (st.t || 0) + k * 0.7, a: Math.max(0, (st.a || 0) - k * 0.08) }));
+    (STACK_POS[n] || STACK_POS[1]).forEach(([dx, dy], k) => drawUnit(c, u, cx + dx, cy + 22 + dy, s, { ...st, nocen: n > 1, t: (st.t || 0) + k * 0.7, a: Math.max(0, (st.a || 0) - k * 0.08) }));   // 2-3 on a tile keep their own spacing
     if (stg >= 2) c.restore();
     if (stg >= 0) crystalStage(c, u, cx, cy + 22, s, stg, st.t || 0, false);
     return;

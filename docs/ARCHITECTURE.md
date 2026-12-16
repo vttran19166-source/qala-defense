@@ -12,7 +12,9 @@ src/core/                  game rules, pure strict TypeScript (Node + browser + 
   types.ts                 data model: Unit, Level, Enemy, Cell, Game, ...
 src/state/shared.ts        the few live values several modules write (current game, speed, draw settings)
 src/animations/            AnimationDefinitions (states, clips, events) + AnimationController
-src/assets/                AssetManifest (typed keys -> files, frames, anchors, anims), AssetLoader
+src/assets/                AssetManifest (typed keys -> files, frames, anchors, anims), AssetLoader,
+                           ArtBox (each picture's size; hand-set [top, hw, realTop, realHw] sizes on a part of it),
+                           BodyX (where each body stands across its picture: a lone defender stands centred on it)
 src/utils/                 ObjectPool, AtlasPacker
 src/render/
   classic/                 Canvas2D drawings: art, heroes, creatures, art2, foes, status, icons
@@ -34,7 +36,9 @@ src/server/recovery.ts     recovery codes (pure, tested)
 src/net/account.ts         client side of the accounts (sign-in kept on the device, calls /api/*)
 tests/unit                 Vitest: rules, golden balance test, animation, pool, atlas packer
 tests/e2e                  Playwright: battle, timestep, HD, animations, every screen, perf overlay, 3-player team
-tools/                     balance benches (vitest.tools.config.ts), pack-sprites.mjs (art), asset-list.plugin.ts
+tools/                     balance benches (vitest.tools.config.ts), pack-sprites.mjs (art: cuts out at the source's own
+                           size and shape), asset-list.plugin.ts, art/body-x.py (rebuilds BodyX; dev helper, Python +
+                           Pillow/SciPy, not a game dependency)
                            (build-time list of the files in public/assets: the game only asks for pictures that exist)
 docs/archive/              finished handouts, kept for history
 ```
