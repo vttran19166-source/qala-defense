@@ -16,7 +16,7 @@ export const ART_BOX: Record<string, ArtBoxEntry> = {
   boss4: [0.729, 0.292],
   boss_stone: [0.734, 0.453],
   breaker: [0.742, 0.531],
-  breaker_lb: [0.674, 0.3, 0.674, 0.4],   // by hand: body as big as the Mountain Breaker's; hammer and arms reach past the tile
+  breaker_lb: [0.54, 0.24, 0.674, 0.4],   // by hand: a bit bigger than the Mountain Breaker (owner: same size looked too small); hammer and arms reach past the tile
   camel: [0.802, 0.279],
   caravan: [0.807, 0.284],
   chef: [0.747, 0.367],
@@ -26,7 +26,7 @@ export const ART_BOX: Record<string, ArtBoxEntry> = {
   crystal: [0.804, 0.297],
   dragon: [0.804, 0.417],
   falcon: [0.687, 0.286],
-  falcon_lb: [0.5, 0.2, 0.72, 0.39],   // by hand: the rider alone (hair to stirrup) stands as tall as the Falconer; horse and falcons reach into the next tiles
+  falcon_lb: [0.625, 0.25, 0.72, 0.39],   // by hand: the rider a little smaller than the Falconer (owner: full-size rider looked too big); horse and falcons reach past the tile
   fox: [0.807, 0.393],
   golem: [0.797, 0.375],
   ink1: [0.679, 0.268],
