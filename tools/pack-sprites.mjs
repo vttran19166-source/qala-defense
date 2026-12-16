@@ -42,17 +42,20 @@ async function processSprites(urls, isStrip, outPath) {
       const img = new Image();
       img.src = dataUrl;
       await img.decode();
+      // Cut out at the source's own size and shape: squashing it into a 512 square first stretched wide pictures
+      // and blurred their outlines away (Dec 2026).
+      const W = img.naturalWidth, H = img.naturalHeight;
       const cv = document.createElement('canvas');
-      cv.width = SIZE; cv.height = SIZE;
+      cv.width = W; cv.height = H;
       const c = cv.getContext('2d', { willReadFrequently: true });
-      c.drawImage(img, 0, 0, SIZE, SIZE);
-      const id = c.getImageData(0, 0, SIZE, SIZE);
+      c.drawImage(img, 0, 0);
+      const id = c.getImageData(0, 0, W, H);
       const p = id.data;
-      const N = SIZE * SIZE;
+      const N = W * H;
       const seen = new Uint8Array(N);
       const st = [];
-      for (let x = 0; x < SIZE; x++) st.push(x, (SIZE - 1) * SIZE + x);
-      for (let y = 0; y < SIZE; y++) st.push(y * SIZE, y * SIZE + SIZE - 1);
+      for (let x = 0; x < W; x++) st.push(x, (H - 1) * W + x);
+      for (let y = 0; y < H; y++) st.push(y * W, y * W + W - 1);
       while (st.length) {
         const i = st.pop();
         if (seen[i]) continue;
@@ -60,18 +63,18 @@ async function processSprites(urls, isStrip, outPath) {
         const lo = Math.min(r, g, b), hi = Math.max(r, g, b);
         if ((hi - lo) >= 28 || lo <= 215) continue;
         seen[i] = 1; p[i * 4 + 3] = 0;
-        const x = i % SIZE, y = (i - x) / SIZE;
+        const x = i % W, y = (i - x) / W;
         if (x > 0 && !seen[i - 1]) st.push(i - 1);
-        if (x < SIZE - 1 && !seen[i + 1]) st.push(i + 1);
-        if (y > 0 && !seen[i - SIZE]) st.push(i - SIZE);
-        if (y < SIZE - 1 && !seen[i + SIZE]) st.push(i + SIZE);
+        if (x < W - 1 && !seen[i + 1]) st.push(i + 1);
+        if (y > 0 && !seen[i - W]) st.push(i - W);
+        if (y < H - 1 && !seen[i + W]) st.push(i + W);
       }
       // Soft edge cleanup + optional flat cel-quantization
-      let x0 = SIZE, y0 = SIZE, x1 = -1, y1 = -1;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
       for (let i = 0; i < N; i++) {
         if (seen[i]) continue;
-        const x = i % SIZE, y = (i - x) / SIZE;
-        const nb = (x > 0 && seen[i - 1]) || (x < SIZE - 1 && seen[i + 1]) || (y > 0 && seen[i - SIZE]) || (y < SIZE - 1 && seen[i + SIZE]);
+        const x = i % W, y = (i - x) / W;
+        const nb = (x > 0 && seen[i - 1]) || (x < W - 1 && seen[i + 1]) || (y > 0 && seen[i - W]) || (y < H - 1 && seen[i + W]);
         if (nb) {
           const lum = (p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 3;
           if (lum > 180) p[i * 4 + 3] = Math.max(0, Math.min(255, (255 - lum) * 3));
@@ -93,6 +96,7 @@ async function processSprites(urls, isStrip, outPath) {
       const out = document.createElement('canvas');
       out.width = SIZE; out.height = SIZE;
       const oc = out.getContext('2d');
+      oc.imageSmoothingEnabled = true; oc.imageSmoothingQuality = 'high';
       if (x1 >= x0 && y1 >= y0) {
         const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
         const sc = Math.min((SIZE * 0.72) / bh, (SIZE * 0.80) / bw);
