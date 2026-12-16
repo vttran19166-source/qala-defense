@@ -48,7 +48,7 @@ export const ART_BOX: Record<string, ArtBoxEntry> = {
   rifle: [0.804, 0.307],
   roc: [0.731, 0.302],
   sat: [0.786, 0.276],
-  sat_lb: [0.667, 0.25, 0.72, 0.27],   // by hand: its purple body as wide as the Orbital Tower's; dishes and crystals reach past the tile
+  sat_lb: [0.51, 0.19, 0.72, 0.27],   // by hand: about 30% bigger than the Orbital Tower (owner's call); dishes and crystals reach past the tile
   speaker: [0.807, 0.331],
   spirit: [0.578, 0.414],
   stone: [0.807, 0.281],
