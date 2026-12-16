@@ -755,6 +755,21 @@ function paintForm(f) {
   const u = f.tf ? { ...f.u, id: f.u.id + '_tf' } : f.u;
   drawUnit(g, u, 42, 80, u.tier === MYTH ? 1.15 : 1.5, { t: 0, ang: 0, a: 0, tf: f.tf, lv: f.lv || 1 });
 }
+// Armory level road: a 10-step bar with what each level unlocks for this unit (pure display; the rules live in src/core)
+function levelRoad(u, lv) {
+  const M = {}, add = (l, t) => (M[l] = M[l] || []).push(t), P = u.pas, lbId = u.grow ? 'ink3' : u.id;
+  if (P && (P.k === 'coinhit' || P.k === 'crackhit')) [3, 6, 9].forEach((l, k) => add(l, esc(P.n) + ': every ' + P.every[k + 1] + ' hits, ' + (P.k === 'coinhit' ? P.v[k + 1] + ' coins' : '+' + Math.round(P.v[k + 1] * 100) + '% damage taken')));
+  if (u.sp) { add(5, esc(u.sp.n) + ' triggers 1.5× more often'); add(10, esc(u.sp.n) + ' twice as strong'); }
+  if (u.ult) add(10, esc(u.ult.n) + ' gauge fills 25% faster');
+  if (u.tier === MYTH && hasLB(lbId) && LB_UNIT[lbId]) add(10, 'Limit Break can be unlocked (50 red orbs)');
+  const step = Math.round((unitLvMult(u, 2) - 1) * 100), BP = u.bossPct;
+  const every = 'Every level: +' + step + '% damage' + (BP ? ', Talons +' + +(BP[1] * 100).toFixed(2) + '% of a boss\'s health' : '');
+  const next = Object.keys(M).map(Number).sort((a, b) => a - b).find(l => l > lv);
+  const seg = Array.from({ length: 10 }, (_, k) => { const l = k + 1; return `<span class="${l <= lv ? 'on' : ''}${M[l] ? ' m' : ''}">${M[l] ? (l <= lv ? '✓' : '★') : l}</span>`; }).join('');
+  const list = Object.keys(M).map(Number).sort((a, b) => a - b).map(l => `<li class="${l <= lv ? 'got' : l === next ? 'nx' : ''}"><b>Lv ${l}</b> ${M[l].join(' · ')}</li>`).join('');
+  return `<div class="row lvroad"><div><b>Level road</b> <small>Level ${lv} of 10${next ? ' · next unlock at Lv ' + next : lv >= 10 ? ' · all unlocked ✓' : ''}</small>
+    <div class="lvbar">${seg}</div><small>${every}.</small>${list ? `<ul>${list}</ul>` : ''}</div></div>`;
+}
 function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = MYTHIC_RECIPES.filter(r => r.need.includes(u.id));
   const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
@@ -763,6 +778,7 @@ function unitDetail(i) {
     <div class="stt"><div><small>Damage / hit</small><b>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div></div>
     <div class="row">${u.info}.${u.splash ? ' Hits a small area.' : ''}${u.stun && !u.cc ? ' Can stun.' : ''}${u.slow && !u.cc ? ' Slows raiders.' : ''}</div>
     ${u.sp ? `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>` : ''}`;
+  h += levelRoad(u, lv);
   { const sk = u.tier === MYTH ? sigKey(u) : null, S = sk && SIGS[sk], need = sk ? sigNeed(sk) : SIG_NEED;
     if (S) { const n = Math.min(need, (prog.forged || {})[sk] || 0), on = n >= need;
       h += `<div class="row sigrow${on ? ' on' : ''}"><div><i class="sg">Signature item</i><b>${esc(S.n)}</b>: ${esc(S.d)}. <div class="sigbar${on ? ' on' : ''}"><i style="width:${(100 * n / need).toFixed(1)}%"></i><span>${on ? 'Unlocked ✓' : n + ' / ' + need + ' forges'}</span></div></div></div>`; } }
