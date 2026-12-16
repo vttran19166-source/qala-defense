@@ -30,6 +30,7 @@ export function createUpgrades(X: GameCtx) {
   g.act = (i, mode) => withP(modOf(i), () => {
     if (!g.canAct(i, mode)) return -1;
     const c = g.cells[i], u = UNITS[c!.u], useLb = mode === 2 || (mode !== 1 && canLbAct(i, c!, u)), A = useLb ? u.lbAct : u.act, [cx, cy] = cellCenter(i);
+    X.tally('tap');   // Weekly Challenges: a tap skill used
     if (A!.k === 'serve') c!.serveWave = g.wave;
     if (EXT.acts[A!.k]) { if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd; EXT.acts[A!.k]({ g, u, c: c!, U: A!, A, i, dmg: u.dmg * g.cellMult(c!, u), cx, cy, near: X.near, hit: X.hit, live: () => g.enemies.filter(e => e.hp > 0), pathPos, rnd }); return i; }
     if (A!.k === 'levelup') {

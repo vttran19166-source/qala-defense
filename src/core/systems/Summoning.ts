@@ -70,6 +70,7 @@ export function createSummoning(X: GameCtx) {
     if (!g.canRoulette(k)) return -2;
     g.gems -= g.rouletteCost(k);
     if (rnd() >= g.rouletteP(k)) return -1;
+    X.tally('roul');   // Weekly Challenges: a roulette win
     return placeUnit(randomPlaceableOfTier(CFG.roulette[k].t));
   });
   // strategy break every 20 waves: 4 minutes, enemies frozen. After waves 20, 40 and 60 each player picks a rarity once.

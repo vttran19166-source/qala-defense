@@ -10,6 +10,7 @@ export function createMerging(X: GameCtx) {
     if (!g.canMerge(i)) return -1;
     const t = UNITS[g.cells[i]!.u].tier;
     g.cells[i] = null;
+    X.tally('merge'); if (NEXT_TIER(t) === 4) X.tally('mergeLeg');   // Weekly Challenges: merges, and merges up to Legendary
     return X.placeUnit(X.randomOfTier(NEXT_TIER(t)));
   });
   g.count = (id, p) => withP(p == null ? X.cp : p, () => g.cells.reduce((a, c, j) => a + (inZone(j) && c && !X.busy(c) && c.u === UIDX(id) ? c.n : 0), 0));

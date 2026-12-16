@@ -19,6 +19,7 @@ import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp
 import { Sprites } from '../render/sprites.js';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
 import { finishRaid, renderRaid } from './raid.js';
+import { addWeekly, renderWeekly } from './weekly.js';
 import { ccHint, ccTag, dtHint, dtTag, rangeName, reachW, roleOf, roleTag, vsTag } from './labels.js';
 import ASSETS from 'virtual:asset-list';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
@@ -135,7 +136,7 @@ const CLOUD = {
     else if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) { if (adoptProg(c)) save(); }
     else if (!c || (prog.upd || 0) > (s.upd || 0) || this.dirty) this.push();
     renderPlays(); acctUI(); markProgressReady(); NET.refreshMeta();
-    if ($('menu').classList.contains('on')) { renderRS(); renderRaid(); }   // the main screen was drawn before the account arrived
+    if ($('menu').classList.contains('on')) { renderRS(); renderRaid(); renderWeekly(); }   // the main screen was drawn before the account arrived
   },
   push() { if (!this.ready) { this.dirty = true; return; } clearTimeout(this.tm); this.tm = setTimeout(() => this.write(), 1500); },
   async write() {
@@ -437,7 +438,7 @@ function menu() {
   $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
   rb.hidden = !sb; if (sb) rb.innerHTML = 'Continue battle · ' + esc(sb.rs ? 'Red Sands' : LEVELS[sb.li].name) + ' <small>wave ' + sb.w + '</small>';
-  renderRS(); renderRaid();
+  renderRS(); renderRaid(); renderWeekly();
   if (TEAMN !== 1) { setLayout(1); fit(); } document.body.classList.remove('teamplay'); if ($('teamBar')) $('teamBar').hidden = true;
   closeSheets(); show('menu');
 }
@@ -1085,6 +1086,7 @@ function addForges(G) {
   S.fg = {};   // counted
 }
 function finish() {
+  addWeekly(Shared.G);   // before addForges: it reads this battle's forges too
   addForges(Shared.G);
   if (Shared.G.rs) return finishRS();
   if (Shared.G.L && Shared.G.L.raid) {

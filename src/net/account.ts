@@ -25,6 +25,7 @@ export const ACCT = {
   lbu: [] as string[],
   rs: null as RedSandsState | null,
   raid: null as any,
+  weekly: null as { n: number; cl: number[]; endsIn: number } | null,   // Weekly Challenges: this week's claims (server: accounts.ts weeklyInfo)
   hasRecovery: true,   // false: a signed-in account without a recovery code (the Account panel asks to make one)   // Monthly Raid: this account's raid battles and reward (server: accounts.ts raidInfo)
   rsAt: 0,
   playsAt: 0,
@@ -42,6 +43,7 @@ export const ACCT = {
     if (data && Array.isArray(data.lbu)) this.lbu = data.lbu;
     if (data && data.rs) { this.rs = data.rs; this.rsAt = Date.now(); }
     if (data && data.raid) this.raid = data.raid;
+    if (data && data.weekly) this.weekly = data.weekly;
     if (data && typeof data.hasRecovery === 'boolean') this.hasRecovery = data.hasRecovery;
     if (data && data.recovery) this.hasRecovery = true;
     return { status: r.status, data };
@@ -54,7 +56,7 @@ export const ACCT = {
     return this.resetIn() <= 0 ? this.plays.max : this.plays.left;
   },
   remember(name: string, token: string) { this.cur = { name, token }; try { localStorage.setItem(KEY, JSON.stringify(this.cur)); } catch (e) { console.warn('[storage] could not remember the sign-in on this device', e); } },
-  forget() { this.cur = null; this.plays = null; this.rs = null; this.red = 0; this.lbu = []; try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked: nothing to clear */ } },
+  forget() { this.cur = null; this.plays = null; this.rs = null; this.red = 0; this.lbu = []; this.weekly = null; try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked: nothing to clear */ } },
 
   async register(name: string, pass: string, p: string, upd: number, plays: { day: string; n: number } | null): Promise<MeResult> {
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; } })();
@@ -98,6 +100,8 @@ export const ACCT = {
   async raidStart(): Promise<any> { const { data } = await this.call('POST', 'raid-start', { name: this.name() }); return data; },
   /** reports the damage dealt to the Raid Boss; the server checks it and adds it to the shared total */
   async raidClaim(): Promise<any> { const { data } = await this.call('POST', 'raid-claim', { name: this.name() }); return data; },
+  /** Weekly Challenges: claim reward k (0 easy, 1 medium, 2 hard, 3 the bonus) of week n; each once */
+  async weeklyClaim(n: number, k: number): Promise<any> { const { data } = await this.call('POST', 'weekly-claim', { name: this.name(), n, k }); return data; },
   async raidFinish(dmg: number): Promise<any> { const { data } = await this.call('POST', 'raid-finish', { name: this.name(), dmg }); return data; },
   /** starts today's Red Sands run on the server (once a day) */
   async rsStart(): Promise<{ ok: boolean; error?: string }> {

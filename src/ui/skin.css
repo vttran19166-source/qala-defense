@@ -693,3 +693,24 @@ html body .accode{margin:10px 0;padding:12px 8px;border-radius:14px;border:2px d
 html body #acCode h3{margin:4px 0 0;font:22px/1.1 Lalezar,serif;color:var(--k-sand)}
 html body .acwarn{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#7a2e12;color:#ffd9b0;font:700 11.5px/1.4 Rubik,sans-serif}
 html body .acrec{font-size:13px;color:var(--k-mut)}html body .acrec.bad{color:#ffd0a8}
+
+/* Weekly Challenges card (ui/weekly.js): one row per challenge with its bar, then the bonus */
+html body .weeklycard .wch{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;margin:7px 0 0;padding:7px 8px;border-radius:11px;background:rgba(0,0,0,.22);border:1.5px solid rgba(255,231,168,.18)}
+html body .weeklycard .wch.done{border-color:#9fe08a;background:rgba(120,200,110,.18)}
+html body .weeklycard .wch.got{opacity:.72}
+html body .weeklycard .wl{font:800 10.5px/1 Rubik,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.04em;padding:4px 6px;border-radius:7px;color:#1d1406;background:#9fe08a}
+html body .weeklycard .wch.l1 .wl{background:#ffd36b}
+html body .weeklycard .wch.l2 .wl{background:#ff8f6b}
+html body .weeklycard .wt{min-width:0}
+html body .weeklycard .wt b{display:block;font:700 13px/1.2 Rubik,sans-serif;color:#fff4e0}
+html body .weeklycard .wbar{position:relative;height:14px;margin-top:4px;border-radius:7px;background:rgba(0,0,0,.35);overflow:hidden}
+html body .weeklycard .wbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#f2b705,#ffd76b);border-radius:7px}
+html body .weeklycard .wch.done .wbar i{background:linear-gradient(90deg,#5cb85c,#9fe08a)}
+html body .weeklycard .wbar span{position:relative;display:block;text-align:center;font:700 10.5px/14px Rubik,sans-serif;color:#fff}
+html body .weeklycard .wrw{font:700 11.5px/1.15 Rubik,sans-serif;color:#ffe7a8;text-align:right;max-width:74px}
+html body .weeklycard .wgot{font:800 18px/1 Rubik,sans-serif;color:#9fe08a;padding:0 6px}
+html body .weeklycard .wclaim{min-height:34px;padding:0 12px;border-radius:10px;border:0;font:800 13px/1 Rubik,sans-serif;color:#1d1406;background:linear-gradient(#ffe08a,#f2b705);box-shadow:0 2px 0 #a87a00;cursor:pointer}
+html body .weeklycard .wbonus{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;font:600 12.5px/1.2 Rubik,sans-serif;color:#ffe9dc}
+html body .weeklycard .wbonus b{color:#ffe7a8}
+html body .weeklycard .wbonus small{color:#ffe7a8;opacity:.8}
+html body .weeklycard .wsign{display:block;margin-top:6px;color:#ffe7a8}

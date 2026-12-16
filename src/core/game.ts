@@ -64,6 +64,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     g, rnd, li, L, NP, TEAM, TH, metas, opts, withP, owns, P, Pmax, pk, inZone, each, ulv, hpFor,
     get cp() { return cp; }, set cp(v: number) { cp = v; },
     sig: (id: string) => metas[cp].sig.has(id),   // signature item of this Mythic line for the current player
+    tally: (key: string, n = 1, p?: number) => { const S: any = g.pl[p == null ? cp : p]; if (S) { const w = S.wk || (S.wk = {}); w[key] = (w[key] || 0) + n; } },   // Weekly Challenges
     get curM() { return curM; }, set curM(v: number) { curM = v; },
   } as GameCtx;
   // team: raiders enter at a different road row after every strategy break, so no field is always the front line
@@ -164,7 +165,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       g.kills++;
       if (TEAM && !e.mini) g.cbar = Math.min(CANNON_NEED, g.cbar + (e.boss ? 10 : 1));
       if (e.split && !e.mini) for (const dd of [-5, 5]) alive.push({ id: g.eidN = (g.eidN || 0) + 1, d: Math.max(0, e.d + dd), hp: e.max * SPLIT.hp, max: e.max * SPLIT.hp, boss: false, spd: e.spd * SPLIT.spd, slowT: 0, slowF: 1, stunT: 0, kind: e.kind, v: e.v, cls: e.cls, hitT: 0.15, mini: 1 });
-      if (e.boss) { each(() => { g.gems += 3 + g.li; g.coins += 40 + g.wave * 2; }); g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); }
+      if (e.boss) { each(() => { g.gems += 3 + g.li; g.coins += 40 + g.wave * 2; X.tally('boss'); }); g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); }
       else if (!e.mini) { each(() => { g.coins += CFG.killCoins + P('bounty') + g.aura.coin; }); if (g.aura.coin) creditClock(g.aura.coin * NP); }   // the two halves of a splitter pay nothing extra
       const [x, y] = pathPos(e.d);
       g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind, cls: e.cls });

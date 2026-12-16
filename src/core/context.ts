@@ -13,6 +13,8 @@ export interface GameCtx {
   cp: number; curM: number;
   /** does the current player own this Mythic line's signature item (data.ts SIGS)? */
   sig(id: string): boolean;
+  /** count something for a player's Weekly Challenges (weekly.ts): g.pl[p].wk[key] += n (p: the current player) */
+  tally(key: string, n?: number, p?: number): void;
   withP<T>(p: number, f: () => T): T;
   owns(id: string): boolean;
   P(k: string): number; Pmax(k: string): number; pk: Record<string, number>;

@@ -9,6 +9,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { RAID_MAX_DMG, RAID_MILESTONES, RAID_MIN_MS, RAID_NEED, RAID_PER_DAY, RAID_REWARD, raidDay, raidSeason, raidStars, raidTrait } from '../core/raid';
 import { type RaidStore, raidNow, raidStub } from './raid';
 import { newRecoveryCode, normRecovery } from './recovery';
+import { BONUS, WEEKLY_REWARDS, weekEnd, weekOf } from '../core/weekly';
 import { levelInfo, RED_SANDS_LEVEL } from '../core/levels';
 import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
 
@@ -148,6 +149,8 @@ interface RedSands { day: string; started: number; done: boolean; wave: number; 
 
 export interface AcctEnv { ACCOUNTS: DurableObjectNamespace<Account>; RAIDS?: DurableObjectNamespace<RaidStore> }
 interface RaidRec { n: number; battles: number; day: string; today: number; started: number; active: boolean; ms?: number[] }
+/** Weekly Challenges: the week and the rewards claimed in it (0 easy, 1 medium, 2 hard, 3 the bonus for all three) */
+interface WeeklyRec { n: number; cl: number[] }
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer | Uint8Array) => Array.from(b instanceof Uint8Array ? b : new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
@@ -240,9 +243,14 @@ export class Account extends DurableObject {
     return { open: s.open, n: s.n, left: s.open ? Math.max(0, RAID_PER_DAY - today) : 0, perDay: RAID_PER_DAY, battles: rec ? rec.battles : 0, need: RAID_NEED,
       running: !!(rec && rec.active && rec.day === day), trait: raidTrait(now), reward, rewardId: RAID_REWARD, ms, claimable };
   }
+  /** this week's claims (a record from an older week counts as none) */
+  private async weeklyInfo() {
+    const now = raidNow(this.env as any), n = weekOf(now), rec = await this.get<WeeklyRec>('weekly');
+    return { n, cl: rec && rec.n === n ? rec.cl : [], endsIn: weekEnd(n) - now };
+  }
   private async me(auth: Auth) {
     const save = (await this.get<Save>('save')) || null;
-    return { ok: true, name: auth.name, tz: auth.tz, save, hasRecovery: !!(await this.get<Recovery>('recovery')), plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth), raid: await this.raidInfo() };
+    return { ok: true, name: auth.name, tz: auth.tz, save, hasRecovery: !!(await this.get<Recovery>('recovery')), plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth), raid: await this.raidInfo(), weekly: await this.weeklyInfo() };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -376,6 +384,19 @@ export class Account extends DurableObject {
       await this.put('red', red);
       await this.put('rs', { ...r, done: true, wave, gained } satisfies RedSands);
       return json({ ok: true, wave, gained, red, rs: await this.redSands(auth) });
+    }
+    if (op === 'weekly-claim' && req.method === 'POST') {   // one Weekly Challenge reward, once per week (progress is counted on the device)
+      const now = raidNow(this.env as any), n = weekOf(now), k = Number(body.k);
+      if (Number(body.n) !== n) return json({ ok: false, error: 'This week\'s challenges are over: new ones are waiting', weekly: await this.weeklyInfo() }, 409);
+      if (!Number.isInteger(k) || k < 0 || k > BONUS) return err('Bad challenge', 400);
+      const old = await this.get<WeeklyRec>('weekly'), rec: WeeklyRec = old && old.n === n ? old : { n, cl: [] };
+      if (rec.cl.includes(k)) return json({ ok: false, error: 'Already claimed', weekly: await this.weeklyInfo() }, 409);
+      if (k === BONUS && ![0, 1, 2].every(x => rec.cl.includes(x))) return json({ ok: false, error: 'Finish all three challenges first', weekly: await this.weeklyInfo() }, 409);
+      // read and written with nothing in between, so two claims at the same moment can't both pay out
+      rec.cl = rec.cl.concat(k); await this.put('weekly', rec);
+      const r = WEEKLY_REWARDS[k];
+      if (r.red) await this.put('red', ((await this.get<number>('red')) || 0) + r.red);
+      return json({ ok: true, grant: r, red: (await this.get<number>('red')) || 0, weekly: await this.weeklyInfo() });
     }
     if (op === 'lb-unlock' && req.method === 'POST') {
       const id = String(body.id || ''); if (!LB_IDS.includes(id)) return err('That Mythic has no Limit Break', 400);

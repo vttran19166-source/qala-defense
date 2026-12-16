@@ -37,7 +37,7 @@ export function createCombat(X: GameCtx) {
     if (e.boss && u.boss) dmg *= 1 + u.boss;
     // shield: every hit counts toward breaking it, and while it is up penetration does nothing
     let shield = '';
-    if (e.sh) { shield = e.sh; if (--e.shN <= 0) { e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: shield }); g.events.push('shbreak'); } }
+    if (e.sh) { shield = e.sh; if (--e.shN <= 0) { e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: shield }); g.events.push('shbreak'); X.tally('shield'); } }
     const soak = e.soakT > 0 ? e.soak : 0;
     const flatBeforeResistance = dmg;
     const resistanceMultiplier = shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);
