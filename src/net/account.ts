@@ -14,6 +14,7 @@ function load(): { name: string; token: string } | null {
   try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && s.name && s.token ? s : null; } catch (e) { return null; }
 }
 
+const OUTBOX = 'qala.outbox.v1';   // battle results waiting for a connection (ACCT.deliver)
 export const ACCT = {
   cur: load(),
   /** true when this copy of the game runs from the server (accounts are possible here) */
@@ -97,21 +98,60 @@ export const ACCT = {
   /** Monthly Raid: the public state (countdown, shared health); no sign-in needed */
   async raidState(): Promise<any> { const r = await fetch(BASE() + '/api/raid', { cache: 'no-store' }); return r.json(); },
   /** starts a raid battle (2 a day); the answer carries this week's Raid Boss trait */
-  async raidStart(): Promise<any> { const { data } = await this.call('POST', 'raid-start', { name: this.name() }); return data; },
+  async raidStart(): Promise<any> { await this.flushOutbox(); const { data } = await this.call('POST', 'raid-start', { name: this.name() }); return data; },
   /** reports the damage dealt to the Raid Boss; the server checks it and adds it to the shared total */
   async raidClaim(): Promise<any> { const { data } = await this.call('POST', 'raid-claim', { name: this.name() }); return data; },
   /** Weekly Challenges: claim reward k (0 easy, 1 medium, 2 hard, 3 the bonus) of week n; each once */
   async weeklyClaim(n: number, k: number): Promise<any> { const { data } = await this.call('POST', 'weekly-claim', { name: this.name(), n, k }); return data; },
-  async raidFinish(dmg: number): Promise<any> { const { data } = await this.call('POST', 'raid-finish', { name: this.name(), dmg }); return data; },
+  async raidFinish(dmg: number): Promise<any> { return this.deliver('raid-finish', { name: this.name(), dmg }); },
   /** starts today's Red Sands run on the server (once a day) */
   async rsStart(): Promise<{ ok: boolean; error?: string }> {
+    await this.flushOutbox();
     const { data } = await this.call('POST', 'rs-start', { name: this.name() });
     return { ok: !!data.ok, error: data.error };
   },
   /** reports the wave reached; the server works out the red orbs */
-  async rsFinish(wave: number): Promise<{ ok: boolean; gained?: number; red?: number; wave?: number; error?: string }> {
-    const { data } = await this.call('POST', 'rs-finish', { name: this.name(), wave });
-    return data;
+  async rsFinish(wave: number): Promise<{ ok: boolean; gained?: number; red?: number; wave?: number; error?: string; queued?: boolean }> {
+    return this.deliver('rs-finish', { name: this.name(), wave });
+  },
+  /* Outbox: a battle result that can't reach the server (no signal at the end of a battle, a phone in a lift) is kept on
+     this phone and sent again when the signal is back (on opening the game, coming back to it, going online, every 30 s,
+     and before the next raid or Red Sands start), so a finished Red Sands run or raid battle is never lost.
+     Only a missing connection queues it; a refusal by the server is final. */
+  async deliver(op: string, body: Record<string, unknown>): Promise<any> {
+    try {
+      const { status, data } = await this.call('POST', op, body);
+      if (status < 500) return data;
+    } catch (e) { console.warn('[account] ' + op + ' could not reach the server; kept on this phone', e); }
+    this.queue(op, body);
+    return { ok: false, queued: true, error: 'no connection (kept on this phone: it is sent when you are back online)' };
+  },
+  outbox(): { op: string; body: any; name: string; at: number }[] {
+    try { const o = JSON.parse(localStorage.getItem(OUTBOX) || '[]'); return Array.isArray(o) ? o.filter(x => x && Date.now() - x.at < 48 * 3600e3) : []; } catch (e) { return []; }
+  },
+  queue(op: string, body: Record<string, unknown>) {
+    const o = this.outbox().filter(x => !(x.op === op && x.name === this.name()));   // one result per kind: the newest
+    o.push({ op, body, name: this.name(), at: Date.now() });
+    try { localStorage.setItem(OUTBOX, JSON.stringify(o)); } catch (e) { console.warn('[storage] could not keep the result on this device', e); }
+  },
+  flushing: false,
+  delivered: [] as ((op: string, data: any) => void)[],
+  /** called when a kept result finally reached the server (the game adds the stars it earned) */
+  onDelivered(f: (op: string, data: any) => void) { this.delivered.push(f); },
+  async flushOutbox() {
+    if (this.flushing || !this.signedIn()) return;
+    const mine = this.outbox().filter(x => x.name === this.name()); if (!mine.length) return;
+    this.flushing = true;
+    try {
+      for (const it of mine) {
+        let r: { status: number; data: any } | null = null;
+        try { r = await this.call('POST', it.op, it.body); } catch (e) { break; }   // still no signal: try again later
+        if (r.status >= 500) break;
+        const rest = this.outbox().filter(x => !(x.op === it.op && x.name === it.name && x.at === it.at));
+        try { localStorage.setItem(OUTBOX, JSON.stringify(rest)); } catch (e) { /* storage blocked */ }
+        if (r.data && r.data.ok) this.delivered.forEach(f => { try { f(it.op, r!.data); } catch (e) { console.error('[account] a delivery listener failed', e); } });
+      }
+    } finally { this.flushing = false; }
   },
   /** spends 50 red orbs on the server to unlock a Mythic's Limit Break for good */
   async lbUnlock(id: string): Promise<{ ok: boolean; error?: string }> {
@@ -120,3 +160,11 @@ export const ACCT = {
   },
   async logout() { try { await this.call('POST', 'logout', { name: this.name() }); } catch (e) { console.warn('[account] the server did not hear the sign-out; signing out on this device anyway', e); } this.forget(); }
 };
+
+// send kept results whenever there is a chance the signal is back
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { ACCT.flushOutbox(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) ACCT.flushOutbox(); });
+  setInterval(() => { ACCT.flushOutbox(); }, 30000);
+  setTimeout(() => { ACCT.flushOutbox(); }, 3000);
+}

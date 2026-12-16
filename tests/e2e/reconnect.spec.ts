@@ -77,3 +77,64 @@ test('a guest and the host who drop their connection come back to the same team 
   console.log('host toasts:', toasts.Vuong.join(' | '));
   console.log('guest toasts:', toasts.Ali.join(' | '));
 });
+
+/* A phone that reloads the page in a team battle (iPhones often do after a while in the background) rejoins it by
+   itself: a guest is rebuilt from the host's updates, the host's battle is restored; neither uses another battle. */
+test('a guest and the host who reload the page rejoin the same team battle', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const toasts: Record<string, string[]> = { Vuong: [], Ali: [] };
+  const open = async (b: Browser, nm: string) => {
+    const ctx = await b.newContext({ viewport: { width: 400, height: 860 } });
+    const p = await ctx.newPage(); watchErrors(p, nm + ' ');
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await p.exposeFunction('__toastSeen', (t: string) => toasts[nm].push(t));
+    await p.addInitScript(() => {
+      localStorage.setItem('qala.tut.v1', '1');
+      new MutationObserver(() => { const t = document.getElementById('toast'); if (t && t.textContent && (t as any)._seen !== t.textContent) { (t as any)._seen = t.textContent; (window as any).__toastSeen(t.textContent); } })
+        .observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await p.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect(p.locator('#openTeam')).toBeVisible({ timeout: 10000 });
+    await p.click('#openTeam');
+    await p.fill('#tmName', nm); await p.dispatchEvent('#tmName', 'change');
+    return p;
+  };
+  const A = await open(browser, 'Vuong'), B = await open(browser, 'Ali');
+  await expect(A.locator('#tmStat')).toContainText('other player');
+  await A.click('#tmCreate');
+  const code = await A.locator('#tmCodeShow').innerText();
+  await B.bringToFront(); await B.fill('#tmCode', code); await B.click('#tmJoin');
+  await expect(B.locator('#tmMsg')).toContainText('Joined');
+  await A.bringToFront(); await expect(A.locator('#tmGo')).toBeEnabled(); await A.click('#tmGo');
+  await expect.poll(() => B.evaluate(() => !!(window as any).__qala.G?.team), { timeout: 20_000 }).toBe(true);
+  await expect.poll(() => A.evaluate(() => (window as any).__qala.G.t), { timeout: 15_000 }).toBeGreaterThan(4);
+  const plays = (P: Page) => P.evaluate(() => JSON.parse(localStorage.getItem('qala.plays') || '{}').n || 0);
+  const gid = await A.evaluate(() => (window as any).__qala.NET.gid), playsB = await plays(B), playsA = await plays(A);
+  await B.waitForTimeout(3500);   // the session is kept every 3 seconds
+
+  // 1. the guest reloads: back in the same battle, its field and actions working, no battle used
+  await B.bringToFront(); await B.reload();
+  await expect.poll(() => B.evaluate(() => (window as any).__qala.G?.team && (window as any).__qala.NET.gid), { timeout: 30_000 }).toBe(gid);
+  expect(await B.evaluate(() => (window as any).__qala.G.me)).toBe(1);
+  expect(await plays(B)).toBe(playsB);
+  await A.bringToFront();
+  const before = await A.evaluate(() => (window as any).__qala.G.unitCount(1));
+  await B.bringToFront(); await B.evaluate(() => { (window as any).__qala.G.coins = 500; (document.getElementById('bRec') as HTMLButtonElement).click(); });
+  await A.bringToFront();
+  await expect.poll(() => A.evaluate(() => (window as any).__qala.G.unitCount(1)), { timeout: 20_000 }).toBeGreaterThan(before);
+
+  // 2. the host reloads: its battle comes back at the same wave, and the guest carries on with it
+  await A.waitForTimeout(3500);
+  const wave = await A.evaluate(() => (window as any).__qala.G.wave), units = await A.evaluate(() => (window as any).__qala.G.unitCount(0));
+  await A.reload();
+  await expect.poll(() => A.evaluate(() => (window as any).__qala.G?.team && (window as any).__qala.NET.role === 'host' && (window as any).__qala.NET.gid), { timeout: 30_000 }).toBe(gid);
+  expect(await A.evaluate(() => (window as any).__qala.G.wave)).toBeGreaterThanOrEqual(wave);
+  expect(await A.evaluate(() => (window as any).__qala.G.unitCount(0))).toBe(units);
+  expect(await plays(A)).toBe(playsA);
+  const t1 = await A.evaluate(() => (window as any).__qala.G.t);
+  await expect.poll(() => A.evaluate(() => (window as any).__qala.G.t), { timeout: 15_000 }).toBeGreaterThan(t1 + 2);
+  await B.bringToFront();
+  await expect.poll(() => B.evaluate(() => !(window as any).__qala.NET.hostAwayT && !(window as any).__qala.G.over), { timeout: 20_000 }).toBe(true);
+  console.log('host toasts:', toasts.Vuong.join(' | '));
+  console.log('guest toasts:', toasts.Ali.join(' | '));
+});

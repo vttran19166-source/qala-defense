@@ -1,4 +1,4 @@
-import { LEVELS, RECIPES, UNITS, bossTraits, isBoss, makeGame, modOf, setLayout } from '../core/game';
+import { LEVELS, RECIPES, TIERS, UNITS, bossTraits, isBoss, makeGame, modOf, setLayout } from '../core/game';
 import { RAID_BASE, RAID_TRAITS } from '../core/raid';
 import { NETSRV } from './netroom';
 import { ACCT } from './account';
@@ -92,10 +92,22 @@ function applyAct(g, p, type, a, b) {
   return -1;
 }
 function doAct(type, a, b) {
-  if (NET.role === 'guest') return NET.send(type, a, b) ? RES_PENDING : RES_REJECTED;
+  if (NET.role === 'guest') {
+    if (!NET.send(type, a, b)) return RES_REJECTED;
+    if (type === 's') predictSell(a);
+    return RES_PENDING;
+  }
   return applyAct(Shared.G, Shared.G.me, type, a, b);
 }
 
+/** guest: show a sell at once (the unit leaves the tile, its coins or gems arrive); the host's updates confirm it */
+function predictSell(i) {
+  const G = Shared.G, c = G && G.cells[i]; if (!c) return;
+  const s = TIERS[UNITS[c.u].tier].sell || {};
+  NET.pendSell.push({ seq: NET.qseq, i, u: c.u, coins: s.coins || 0, gems: s.gems || 0, at: performance.now() });
+  if (--c.n <= 0) G.cells[i] = null;
+  const S = G.pl[G.me]; if (S) { S.coins += s.coins || 0; S.gems += s.gems || 0; }
+}
 // ---------- compact encodings for the network (every message must stay under 4 KB) ----------
 const sig = x => +(+x).toPrecision(3);
 const TEAM_UNIT_IDS = UNITS.map(u => u.id);
@@ -109,6 +121,10 @@ function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max
 // ---------- the platform room: asked for at load, so tapping Create or Join never waits on it ----------
 // state: checking -> ready | none. 'slow' means still checking after a few seconds (it can take a minute to say no).
 /** how long the team waits for a player whose connection dropped (phone in the background, signal lost) */
+/** guest actions that change a tile: one at a time per tile until the host has handled it */
+const TILE_ACTS = new Set(['s', 'm', 'k', 'lb', 'tb', 'g', 'rf']);
+/** the longest a guest waits for the host to handle an action before it may tap again (an answer can get lost) */
+const ACT_WAIT = 4000;
 const RECONNECT_WAIT = 120000;
 const ROOM = { R: null, state: 'checking', conn: false, peers: [], err: '', wait: null, tries: 0 };
 ROOM.wait = new Promise(done => {
@@ -175,9 +191,10 @@ function teamStatus() {
 // ---------- the network ----------
 const NET = {
   role: null, room: null, code: '', peers: [], slots: [], gid: '', seq: 0, lastSnap: 0, lastStart: 0, startMsg: null, finalSnap: false,
-  q: [], qseq: 0, lastSeq: {}, res: {}, hostPeer: null, chunks: {}, pendingRoul: null, pendingRecruit: null, unsub: [],
+  q: [], qseq: 0, lastSeq: {}, res: {}, hostPeer: null, chunks: {}, pendingRoul: null, pendingRoulAt: 0, pendingRecruit: null, unsub: [],
+  tileLock: {}, pendSell: [],   // guest: tiles with an action on its way, and sells shown before the host confirms them
   connected: false, everConnected: false, recoveryRequired: false, lastMeta: '',
-  lostT: null, autoPaused: false, hostAwayT: null, away: {}, quit: {}, lastSnapAt: 0,   // reconnecting (see lostConnection)
+  lostT: null, autoPaused: false, hostAwayT: null, away: {}, quit: {}, lastSnapAt: 0, rejoinGid: '',   // reconnecting (see lostConnection, rejoinTeam)
   async api() { if (ROOM.R) return ROOM.R; if (ROOM.state === 'none') return null; return Promise.race([ROOM.wait, new Promise(r => setTimeout(() => r(null), 12000))]); },
   name() { if (ACCT.signedIn() && ACCT.name()) return ACCT.name().slice(0, 12); return ($('tmName').value || '').trim().slice(0, 12) || 'Player'; },   // signed in: always your account name
   actionsAvailable() { return this.role !== 'guest' || guestActionsEnabled(this.connected, this.recoveryRequired); },
@@ -244,7 +261,7 @@ const NET = {
     const R = await this.api();
     if (!R) { teamStatus(); tmMsg(ROOM.state === 'none' ? 'Team play is not available in this view (see above).' : 'Team play did not answer yet. Wait a moment and try again.'); return false; }
     try { this.room = await R.join('qala-' + code); } catch (e) { const c = e && e.code; tmMsg(c === 'not_permitted' ? 'Your access to this game does not allow team rooms. Ask the owner to invite you by name in Share.' : 'Could not open the team room (' + (c || 'error') + '). Try again in a moment.'); return false; }
-    this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.lastSeq = {}; this.res = {}; this.chunks = {}; this.pendingRecruit = null;
+    this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.tileLock = {}; this.pendSell = []; this.pendingRoul = null; this.lastSeq = {}; this.res = {}; this.chunks = {}; this.pendingRecruit = null;
     this.connected = this.room.connected(); this.everConnected = false; this.recoveryRequired = false; this.lastMeta = JSON.stringify(initialMeta);
     try { localStorage.setItem('qala.name', this.name()); } catch (e) { console.warn('[storage] could not save on this device', e); }
     // Subscribe before publishing presence: the host may start as soon as this peer appears.
@@ -272,7 +289,7 @@ const NET = {
   },
   async leave() {
     if (this.room && this.role === 'guest' && this.gid && Shared.G && Shared.G.team && !Shared.G.over) { try { await this.room.emit('quit', { gid: this.gid }); } catch (e) { /* not connected: the host waits, then goes on */ } }
-    this.clearWaits();
+    this.clearWaits(); forgetTeamSession(); this.rejoinGid = '';
     for (const u of this.unsub) try { u(); } catch (e) { /* the room is already closed */ }
     this.unsub = [];
     if (this.room) { try { if (this.role === 'host' && this.gid) await this.room.emit('bye', { gid: this.gid, o: Shared.G && Shared.G.over ? 1 : 0, wn: Shared.G && Shared.G.won ? 1 : 0, rs: Shared.G && Shared.G.reason || '' }); } catch (e) { /* the room is already closed */ } try { await this.room.leave(); } catch (e) { /* the room is already closed */ } }
@@ -363,6 +380,7 @@ const NET = {
       let last = this.lastSeq[peer.peer] || 0;
       for (const it of q) { if (!Array.isArray(it) || !(it[0] > last)) continue; last = it[0]; const r = applyAct(Shared.G, slot, String(it[1]), it[2], it[3]); const R = this.res[slot] || (this.res[slot] = {}); if (it[1] === 'o') R.o = [it[0], r]; if (it[1] === 'r') R.r = [it[0], r]; if (it[1] === 'h' && r !== -1) R.h = [it[0], r >= 0 && Shared.G.cells[r] ? UNITS[Shared.G.cells[r].u].id : '-']; }
       this.lastSeq[peer.peer] = last;
+      (this.res[slot] || (this.res[slot] = {})).a = last;   // the last action handled: guests drop their predictions up to it
     }
     // keep announcing the start until every guest has picked it up
     const missing = missingStartAcknowledgements(this.slots, this.peers, this.gid);
@@ -382,11 +400,17 @@ const NET = {
       toast(this.recoveryRequired ? 'This team connection cannot safely resume. Rejoin after the host restarts.' : 'Waiting for the team connection.');
       return false;
     }
+    // a guest's tap reaches the host a moment later: a second tap on the same tile (or a second spin) before the first is
+    // handled would be a second action, so it waits (at most ACT_WAIT, in case an answer got lost)
+    const now = performance.now();
+    if (TILE_ACTS.has(type) && Number.isInteger(a) && this.tileLock[a] && now - this.tileLock[a].at < ACT_WAIT) { toast('One moment…'); return false; }
+    if (type === 'o' && this.pendingRoul && now - this.pendingRoulAt < ACT_WAIT) { toast('Spinning…'); return false; }
     if (type === 'r' && !canQueueRecruit(this)) return false;
     this.q.push([++this.qseq, type, a == null ? null : a, b == null ? null : b]);
     if (type === 'r') this.pendingRecruit = this.qseq;
     if (this.q.length > 12) this.q.shift();
-    if (type === 'o') this.pendingRoul = this.qseq;
+    if (type === 'o') { this.pendingRoul = this.qseq; this.pendingRoulAt = now; }
+    if (TILE_ACTS.has(type) && Number.isInteger(a)) this.tileLock[a] = { seq: this.qseq, at: now };
     if (type === 'h') this.pendingPick = this.qseq;
     this.room && this.room.presence({ q: this.q }).catch(() => {});
     return true;
@@ -406,7 +430,7 @@ const NET = {
     );
     if (decision.kind === 'duplicate') return true;
     if (decision.kind !== 'initialize') return false;
-    if (d.raid ? raidLeft() <= 0 : PLAYS.left() <= 0) { tmMsg(d.raid ? 'You have no raid battles left today.' : 'You have no battles left today.'); return false; }
+    if (this.rejoinGid !== d.gid && (d.raid ? raidLeft() <= 0 : PLAYS.left() <= 0)) { tmMsg(d.raid ? 'You have no raid battles left today.' : 'You have no battles left today.'); return false; }
     if (!beginTeamGame(d, decision.slot)) { this.refreshMeta(); tmMsg('Waiting for the host to send a complete team roster.'); return false; }
     this.hostPeer = senderPeer; this.gid = d.gid; this.recoveryRequired = false; this.lastSnapAt = performance.now();
     this.room.presence({ gid: d.gid, st: 'play' }).catch(() => {});
@@ -469,6 +493,14 @@ function applySnap(h, E) {
   if (h.w !== oldWave && isBoss(Shared.G.L, h.w)) toast('Boss wave! Beat it together in time');
   if (!wasBreak && Shared.G.breakT > 0) { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
   const R = h.res && h.res[Shared.G.me];
+  const ack = R && R.a || 0, nowP = performance.now();
+  for (const k in NET.tileLock) if (NET.tileLock[k].seq <= ack || nowP - NET.tileLock[k].at > ACT_WAIT) delete NET.tileLock[k];
+  // a sell the host has not handled yet: show it anyway, so the tile does not come back for a moment and invite a second tap
+  NET.pendSell = NET.pendSell.filter(p => p.seq > ack && nowP - p.at < ACT_WAIT);
+  for (const p of NET.pendSell) {
+    const c = Shared.G.cells[p.i]; if (c && c.u === p.u) { if (--c.n <= 0) Shared.G.cells[p.i] = null; }
+    const S = Shared.G.pl[Shared.G.me]; if (S) { S.coins += p.coins; S.gems += p.gems; }
+  }
   if (R && R.o && NET.pendingRoul && R.o[0] === NET.pendingRoul) { NET.pendingRoul = null; roulResult(R.o[1]); }
   if (R && R.h && NET.pendingPick && R.h[0] === NET.pendingPick) { NET.pendingPick = null; pickResult(R.h[1]); Shared.brkKey = ''; }
   if (R && R.r) {
@@ -492,7 +524,9 @@ function beginTeamGame(d, slot) {
   Shared.G = makeGame(raid ? RAID_BASE : d.li, srand(d.seed), null, { metas, ...(raid ? { raid } : {}) });
   Shared.G.setMe(slot); Shared.G.mirror = NET.role === 'guest';
   Shared.speed = 1; spdLabel(); Shared.sel = -1; Shared.paused = false; show(null); closeSheets();
-  if (!raid) PLAYS.use();
+  const back = NET.rejoinGid === d.gid; NET.rejoinGid = '';   // back after a reload: the same battle, already counted
+  if (back) { if (raid) { Shared.raidGid = d.gid; Shared.raidCounted = true; } }
+  else if (!raid) PLAYS.use();
   else if (slot > 0 && Shared.raidGid !== d.gid) {   // a guest: this battle is one of my raid battles today
     Shared.raidGid = d.gid; Shared.raidCounted = null;
     ACCT.raidStart().then(r => { Shared.raidCounted = !!(r && r.ok); if (!Shared.raidCounted) toast('Your raid damage will not count: ' + ((r && r.error) || 'no connection')); })
@@ -501,7 +535,8 @@ function beginTeamGame(d, slot) {
   $('hLv').textContent = raid ? 'Monthly Raid' : (d.li + 1) + '. ' + Shared.G.L.name;   // the team bar below already shows it is a team battle
   document.body.classList.add('teamplay');
   renderTeamBar(); fit(); requestAnimationFrame(() => fit()); lobbyPresence();
-  toast((raid ? 'Team raid! +20% damage together. You hold the ' : 'Team battle! You hold the ') + ZONENAME(slot, d.slots.length).toLowerCase());
+  toast(back ? 'Back in your team battle!' : (raid ? 'Team raid! +20% damage together. You hold the ' : 'Team battle! You hold the ') + ZONENAME(slot, d.slots.length).toLowerCase());
+  keepTeamSession();
   return true;
 }
 function renderTeamBar() {
@@ -554,6 +589,52 @@ $('tmJoin').onclick = async () => {
   tmMsg('Joining…'); try { if (await NET.open(code, false)) { tmMsg('Joined! Waiting for the host to start.'); setTimeout(() => { if (NET.room && NET.role === 'guest' && !NET.others().some(p => p.presence.host)) tmMsg('No host in this team yet. Check the code with your friend.'); }, 6000); } } finally { NET.busy = false; $('tmJoin').disabled = false; }
 };
 $('tmLvl').addEventListener('change', () => renderLobby());
+/* ---------- back after a reload ----------
+   A phone can reload the page while the game is in the background (iPhones often do; also a crash or an accidental
+   refresh). The team battle is kept for this tab: who you are in it (sessionStorage, with the reconnect key that keeps
+   your player id) and, for the host, the whole battle, which only the host's phone runs. On opening again within
+   RECONNECT_WAIT the game rejoins the room by itself: a guest is rebuilt from the host's next update (it carries the
+   start), the host's battle is restored and the team carries on. A rejoin never uses another battle. */
+const TSKEY = 'qala.teamSession.v1', THKEY = 'qala.teamHost.v1';
+const HSKIP = new Set(['L', 'casts', 'fx', 'events', 'src', 'coins', 'gems', 'cost', 'up', 'boostT', 'boostCd', 'boostDur', 'luck', 'rl']);   // rebuilt by makeGame (as in a solo resume)
+function keepTeamSession() {
+  const G = Shared.G; if (!NET.room || !NET.gid || !G || !G.team) return;
+  if (G.over) { forgetTeamSession(); return; }
+  try {
+    sessionStorage.setItem(TSKEY, JSON.stringify({ code: NET.code, role: NET.role, gid: NET.gid, name: NET.name(), qseq: NET.qseq, at: Date.now() }));
+    if (NET.role === 'host') {
+      const o = {}; for (const k of Object.keys(G)) { const v = G[k]; if (typeof v !== 'function' && !HSKIP.has(k)) o[k] = v; }
+      sessionStorage.setItem(THKEY, JSON.stringify({ gid: NET.gid, startMsg: NET.startMsg, slots: NET.slots, lastSeq: NET.lastSeq, res: NET.res, seq: NET.seq, s: o }));
+    }
+  } catch (e) { console.warn('[team] could not keep the team battle on this device', e); }
+}
+function forgetTeamSession() { try { sessionStorage.removeItem(TSKEY); sessionStorage.removeItem(THKEY); } catch (e) { /* storage blocked: nothing kept */ } }
+setInterval(keepTeamSession, 3000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepTeamSession(); });
+window.addEventListener('pagehide', keepTeamSession);
+async function rejoinTeam() {
+  let s = null, h = null;
+  try { s = JSON.parse(sessionStorage.getItem(TSKEY) || 'null'); h = JSON.parse(sessionStorage.getItem(THKEY) || 'null'); } catch (e) { /* unreadable: nothing to rejoin */ }
+  if (!s || !s.code || !s.gid || Date.now() - s.at > RECONNECT_WAIT || (s.role === 'host' && !(h && h.gid === s.gid && h.startMsg))) { forgetTeamSession(); return; }
+  toast('Rejoining your team battle…');
+  if ($('tmName') && s.name) $('tmName').value = s.name;
+  NET.rejoinGid = s.gid;
+  if (!await NET.open(s.code, s.role === 'host')) { NET.rejoinGid = ''; forgetTeamSession(); toast('Could not rejoin the team battle'); return; }
+  // the host only takes actions numbered above the last one it saw from this player: count on well past the kept number
+  NET.qseq = (Number(s.qseq) || 0) + 1000;
+  if (s.role === 'host') {
+    NET.gid = h.gid; NET.startMsg = h.startMsg; NET.slots = h.slots; NET.lastSeq = h.lastSeq || {}; NET.res = h.res || {}; NET.seq = h.seq || 0;
+    if (!beginTeamGame(h.startMsg, 0)) { NET.rejoinGid = ''; forgetTeamSession(); toast('Could not restore the team battle'); return; }
+    Object.assign(Shared.G, h.s); Shared.G.casts = []; Shared.G.fx = []; Shared.G.events = []; Shared.G.src = null;
+    Shared.paused = false; NET.lastStart = performance.now(); NET.lastSnap = 0;
+    toast('Back in your team battle at wave ' + Shared.G.wave);
+    return;
+  }
+  // guest: the host's next update rebuilds the battle; if none comes, it ended meanwhile
+  setTimeout(() => { if (NET.rejoinGid === s.gid && !(Shared.G && Shared.G.team)) { NET.rejoinGid = ''; forgetTeamSession(); NET.leave(); toast('That team battle has ended'); } }, 20000);
+}
+setTimeout(() => { rejoinTeam().catch(e => console.warn('[team] rejoin failed', e)); }, 300);
+
 $('tmGo').onclick = () => NET.start($('tmLvl').value === 'raid' ? 'raid' : +$('tmLvl').value);
 $('tmLeave').onclick = async () => { await NET.leave(); renderLobby(); tmMsg('You left the team.'); };
 /* ==TEAM END== */

@@ -86,6 +86,7 @@ export function finishRaid() {
   $('eNext').style.display = 'none'; $('eRetry').style.display = 'none';
   show('end');
   ACCT.raidFinish(dmg).then(r => {
+    if (r && r.queued) { $('eS').textContent = 'No connection: your damage is kept on this phone and counted as soon as you are back online'; return; }
     if (!r || !r.ok) { $('eS').textContent = 'Not counted: ' + ((r && r.error) || 'no connection'); return; }
     prog.stars += r.stars; save();
     $('eS').textContent = '+' + r.stars + ' stars · ' + prog.stars + ' total';

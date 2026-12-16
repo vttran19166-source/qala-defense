@@ -62,16 +62,18 @@ export const NETSRV = (() => {
 
   /** this tab's private reconnect key: the server gives the same key the same player id, so a phone that was in the
       background or lost its signal returns as the same player (kept for the tab's lifetime, never shown to others) */
-  const peerKey = (() => {
-    let k = ''; try { k = sessionStorage.getItem('qala.peerKey') || ''; } catch (e) { /* storage blocked: a key for this page only */ }
-    if (!/^[A-Za-z0-9_-]{16,64}$/.test(k)) {
-      const a = new Uint8Array(18); crypto.getRandomValues(a); k = Array.from(a, x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
-      try { sessionStorage.setItem('qala.peerKey', k); } catch (e) { /* storage blocked: a key for this page only */ }
-    }
+  const newKey = () => {
+    const a = new Uint8Array(18); crypto.getRandomValues(a);
+    const k = Array.from(a, x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
+    try { sessionStorage.setItem('qala.peerKey', k); } catch (e) { /* storage blocked: a key for this page only */ }
     return k;
+  };
+  let peerKey = (() => {
+    let k = ''; try { k = sessionStorage.getItem('qala.peerKey') || ''; } catch (e) { /* storage blocked: a key for this page only */ }
+    return /^[A-Za-z0-9_-]{16,64}$/.test(k) ? k : newKey();
   })();
   function makeRoom(name: string): Room {
-    const b = base(), wsUrl = b.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(name) + '&k=' + peerKey;
+    const b = base(), wsUrl = () => b.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(name) + '&k=' + peerKey;
     let ws: WebSocket | null = null, me: string | null = null, open = false, closed = false, tries = 0;
     let pres: Record<string, unknown> = {}, snap: readonly RoomPeer[] = Object.freeze([]);
     const peerL: ((c: PeersChange) => void)[] = [], connL: ((c: boolean) => void)[] = [], topicL: Record<string, ((e: RoomEvent) => void)[]> = {};
@@ -79,7 +81,7 @@ export const NETSRV = (() => {
     const setConn = (v: boolean) => { if (open !== v) { open = v; connL.forEach(f => { try { f(v); } catch (e) { console.error('[room] a connection listener failed', e); } }); } };
     function connect() {
       if (closed) return;
-      try { ws = new WebSocket(wsUrl); } catch (e) { return retry(); }
+      try { ws = new WebSocket(wsUrl()); } catch (e) { return retry(); }
       ws.onmessage = ev => {
         let m: any; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.t === 'pong') { pongOk = true; if (pongT) { clearTimeout(pongT); pongT = null; } return; }
@@ -99,7 +101,8 @@ export const NETSRV = (() => {
       const mine = ws;
       ws.onclose = ev => {
         if (ws !== mine) return;   // an older connection closing after a newer one opened
-        if (ev.code === 4001) { closed = true; setConn(false); return; }   // this tab connected again elsewhere (the server closed this copy)
+        // another tab took this tab's player id (a duplicated tab copies its key): carry on as a new player with a key of its own
+        if (ev.code === 4001) { peerKey = newKey(); setConn(false); tries = 0; connect(); return; }
         setConn(false); retry();
       };
       ws.onerror = () => { try { mine.close(); } catch (e) { /* already closed */ } };

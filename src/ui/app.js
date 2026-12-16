@@ -140,6 +140,7 @@ const CLOUD = {
   },
   push() { if (!this.ready) { this.dirty = true; return; } clearTimeout(this.tm); this.tm = setTimeout(() => this.write(), 1500); },
   async write() {
+    this.tm = 0;
     if (this.busy) { this.push(); return; }
     this.busy = true; this.dirty = false;
     try {
@@ -165,6 +166,14 @@ function adoptProg(c) {
 }
 CLOUD.link();
 if (rosterMigration) save();
+// a battle result kept on this phone (no signal at the end) reached the server later (net/account.ts outbox)
+ACCT.onDelivered((op, d) => {
+  if (op === 'raid-finish' && d.stars) { prog.stars += d.stars; save(); toast('Your last raid battle is counted now: +' + d.stars + ' stars'); }
+  if (op === 'rs-finish') toast('Your last Red Sands run is saved now: +' + (d.gained || 0) + ' red orbs');
+  if ($('menu').classList.contains('on')) { renderRS(); renderRaid(true); }
+});
+// leaving the game (another app, the screen off): send a save that is waiting now, before the phone freezes the page
+document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.ready && CLOUD.tm) { clearTimeout(CLOUD.tm); CLOUD.write(); } });
 // coming back to the game: pick up progress saved on another device, and today's battles
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CLOUD.srv && Date.now() - CLOUD.lastLink > 30000 && !(Shared.G && !Shared.G.over && !$('menu').classList.contains('on'))) CLOUD.link(); });
 
@@ -437,7 +446,7 @@ function menu() {
   }).join('');
   $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
-  rb.hidden = !sb; if (sb) rb.innerHTML = 'Continue battle · ' + esc(sb.rs ? 'Red Sands' : LEVELS[sb.li].name) + ' <small>wave ' + sb.w + '</small>';
+  rb.hidden = !sb; if (sb) rb.innerHTML = 'Continue battle · ' + esc(sb.raid ? 'Monthly Raid' : sb.rs ? 'Red Sands' : LEVELS[sb.li].name) + ' <small>wave ' + sb.w + '</small>';
   renderRS(); renderRaid(); renderWeekly();
   if (TEAMN !== 1) { setLayout(1); fit(); } document.body.classList.remove('teamplay'); if ($('teamBar')) $('teamBar').hidden = true;
   closeSheets(); show('menu');
@@ -982,10 +991,10 @@ const BKEY = 'qala.battle.v1';
 // computed or per-player fields that makeGame rebuilds (the coins, gems... accessors read g.pl), plus short-lived effects
 const BSKIP = new Set(['L', 'casts', 'fx', 'events', 'src', 'coins', 'gems', 'cost', 'up', 'boostT', 'boostCd', 'boostDur', 'luck', 'rl']);
 function saveBattle() {
-  const G = Shared.G; if (!G || G.team || G.mirror || G.over || (G.L && G.L.raid)) return;   // raid battles are not resumed
+  const G = Shared.G; if (!G || G.team || G.mirror || G.over) return;   // team battles: net/team.js keeps those
   try {
     const o = {}; for (const k of Object.keys(G)) { const v = G[k]; if (typeof v === 'function' || BSKIP.has(k)) continue; o[k] = v; }
-    localStorage.setItem(BKEY, JSON.stringify({ v: 1, li: G.li, rs: G.rs ? 1 : 0, at: Date.now(), w: G.wave, s: o }));
+    localStorage.setItem(BKEY, JSON.stringify({ v: 1, li: G.li, rs: G.rs ? 1 : 0, raid: G.L && G.L.raid ? { trait: G.L.rt } : null, at: Date.now(), w: G.wave, s: o }));   // a raid battle too: it already counts as one of today's two
   } catch (e) { console.warn('Could not keep the battle', e); }
 }
 function clearBattle() { try { localStorage.removeItem(BKEY); } catch (e) { /* storage blocked: nothing to clear */ } }
@@ -997,11 +1006,11 @@ function resumeBattle() {
   const b = savedBattle(); if (!b) return menu();
   if (TEAMN !== 1) { setLayout(1); fit(); }
   setTheme(b.rs ? RS_THEME : b.li);
-  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu, sig: sigOwned() }, b.rs ? { redSands: 1 } : undefined);
+  const G = makeGame(b.li, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu, sig: sigOwned() }, b.raid ? { raid: b.raid } : b.rs ? { redSands: 1 } : undefined);
   Object.assign(G, b.s); G.casts = []; G.fx = []; G.events = []; G.src = null;
   Shared.G = G; Shared.sel = -1; Shared.paused = true;
   document.body.classList.remove('teamplay'); renderTeamBar();
-  $('hLv').textContent = b.rs ? 'Red Sands' : (b.li + 1) + '. ' + G.L.name;
+  $('hLv').textContent = b.raid ? 'Monthly Raid' : b.rs ? 'Red Sands' : (b.li + 1) + '. ' + G.L.name;
   closeSheets(); show('pause'); toast('Battle restored at wave ' + G.wave);
 }
 setInterval(saveBattle, 3000);
@@ -1054,7 +1063,7 @@ function finishRS() {
   $('eNext').style.display = 'none'; $('eRetry').style.display = 'none';
   save(); show('end');
   ACCT.rsFinish(w).then(r => {
-    ex[ex.length - 1] = r && r.ok ? `+${r.gained} red orbs (${r.red} total)` : 'Red orbs not saved: ' + ((r && r.error) || 'no connection');
+    ex[ex.length - 1] = r && r.ok ? `+${r.gained} red orbs (${r.red} total)` : r && r.queued ? 'Red orbs: no connection, kept on this phone and sent when you are back online' : 'Red orbs not saved: ' + ((r && r.error) || 'no connection');
     $('eX').textContent = ex.join(' · '); renderRS();
   }).catch(e => { console.warn(e); ex[ex.length - 1] = 'Red orbs not saved: no connection'; $('eX').textContent = ex.join(' · '); });
 }
@@ -1139,7 +1148,8 @@ $('eRetry').onclick = () => start(Shared.G.li);
 $('eMenu').onclick = menu;
 $('bPause').onclick = () => { if (!Shared.G || Shared.G.over) return; if (Shared.G.team) return toast('Team battles cannot be paused'); Shared.paused = true; show('pause'); };
 $('pGo').onclick = () => { Shared.paused = false; show(null); last = performance.now(); };
-$('pQuit').onclick = () => { if (Shared.G && Shared.G.rs && !Shared.G.over) { Shared.G.over = true; Shared.G.reason = 'You ended the run'; finish(); return; } clearBattle(); menu(); };
+// quitting Red Sands or a raid battle ends it with what was done so far (both were already counted when they started)
+$('pQuit').onclick = () => { if (Shared.G && (Shared.G.rs || (Shared.G.L && Shared.G.L.raid)) && !Shared.G.over) { Shared.G.over = true; Shared.G.reason = Shared.G.rs ? 'You ended the run' : 'You left the raid'; finish(); return; } clearBattle(); menu(); };
 $('sfxP').onclick = () => SFX.set(!SFX.on); $('sfxM').onclick = () => SFX.set(!SFX.on);
 // AI character art (Art Lab pictures) on/off, kept on this device
 try { Shared.aiArtOff = localStorage.getItem('qala.aiart') === 'off'; } catch (e) { console.error(e); }
@@ -1327,6 +1337,7 @@ function rouletteUnavailableReason(k) {
 }
 [0, 1, 2].forEach(k => $('r' + k).onclick = () => {
   if (spinning) return;
+  if (guestSpinning()) return toast('Spinning…');   // a guest's spin is still on its way to the host
   if (!Shared.G.canRoulette(k)) return toast(rouletteUnavailableReason(k));
   NET.pendingK = k; roulPrev = cellsSnap(); const res = doAct('o', k);
   if (res === RES_PENDING) { toast('Spinning…'); return; }
@@ -1334,6 +1345,8 @@ function rouletteUnavailableReason(k) {
   roulResult(res, k);
 });
 let roulPrev = null;
+/** team guest: a spin sent to the host and not answered yet (at most 4 s, in case the answer got lost) */
+const guestSpinning = () => NET.role === 'guest' && !!NET.pendingRoul && performance.now() - NET.pendingRoulAt < 4000;
 function roulResult(res, k) {
   if (k == null) k = NET.pendingK || 0;
   if (res >= 0 && Shared.G.cells[res] && !(roulPrev && roulPrev[res] && roulPrev[res].u === Shared.G.cells[res].u)) { const c = Shared.G.cells[res]; c._hide = 1; setTimeout(() => { if (c._hide) c._hide = 0; }, 2600); }
@@ -2023,11 +2036,11 @@ function hud() {
   if (key !== hud.mk) { const nw = rdyL.find(r => !(hud.mk || '').split(',').includes(r.m)); if (nw) { toast('You can build ' + UNITS[UIDX(nw.m)].name + '! Tap Mythic'); buzz(50); } hud.mk = key; }
   mythReady = new Set(rdyL.flatMap(r => r.need));
   if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) {
-    const button = $('r' + k), disabled = !actionsReady || !Shared.G.canRoulette(k);
+    const button = $('r' + k), busy = guestSpinning(), disabled = !actionsReady || busy || !Shared.G.canRoulette(k);
     $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%';
     $('r' + k + 'c').textContent = Shared.G.rouletteCost(k);
     button.disabled = disabled;
-    button.title = disabled ? rouletteUnavailableReason(k) : '';
+    button.title = busy ? 'Spinning…' : disabled ? rouletteUnavailableReason(k) : '';
   }
   Tutorial.sync(Shared.G);
 }

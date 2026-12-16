@@ -376,7 +376,8 @@ export class Account extends DurableObject {
     }
     if (op === 'rs-finish' && req.method === 'POST') {
       const r = await this.get<RedSands>('rs');
-      if (!r || r.done || r.day !== dayInfo(auth.tz).day) return err('No Red Sands run to finish', 409);
+      // a result kept on the phone (no signal at the end) may arrive after midnight: accepted up to 26 hours after the start
+      if (!r || r.done || (r.day !== dayInfo(auth.tz).day && Date.now() - r.started > 26 * 3600e3)) return err('No Red Sands run to finish', 409);
       // the wave can't be higher than the fastest possible pace allows since the run started
       const most = Math.floor((Date.now() - r.started) / RS_MIN_MS_PER_WAVE) + 1;
       const wave = Math.max(0, Math.min(Math.floor(Number(body.wave) || 0), most));
