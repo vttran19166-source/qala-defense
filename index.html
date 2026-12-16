@@ -477,12 +477,31 @@ details li{margin:4px 0}
     <label class="tml">Password <input id="acPass" type="password" maxlength="128" autocomplete="current-password" placeholder="At least 6 characters"></label>
     <button class="big" id="acNew">Create account</button>
     <button class="big alt" id="acIn">Sign in</button>
-    <p class="tmnote">Creating an account takes the progress on this device with it. Signing in on another device loads the account's progress there. There is no email reset yet, so write your password down somewhere safe.</p>
+    <button class="aclink" id="acForgot">Forgot your password?</button>
+    <p class="tmnote">Creating an account takes the progress on this device with it. Signing in on another device loads the account's progress there. You get a recovery code when you create the account: keep it safe, it is the only way back in if you forget your password.</p>
+  </div>
+  <div id="acRec" hidden>
+    <p>Forgot your password? Enter your name, your <b>recovery code</b> and a new password.</p>
+    <label class="tml">Name <input id="arName" maxlength="16" autocomplete="username" placeholder="Your account name"></label>
+    <label class="tml">Recovery code <input id="arCode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></label>
+    <label class="tml">New password <input id="arPass" type="password" maxlength="128" autocomplete="new-password" placeholder="At least 6 characters"></label>
+    <button class="big" id="arGo">Set new password</button>
+    <button class="big alt" id="arBack">Back</button>
+    <p class="tmnote">No recovery code? Then the account can't be opened again, sorry: there is no email on the account.</p>
+  </div>
+  <div id="acCode" hidden>
+    <h3>Your recovery code</h3>
+    <p class="accode" id="acCodeV">XXXX-XXXX-XXXX</p>
+    <p>Write it down or take a screenshot <b>now</b>. If you forget your password, this code is the only way back into your account. It is shown only this once.</p>
+    <button class="big alt" id="acCopy">Copy the code</button>
+    <button class="big" id="acCodeOk">I saved it</button>
   </div>
   <div id="acOn" hidden>
     <p>Signed in as <b id="acWho"></b></p>
     <p id="acSaved"></p>
     <p class="tmnote">Your name is also your name in team play.</p>
+    <p class="acrec" id="acRecState"></p>
+    <button class="big alt" id="acRecNew">Make a new recovery code</button>
     <button class="big alt" id="acOutB">Sign out on this device</button>
   </div>
   <p class="tmmsg" id="acMsg"></p>

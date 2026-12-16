@@ -24,7 +24,8 @@ export const ACCT = {
   red: 0,
   lbu: [] as string[],
   rs: null as RedSandsState | null,
-  raid: null as any,   // Monthly Raid: this account's raid battles and reward (server: accounts.ts raidInfo)
+  raid: null as any,
+  hasRecovery: true,   // false: a signed-in account without a recovery code (the Account panel asks to make one)   // Monthly Raid: this account's raid battles and reward (server: accounts.ts raidInfo)
   rsAt: 0,
   playsAt: 0,
   lastSaved: 0,
@@ -41,6 +42,8 @@ export const ACCT = {
     if (data && Array.isArray(data.lbu)) this.lbu = data.lbu;
     if (data && data.rs) { this.rs = data.rs; this.rsAt = Date.now(); }
     if (data && data.raid) this.raid = data.raid;
+    if (data && typeof data.hasRecovery === 'boolean') this.hasRecovery = data.hasRecovery;
+    if (data && data.recovery) this.hasRecovery = true;
     return { status: r.status, data };
   },
   setPlays(p: ServerPlays) { this.plays = p; this.playsAt = Date.now(); },
@@ -64,6 +67,14 @@ export const ACCT = {
     if (data.ok && data.token) this.remember(data.name, data.token);
     return data;
   },
+  /** forgotten password: name + recovery code + new password; answers with a new token and a new recovery code */
+  async recover(name: string, code: string, pass: string): Promise<any> {
+    const { data } = await this.call('POST', 'recover', { name, code, pass });
+    if (data.ok && data.token) this.remember(data.name, data.token);
+    return data;
+  },
+  /** signed in: a new recovery code (the old one stops working) */
+  async newRecovery(): Promise<any> { const { data } = await this.call('POST', 'recovery-new', { name: this.name() }); return data; },
   async me(): Promise<MeResult | null> {
     if (!this.cur) return null;
     const { status, data } = await this.call('GET', 'me');

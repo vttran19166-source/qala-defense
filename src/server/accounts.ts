@@ -2,11 +2,13 @@
 // One object per account name. It keeps:
 //   auth   password hash (PBKDF2-SHA256, random salt) and the time zone fixed at sign-up
 //   tokens hashed sign-in tokens (one per device, at most MAX_TOKENS)
+//   recovery  hashed one-time recovery code: with it a forgotten password can be replaced (op recover); it is shown only once
 //   save   the player's progress (JSON text) and when it was last changed
 //   plays  today's battle count. The server decides the day, so changing the phone's clock does not help.
 import { DurableObject } from 'cloudflare:workers';
 import { RAID_MAX_DMG, RAID_MILESTONES, RAID_MIN_MS, RAID_NEED, RAID_PER_DAY, RAID_REWARD, raidDay, raidSeason, raidStars, raidTrait } from '../core/raid';
 import { type RaidStore, raidNow, raidStub } from './raid';
+import { newRecoveryCode, normRecovery } from './recovery';
 import { levelInfo, RED_SANDS_LEVEL } from '../core/levels';
 import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
 
@@ -19,6 +21,8 @@ const ITER = 100_000;            // PBKDF2 rounds (the most Workers allow)
 const MAX_TOKENS = 8;            // devices signed in at once
 const MAX_SAVE = 200 * 1024;     // bytes of progress JSON
 const LOCK_AFTER = 8, LOCK_MS = 15 * 60_000;   // wrong passwords before a 15-minute pause
+const REC_LOCK_AFTER = 5, REC_LOCK_MS = 60 * 60_000;   // wrong recovery codes before a one-hour pause
+
 
 const MAX_UNLOCKED = 8;
 const MAX_UNIT_LV = 10;
@@ -135,6 +139,7 @@ export function validateSaveUpdate(prevJson: string | null, nextJson: string): S
 }
 
 interface Auth { salt: string; hash: string; iter: number; tz: string; name: string; created: number }
+interface Recovery { salt: string; hash: string; iter: number; created: number }
 interface Tok { h: string; t: number; last: number }
 interface Save { p: string; upd: number }
 interface Plays { day: string; n: number }
@@ -181,6 +186,12 @@ export class Account extends DurableObject {
   private get<T>(k: string) { return this.ctx.storage.get<T>(k); }
   private put(k: string, v: unknown) { return this.ctx.storage.put(k, v); }
 
+  /** makes a new recovery code (the old one stops working) and returns it to show the player once */
+  private async newRecovery(): Promise<string> {
+    const code = newRecoveryCode(), salt = crypto.getRandomValues(new Uint8Array(16));
+    await this.put('recovery', { salt: hex(salt), hash: await pbkdf2(normRecovery(code), salt, ITER), iter: ITER, created: Date.now() } satisfies Recovery);
+    return code;
+  }
   private async newToken(): Promise<string> {
     const tok = hex(crypto.getRandomValues(new Uint8Array(24)));
     const list = ((await this.get<Tok[]>('tokens')) || []).sort((a, b) => b.last - a.last).slice(0, MAX_TOKENS - 1);
@@ -231,7 +242,7 @@ export class Account extends DurableObject {
   }
   private async me(auth: Auth) {
     const save = (await this.get<Save>('save')) || null;
-    return { ok: true, name: auth.name, tz: auth.tz, save, plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth), raid: await this.raidInfo() };
+    return { ok: true, name: auth.name, tz: auth.tz, save, hasRecovery: !!(await this.get<Recovery>('recovery')), plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth), raid: await this.raidInfo() };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -256,9 +267,30 @@ export class Account extends DurableObject {
       await this.put('auth', a);
       if (initSave !== null) await this.put('save', { p: initSave, upd: Number(body.upd) || Date.now() } satisfies Save);
       if (body.plays && typeof body.plays.n === 'number' && body.plays.day === dayInfo(a.tz).day) await this.put('plays', { day: body.plays.day, n: Math.min(PLAYS_PER_DAY, Math.max(0, body.plays.n | 0)) } satisfies Plays);
-      return json({ ...(await this.me(a)), token: await this.newToken() });
+      const recovery = await this.newRecovery();
+      return json({ ...(await this.me(a)), token: await this.newToken(), recovery });
     }
     if (!auth) return err('No account with that name', 404);
+
+    // forgotten password: the recovery code sets a new password, signs out every device and is replaced by a new code
+    if (op === 'recover' && req.method === 'POST') {
+      const f = (await this.get<Fails>('rfails')) || { n: 0, until: 0 };
+      if (f.until > Date.now()) return err('Too many wrong recovery codes. Try again in ' + Math.ceil((f.until - Date.now()) / 60_000) + ' minutes', 429);
+      const rec = await this.get<Recovery>('recovery'), code = normRecovery(body.code);
+      if (!rec) return err('This account has no recovery code', 404);
+      if (typeof body.pass !== 'string' || body.pass.length < 6 || body.pass.length > 128) return err('The new password needs at least 6 characters', 400);
+      const ok = code.length === 12 && same(await pbkdf2(code, unhex(rec.salt), rec.iter), rec.hash);
+      if (!ok) {
+        f.n++; if (f.n >= REC_LOCK_AFTER) { f.n = 0; f.until = Date.now() + REC_LOCK_MS; }
+        await this.put('rfails', f);
+        return err('Wrong name or recovery code', 401);
+      }
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const a: Auth = { ...auth, salt: hex(salt), hash: await pbkdf2(body.pass, salt, ITER), iter: ITER };
+      await this.put('auth', a); await this.put('tokens', []); await this.put('fails', { n: 0, until: 0 }); await this.put('rfails', { n: 0, until: 0 });
+      const recovery = await this.newRecovery();
+      return json({ ...(await this.me(a)), token: await this.newToken(), recovery });
+    }
 
     if (op === 'login') {
       const f = (await this.get<Fails>('fails')) || { n: 0, until: 0 };
@@ -355,6 +387,7 @@ export class Account extends DurableObject {
       const lbu = have.concat(id); await this.put('red', red - LB_COST); await this.put('lbu', lbu);
       return json({ ok: true, lbu, red: red - LB_COST });
     }
+    if (op === 'recovery-new' && req.method === 'POST') return json({ ok: true, recovery: await this.newRecovery() });   // signed in: a new code (the old one stops working)
     if (op === 'logout' && req.method === 'POST') {
       const h = await sha(tok), list = ((await this.get<Tok[]>('tokens')) || []).filter(x => !same(x.h, h));
       await this.put('tokens', list);

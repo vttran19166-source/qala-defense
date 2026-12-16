@@ -687,3 +687,9 @@ html body .raidcard .rms{display:grid;grid-template-columns:repeat(4,1fr);gap:4p
 html body .raidcard .rms span{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px;border-radius:9px;background:rgba(0,0,0,.25);border:1.5px solid rgba(255,231,168,.25);font:800 12px/1.1 Rubik,sans-serif;color:#ffe7a8;text-align:center}
 html body .raidcard .rms span b{font:600 10.5px/1.15 Rubik,sans-serif;color:#ffe9dc}
 html body .raidcard .rms span.on{background:rgba(120,200,110,.28);border-color:#9fe08a}
+/* account: forgot password link, recovery code */
+html body .aclink{display:block;margin:8px auto 2px;padding:6px 10px;min-height:0;background:none;border:0;box-shadow:none;color:var(--k-gold);font:700 13.5px/1.2 Rubik,sans-serif;text-decoration:underline;cursor:pointer}
+html body .accode{margin:10px 0;padding:12px 8px;border-radius:14px;border:2px dashed var(--k-gold);background:rgba(0,0,0,.28);text-align:center;font:800 26px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;color:var(--k-cream);user-select:all;-webkit-user-select:all}
+html body #acCode h3{margin:4px 0 0;font:22px/1.1 Lalezar,serif;color:var(--k-sand)}
+html body .acwarn{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#7a2e12;color:#ffd9b0;font:700 11.5px/1.4 Rubik,sans-serif}
+html body .acrec{font-size:13px;color:var(--k-mut)}html body .acrec.bad{color:#ffd0a8}

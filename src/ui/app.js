@@ -177,21 +177,51 @@ function acctUI() {
   ACCT.available().then(on => {
     b.hidden = !on; if (!on) return;
     const inn = ACCT.signedIn();
-    b.innerHTML = inn ? 'Account · ' + esc(ACCT.name()) + ' <span class="acok">saved online</span>' : 'Save online · create account';
+    b.innerHTML = inn ? 'Account · ' + esc(ACCT.name()) + (ACCT.hasRecovery ? ' <span class="acok">saved online</span>' : ' <span class="acwarn">make a recovery code</span>') : 'Save online · create account';
     b.classList.toggle('alt', inn); b.classList.toggle('acnew', !inn);
-    $('acOut').hidden = inn; $('acOn').hidden = !inn;
+    $('acOut').hidden = inn || acMode !== ''; $('acOn').hidden = !inn || acMode !== ''; $('acRec').hidden = acMode !== 'rec'; $('acCode').hidden = acMode !== 'code';
     renderLevelBar();
     if (inn) {
       $('acWho').textContent = ACCT.name();
+      $('acRecState').innerHTML = ACCT.hasRecovery ? 'Recovery code: made ✓. Keep it somewhere safe.' : '⚠ <b>No recovery code yet.</b> Make one now: without it, a forgotten password means a lost account.';
+      $('acRecState').classList.toggle('bad', !ACCT.hasRecovery); $('acRecNew').textContent = ACCT.hasRecovery ? 'Make a new recovery code' : 'Make a recovery code';
       $('acSaved').textContent = ACCT.lastSaved ? 'Last saved online at ' + new Date(ACCT.lastSaved).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' : 'Your progress is kept on the server.';
       const t = $('tmName'); if (t) { t.value = ACCT.name(); t.readOnly = true; t.closest('label').hidden = true; }   // team play uses your account name
     } else { const t = $('tmName'); if (t) { t.readOnly = false; t.closest('label').hidden = false; } }
   });
 }
 function acMsg(t, bad) { const m = $('acMsg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
-function acBusy(v) { for (const id of ['acNew', 'acIn', 'acOutB']) $(id).disabled = v; }
+function acBusy(v) { for (const id of ['acNew', 'acIn', 'acOutB', 'acRecNew', 'arGo']) $(id).disabled = v; }
+// recovery code: shown once after creating an account, making a new code, or using one to set a new password
+let acMode = '';   // '' normal, 'rec' the forgot-password form, 'code' a code on screen
+function showRecoveryCode(code, note) { acMode = 'code'; $('acCodeV').textContent = code; acMsg(note || ''); acctUI(); }
+$('acCopy').onclick = () => { const c = $('acCodeV').textContent; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject(new Error('no clipboard'))).then(() => toast('Recovery code copied')).catch(e => { console.warn('[account] copy failed', e); toast('Copy did not work: write it down'); }); };
+$('acCodeOk').onclick = () => { acMode = ''; acMsg(''); acctUI(); };
+$('acForgot').onclick = () => { acMode = 'rec'; $('arName').value = $('acName').value; acMsg(''); acctUI(); };
+$('arBack').onclick = () => { acMode = ''; acMsg(''); acctUI(); };
+$('arGo').onclick = async () => {
+  const name = $('arName').value, code = $('arCode').value, pass = $('arPass').value;
+  if (pass.length < 6) return acMsg('The new password needs at least 6 characters.', 1);
+  acBusy(true); acMsg('Checking your recovery code…');
+  try {
+    const r = await ACCT.recover(name, code, pass);
+    if (!r.ok) return acMsg(r.error || 'Could not reset the password.', 1);
+    $('arCode').value = ''; $('arPass').value = '';
+    progKey = pkey(); CLOUD.fromServer(r, !!(r.save && r.save.p));
+    showRecoveryCode(r.recovery, 'Your password is changed and you are signed in. Every other device was signed out. Here is your NEW recovery code: the old one no longer works.');
+  } catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
+  finally { acBusy(false); }
+};
+let recArm = 0;   // making a new code replaces the old one: with one already made, the first tap asks
+$('acRecNew').onclick = async () => {
+  if (ACCT.hasRecovery && Date.now() - recArm > 4000) { recArm = Date.now(); return acMsg('Tap again to make a new code. Your old recovery code will stop working.'); }
+  recArm = 0; acBusy(true); acMsg('Making your recovery code…');
+  try { const r = await ACCT.newRecovery(); if (!r || !r.ok) return acMsg((r && r.error) || 'Could not make a recovery code.', 1); showRecoveryCode(r.recovery); }
+  catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
+  finally { acBusy(false); }
+};
 function localPlays() { const d = new Date(), pad = n => String(n).padStart(2, '0'); return { day: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), n: PLAYS.max - PLAYS.left() }; }
-$('openAcct').onclick = () => { acMsg(''); acctUI(); show('acct'); };
+$('openAcct').onclick = () => { if (acMode !== 'code') acMode = ''; acMsg(''); acctUI(); show('acct'); };
 $('acX').onclick = () => menu();
 $('acNew').onclick = async () => {
   const name = $('acName').value, pass = $('acPass').value;
@@ -202,7 +232,7 @@ $('acNew').onclick = async () => {
     const r = await ACCT.register(name, pass, JSON.stringify(prog), prog.upd, localPlays());
     if (!r.ok) return acMsg(r.error || 'Could not create the account.', 1);
     $('acPass').value = ''; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); localStorage.removeItem(KEY); } catch (e) {} CLOUD.fromServer(r, false); ACCT.lastSaved = Date.now();
-    acMsg('Account created. Your progress is now saved online.'); acctUI();
+    if (r.recovery) showRecoveryCode(r.recovery, 'Account created. Your progress is now saved online.'); else { acMsg('Account created. Your progress is now saved online.'); acctUI(); }
   } catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
   finally { acBusy(false); }
 };
