@@ -119,7 +119,7 @@ export function createUpgrades(X: GameCtx) {
       g.events.push('fusestorm:' + i);
       return i;
     }
-    if (A!.k === 'hammer') {   // Mountain Breaker: absorb neighbouring Golem, Lava Walker or Crystal Golem
+    if (A!.k === 'hammer') {   // Mountain Breaker: absorb a neighbouring Crystal Golem (2 needed)
       const j = hammerPick(i), d = g.cells[j]!, id = UNITS[d.u].id;
       if (--d.n <= 0) g.cells[j] = null;
       c!.ham = (c!.ham || []).concat(id);
@@ -208,7 +208,9 @@ export function createUpgrades(X: GameCtx) {
   function furnacePick(i: number) { const list = X.neigh(i).filter(j => { const d = g.cells[j]; return !!d && inZone(j) && (UNITS[d.u].fam === 'tech' || UNITS[d.u].fam === 'elem'); }); list.sort((a, b) => UNITS[g.cells[b]!.u].tier - UNITS[g.cells[a]!.u].tier); return list.length ? list[0] : -1; }
   function hearthPick(i: number) { return X.neigh(i).find(j => { const d = g.cells[j]; return !!d && inZone(j) && UNITS[d.u].id === 'dragon'; }) ?? -1; }
   function stormPick(i: number) { return X.neigh(i).find(j => { const d = g.cells[j]; return !!d && inZone(j) && UNITS[d.u].id === 'storm'; }) ?? -1; }
-  function hammerPick(i: number) { const have = new Set(g.cells[i]!.ham || []); return X.neigh(i).find(j => { const d = g.cells[j]; return !!d && inZone(j) && LB_HAMMER.includes(UNITS[d.u].id) && !have.has(UNITS[d.u].id); }) ?? -1; }
+  /** what Forge Hammer still has to absorb: LB_HAMMER minus what this Mountain Breaker already took (counted, so 2 of a kind work) */
+  function hammerLeft(c: any) { const left = [...LB_HAMMER]; for (const h of c.ham || []) { const k = left.indexOf(h); if (k >= 0) left.splice(k, 1); } return left; }
+  function hammerPick(i: number) { const left = hammerLeft(g.cells[i]!); return X.neigh(i).find(j => { const d = g.cells[j]; return !!d && inZone(j) && left.includes(UNITS[d.u].id); }) ?? -1; }
   function uplinkReady(i: number) { const nb = X.neigh(i).filter(j => inZone(j)); return nb.length === 4 && nb.every(j => { const d = g.cells[j]; return !!d && UNITS[d.u].fam === 'tech'; }); }
   function canLbAct(i: number, c: any, u: any) {
     const LA = u.lbAct; if (!LA || c.lb || !X.metas[X.cp].lbu.has(u.id) || g.lbReady(i)) return false;
@@ -228,7 +230,7 @@ export function createUpgrades(X: GameCtx) {
     if (id === 'colossus') return (c.prs || 0) >= 10;                             // 10 Steam Pressure
     if (id === 'sundragon') return (c.drg || 0) >= hearthNeed();                             // 2 Fire Dragons absorbed
     if (id === 'stormdrg') return !!c.stormFused;                                 // Storm Archer absorbed
-    if (id === 'breaker') return LB_HAMMER.every(h => (c.ham || []).includes(h)); // Golem, Lava Walker & Crystal Golem absorbed
+    if (id === 'breaker') return hammerLeft(c).length === 0;                     // 2 Crystal Golems absorbed
     if (id === 'falcon') return (c.flk || 0) >= 5;                                // 5 falcons in the flock
     if (id === 'sat') return !!c.synced;                                          // 4 orthogonal Tech defenders absorbed
     if (id === 'sunarch') return (c.sarr || 0) >= 3;                              // 3 Solar Arrows drawn

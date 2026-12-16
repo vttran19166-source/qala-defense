@@ -278,7 +278,7 @@ const ABIL: Record<string, Partial<Unit>> = {
   sunarch: { pas: { n: 'Golden Aim', d: '20% chance to deal 2.5× damage', k: 'critc', c: 0.2, m: 2.5 }, ult: { n: 'Rain of Light', d: '6 sun arrows fall along the road at 3× each, with splash', g: 10, k: 'stars', cnt: 6, m: 3 }, act: { n: 'Sunrise Call', d: 'Tap: it and allies on the 4 tiles touching it attack 50% faster for 8s. 40s cooldown', free: 1, cd: 40, k: 'haste', v: 0.5, t: 8 }, lbAct: { n: 'Draw the Golden Arrow', d: 'Limit Break only: spend 120 coins for a 30% chance to gain a Solar Arrow (+5% crit each; on miss fires a piercing sun volley). At 3 Solar Arrows, Dawn Sovereign can wake', free: 1, cd: 0, k: 'drawArrow', coins: 120 } },
   jewel: { pas: { n: 'Crystal Heart', d: 'Damage by level: Lv 2 ×1.3, Lv 3 ×1.7 (grows bigger), Lv 6 ×3.6 (bigger and stronger), Lv 9 ×7 (its biggest), Lv 10 ×9 with blue flames that burn' }, ult: { n: 'Prism Breath', d: 'Crystal breath cuts through up to 8 raiders at 5× each', g: 10, k: 'chop', cnt: 8, m: 5 }, act: { n: 'Level up', d: 'Tap to spend 1 battle gem on a level-up try. Success chance falls from 95% (Lv 1→2) to 30% (Lv 9→10). If a try fails, the dragon drops back to Lv 1', k: 'levelup' } },
   wanderer: { pas: { n: 'Hunter\'s Path', d: 'Damaging a raider marks it for 3s; each marked takedown gives +0.5% damage. At 100 he transforms into the Sand King: 3.5× damage, wider sweeps, and all allies deal +5% damage' }, ult: { n: 'Sand Vortex', d: 'Cuts through up to 6 raiders at 4× each', g: 8, k: 'chop', cnt: 6, m: 4 } },
-  breaker: { pas: { n: 'Crushing Weight', d: '+100% damage to bosses. Shockwave: each blow travels along the ground, so he reaches much further than other close fighters' }, ult: { n: 'Landslide', d: 'Every raider on the road takes 3×', g: 30, k: 'allhit', m: 3 }, act: { n: 'Earthquake', d: 'Tap: stuns every raider for 2s (bosses 1s). 60s cooldown', free: 1, cd: 60, k: 'freeze', s: 2 }, lbAct: { n: 'Forge Hammer', d: 'Limit Break only: absorb a neighbouring Pebble Golem, Lava Walker or Crystal Golem. Once all 3 are absorbed, Worldbreaker can wake', free: 1, cd: 0, k: 'hammer' } }
+  breaker: { pas: { n: 'Crushing Weight', d: '+100% damage to bosses. Shockwave: each blow travels along the ground, so he reaches much further than other close fighters' }, ult: { n: 'Landslide', d: 'Every raider on the road takes 3×', g: 30, k: 'allhit', m: 3 }, act: { n: 'Earthquake', d: 'Tap: stuns every raider for 2s (bosses 1s). 60s cooldown', free: 1, cd: 60, k: 'freeze', s: 2 }, lbAct: { n: 'Forge Hammer', d: 'Limit Break only: absorb a neighbouring Crystal Golem. Once 2 are absorbed, Worldbreaker can wake', free: 1, cd: 0, k: 'hammer' } }
 };
 UNITS.forEach(u => Object.assign(u, ABIL[u.id] || {}));
 /** Limit Break: base Mythic id -> its form, and what must be true in battle (see Upgrades: g.lbReady) */
@@ -288,7 +288,7 @@ const LB_UNIT: Record<string, string> = {
   breaker: 'breaker_x', falcon: 'falcon_x', sat: 'sat_x', sunarch: 'sunarch_x'
 };
 const LB_BEASTS = ['fox', 'camel', 'lion', 'tiger'];
-const LB_HAMMER = ['golem', 'lava', 'crystal'];
+const LB_HAMMER = ['crystal', 'crystal'];   // what Forge Hammer must absorb before Worldbreaker wakes (a list: the same unit may count twice)
 // a form levels with its base Mythic (the Ink line levels as Ink Drop)
 UNITS.forEach(u => { if (u.lbOf) { const b = UNITS.find(x => x.id === u.lbOf); u.lvId = (b && b.lvId) || u.lbOf; } });
 /* ==EXTENSIONS== New play styles plug in here instead of editing the big switch statements:

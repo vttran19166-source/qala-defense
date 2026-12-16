@@ -13,6 +13,7 @@ export const ART_BOX: Record<string, readonly [number, number]> = {
   boss4: [0.729, 0.292],
   boss_stone: [0.734, 0.453],
   breaker: [0.742, 0.531],
+  breaker_lb: [0.72, 0.32],
   camel: [0.802, 0.279],
   caravan: [0.807, 0.284],
   chef: [0.747, 0.367],

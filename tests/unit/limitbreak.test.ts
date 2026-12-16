@@ -124,17 +124,21 @@ describe('Limit Break', () => {
     expect(g.cells[snb[0]]).toBeNull(); expect(g.canLB(si)).toBe(true);
     g.limitBreak(si); expect(UNITS[g.cells[si]!.u].id).toBe('stormdrg_x');
   });
-  it('absorbs Golem, Lava Walker and Crystal Golem for Mountain Breaker -> Worldbreaker', () => {
+  it('absorbs 2 Crystal Golems for Mountain Breaker -> Worldbreaker', () => {
     const g = makeGame(0, () => 0.5, { lv: lv10, lbu: ['breaker'] });
     const ci = 7, nb = neighbours(ci);
     g.cells[ci] = cell('breaker');
-    for (const id of ['golem', 'lava', 'crystal']) {
-      g.cells[nb[0]] = cell(id);
-      expect(g.canAct(ci)).toBe(true);
-      g.act(ci);
+    for (const id of ['golem', 'lava']) { g.cells[nb[0]] = cell(id); expect(g.canAct(ci, 2)).toBe(false); }   // other golems no longer count (mode 2: the Forge Hammer button)
+    for (const k of [1, 2]) {
+      g.cells[nb[0]] = cell('crystal');
+      expect(g.canLB(ci)).toBe(false);
+      expect(g.canAct(ci, 2)).toBe(true);
+      g.act(ci, 2);
       expect(g.cells[nb[0]]).toBeNull();
+      expect(g.cells[ci]!.ham).toHaveLength(k);
     }
-    expect(g.cells[ci]!.ham).toEqual(['golem', 'lava', 'crystal']);
+    g.cells[nb[0]] = cell('crystal'); expect(g.canAct(ci, 2)).toBe(false); g.cells[nb[0]] = null;   // full: a third is not taken
+    expect(g.cells[ci]!.ham).toEqual(['crystal', 'crystal']);
     expect(g.canLB(ci)).toBe(true); g.limitBreak(ci);
     expect(UNITS[g.cells[ci]!.u].id).toBe('breaker_x');
     // Fault Line shatters shields and stuns raiders
