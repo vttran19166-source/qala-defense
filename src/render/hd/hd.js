@@ -283,7 +283,7 @@ HD.boot = async function () {
     HDA.atlas = new TextureAtlas(PIXI);
     await HDA.preload();
     HD.ready = true; HD.on = HD.want; HD.fit(); gfxLabels();
-  } catch (e) { console.error('[HD] could not start, using Classic graphics', e); HD.failed = true; HD.on = false; try { HD.el && HD.el.remove(); } catch (e2) {} gfxLabels(); }
+  } catch (e) { console.error('[HD] could not start, using Classic graphics', e); HD.failed = true; HD.on = false; try { HD.el && HD.el.remove(); } catch (e2) { /* already gone */ } gfxLabels(); }
 };
 HD.fit = function () {
   if (!HD.ready) return;
@@ -299,7 +299,7 @@ HD.fit = function () {
   }
   HD.el.style.display = HD.on ? '' : 'none';
 };
-HD.setOn = function (v) { HD.want = v; try { localStorage.setItem('qala.gfx', v ? 'hd' : 'classic'); } catch (e) {} HD.on = v && HD.ready; if (HD.el) HD.el.style.display = HD.on ? '' : 'none'; Shared.boardCv = null; gfxLabels(); };
+HD.setOn = function (v) { HD.want = v; try { localStorage.setItem('qala.gfx', v ? 'hd' : 'classic'); } catch (e) { console.warn('[storage] could not save on this device', e); } HD.on = v && HD.ready; if (HD.el) HD.el.style.display = HD.on ? '' : 'none'; Shared.boardCv = null; gfxLabels(); };
 HD.level = function () {
   HDA.clear('env.'); HD.envKey = '';
   for (const v of HD.uv) if (v) v.free(); HD.uv = [];

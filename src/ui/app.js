@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, P1y, PERIM, RECIPES, ROWS, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout, unitLvMult } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout, unitLvMult } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -19,8 +19,9 @@ import { recruitButtonDisabled } from '../net/recruit-request';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { Sprites } from '../render/sprites.js';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
+import ASSETS from 'virtual:asset-list';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
-import { drawLBForm, hasLB, lbName, LB_FORMS } from '../render/classic/limitbreak.js';
+import { hasLB, LB_FORMS } from '../render/classic/limitbreak.js';
 import { RM, SFX, animForge, animMerge, animMove, animRecruit, animRoulette, animSell, drawNewTag, drawVFX, elMid, floatAt, forgeFrom, glAnim, nowS, sfxLabels, squish, trackDeaths, trackWave, unitAnim } from './effects.js';
 import { Tutorial } from './tutorial.js';
 
@@ -45,10 +46,10 @@ const readP = k => { try { const s = JSON.parse(localStorage.getItem(k)); return
 let legacy = null;   // a signed-in device from before per-account saves: its copy under KEY, used only if the account has none online
 if (ACCT.signedIn()) {
   prog = readP(pkey());
-  if (!prog) { legacy = readP(KEY); if (legacy) { prog = JSON.parse(JSON.stringify(legacy)); prog.upd = 0; try { localStorage.removeItem(KEY); } catch (e) {} } }   // upd 0: the account's online copy always wins
+  if (!prog) { legacy = readP(KEY); if (legacy) { prog = JSON.parse(JSON.stringify(legacy)); prog.upd = 0; try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked: nothing to clear */ } } }   // upd 0: the account's online copy always wins
 }
 else prog = readP(KEY);
-if (!prog) { prog = freshProg(); if (ACCT.signedIn()) prog.upd = 0; try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} }
+if (!prog) { prog = freshProg(); if (ACCT.signedIn()) prog.upd = 0; try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) { console.warn('[storage] could not save on this device', e); } }
 const rosterMigration = normProg(prog);
 const loadUpd = prog.upd || 0;
 let progKey = pkey();   // where the progress on screen belongs
@@ -80,7 +81,7 @@ function markProgressReady() {
 function save() {
   if (pkey() !== progKey) { if (adoptProg(readP(pkey()) || freshProg())) save(); return; }   // signed out underneath us: never write an account's items into the guest save
   normalizeRarityOwnership(prog);
-  prog.upd = Date.now(); try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) {} CLOUD.push(); NET.refreshMeta(); }
+  prog.upd = Date.now(); try { localStorage.setItem(pkey(), JSON.stringify(prog)); } catch (e) { console.warn('[storage] could not save on this device', e); } CLOUD.push(); NET.refreshMeta(); }
 // cloud save: every signed-in player's progress lives in their own private folder, so it follows them to any device
 const CLOUD = {
   doc: null, ready: false, dirty: false, busy: false, tm: 0, tries: 0,
@@ -154,7 +155,7 @@ const CLOUD = {
 };
 function adoptProg(c) {
   const rosterChanged = normProg(c);
-  prog = c; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) {}
+  prog = c; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) { console.warn('[storage] could not save on this device', e); }
   NET.refreshMeta();
   if ($('menu').classList.contains('on')) menu(); else if ($('armory').classList.contains('on')) renderArmory();
   return rosterChanged;
@@ -231,7 +232,7 @@ $('acNew').onclick = async () => {
     if (!prog.upd) prog.upd = Date.now();
     const r = await ACCT.register(name, pass, JSON.stringify(prog), prog.upd, localPlays());
     if (!r.ok) return acMsg(r.error || 'Could not create the account.', 1);
-    $('acPass').value = ''; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); localStorage.removeItem(KEY); } catch (e) {} CLOUD.fromServer(r, false); ACCT.lastSaved = Date.now();
+    $('acPass').value = ''; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); localStorage.removeItem(KEY); } catch (e) { console.warn('[storage] could not save on this device', e); } CLOUD.fromServer(r, false); ACCT.lastSaved = Date.now();
     if (r.recovery) showRecoveryCode(r.recovery, 'Account created. Your progress is now saved online.'); else { acMsg('Account created. Your progress is now saved online.'); acctUI(); }
   } catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
   finally { acBusy(false); }
@@ -243,7 +244,7 @@ $('acIn').onclick = async () => {
     const r = await ACCT.login(name, pass);
     if (!r.ok) return acMsg(r.error || 'Could not sign in.', 1);
     $('acPass').value = '';
-    progKey = pkey(); if (!(r.save && r.save.p)) { prog.upd = Date.now(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) {} }   // empty account: the guest progress on this device becomes its start
+    progKey = pkey(); if (!(r.save && r.save.p)) { prog.upd = Date.now(); try { localStorage.setItem(progKey, JSON.stringify(prog)); } catch (e) { console.warn('[storage] could not save on this device', e); } }   // empty account: the guest progress on this device becomes its start
     CLOUD.fromServer(r, !!(r.save && r.save.p));
     acMsg(r.save && r.save.p ? 'Signed in. Your account\'s progress is loaded on this device.' : 'Signed in. This device\'s progress is now saved to your account.'); acctUI();
   } catch (e) { console.warn(e); acMsg('No connection to the server. Try again in a moment.', 1); }
@@ -750,7 +751,7 @@ function renderArmory() {
       if (u.team) btn = '<button class="gate" disabled>Team only</button>';
       else if (u.raid && !has) btn = '<button class="gate" disabled title="Earned in the Monthly Raid">Monthly Raid</button>';
       else if (!has) {
-        const g = gateOf(u), pv = prevInFam(u);
+        const pv = prevInFam(u);
         btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateShort(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">Own ${UNITS[UIDX(pv)].name.split(' ').pop()}</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>${MYTHIC_ORB_COST[u.id]} ●</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
       } else btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : '▲ ' + cost + ' ★'}</button>`;
       return `<div class="ut ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}" title="${u.name}">${hasLB(u.grow ? 'ink3' : u.id) ? '<span class="lbb" title="Has a Limit Break form">LB</span>' : ''}${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><b class="${/^\S{10,}$/.test(u.name) ? 'ln' : ''}">${u.name}</b><small>${has ? 'Lv ' + lv : T.name}</small>${btn}</div>`; };
@@ -959,8 +960,9 @@ $('tree').addEventListener('click', e => {
 });
 
 /* ---------- game flow ---------- */
-// painted backgrounds (public/assets/env/sky<map>.webp), drawn over the vector sky below, which stays as the fallback
-const SKY_ART = [];
+// painted backgrounds (public/assets/env/sky<map>.webp), drawn over the vector sky below, which stays as the fallback:
+// a map gets its picture as soon as the file is added (the build lists the files, see tools/asset-list.plugin.ts)
+const SKY_ART = Array.from({ length: 8 }, (_, i) => i).filter(i => ASSETS.has(MANIFEST.basePath + 'env/sky' + i + '.webp'));
 const SKY = [
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#193256'/><stop offset='.28' stop-color='#3d5c84'/><stop offset='.54' stop-color='#d98a54'/><stop offset='.78' stop-color='#f7c676'/><stop offset='1' stop-color='#ffe5a8'/></linearGradient><radialGradient id='sun' cx='74%' cy='46%' r='42%'><stop offset='0' stop-color='#fffbe6'/><stop offset='.28' stop-color='#ffe08a' stop-opacity='.85'/><stop offset='.65' stop-color='#f59e42' stop-opacity='.32'/><stop offset='1' stop-color='#f59e42' stop-opacity='0'/></radialGradient><linearGradient id='d1' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#b86b42'/><stop offset='1' stop-color='#7a3f28'/></linearGradient><linearGradient id='d2' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#914a2c'/><stop offset='1' stop-color='#54281a'/></linearGradient></defs><rect width='400' height='700' fill='url(#s)'/><rect width='400' height='700' fill='url(#sun)'/><g fill='#fff4d2' opacity='.55'><circle cx='46' cy='58' r='1.3'/><circle cx='122' cy='38' r='1.7'/><circle cx='210' cy='62' r='1.2'/><circle cx='338' cy='44' r='1.5'/><circle cx='290' cy='86' r='1.1'/></g><g opacity='.32'><path d='M18 148 Q58 124 106 138 Q138 122 172 146 Q116 158 18 148Z' fill='#ffd8a6'/><path d='M220 118 Q266 96 318 112 Q352 100 388 120 Q320 132 220 118Z' fill='#ffe2b8'/></g><circle cx='296' cy='322' r='36' fill='#fff8d6' opacity='.94'/><path d='M0 338 Q78 296 168 326 T340 314 L400 326 V700 H0Z' fill='#d68a52' opacity='.75'/><g fill='#6e3824'><path d='M26 334 V266 H46 V252 H58 V266 H78 V278 H96 V244 L112 224 L128 244 V278 H148 V262 H168 V334Z'/><rect x='108' y='246' width='8' height='14' rx='4' fill='#ffcf6b' opacity='.85'/><rect x='48' y='282' width='6' height='10' rx='3' fill='#ffcf6b' opacity='.7'/><path d='M112 224 V206 L128 212 L112 218Z' fill='#d94e34'/></g><path d='M0 368 Q105 322 220 356 T400 342 V700 H0Z' fill='url(#d1)'/><g fill='#2c5d4e' opacity='.88'><path d='M332 346 Q336 314 344 292 L348 293 Q341 316 338 346Z'/><path d='M345 292 Q324 282 310 296 Q326 293 344 296Z'/><path d='M346 292 Q364 276 382 288 Q366 289 347 295Z'/><path d='M345 292 Q334 272 318 274 Q332 282 344 292Z'/><path d='M346 292 Q360 272 376 274 Q361 282 346 292Z'/><path d='M364 352 Q367 328 373 310 L376 311 Q371 330 369 352Z'/><path d='M374 310 Q358 302 348 312 Q360 310 374 313Z'/><path d='M375 310 Q388 300 398 308 Q387 309 375 313Z'/></g><path d='M0 412 Q120 374 252 404 T400 392 V700 H0Z' fill='url(#d2)'/><ellipse cx='316' cy='396' rx='66' ry='10' fill='#38b2ac' opacity='.45'/></svg>`,
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 700' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#4fa8e0'/><stop offset='.45' stop-color='#a9dcf2'/><stop offset='.62' stop-color='#fbe7b5'/></linearGradient><radialGradient id='g'><stop offset='0' stop-color='#fffbe6'/><stop offset='.4' stop-color='#fff0b0' stop-opacity='.8'/><stop offset='1' stop-color='#fff0b0' stop-opacity='0'/></radialGradient></defs><rect width='400' height='700' fill='url(#s)'/><circle cx='300' cy='130' r='90' fill='url(#g)'/><circle cx='300' cy='130' r='30' fill='#fffbe6'/><g fill='#fff' opacity='.85'><ellipse cx='80' cy='120' rx='40' ry='10'/><ellipse cx='110' cy='112' rx='26' ry='10'/><ellipse cx='200' cy='200' rx='34' ry='8'/></g><path d='M0 400 Q90 340 190 380 T400 360 V700 H0Z' fill='#f0c27a'/><path d='M0 450 Q120 400 250 440 T400 420 V700 H0Z' fill='#e2a95e'/><path d='M0 520 Q150 470 290 505 T400 495 V700 H0Z' fill='#d4934a'/><path d='M0 600 Q140 565 270 590 T400 585 V700 H0Z' fill='#bf7c3a'/><g fill='#8a5a2b' opacity='.7'><path d='M60 392 q6 -14 12 0 q4 -8 8 0 l2 10 h-24z'/><rect x='300' y='372' width='3' height='16'/><path d='M296 372 q5 -8 10 0z'/></g></svg>`,
@@ -983,9 +985,9 @@ function saveBattle() {
     localStorage.setItem(BKEY, JSON.stringify({ v: 1, li: G.li, rs: G.rs ? 1 : 0, at: Date.now(), w: G.wave, s: o }));
   } catch (e) { console.warn('Could not keep the battle', e); }
 }
-function clearBattle() { try { localStorage.removeItem(BKEY); } catch (e) {} }
+function clearBattle() { try { localStorage.removeItem(BKEY); } catch (e) { /* storage blocked: nothing to clear */ } }
 function savedBattle() {
-  try { const b = JSON.parse(localStorage.getItem(BKEY) || 'null'); if (b && b.v === 1 && LEVELS[b.li] && b.s && Date.now() - b.at < 36 * 3600e3) return b; } catch (e) {}
+  try { const b = JSON.parse(localStorage.getItem(BKEY) || 'null'); if (b && b.v === 1 && LEVELS[b.li] && b.s && Date.now() - b.at < 36 * 3600e3) return b; } catch (e) { console.warn('[storage] could not read saved data', e); }
   return null;
 }
 function resumeBattle() {
@@ -1450,7 +1452,6 @@ window.addEventListener('qala:art', refreshArtUI);
 function portrait(cv, u, sc) { const g2 = cv.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); drawUnit(g2, u, cv.width / 4, cv.height / 2 - 4, sc, { t: 0, ang: 0, a: 0 }); }
 let fSel = null;
 const recOf = id => RECIPES.find(r => r.m === id);
-const lvKey = u => u.lvId || u.id;
 function ingState(id) { return Shared.G.count(id) > 0 ? 'ok' : owned(id) ? 'miss' : 'nown'; }
 function renderForge() {
   const full = Shared.G.mythics() >= MAX_MYTHIC;
@@ -1537,7 +1538,6 @@ function openSel(i) {
   $('sel').classList.add('on');
   selLive();
 }
-const DT_COL = { p: '#ff9a3a', s: '#7fb8ff', b: '#d6a8ff' };
 // what a whole family has in common, read from the data (nothing is shown for a mixed family)
 const famRole = f => { const us = f.ids.map(id => UNITS[UIDX(id)]).filter(Boolean), all = fn => us.length > 0 && us.every(fn), parts = [];
   if (all(u => u.melee)) parts.push('close combat'); else if (all(u => !u.melee)) parts.push('long range');
@@ -1554,7 +1554,7 @@ const roleTag = u => { const r = roleOf(u); return r ? `<span class="role">${r.n
 const vsTag = u => `<span class="vs vs-${u.dt}">Strong vs ${u.dt === 'p' ? 'fruits' : u.dt === 's' ? 'vegetables' : 'both'}</span>`;
 const dtHint = dt => dt === 'p' ? 'Strong against fruits, weaker against vegetables' : dt === 's' ? 'Strong against vegetables, weaker against fruits' : 'Even against fruits and vegetables';
 function showChip(k) {
-  const c = Shared.G.cells[Shared.sel]; if (!c) return; const u = UNITS[c.u];
+  const c = Shared.G.cells[Shared.sel]; if (!c) return;
   openSel.open = k >= 0 ? { u: c.u, k } : null;
   document.querySelectorAll('#sAb .chip').forEach((b, j) => b.classList.toggle('on', j === k));
   const ch = openSel.chips[k];
@@ -1628,7 +1628,7 @@ const DRAG_START = 9, DRAG_LIFT = 0.42;   // px a finger may wobble before it co
 const boardXY = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / cv._s, (e.clientY - r.top) / cv._s]; };
 function dragStop(back) {   // let go without a move: the defender glides home
   const c = DRAG.c; if (c && c._drag) { if (back && Shared.G && Shared.G.cells[DRAG.i] === c) c._sl = { dx: c._drag.dx, dy: c._drag.dy, t0: nowS() }; c._drag = null; }
-  try { cv.releasePointerCapture(DRAG.id); } catch (err) {}
+  try { cv.releasePointerCapture(DRAG.id); } catch (err) { /* the touch already ended */ }
   DRAG.i = -1; DRAG.id = -1; DRAG.on = false; DRAG.over = -1; DRAG.c = null;
 }
 cv.addEventListener('pointermove', e => {
@@ -1658,10 +1658,10 @@ cv.addEventListener('pointerdown', e => {
   const [x, y] = boardXY(e), i = cellAt(x, y), G = Shared.G, mine = j => !G.team || modOf(j) === G.me;
   if (i >= 0 && ((G.cells[i] && mine(i)) || (Shared.sel >= 0 && mine(i) && modOf(i) === modOf(Shared.sel)))) return;   // your defenders: tap / drag / move as usual
   e.stopImmediatePropagation(); PAN.id = e.pointerId; PAN.y0 = e.clientY; PAN.p0 = PAN.y; PAN.moved = false; PAN.ev = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
-  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  try { cv.setPointerCapture(e.pointerId); } catch (err) { /* the touch already ended */ }
 }, true);
 cv.addEventListener('pointermove', e => { if (PAN.id !== e.pointerId) return; e.stopImmediatePropagation(); const dy = e.clientY - PAN.y0; if (!PAN.moved && Math.abs(dy) < 8) return; PAN.moved = true; PAN.y = PAN.p0 - dy; applyPan(); }, true);
-const panEnd = e => { if (PAN.id !== e.pointerId) return; e.stopImmediatePropagation(); PAN.id = -1; try { cv.releasePointerCapture(e.pointerId); } catch (err) {} if (!PAN.moved && e.type === 'pointerup' && PAN.ev) tapDown(PAN.ev); };   // no movement: it was a tap
+const panEnd = e => { if (PAN.id !== e.pointerId) return; e.stopImmediatePropagation(); PAN.id = -1; try { cv.releasePointerCapture(e.pointerId); } catch (err) { /* the touch already ended */ } if (!PAN.moved && e.type === 'pointerup' && PAN.ev) tapDown(PAN.ev); };   // no movement: it was a tap
 cv.addEventListener('pointerup', panEnd, true); cv.addEventListener('pointercancel', panEnd, true);
 $('stage').addEventListener('wheel', e => { if (!PAN.on) return; e.preventDefault(); PAN.y += e.deltaY; applyPan(); }, { passive: false });
 cv.addEventListener('pointerdown', e => tapDown(e));
@@ -1678,7 +1678,7 @@ function tapDown(e) {
   if (Shared.sel === i) return closeSheets();
   if (Shared.G.cells[i]) {   // wait for the finger: a tap opens the info, a drag moves the defender
     DRAG.i = i; DRAG.id = e.pointerId; DRAG.x0 = x; DRAG.y0 = y; DRAG.on = false; DRAG.over = i; DRAG.c = Shared.G.cells[i];
-    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* the touch already ended */ }
   }
 }
 

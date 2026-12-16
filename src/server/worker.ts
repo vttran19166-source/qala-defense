@@ -62,7 +62,7 @@ export class Room extends DurableObject<Env> {
 
   broadcastPeers(change: { joined?: string[]; left?: string[]; updated?: string[] }) {
     const msg = JSON.stringify({ t: 'peers', peers: this.peerList(), ...change });
-    for (const ws of this.ctx.getWebSockets()) { try { ws.send(msg); } catch (e) {} }
+    for (const ws of this.ctx.getWebSockets()) { try { ws.send(msg); } catch (e) { /* that player just left */ } }
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
@@ -76,11 +76,11 @@ export class Room extends DurableObject<Env> {
       this.broadcastPeers({ updated: [me.peer] });
     } else if (m.t === 'ev' && typeof m.topic === 'string' && m.topic.length < 24) {
       const out = JSON.stringify({ t: 'ev', topic: m.topic, data: m.data, peer: me.peer });
-      for (const other of this.ctx.getWebSockets()) if (other !== ws) { try { other.send(out); } catch (e) {} }
+      for (const other of this.ctx.getWebSockets()) if (other !== ws) { try { other.send(out); } catch (e) { /* that player just left */ } }
     }
   }
 
-  async webSocketClose(ws: WebSocket, code: number) { this.gone(ws); try { ws.close(code, 'bye'); } catch (e) {} }
+  async webSocketClose(ws: WebSocket, code: number) { this.gone(ws); try { ws.close(code, 'bye'); } catch (e) { /* already closed */ } }
   async webSocketError(ws: WebSocket) { this.gone(ws); }
   gone(ws: WebSocket) {
     const me = ws.deserializeAttachment() as PeerInfo | null; if (!me) return;

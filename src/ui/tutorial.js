@@ -58,7 +58,7 @@ function writeDone(done) {
   try {
     if (done) localStorage.setItem(TUT_KEY, '1');
     else localStorage.removeItem(TUT_KEY);
-  } catch (e) {}
+  } catch (e) { console.warn('[storage] could not save the tutorial state', e); }
 }
 
 function clearHighlights() {

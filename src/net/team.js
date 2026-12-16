@@ -1,4 +1,4 @@
-import { LEVELS, RECIPES, UIDX, UNITS, bossTraits, isBoss, makeGame, modOf, setLayout } from '../core/game';
+import { LEVELS, RECIPES, UNITS, bossTraits, isBoss, makeGame, modOf, setLayout } from '../core/game';
 import { RAID_BASE, RAID_TRAITS } from '../core/raid';
 import { NETSRV } from './netroom';
 import { ACCT } from './account';
@@ -17,7 +17,7 @@ import { missingStartAcknowledgements, resolveGuestStart, resolveSnapshotStart }
 const PLAYS = {
   max: 5, day: '', n: 0, doc: null,
   today() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
-  load() { try { const s = JSON.parse(localStorage.getItem('qala.plays') || '{}'); this.day = s.day || ''; this.n = s.n || 0; } catch (e) {} },
+  load() { try { const s = JSON.parse(localStorage.getItem('qala.plays') || '{}'); this.day = s.day || ''; this.n = s.n || 0; } catch (e) { console.warn('[storage] could not read saved data', e); } },
   left() {
     // signed in on the game's server: the account's count is the one that matters, on every device
     // per account, not per device: a friend signing in on a phone someone else already played on keeps their own 5
@@ -28,7 +28,7 @@ const PLAYS = {
   use() {
     const t = this.today(); if (this.day !== t) { this.day = t; this.n = 0; }
     this.n++;
-    try { localStorage.setItem('qala.plays', JSON.stringify({ day: this.day, n: this.n })); } catch (e) {}
+    try { localStorage.setItem('qala.plays', JSON.stringify({ day: this.day, n: this.n })); } catch (e) { console.warn('[storage] could not save on this device', e); }
     if (this.doc) this.doc.set({ day: this.day, n: this.n }).catch(() => {});
     if (ACCT.signedIn() && ACCT.plays) {
       const p = ACCT.plays; if (ACCT.resetIn() <= 0) { p.left = p.max; p.n = 0; p.resetIn = 86400000; ACCT.playsAt = Date.now(); }
@@ -51,7 +51,7 @@ const PLAYS = {
       this.doc = db.collection('data/users/' + id).doc('plays');
       const snap = await Promise.race([this.doc.get(), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 10000))]);
       if (snap && snap.exists) { const d = snap.data(); if (d.day === this.today() && d.day === this.day) this.n = Math.max(this.n, d.n || 0); else if (d.day === this.today()) { this.day = d.day; this.n = d.n || 0; } renderPlays(); }
-    } catch (e) {}
+    } catch (e) { console.warn('[plays] could not sync today\'s battles with the cloud copy', e); }
   }
 };
 PLAYS.load(); PLAYS.link();
@@ -116,7 +116,7 @@ ROOM.wait = new Promise(done => {
       try {
         R.onConnection(c => { ROOM.conn = c; teamStatus(); }, e => { ROOM.err = e.code; ROOM.state = 'none'; teamStatus(); });
         R.onPeers(ch => { ROOM.peers = ch.peers; teamStatus(); }, e => { ROOM.err = e.code; ROOM.state = 'none'; teamStatus(); });
-      } catch (e) {}
+      } catch (e) { console.warn('[team] could not watch the lobby connection', e); }
       lobbyPresence();
     }
     teamStatus(); done(ROOM.R);
@@ -132,7 +132,7 @@ ROOM.wait = new Promise(done => {
         try {
           R.onConnection(c => { ROOM.conn = c; teamStatus(); }, e => { ROOM.err = e.code; ROOM.state = 'none'; teamStatus(); });
           R.onPeers(ch => { ROOM.peers = ch.peers; teamStatus(); }, e => { ROOM.err = e.code; ROOM.state = 'none'; teamStatus(); });
-        } catch (e) {}
+        } catch (e) { console.warn('[team] could not watch the lobby connection', e); }
         lobbyPresence();
       }
       teamStatus(); done(ROOM.R);
@@ -207,7 +207,7 @@ const NET = {
     try { this.room = await R.join('qala-' + code); } catch (e) { const c = e && e.code; tmMsg(c === 'not_permitted' ? 'Your access to this game does not allow team rooms. Ask the owner to invite you by name in Share.' : 'Could not open the team room (' + (c || 'error') + '). Try again in a moment.'); return false; }
     this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.lastSeq = {}; this.res = {}; this.chunks = {}; this.pendingRecruit = null;
     this.connected = this.room.connected(); this.everConnected = false; this.recoveryRequired = false; this.lastMeta = JSON.stringify(initialMeta);
-    try { localStorage.setItem('qala.name', this.name()); } catch (e) {}
+    try { localStorage.setItem('qala.name', this.name()); } catch (e) { console.warn('[storage] could not save on this device', e); }
     // Subscribe before publishing presence: the host may start as soon as this peer appears.
     this.unsub.push(this.room.onConnection(connected => {
       this.connected = connected;
@@ -226,18 +226,18 @@ const NET = {
     try { await this.room.presence({ nm: this.name(), lv: levelInfo(prog.xp).lv, host: host ? 1 : 0, mt: initialMeta, pl: PLAYS.left(), rl: raidLeft(), si: ACCT.signedIn() ? 1 : 0, st: 'lobby', q: [] }); }
     catch (e) {
       tmMsg('Could not join the team room (' + (e && e.code || 'error') + ').');
-      for (const u of this.unsub) try { u(); } catch (e2) {}
+      for (const u of this.unsub) try { u(); } catch (e2) { /* the room is already closed */ }
       this.unsub = [];
-      try { await this.room.leave(); } catch (e2) {}
+      try { await this.room.leave(); } catch (e2) { /* the room is already closed */ }
       this.room = null; this.role = null; return false;
     }
     renderLobby(); lobbyPresence(); teamStatus();
     return true;
   },
   async leave() {
-    for (const u of this.unsub) try { u(); } catch (e) {}
+    for (const u of this.unsub) try { u(); } catch (e) { /* the room is already closed */ }
     this.unsub = [];
-    if (this.room) { try { if (this.role === 'host' && this.gid) await this.room.emit('bye', { gid: this.gid, o: Shared.G && Shared.G.over ? 1 : 0, wn: Shared.G && Shared.G.won ? 1 : 0, rs: Shared.G && Shared.G.reason || '' }); } catch (e) {} try { await this.room.leave(); } catch (e) {} }
+    if (this.room) { try { if (this.role === 'host' && this.gid) await this.room.emit('bye', { gid: this.gid, o: Shared.G && Shared.G.over ? 1 : 0, wn: Shared.G && Shared.G.won ? 1 : 0, rs: Shared.G && Shared.G.reason || '' }); } catch (e) { /* the room is already closed */ } try { await this.room.leave(); } catch (e) { /* the room is already closed */ } }
     this.room = null; this.role = null; this.gid = ''; this.peers = [];
     this.connected = false; this.everConnected = false; this.recoveryRequired = false; this.lastMeta = '';
     lobbyPresence(); teamStatus();
@@ -486,7 +486,7 @@ $('openTeam').onclick = () => {
   $('tmLvl').innerHTML = (ACCT.signedIn() && ACCT.raid && ACCT.raid.open ? '<option value="raid">⚔ Monthly Raid (team, +20% damage)</option>' : '') + LEVELS.map((L, i) => `<option value="${i}" ${i < prog.unlocked ? '' : 'disabled'}>${i + 1}. ${L.name}</option>`).join('');
   tmMsg(''); renderLobby(); show('team'); teamStatus(); lobbyPresence();
 };
-$('tmName').addEventListener('change', () => { try { localStorage.setItem('qala.name', NET.name()); } catch (e) {} lobbyPresence(); });
+$('tmName').addEventListener('change', () => { try { localStorage.setItem('qala.name', NET.name()); } catch (e) { console.warn('[storage] could not save on this device', e); } lobbyPresence(); });
 $('tmOpen').addEventListener('click', e => { const b = e.target.closest('[data-join]'); if (!b) return; $('tmCode').value = b.dataset.join.toUpperCase(); $('tmJoin').click(); });
 $('tmX').onclick = async () => { if (NET.room && (!(Shared.G && Shared.G.team && !Shared.G.over) || NET.recoveryRequired)) await NET.leave(); menu(); };
 $('tmCreate').onclick = async () => {

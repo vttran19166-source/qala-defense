@@ -13,6 +13,7 @@
    SIZE. Frames differ in how much of them the figure fills, so ART_BOX (src/assets/ArtBox.ts) holds each
    figure's measured height and half width. All characters therefore stand the same height at the same scale,
    and a portrait is shrunk until the whole figure is inside its card. */
+import ASSETS from 'virtual:asset-list';
 import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_ART, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths } from '../assets/AssetManifest';
 import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
 
@@ -24,7 +25,10 @@ const ACT_SET = new Set(UNIT_ACT), asked = new Set(), foeAsked = new Set(), envA
 const waiters = [], actWaiters = [], foeWaiters = [], envWaiters = [];
 let left = 0, started = false;
 
+/** only the files that exist in the build (tools/asset-list.plugin.ts): no requests for pictures that were never made */
+const present = urls => urls.filter(u => ASSETS.has(u));
 function loadFirst(urls, onOk, onFail) {
+  urls = present(urls || []);
   if (typeof Image === 'undefined' || !urls || !urls.length) { if (onFail) onFail(); return; }
   let idx = 0;
   const next = () => {

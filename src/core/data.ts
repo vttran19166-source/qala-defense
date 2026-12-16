@@ -1,6 +1,6 @@
 /* Qal'a Defense game data and helpers: units, recipes, levels, waves and the battle simulation.
    Pure logic: no DOM, no drawing. Runs in the browser, in Node (tests, balance sims) and on the server. */
-import type { Cell, Enemy, ExtContext, Fx, Game, GameOptions, Level, Meta, Recipe, Rnd, Unit, UnitAct } from './types';
+import type { Cell, Enemy, ExtContext, Level, Recipe, Unit, UnitAct } from './types';
 // ==CORE START==
 // layout: solo is one 6x3 field inside a ring road. Team play stacks one 6x3 field per player (top to bottom);
 // one road snakes through all of them: a road row above, between and below the fields, joined at alternating sides

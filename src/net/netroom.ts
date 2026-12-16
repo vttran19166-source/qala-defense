@@ -64,7 +64,7 @@ export const NETSRV = (() => {
     let pres: Record<string, unknown> = {}, snap: readonly RoomPeer[] = Object.freeze([]);
     const peerL: ((c: PeersChange) => void)[] = [], connL: ((c: boolean) => void)[] = [], topicL: Record<string, ((e: RoomEvent) => void)[]> = {};
     const mk = (s: { peer: string; p?: Record<string, any>; t?: number }): RoomPeer => Object.freeze({ peer: s.peer, by: null, isMe: s.peer === me, sameTab: s.peer === me, kind: 'viewer', guest: false, presence: Object.freeze(s.p || {}), updatedAt: s.t });
-    const setConn = (v: boolean) => { if (open !== v) { open = v; connL.forEach(f => { try { f(v); } catch (e) {} }); } };
+    const setConn = (v: boolean) => { if (open !== v) { open = v; connL.forEach(f => { try { f(v); } catch (e) { console.error('[room] a connection listener failed', e); } }); } };
     function connect() {
       if (closed) return;
       try { ws = new WebSocket(wsUrl); } catch (e) { return retry(); }
@@ -77,14 +77,14 @@ export const NETSRV = (() => {
           snap = Object.freeze(m.peers.map(mk));
           const byId = (id: string) => snap.find(p => p.peer === id) || { peer: id };
           const c = { peers: snap, joined: (m.joined || []).map(byId), left: (m.left || []).map((id: string) => ({ peer: id })), updated: (m.updated || []).map(byId) };
-          peerL.forEach(f => { try { f(c); } catch (e) {} });
+          peerL.forEach(f => { try { f(c); } catch (e) { console.error('[room] a players listener failed', e); } });
         } else if (m.t === 'ev') {
           const e: RoomEvent = { topic: m.topic, data: m.data, peer: m.peer, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false };
-          (topicL[m.topic] || []).slice().forEach(f => { try { f(e); } catch (er) {} });
+          (topicL[m.topic] || []).slice().forEach(f => { try { f(e); } catch (er) { console.error('[room] a "' + m.topic + '" message handler failed', er); } });
         }
       };
       ws.onclose = () => { setConn(false); retry(); };
-      ws.onerror = () => { try { ws!.close(); } catch (e) {} };
+      ws.onerror = () => { try { ws!.close(); } catch (e) { /* already closed */ } };
     }
     function retry() { if (closed) return; const d = Math.min(8000, 500 * Math.pow(2, tries++)); setTimeout(connect, d); }
     const pingT = setInterval(() => { if (open && ws && ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
@@ -95,7 +95,7 @@ export const NETSRV = (() => {
       emit: async (topic: string, data: any) => {
         await send({ t: 'ev', topic, data });
         const e: RoomEvent = { topic, data, peer: me, by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false };
-        (topicL[topic] || []).slice().forEach(f => { try { f(e); } catch (er) {} });
+        (topicL[topic] || []).slice().forEach(f => { try { f(e); } catch (er) { console.error('[room] a "' + topic + '" message handler failed', er); } });
       },
       on: (topic: string, f: (e: RoomEvent) => void) => { (topicL[topic] = topicL[topic] || []).push(f); return () => { topicL[topic] = (topicL[topic] || []).filter(x => x !== f); }; },
       presence: async (patch: Record<string, any>) => {
@@ -107,7 +107,7 @@ export const NETSRV = (() => {
       connected: () => open,
       onConnection: (f: (c: boolean) => void) => { connL.push(f); setTimeout(() => f(open), 0); return () => { const i = connL.indexOf(f); if (i >= 0) connL.splice(i, 1); }; },
       join: async (n: string) => makeRoom(name + '.' + n),
-      leave: async () => { closed = true; clearInterval(pingT); setConn(false); try { ws && ws.close(1000, 'leave'); } catch (e) {} }
+      leave: async () => { closed = true; clearInterval(pingT); setConn(false); try { ws && ws.close(1000, 'leave'); } catch (e) { /* already closed */ } }
     });
   }
   let lobby: Room | null = null;

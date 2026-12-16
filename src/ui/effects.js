@@ -262,7 +262,7 @@ function drawNewTag(c, x, y, t, tier) {
 const SFX = {
   on: (() => { try { return localStorage.getItem('qala.sfx') === '1'; } catch (e) { return false; } })(), ac: null, last: {},
   ctx() { if (!this.ac) { try { this.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.on = false; } } if (this.ac && this.ac.state === 'suspended') this.ac.resume().catch(() => {}); return this.ac; },
-  set(v) { this.on = v; try { localStorage.setItem('qala.sfx', v ? '1' : '0'); } catch (e) {} if (v) { this.ctx(); this.play('pop'); } sfxLabels(); },
+  set(v) { this.on = v; try { localStorage.setItem('qala.sfx', v ? '1' : '0'); } catch (e) { console.warn('[storage] could not save on this device', e); } if (v) { this.ctx(); this.play('pop'); } sfxLabels(); },
   noise(a, dur, f0, f1, vol, type) { const n = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = a.createBufferSource(); s.buffer = n; const fl = a.createBiquadFilter(); fl.type = type || 'bandpass'; fl.Q.value = 1.2; const t0 = a.currentTime; fl.frequency.setValueAtTime(f0, t0); fl.frequency.exponentialRampToValueAtTime(f1, t0 + dur); const g = a.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur); s.connect(fl).connect(g).connect(a.destination); s.start(); s.stop(t0 + dur); },
   tone(a, f0, f1, dur, vol, type, delay) { const o = a.createOscillator(), g = a.createGain(), t0 = a.currentTime + (delay || 0); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + dur); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02); },
   play(k) {
@@ -278,7 +278,7 @@ const SFX = {
       else if (k === 'splat') this.noise(a, 0.07, 900, 300, 0.05, 'lowpass');
       else if (k === 'slide') this.noise(a, 0.12, 400, 1200, 0.05);
       else if (k === 'tick') this.tone(a, 1400, 1300, 0.05, 0.12, 'square');   // boss timer countdown: a short click, not music
-    } catch (e) {}
+    } catch (e) { /* this device can't play the sound right now: stay quiet */ }
   }
 };
 function sfxLabels() { for (const id of ['sfxM', 'sfxP']) { const b = $(id); if (b) b.textContent = 'Sound effects: ' + (SFX.on ? 'On' : 'Off'); } }

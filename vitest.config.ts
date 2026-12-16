@@ -1,2 +1,3 @@
 import { defineConfig } from 'vitest/config';
-export default defineConfig({ test: { include: ['tests/unit/**/*.test.ts'], environment: 'node' } });
+import { assetList } from './tools/asset-list.plugin';
+export default defineConfig({ plugins: [assetList()], test: { include: ['tests/unit/**/*.test.ts'], environment: 'node' } });

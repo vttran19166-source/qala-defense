@@ -53,8 +53,8 @@ export const ACCT = {
     if (!this.plays) return null;
     return this.resetIn() <= 0 ? this.plays.max : this.plays.left;
   },
-  remember(name: string, token: string) { this.cur = { name, token }; try { localStorage.setItem(KEY, JSON.stringify(this.cur)); } catch (e) {} },
-  forget() { this.cur = null; this.plays = null; this.rs = null; this.red = 0; this.lbu = []; try { localStorage.removeItem(KEY); } catch (e) {} },
+  remember(name: string, token: string) { this.cur = { name, token }; try { localStorage.setItem(KEY, JSON.stringify(this.cur)); } catch (e) { console.warn('[storage] could not remember the sign-in on this device', e); } },
+  forget() { this.cur = null; this.plays = null; this.rs = null; this.red = 0; this.lbu = []; try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked: nothing to clear */ } },
 
   async register(name: string, pass: string, p: string, upd: number, plays: { day: string; n: number } | null): Promise<MeResult> {
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; } })();
@@ -114,5 +114,5 @@ export const ACCT = {
     const { data } = await this.call('POST', 'lb-unlock', { name: this.name(), id });
     return { ok: !!data.ok, error: data.error };
   },
-  async logout() { try { await this.call('POST', 'logout', { name: this.name() }); } catch (e) {} this.forget(); }
+  async logout() { try { await this.call('POST', 'logout', { name: this.name() }); } catch (e) { console.warn('[account] the server did not hear the sign-out; signing out on this device anyway', e); } this.forget(); }
 };

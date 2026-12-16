@@ -1,4 +1,3 @@
-import type { Unit } from '../types';
 /* Summoning: recruiting at random by rarity odds, luck upgrades, roulette, rarity picks after waves 20/40/60.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { CFG, MYTH, UNITS } from '../data';
