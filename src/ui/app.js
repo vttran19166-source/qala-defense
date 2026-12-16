@@ -263,6 +263,8 @@ const acctLv = () => levelInfo(prog.xp).lv;
 // open: the map is cleared or the account level reached. Locked text names both ways in.
 const gateOpen = u => { const m = MYTHIC_GATE[u.id]; return m ? cleared(m[0]) || acctLv() >= m[1] : cleared(gateOf(u)); };
 const gateName = u => { const m = MYTHIC_GATE[u.id]; return m ? LEVELS[m[0]].name + ' or Lv ' + m[1] : LEVELS[gateOf(u)].name; };
+// the short form on an Armory card (the full name stays in the tooltip and the unit sheet)
+const gateShort = u => { const m = MYTHIC_GATE[u.id]; return m ? 'Beat map ' + (m[0] + 1) + '<br>or Lv ' + m[1] : 'Beat map ' + (gateOf(u) + 1); };
 const isRarityFree = u => u.tier >= 2 && u.tier < MYTH;
 const REFUND_MS = 3 * 24 * 3600 * 1000;
 const isGemBuy = u => MYTHIC_ORB_COST[u.id] != null;
@@ -311,18 +313,40 @@ function placePanels() {
   const above = top - 8, below = st.clientHeight - bot - 8, down = below > above;
   st.classList.toggle('shb', down); st.style.setProperty('--shH', Math.max(120, down ? below : above) + 'px');
 }
+// Optional (Settings / pause): "Team board: Big". The stacked team fields fill the screen width instead of shrinking to
+// fit the height, so the tiles stay finger-sized on small phones; drag on empty ground (or use the mouse wheel) to scroll.
+let bigBoard = (() => { try { return localStorage.getItem('qala-bigboard') === '1'; } catch (e) { return false; } })();
+const PAN = { on: false, g: null, y: 0, max: 0, id: -1, y0: 0, p0: 0, moved: false, ev: null, told: false };
+function bbLabels() { for (const id of ['bbM', 'bbP']) { const b = $(id); if (b) b.textContent = 'Team board: ' + (bigBoard ? 'Big (drag to scroll)' : 'Fit to screen'); } }
+for (const id of ['bbM', 'bbP']) $(id).onclick = () => { bigBoard = !bigBoard; try { localStorage.setItem('qala-bigboard', bigBoard ? '1' : '0'); } catch (e) { console.warn('[board] could not save the setting', e); } bbLabels(); PAN.y = -1; fit(); };
+bbLabels();
+function panHome() {   // centre your own field on the screen
+  const G = Shared.G, st = $('stage'), z = G && G.team ? G.zone(G.me || 0) : [];
+  PAN.g = G; PAN.y = z.length ? (cellCenter(z[0])[1] + cellCenter(z[z.length - 1])[1]) / 2 * cv._s - st.clientHeight / 2 : 0;
+  if (!PAN.told && G && G.team) { PAN.told = true; setTimeout(() => toast('Big board: drag empty ground to scroll'), 600); }
+  applyPan();
+}
+function applyPan() {
+  const st = $('stage');
+  if (!PAN.on) { cv.style.position = ''; cv.style.top = ''; cv.style.left = ''; }
+  else { PAN.y = Math.max(0, Math.min(PAN.max, PAN.y)); cv.style.position = 'absolute'; cv.style.top = (8 - PAN.y) + 'px'; cv.style.left = Math.round((st.clientWidth - cv.offsetWidth) / 2) + 'px'; }
+  if (typeof HD !== 'undefined' && HD.ready) { HD.el.style.top = cv.offsetTop + 'px'; HD.el.style.left = cv.offsetLeft + 'px'; }
+  placePanels();
+}
 function fit() {
   const st = $('stage'), aw = st.clientWidth - 16, ah = st.clientHeight - 16;
+  const big = bigBoard && TEAMN > 1 && aw / W > ah / H * 1.08;   // only when it really makes the tiles bigger
   // keep room above the board for the info sheets so the field always stays visible
   // team: the stacked fields are tall, so they fill the whole stage (the info sheets lie over the board)
-  const s = TEAMN > 1 ? Math.max(0.3, Math.min(aw / W, ah / H)) : Math.max(0.5, Math.max(Math.min(aw / W, (ah - 150) / H), Math.min(aw / W, ah / H) * 0.72));
+  const s = big ? aw / W : TEAMN > 1 ? Math.max(0.3, Math.min(aw / W, ah / H)) : Math.max(0.5, Math.max(Math.min(aw / W, (ah - 150) / H), Math.min(aw / W, ah / H) * 0.72));
   const free = st.clientHeight - H * s - 18;
   st.style.setProperty('--shH', Math.max(120, free) + 'px'); st.style.setProperty('--toastY', Math.max(8, free - 44) + 'px');
   dpr = Math.min(window.devicePixelRatio || 1, 2);   // above 2× the extra pixels cost a lot of battery and look the same on a phone
   cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
   cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr);
   cv._s = s; st.style.setProperty('--boardH', H * s + 'px'); Shared.boardCv = null;
-  placePanels();
+  const wasOn = PAN.on; PAN.on = big; PAN.max = Math.max(0, H * s - (st.clientHeight - 16));
+  if (big && (!wasOn || PAN.y < 0)) panHome(); else applyPan();
   if (typeof HD !== 'undefined') requestAnimationFrame(() => HD.fit());
 }
 window.addEventListener('resize', () => { fit(); Shared.boardCv = null; });
@@ -339,7 +363,7 @@ function award(k) { const a = ACH.find(x => x.k === k); if (!a || prog.ach[k]) r
 function renderGems() {
   const row = (txt, g, done) => `<div class="gr ${done ? 'done' : ''}"><span>${txt}</span><b>${done ? '✓' : '+' + g + ' ●'}</b></div>`;
   const dl = prog.daily.day === PLAYS.today() ? prog.daily : {};
-  let h = `<p>● <b>${prog.gems}</b> orbs. Each regular Mythic costs 100 orbs to unlock in the Defenders tab. Tri-Crown Dragon is team-only and requires a Triple Bond. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ' (a refund is ready)'}.</p>`;
+  let h = `<p class="orbsum">Earn orbs here and spend them on Mythics in the Defenders tab.${refundLeft() ? ' Next Mythic refund in ' + fmtLeft(refundLeft()) + '.' : ''}</p>`;   // the rules are in "How the Armory works"
   h += '<h3>Daily bonus</h3>' + row('First battle today that reaches wave ' + DAILY_WAVE, DAILY_G, dl.solo) + row('First team battle today that reaches wave ' + DAILY_WAVE, DAILY_G, dl.team);
   h += '<h3>Achievements</h3>' + ACH.map(a => row(`<b style="color:var(--ink)">${a.n}</b> · ${a.d}${a.need && !prog.ach[a.k] ? ' (' + Math.min(prog.dodges, a.need) + '/' + a.need + ')' : ''}`, a.g, prog.ach[a.k])).join('');
   h += '<h3>Wave goals and first clears</h3><p>Once per level: the first time you reach each wave, and the first time you clear it.</p>' + LEVELS.map((L, i) => i >= prog.unlocked ? '' : `<p><b>${esc(L.name)}</b>: ` + MS.filter(m => m <= L.waves).map(m => prog.ms[i + ':' + m] ? 'wave ' + m + ' ✓' : 'wave ' + m + ' +' + msGems(i, m)).join(' · ') + ' · clear ' + (prog.fc[i] ? '✓' : '+' + FCG[i]) + '</p>').join('');
@@ -684,7 +708,7 @@ function renderArmory() {
       else if (u.raid && !has) btn = '<button class="gate" disabled title="Earned in the Monthly Raid">Monthly Raid</button>';
       else if (!has) {
         const g = gateOf(u), pv = prevInFam(u);
-        btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateName(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">${UNITS[UIDX(pv)].name}</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>${MYTHIC_ORB_COST[u.id]} ●</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
+        btn = !gateOpen(u) ? `<button class="gate" disabled title="Unlocks after ${gateName(u)}">${gateShort(u)}</button>` : pv && !owned(pv) ? `<button class="gate" disabled title="Own ${UNITS[UIDX(pv)].name} first">Own ${UNITS[UIDX(pv)].name.split(' ').pop()}</button>` : isRarityFree(u) ? `<button data-buy="${i}">Unlock · Free</button>` : isGemBuy(u) ? `<button data-buy="${i}" ${prog.gems < MYTHIC_ORB_COST[u.id] ? 'disabled' : ''}>${MYTHIC_ORB_COST[u.id]} ●</button>` : '<button class="gate" disabled>Not directly unlockable</button>';
       } else btn = `<button data-up="${i}" ${lv >= 10 || prog.stars < cost ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : '▲ ' + cost + ' ★'}</button>`;
       return `<div class="ut ${has ? '' : 'locked'}" data-det="${i}" style="--tc:${T.color}" title="${u.name}">${hasLB(u.grow ? 'ink3' : u.id) ? '<span class="lbb" title="Has a Limit Break form">LB</span>' : ''}${has ? '' : '<span class="lkb" aria-label="Not owned"></span>'}<canvas width="128" height="144" data-u="${i}"></canvas><b class="${/^\S{10,}$/.test(u.name) ? 'ln' : ''}">${u.name}</b><small>${has ? 'Lv ' + lv : T.name}</small>${btn}</div>`; };
 $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join('');
@@ -696,8 +720,8 @@ $('ulist').innerHTML = sections.map(s => s.h + s.ids.map(card).join('')).join(''
     $('tree').innerHTML = TREE.map((br, bi) => `<div class="br"><h3>${br.n}</h3>${br.nodes.map((n, k) => {
       const lv = prog.pk[n.k] || 0, gate = !cleared(ROWGATE[k]), lock = gate || (k > 0 && !(prog.pk[br.nodes[k - 1].k] > 0)), cost = n.c * (lv + 1);
       const pips = Array.from({ length: n.max }, (_, j) => `<i class="${j < lv ? 'on' : ''}"></i>`).join('');
-      const btn = lv >= n.max ? 'Maxed' : gate ? 'Clear ' + LEVELS[ROWGATE[k]].name : lock ? 'Needs node above' : cost + ' ★';
-      return `<div class="node ${lock ? 'lock' : ''} ${lv >= n.max ? 'max' : ''}"><b>${n.name}</b><small>${n.d}</small><div class="pips">${pips}</div><button data-pk="${bi}.${k}" ${lv >= n.max || lock || prog.stars < cost ? 'disabled' : ''}>${btn}</button></div>`;
+      const btn = lv >= n.max ? 'Maxed ✓' : gate ? '🔒 Beat map ' + (ROWGATE[k] + 1) : lock ? '🔒 Level the one above' : cost + ' ★';
+      return `<div class="node ${lock ? 'lock' : ''} ${lv >= n.max ? 'max' : ''}"><b>${n.name}</b><small>${n.d}</small><div class="pips">${pips}</div><button data-pk="${bi}.${k}" ${gate ? `title="Unlocks after ${LEVELS[ROWGATE[k]].name}"` : ''} ${lv >= n.max || lock || prog.stars < cost ? 'disabled' : ''}>${btn}</button></div>`;
     }).join('')}</div>`).join('');
   }
 }
@@ -1014,19 +1038,22 @@ async function renderRaid(force) {
   const p = raidPub; if (!p || !p.ok) { el.hidden = true; return; }
   el.hidden = false; claimRaidReward();
   const age = Date.now() - raidPubAt, me = ACCT.signedIn() ? ACCT.raid : null, reward = UNITS[UIDX(RAID_REWARD)].name;
-  let st = '', bar = '', btn = '';
-  if (!p.open) st = `Opens in <b class="raidT">${fmtDur(p.opensIn - age)}</b>. One giant boss for every player together. Play 3 raid battles in the month and help defeat it to earn the <b>${reward}</b>.`;
+  // short card: countdown in the title, the shared bar, one status line, the button; the explanation folds away
+  let when = '', st = '', bar = '', btn = '';
+  if (!p.open) { when = 'Opens in <b class="raidT">' + fmtDur(p.opensIn - age) + '</b>'; st = 'Reward: the <b>' + reward + '</b>'; }
   else {
     const pct = Math.max(0, Math.min(100, p.left / p.max * 100)), tr = me && me.trait ? BOSS_TRAITS[me.trait] : null;
     bar = `<div class="raidbar"><i style="width:${pct.toFixed(1)}%"></i><span>${p.defeated ? 'Defeated!' : pct.toFixed(1) + '% left'}</span></div>`;
-    st = `Ends in <b class="raidT">${fmtDur(p.endsIn - age)}</b>${tr ? ' · this week: ' + tr.i + ' ' + tr.n : ''}.`;
-    if (!ACCT.signedIn()) st += ' Sign in to join: your raid battles are kept on your account.';
+    when = 'Ends in <b class="raidT">' + fmtDur(p.endsIn - age) + '</b>';
+    st = tr ? 'This week: ' + tr.i + ' ' + tr.n : '';
+    if (!ACCT.signedIn()) st += (st ? ' · ' : '') + 'Sign in to join';
     else if (me) {
-      st += ` Your raid battles this month: ${me.battles}${me.battles < me.need ? ' of ' + me.need + ' for the ' + reward : ' ✓'}.${me.reward ? ' ' + reward + ' earned!' : ''}`;
+      st += (st ? ' · ' : '') + (me.reward ? reward + ' earned ✓' : 'Your battles: ' + me.battles + (me.battles < me.need ? ' / ' + me.need : ' ✓'));
       btn = me.left > 0 ? `<button class="big" id="raidGo">Raid battle · ${me.left} left today</button>` : `<button class="big" disabled>No raid battles left today</button>`;
     }
   }
-  el.innerHTML = `<div class="rsh"><b>Monthly Raid</b></div>${bar}<small>${st}</small><span class="hint">${esc(RAID_LEVEL.hint)}</span>${btn}`;
+  el.innerHTML = `<div class="rsh"><b>Monthly Raid</b><span class="rwhen">${when}</span></div>${bar}${st ? `<small>${st}</small>` : ''}${btn}
+    <details class="rhow"><summary>How the raid works</summary><p>One giant boss for every player together, all month. Play 3 raid battles (2 a day) and help defeat it to earn the <b>${reward}</b>.</p><p>${esc(RAID_LEVEL.hint)}</p></details>`;
   const g = $('raidGo'); if (g) g.onclick = startRaid;
 }
 setInterval(() => { const m = $('menu'); if (m && m.classList.contains('on')) renderRaid(); }, 30000);   // the countdown ticks on the main screen
@@ -1554,6 +1581,18 @@ cv.addEventListener('pointerup', e => {
 cv.addEventListener('pointercancel', e => { if (e.pointerId === DRAG.id) dragStop(true); });
 cv.addEventListener('lostpointercapture', e => { if (e.pointerId === DRAG.id && DRAG.i >= 0) dragStop(true); });
 cv.addEventListener('pointerdown', e => {
+  if (!PAN.on || !Shared.G || Shared.G.over || DRAG.i >= 0) return;
+  const [x, y] = boardXY(e), i = cellAt(x, y), G = Shared.G, mine = j => !G.team || modOf(j) === G.me;
+  if (i >= 0 && ((G.cells[i] && mine(i)) || (Shared.sel >= 0 && mine(i) && modOf(i) === modOf(Shared.sel)))) return;   // your defenders: tap / drag / move as usual
+  e.stopImmediatePropagation(); PAN.id = e.pointerId; PAN.y0 = e.clientY; PAN.p0 = PAN.y; PAN.moved = false; PAN.ev = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+}, true);
+cv.addEventListener('pointermove', e => { if (PAN.id !== e.pointerId) return; e.stopImmediatePropagation(); const dy = e.clientY - PAN.y0; if (!PAN.moved && Math.abs(dy) < 8) return; PAN.moved = true; PAN.y = PAN.p0 - dy; applyPan(); }, true);
+const panEnd = e => { if (PAN.id !== e.pointerId) return; e.stopImmediatePropagation(); PAN.id = -1; try { cv.releasePointerCapture(e.pointerId); } catch (err) {} if (!PAN.moved && e.type === 'pointerup' && PAN.ev) tapDown(PAN.ev); };   // no movement: it was a tap
+cv.addEventListener('pointerup', panEnd, true); cv.addEventListener('pointercancel', panEnd, true);
+$('stage').addEventListener('wheel', e => { if (!PAN.on) return; e.preventDefault(); PAN.y += e.deltaY; applyPan(); }, { passive: false });
+cv.addEventListener('pointerdown', e => tapDown(e));
+function tapDown(e) {
   if (!Shared.G || Shared.G.over) return;
   if (DRAG.i >= 0) return;   // a second finger while one is holding a defender
   const r = cv.getBoundingClientRect();
@@ -1568,7 +1607,7 @@ cv.addEventListener('pointerdown', e => {
     DRAG.i = i; DRAG.id = e.pointerId; DRAG.x0 = x; DRAG.y0 = y; DRAG.on = false; DRAG.over = i; DRAG.c = Shared.G.cells[i];
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   }
-});
+}
 
 /* ---------- board drawing ---------- */
 // board art is drawn once into an offscreen canvas and reused every frame
@@ -2048,6 +2087,7 @@ function loop(now) {
     if (Shared.G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, Shared.G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
     boostGlow(t);
     if (Shared.G.team) teamFrame(t);
+    if (PAN.on && PAN.g !== Shared.G && Shared.G.team) panHome();   // a new team battle on the big board: start on your own field
     bossFx(t);
     const danger = dangerFx(t);
     $('bar').classList.toggle('danger', danger);
@@ -2062,7 +2102,7 @@ fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Tutorial.init();
 requestAnimationFrame(() => Tutorial.sync(Shared.G));
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT, cellCenter };
+window.__qala = { get G() { return Shared.G; }, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
 export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, qalaGate, roulPrev, roulResult, setTheme, show, teamOverlay };

@@ -421,7 +421,7 @@ function beginTeamGame(d, slot) {
   Shared.G.setMe(slot); Shared.G.mirror = NET.role === 'guest';
   Shared.speed = 1; spdLabel(); Shared.sel = -1; Shared.paused = false; show(null); closeSheets();
   PLAYS.use();
-  $('hLv').textContent = (d.li + 1) + '. ' + Shared.G.L.name + ' · Team';
+  $('hLv').textContent = (d.li + 1) + '. ' + Shared.G.L.name;   // the team bar below already shows it is a team battle
   document.body.classList.add('teamplay');
   renderTeamBar(); fit(); requestAnimationFrame(() => fit()); lobbyPresence();
   toast('Team battle! You hold the ' + ZONENAME(slot, d.slots.length).toLowerCase());
