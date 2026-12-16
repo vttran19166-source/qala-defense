@@ -99,7 +99,7 @@ the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 
 | Feast Master (LB) | Rapid Striker, hard (+20%) | 2,550 | 8,290 |
 | Dune Emperor (LB) | Grower (starts just above the Sand King) | 2,550 | 20,700 |
 | Crystal Dragon | Grower | 375 | 11,000 |
-| Ronin of a Thousand Swords (LB) | Rapid Striker | 3,000 | 9,750 |
+| Ronin of a Thousand Swords (LB) | Rapid Striker | 4,050 | 13,160 |
 | Ink Kraken (LB) | Grower / area | 2,990 | 9,700 |
 | Normal Mythics | all roles | 450–1,000 | 1,500–3,200 |
 
@@ -114,6 +114,7 @@ Measured with `tools/patch-bench.test.ts` (focused bench; `IDS=a,b` limits the u
 | Fortress Tortoise | −40% damage (540 → 324); a Supporter, below the normal band on purpose | 1,505 / 13,987 / 1,505 | 903 / 8,392 / 903 |
 | Star Astronomer | −20% damage (720 → 576) | 1,167 / 8,276 / 955 | 934 / 6,621 / 764 |
 | Orbital Tower | half splash damage (`splashF`, also on Orbital Strike), +60% vs bosses (Aegis: half splash, +50%) | 1,638 / 15,492 / 2,505 | 1,426 / 9,895 / 3,683 |
+| Sword Keeper | 760 → 1,100 damage; Sun Sword +80% → +150%; Ronin 2,000 → 2,700 | avg ~1,680 / ~7,700 (Sun 2,639) | avg ~2,500 / ~11,700 (Sun 5,306) |
 
 Team boosts of the same kind (`refreshAuras` in `Stats.ts`) now stack: the strongest counts fully and every other
 Mythic line adds half its value. Copies of the same line (base or Limit Break, any player) count once. Slow-all is capped at 60%.

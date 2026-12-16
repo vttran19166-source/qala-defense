@@ -92,7 +92,7 @@ const UNITS: Unit[] = [
   { id: 'ink3', fam: 'myth', name: 'Ink Titan', tier: 5, grow: 3, lvId: 'ink1', dmg: 1500, rate: 1.2, range: 160, melee: 1, splash: 70, brk: [0.25, 3], stun: [0.15, 0.8], info: 'Large living ink. Can spawn Inklings', sp: { n: 'Ink Flood', c: 0.14, k: 'area', r: 100, m: 3, s: 0.8, d: '3× ink flood with stun' } },
   { id: 'inkling', fam: 'myth', name: 'Inkling', tier: 5, summon: 1, lvId: 'ink1', dmg: 450, rate: 1.2, range: 130, melee: 1, splash: 45, info: 'Spawned by the Ink Titan with 30% of its attack', sp: { n: 'Ink Jab', c: 0.12, k: 'area', r: 50, m: 2, d: '2× ink jab' } },
   // sword Mythic: draws one of four swords (grey, blue, purple, gold), each with its own power
-  { id: 'keeper', fam: 'myth', name: 'Sword Keeper', tier: 5, swords: 1, dmg: 760, rate: 1.3, range: 140, melee: 1, splash: 40, info: 'Black-haired swordsman who draws one of four swords', sp: { n: 'Soaring Sword', c: 0.15, k: 'swords', cnt: 4, m: 2, d: 'Throws 4 flying swords at 2×' } },
+  { id: 'keeper', fam: 'myth', name: 'Sword Keeper', tier: 5, swords: 1, dmg: 1100, rate: 1.3, range: 140, melee: 1, splash: 40, info: 'Black-haired swordsman who draws one of four swords', sp: { n: 'Soaring Sword', c: 0.15, k: 'swords', cnt: 4, m: 2, d: 'Throws 4 flying swords at 2×' } },
   { id: 'chef', fam: 'myth', name: 'Grand Chef', tier: 5, dmg: 615, rate: 1.5, range: 130, melee: 1, splash: 50, info: 'Giant cleaver: the raiders are his ingredients', sp: { n: 'Dice', c: 0.15, k: 'flurry', cnt: 5, m: 1, d: '5 extra lightning-fast chops' } },
   // archers (added later; kept at the end so saved games keep their unit numbers)
   { id: 'storm', fam: 'myth', name: 'Storm Archer', tier: 5, easy: 1, sup: 1, dmg: 620, rate: 1.2, range: 215, proj: 'zap', chain: 4, stun: [0.16, 0.7], info: 'Support and stunner: lightning arrows jump to 4 raiders', sp: { n: 'Thunder Arrows', c: 0.12, k: 'multi', cnt: 3, m: 1.6, d: '3 lightning arrows at 1.6×' } },
@@ -106,7 +106,7 @@ const UNITS: Unit[] = [
   { id: 'sunarch', fam: 'myth', name: 'Sun Archer', tier: 5, dmg: 760, rate: 1.1, range: 240, proj: 'sunarrow', splash: 55, burn: [0.15, 2], info: 'Golden longbow: sun arrows splash and burn', sp: { n: 'Sunburst', c: 0.13, k: 'area', r: 85, m: 2.6, d: '2.6× burst of sunlight around the target' } },
   // Limit Break forms (design doc "Limit Break, Red Sands and account levels"): unlocked with red orbs, earned in battle.
   // Damage per hit is the doc's number at level 1; each form levels with its base Mythic in the Armory.
-  { id: 'keeper_x', lbOf: 'keeper', fam: 'myth', name: 'Ronin of a Thousand Swords', tier: 5, dmg: 2000, rate: 1.5, range: 140, melee: 1, splash: 40, burn: [0.3, 2], swCrit: [0.3, 3], info: 'The Sword Keeper after years of wandering, the Sun Sword raised overhead',
+  { id: 'keeper_x', lbOf: 'keeper', fam: 'myth', name: 'Ronin of a Thousand Swords', tier: 5, dmg: 2700, rate: 1.5, range: 140, melee: 1, splash: 40, burn: [0.3, 2], swCrit: [0.3, 3], info: 'The Sword Keeper after years of wandering, the Sun Sword raised overhead',
     sp: { n: 'Thousand Edges', c: 0.15, k: 'swords', cnt: 8, m: 2, d: '8 flying swords at 2×; each has a 30% chance to hit for 3× more' },
     pas: { n: "Ronin's Guard", d: 'Allies on neighbouring tiles deal +20% damage. His sword stays the Sun Sword', k: 'aura', v: 0.2 },
     ult: { n: 'Sunfall', d: 'A giant blade falls: 5× damage with burn to everything near the target', g: 10, k: 'inferno', m: 5, r: 130 },
@@ -233,7 +233,7 @@ const SWORDS = [
   { n: 'Iron Sword', col: '#a7b0b8', p: 0.5, d: '+20% damage', dmg: 0.2 },
   { n: 'Frost Sword', col: '#2b8fd6', p: 0.3, d: '+30% damage, hits slow raiders by half', dmg: 0.3, slow: [0.5, 1.5] },
   { n: 'Storm Sword', col: '#a259e6', p: 0.15, d: '+40% damage, 30% chance to deal 3× (Soaring Swords too)', dmg: 0.4, crit: [0.3, 3] },
-  { n: 'Sun Sword', col: '#f2b705', p: 0.05, d: '+80% damage, wide burning splash', dmg: 0.8, splash: 70, burn: [0.3, 2] }
+  { n: 'Sun Sword', col: '#f2b705', p: 0.05, d: '+150% damage, wide burning splash', dmg: 1.5, splash: 70, burn: [0.3, 2] }
 ];
 // passives (pas) and gauge ultimates (ult: g = gauge gained per attack, fires at 100)
 /** abilities per unit id: special (sp), passive (pas), ultimate (ult), tap skill (act) */
