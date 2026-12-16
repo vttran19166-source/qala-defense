@@ -654,7 +654,7 @@ $('tT').onclick = () => { tab = 't'; renderArmory(); };
 $('tG').onclick = () => { tab = 'g'; renderArmory(); };
 function renderArmory() {
   $('aStars').textContent = prog.stars; $('aGems').textContent = prog.gems; $('aRed').textContent = ACCT.red; $('aRed').hidden = !ACCT.signedIn();
-  $('gTrade').innerHTML = `<span>● Each regular Mythic costs 100 orbs. Tri-Crown Dragon is team-only. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ''}.</span>`;
+  $('gTrade').textContent = `Each regular Mythic costs 100 orbs; the Tri-Crown Dragon is team-only. You can refund one bought Mythic every 3 days${refundLeft() ? ' (next refund in ' + fmtLeft(refundLeft()) + ')' : ''}.`;
   $('tU').setAttribute('aria-selected', tab === 'u'); $('tT').setAttribute('aria-selected', tab === 't'); $('tG').setAttribute('aria-selected', tab === 'g');
   $('ulist').hidden = tab !== 'u'; $('tree').hidden = tab !== 't'; $('gems').hidden = tab !== 'g';
   if (tab === 'g') renderGems();
@@ -767,48 +767,77 @@ function levelRoad(u, lv) {
   const next = Object.keys(M).map(Number).sort((a, b) => a - b).find(l => l > lv);
   const seg = Array.from({ length: 10 }, (_, k) => { const l = k + 1; return `<span class="${l <= lv ? 'on' : ''}${M[l] ? ' m' : ''}">${M[l] ? (l <= lv ? '✓' : '★') : l}</span>`; }).join('');
   const list = Object.keys(M).map(Number).sort((a, b) => a - b).map(l => `<li class="${l <= lv ? 'got' : l === next ? 'nx' : ''}"><b>Lv ${l}</b> ${M[l].join(' · ')}</li>`).join('');
-  return `<div class="row lvroad"><div><b>Level road</b> <small>Level ${lv} of 10${next ? ' · next unlock at Lv ' + next : lv >= 10 ? ' · all unlocked ✓' : ''}</small>
-    <div class="lvbar">${seg}</div><small>${every}.</small>${list ? `<ul>${list}</ul>` : ''}</div></div>`;
+  return { next, html: `<div class="lvroad"><div class="lvbar">${seg}</div><small>${every}.</small>${list ? `<ul>${list}</ul>` : ''}</div>` };
 }
+// The Armory's unit sheet: a short header with the key numbers, then drop-down sections. Which sections are open is
+// remembered on this device, so a player who likes the Level road open keeps it open for every unit.
+const UD_OPEN = (() => { try { const v = JSON.parse(localStorage.getItem('qala-ud-open') || 'null'); return new Set(Array.isArray(v) ? v : ['abil']); } catch (e) { return new Set(['abil']); } })();
+function udSaveOpen() { try { localStorage.setItem('qala-ud-open', JSON.stringify([...UD_OPEN])); } catch (e) { console.warn('[armory] could not remember open sections', e); } }
+const dd = (key, icon, title, side, body, cls = '') => `<details class="dd ${cls}" data-dd="${key}"${UD_OPEN.has(key) ? ' open' : ''}><summary><span class="ddi">${icon}</span><span class="ddt">${title}</span><span class="dds">${side || ''}</span></summary><div class="ddb">${body}</div></details>`;
+const miniBar = (n, max, cls = '') => `<span class="mbar ${cls}"><i style="width:${(100 * Math.min(n, max) / max).toFixed(1)}%"></i></span>`;
+const abRow = (u, slot, tag, cls, a, extra = '') => `<div class="ab"><img src="${iconURL(u.id, slot)}" alt=""><div><div class="abh"><i class="${cls}">${tag}</i><b>${esc(a.n)}</b></div><p>${esc(a.d)}.${extra}</p></div></div>`;
 function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = MYTHIC_RECIPES.filter(r => r.need.includes(u.id));
   const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
-  const dmg = u.dmg * unitLvMult(u, lv);
-  let h = `<div class="udh" style="--tc:${T.color}"><canvas width="168" height="184" id="udP"></canvas><div><b>${u.name}</b><small>${T.name} · ${u.melee ? 'Melee' : 'Ranged'} · ${rangeName(u)}</small>${roleOf(u) ? `<small>${roleTag(u)} ${esc(roleOf(u).d)}.</small>` : ''}<small>${dtTag(u)}${ccTag(u)} ${dtHint(u.dt)}.${ccHint(u)}</small><small>${has ? 'Level ' + lv + '/10' : 'Not owned yet'}</small></div></div>
+  const named = ids => `<div class="rlist">${ids.map(x => `<span><img src="${portraitURL(x)}" alt="">${esc(UNITS[UIDX(x)].name)}</span>`).join('')}</div>`;
+  const dmg = u.dmg * unitLvMult(u, lv), lbId = u.grow ? 'ink3' : u.id, R = roleOf(u);
+  // header: picture, name, chips, level; then the three key numbers and one line about the unit
+  let h = `<div class="udh" style="--tc:${T.color}"><canvas width="168" height="184" id="udP"></canvas><div class="udn"><b>${u.name}</b>
+    <div class="chips"><span class="tierc" style="--tc:${T.color}">${T.name}</span>${roleTag(u)}${dtTag(u)}${ccTag(u)}</div>
+    <small>${u.melee ? 'Melee' : 'Ranged'} · ${rangeName(u)}${u.splash ? ' · hits an area' : ''}</small>
+    ${has ? `<div class="udlv"><span>Level ${lv}<em>/10</em></span>${miniBar(lv, 10, 'lvc')}</div>` : '<div class="udlv no">Not owned yet</div>'}</div></div>
     <div class="stt"><div><small>Damage / hit</small><b>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b>${reachW(u)}</b></div></div>
-    <div class="row">${u.info}.${u.splash ? ' Hits a small area.' : ''}${u.stun && !u.cc ? ' Can stun.' : ''}${u.slow && !u.cc ? ' Slows raiders.' : ''}</div>
-    ${u.sp ? `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i>Skill</i><b>${u.sp.n}</b>: ${u.sp.d}. Level 5: triggers 1.5× more often. Level 10: twice as strong.</div></div>` : ''}`;
-  h += levelRoad(u, lv);
+    <p class="udinfo">${esc(u.info)}.</p><div class="dds-wrap">`;
+  // abilities
+  const AB = [];
+  if (u.sp) AB.push(abRow(u, 'sp', 'Skill', 'sk', u.sp, ` <span class="abn">${(u.sp.c * 100).toFixed(0)}% chance per attack</span>`));
+  if (u.pas) AB.push(abRow(u, 'pas', 'Passive', 'ps', u.pas));
+  if (u.ult) AB.push(abRow(u, 'ult', 'Ultimate', 'ul', u.ult, ' <span class="abn">Fires by itself when the gauge is full</span>'));
+  if (u.act) AB.push(abRow(u, 'act', 'Tap skill', 'ac', u.act));
+  if (u.lbAct) AB.push(abRow(u, 'act', 'Tap skill', 'ac', u.lbAct));
+  if (u.quick) AB.push(abRow(u, 'sp', 'Auto', 'ps', u.quick));
+  if (AB.length) h += dd('abil', '✦', 'Abilities', AB.length + (AB.length > 1 ? ' abilities' : ' ability'), AB.join(''));
+  // level road
+  const LR = levelRoad(u, lv);
+  if (has) h += dd('road', '▲', 'Level road', `${miniBar(lv, 10)}<span>${LR.next ? 'next Lv ' + LR.next : lv >= 10 ? 'all ✓' : 'Lv ' + lv}</span>`, LR.html);
+  // signature item
   { const sk = u.tier === MYTH ? sigKey(u) : null, S = sk && SIGS[sk], need = sk ? sigNeed(sk) : SIG_NEED;
     if (S) { const n = Math.min(need, (prog.forged || {})[sk] || 0), on = n >= need;
-      h += `<div class="row sigrow${on ? ' on' : ''}"><div><i class="sg">Signature item</i>${on ? '' : '<i class="sglk">🔒 Locked</i>'}<b>${esc(S.n)}</b>: ${esc(S.d)}.<small class="sghow">${on ? 'Unlocked: it works in every battle.' : `Unlocks after you forge ${esc(UNITS[UIDX(sk)].name)} ${need} times in battle (making it from its recipe). ${need - n} more to go.`}</small><div class="sigbar${on ? ' on' : ''}"><i style="width:${(100 * n / need).toFixed(1)}%"></i><span>${on ? 'Unlocked ✓' : n + ' / ' + need + ' forges to unlock'}</span></div></div></div>`; } }
-  if (u.pas) h += `<div class="row"><img src="${iconURL(u.id, 'pas')}"><div><i class="ps">Passive</i><b>${u.pas.n}</b>: ${u.pas.d}.</div></div>`;
-  if (u.ult) h += `<div class="row"><img src="${iconURL(u.id, 'ult')}"><div><i class="ul">Ultimate</i><b>${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.</div></div>`;
-  if (u.act) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.act.n}</b>: ${u.act.d}.</div></div>`;
-  if (u.lbAct) h += `<div class="row"><img src="${iconURL(u.id, 'act')}"><div><i class="ac">Tap skill</i><b>${u.lbAct.n}</b>: ${u.lbAct.d}.</div></div>`;
-  if (u.quick) h += `<div class="row"><img src="${iconURL(u.id, 'sp')}"><div><i class="ps">Auto</i><b>${u.quick.n}</b>: ${u.quick.d}.</div></div>`;
-  if (u.swords) h += `<div class="row"><div><b>The four swords</b><div class="swl">${SWORDS.map(S => `<span><em style="background:${S.col}"></em><b style="color:${S.col}">${S.n}</b> ${Math.round(S.p * 100)}%: ${S.d}</span>`).join('')}</div></div></div>`;
-  if (u.grow) h += `<div class="row"><div><b>Grows when you merge</b><div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * unitLvMult(UNITS[UIDX(id)], lv))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small></div></div>`;
-  { const F = formsOf(u); if (F.length) h += `<div class="row frow"><div><b>Forms</b><div class="fsw">${F.map((f, k) => `<button data-fk="${k}" class="${k ? '' : 'on'} ${f.lb ? 'lbf' : ''}">${esc(f.n)}</button>`).join('')}</div><div id="udF">${formCard(F, 0, lv)}</div></div></div>`; }
-  if (rec) h += `<div class="row"><div><b style="color:#ffb070">Recipe</b> ${mini(rec.need)}</div></div>`;
-  if (uses.length) h += `<div class="row"><div><b style="color:#ffb070">Mythics</b> ${mini(uses.map(r => r.m))}</div></div>`;
-  // Limit Break: the form, its kit, how it triggers, and the unlock (red orbs, kept on the server)
-  const lbId = u.grow ? 'ink3' : u.id;
+      h += dd('sig', on ? '★' : '🔒', 'Signature item', on ? '<span class="ok">Unlocked ✓</span>' : `${miniBar(n, need, 'sg')}<span>${n}/${need}</span>`,
+        `<div class="sigrow${on ? ' on' : ''}"><b class="sgn">${esc(S.n)}</b><p>${esc(S.d)}.</p><small class="sghow">${on ? 'Unlocked: it works in every battle.' : `Unlocks after you forge ${esc(UNITS[UIDX(sk)].name)} ${need} times in battle (making it from its recipe). ${need - n} more to go.`}</small><div class="sigbar${on ? ' on' : ''}"><i style="width:${(100 * n / need).toFixed(1)}%"></i><span>${on ? 'Unlocked ✓' : n + ' / ' + need + ' forges to unlock'}</span></div></div>`, on ? 'got' : ''); } }
+  // special mechanics
+  if (u.swords) h += dd('swords', '⚔', 'The four swords', SWORDS.map(S => `<em class="dot" style="background:${S.col}"></em>`).join(''),
+    `<div class="swl">${SWORDS.map(S => `<div class="sw"><em style="background:${S.col}"></em><b style="color:${S.col}">${S.n}</b><span class="pct">${Math.round(S.p * 100)}%</span><small>${S.d}</small></div>`).join('')}</div>`);
+  if (u.grow) h += dd('grow', '◉', 'Grows when you merge', '4 forms', `<div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * unitLvMult(UNITS[UIDX(id)], lv))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small>`);
+  { const F = formsOf(u); if (F.length) h += dd('forms', '◈', 'Forms', F.length + ' forms', `<div class="fsw">${F.map((f, k) => `<button data-fk="${k}" class="${k ? '' : 'on'} ${f.lb ? 'lbf' : ''}">${esc(f.n)}</button>`).join('')}</div><div id="udF">${formCard(F, 0, lv)}</div>`); }
+  // recipe and what it is used for
+  if (rec || uses.length) h += dd('rec', '⚒', rec ? 'Recipe' : 'Used in', mini(rec ? rec.need : uses.map(r => r.m)),
+    (rec ? `<small class="rhd">Forged in battle from</small>${named(rec.need)}` : '') + (uses.length ? `<small class="rhd">Part of the recipe for</small>${named(uses.map(r => r.m))}` : ''));
+  // Limit Break: the form, its kit, how it triggers; the unlock button stays visible below the fold
+  let lbBtn = '';
   if (hasLB(lbId) && LB_UNIT[lbId] && UIDX(LB_UNIT[lbId]) >= 0) {
     const L = UNITS[UIDX(LB_UNIT[lbId])], have = ACCT.lbu.includes(lbId), lvNow = ulvl(u), red = ACCT.red;
     const kit = [['sp', 'Skill', L.sp], ['pas', 'Passive', L.pas], ['ult', 'Ultimate', L.ult], ['act', 'Tap skill', L.act]].filter(r => r[2])
       .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(L.id, sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
-    const lbBtn = have ? '<p class="lbok">Unlocked. In battle, tap this Mythic when its condition is met.</p>'
-      : !ACCT.signedIn() ? '<button class="lbu" disabled>Sign in to unlock (red orbs are kept on your account)</button>'
-      : lvNow < 10 ? `<button class="lbu" disabled>Reach Armory level 10 first (now ${lvNow})</button>`
-      : `<button class="lbu" data-lbu="${lbId}" ${red < 50 ? 'disabled' : ''}>Unlock · 50 red orbs${red < 50 ? ' (you have ' + red + ')' : ''}</button>`;
-    h += `<div class="row lbrow"><div><b class="lbt">Limit Break · ${esc(L.name)}</b><canvas id="udLB" width="440" height="380"></canvas>
-    <small><b>In battle:</b> ${LB_WHEN[lbId] || 'meet its battle condition'}. Then a LIMIT BREAK button appears and it transforms for the rest of the battle (it can't be sold afterwards).</small>
-    <small><b>Stats at your level ${lvNow}:</b> ${fmtN(L.dmg * unitLvMult(L, lvNow))} damage per hit, ${L.rate} attacks a second.</small>${kit}${lbBtn}</div></div>`;
+    lbBtn = have ? '<p class="lbok">Limit Break unlocked. In battle, tap this Mythic when its condition is met.</p>'
+      : !ACCT.signedIn() ? '<button class="lbu" disabled>Limit Break: sign in to unlock (red orbs are kept on your account)</button>'
+      : lvNow < 10 ? `<button class="lbu" disabled>Limit Break: reach level 10 first (now ${lvNow})</button>`
+      : `<button class="lbu" data-lbu="${lbId}" ${red < 50 ? 'disabled' : ''}>Unlock Limit Break · 50 red orbs${red < 50 ? ' (you have ' + red + ')' : ''}</button>`;
+    const ready = !have && ACCT.signedIn() && lvNow >= 10 && red >= 50;   // only a button that can be pressed sits at the bottom
+    const inside = ready ? '' : lbBtn; if (!ready) lbBtn = '';
+    h += dd('lb', '✸', 'Limit Break', `<span class="lbname">${esc(L.name)}</span>${have ? ' <span class="ok">✓</span>' : ready ? ' <span class="ok">ready</span>' : ''}`,
+      `${inside}<canvas id="udLB" width="440" height="380"></canvas>
+      <small><b>In battle:</b> ${LB_WHEN[lbId] || 'meet its battle condition'}. Then a LIMIT BREAK button appears and it transforms for the rest of the battle (it can't be sold afterwards).</small>
+      <small><b>Stats at your level ${lvNow}:</b> ${fmtN(L.dmg * unitLvMult(L, lvNow))} damage per hit, ${L.rate} attacks a second.</small>${kit}`, 'lbdd');
   }
-  h += '<div class="uda">' + unitBtns(u, i) + '</div>';
-  $('udB').innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
-  for (const b of document.querySelectorAll('#udB .fsw button')) b.onclick = () => { for (const o of document.querySelectorAll('#udB .fsw button')) o.classList.toggle('on', o === b); $('udF').innerHTML = formCard(formsOf(u), +b.dataset.fk, lv); paintForm(formsOf(u)[+b.dataset.fk]); };
+  // what the chips mean
+  h += dd('about', 'ⓘ', 'What the tags mean', '', `${R ? `<p>${roleTag(u)} ${esc(R.d)}.</p>` : ''}<p>${dtTag(u)} ${dtHint(u.dt)}.</p>${ccHint(u) ? `<p>${ccHint(u).trim()}</p>` : ''}`);
+  h += `</div><div class="uda">${lbBtn}${unitBtns(u, i)}</div>`;
+  const box = $('udB'), scroller = box.closest('.udc'), same = $('udet').classList.contains('on') && $('udet').dataset.i === String(i), top = same && scroller ? scroller.scrollTop : 0;
+  box.innerHTML = h; $('udet').classList.add('on'); $('udet').dataset.i = i;
+  if (scroller) scroller.scrollTop = top;   // levelling up re-draws the sheet: keep the player's place
+  for (const d of box.querySelectorAll('details.dd')) d.addEventListener('toggle', () => { d.open ? UD_OPEN.add(d.dataset.dd) : UD_OPEN.delete(d.dataset.dd); udSaveOpen(); });
+  for (const b of box.querySelectorAll('.fsw button')) b.onclick = () => { for (const o of box.querySelectorAll('.fsw button')) o.classList.toggle('on', o === b); $('udF').innerHTML = formCard(formsOf(u), +b.dataset.fk, lv); paintForm(formsOf(u)[+b.dataset.fk]); };
   if ($('udFP')) paintForm(formsOf(u)[0]);
   if ($('udLB')) {
     const L = UNITS[UIDX(lbId)], F = LB_FORMS[lbId], c2 = $('udLB').getContext('2d'); c2.setTransform(2, 0, 0, 2, 0, 0); c2.translate(110, 105); c2.scale(1.45, 1.45); c2.translate(-110, -105);   // forms are drawn board-sized: show them bigger here
@@ -818,7 +847,7 @@ function unitDetail(i) {
     c2.save(); c2.shadowColor = 'rgba(255,40,40,.9)'; c2.shadowBlur = 24; drawLBPreview(c2, L, x, y, { t: 1.3, ang: 0, a: 0, melee: L.melee, sp: 0, ult: 0, ...(F && F.base) }); c2.restore();
   }
   const g2 = $('udP').getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); drawUnit(g2, u, 42, 84, u.tier === MYTH ? 1.25 : 1.6, { t: 0, ang: 0, a: 0 });
-  for (const c of $('udB').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], 0.85);
+  for (const c of box.querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], 0.85);
 }
 $('udX').onclick = () => $('udet').classList.remove('on');
 $('udet').addEventListener('click', e => { if (e.target === $('udet')) $('udet').classList.remove('on'); });

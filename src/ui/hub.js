@@ -71,19 +71,6 @@ function fold(p, title) {
 try { build(); } catch (e) { console.error('[hub] menu scene failed, the plain menu stays', e); }
 try { portraits(); fold(document.querySelector('#team .card > p'), 'How team play works'); } catch (e) { console.error('[hub] menu extras failed', e); }
 
-// The Armory's detail sheet. A Mythic with a Limit Break form has a long part about that form; it folds behind its title,
-// so the level-up and buy buttons are on the first screen. The unlock button stays outside the fold.
-function foldLimitBreak() {
-  const box = document.querySelector('#udB .lbrow > div'); if (!box || box.querySelector('details')) return;
-  const title = box.querySelector('.lbt'); if (!title) return;
-  const d = document.createElement('details'), s = document.createElement('summary');
-  d.className = 'k-fold lbfold'; s.textContent = title.textContent;
-  for (let n = title.nextSibling; n;) { const next = n.nextSibling; if (!(n.classList && (n.classList.contains('lbu') || n.classList.contains('lbok')))) d.appendChild(n); n = next; }
-  d.insertBefore(s, d.firstChild); title.replaceWith(d);
-}
-{
-  const sheet = document.getElementById('udB');
-  if (sheet && typeof MutationObserver !== 'undefined') new MutationObserver(() => { try { foldLimitBreak(); } catch (e) { console.error('[hub] could not fold the Limit Break part', e); } }).observe(sheet, { childList: true });
-}
+// (The Armory's unit sheet builds its own drop-down sections in app.js: unitDetail.)
 
 

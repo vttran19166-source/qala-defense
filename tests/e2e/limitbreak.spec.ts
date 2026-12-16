@@ -10,9 +10,11 @@ test('Limit Break: button when the condition is met, transformation, Armory unlo
   await page.reload();
   await page.click('#openArm');
   await page.locator('#ulist .ut', { hasText: 'Sword Keeper' }).click({ position: { x: 30, y: 30 } });
-  await expect(page.locator('.lbrow')).toContainText('Ronin of a Thousand Swords');
-  await expect(page.locator('.lbrow')).toContainText('Rain of Blades');
-  await expect(page.locator('.lbrow .lbu')).toContainText('Sign in to unlock');
+  const lbSection = page.locator('#udB details.dd[data-dd="lb"]');
+  await expect(lbSection.locator('summary')).toContainText('Ronin of a Thousand Swords');
+  await lbSection.locator('summary').click();
+  await expect(lbSection).toContainText('Rain of Blades');
+  await expect(lbSection.locator('.lbu')).toContainText('sign in to unlock');
   await page.click('#udX'); await page.click('#aBack');
   // battle: pretend the form is unlocked on this account, then give the Sword Keeper the Sun Sword
   await page.evaluate(() => { (window as any).__qala.ACCT.lbu = ['keeper']; });
