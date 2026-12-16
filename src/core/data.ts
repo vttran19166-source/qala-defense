@@ -459,6 +459,16 @@ const SIGS: Record<string, { n: string; d: string }> = {
 };
 /** the signature-item key of a unit: its Mythic line (Limit Break forms and the Ink line share their Mythic's item) */
 const sigKey = (u: { id: string; lbOf?: string; lvId?: string }) => { const id = u.lbOf || u.id; return /^ink/.test(id) ? 'ink1' : u.lvId && SIGS[u.lvId] ? u.lvId : id; };
+/** Swarm waves: the three waves before the last two bosses (a 50-wave map: 37-39 and 47-49; 100 waves: 87-89 and 97-99)
+    send about four times as many raiders, a little weaker each, close together. Single-target defenders can't take them
+    down fast enough and the road fills up; splash and skills that hit many clear them. No rocks, shields or splitters:
+    the danger is the number. Not in the raid or in endless Red Sands. */
+const SWARM = { n: 5, hp: 0.7, gap: 0.1 };   // tools/swarm-sim.test.ts: a team with splash or area skills keeps its results, one without is overrun
+function isSwarm(L: Level, w: number) {
+  if (L.raid || L.endless || L.waves < 30) return false;
+  const a = L.waves - 10, b = L.waves;   // the second-to-last boss and the final boss
+  return (w >= a - 3 && w < a) || (w >= b - 3 && w < b);
+}
 function isBoss(L: Level, w: number) { return L.raid ? w === L.waves : w % 10 === 0 || w === L.waves; }   // a raid battle: only the Raid Boss
 /** Boss types: every boss wave has one trait (none for the first boss at wave 10 and the Stone Golem at 30, 60, 90…); each map's final boss has two.
    The trait follows the wave, so every player (host and guests) works it out the same way. */
@@ -495,4 +505,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { SWARM, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

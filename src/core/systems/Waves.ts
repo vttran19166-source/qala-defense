@@ -1,7 +1,7 @@
 /* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_BOSS_HP, RAID_BOSS_TIME } from '../raid';
-import { BOSS, CFG, FOE_CLASS, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, modOf, pathPos, zoneCells } from '../data';
+import { BOSS, CFG, FOE_CLASS, SWARM, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
 
@@ -23,9 +23,11 @@ export function createWaves(X: GameCtx) {
       g.spawnLeft = 0;
       g.events.push('boss');
     } else {
-      g.spawnLeft = CFG.perWave;
+      const sw = isSwarm(L, g.wave);
+      g.spawnLeft = sw ? Math.round(CFG.perWave * SWARM.n) : CFG.perWave;
       g.spawnT = 0;
-      if (isStoneWave(g.wave)) g.events.push('stones');
+      if (sw && !isSwarm(L, g.wave - 1)) g.events.push('swarm');   // the first of the three: warn the players
+      else if (isStoneWave(g.wave)) g.events.push('stones');
     }
   }
   // doom bosses: every few seconds each player's zone gets one red-marked tile (stronger defenders are marked more often).

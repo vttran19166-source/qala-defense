@@ -16,7 +16,9 @@ import { rng, idx, cell } from './helpers';
 // 2026-12-15: Mythic balance tweaks (Sun Dragon, Storm Dragon, Sun Archer, Star Astronomer, Fortress Tortoise, Storm Archer) and Sand Wanderer marked takedowns.
 // 2026-12-16: Mythic patch: Flame Sword Master 880 -> 790, Grand Chef/Feast Master -25%, Fortress Tortoise -40%, Star Astronomer -20%,
 //   Orbital Tower half splash (attacks and Orbital Strike) + 60% vs bosses, and same-kind team boosts stack (strongest fully, others at half).
-const GOLDEN = '0:50:863:7025:0:0:over 2:50:882:7407:1:145856:The boss was not defeated in time 4:53:947:7411:8:147209:run 6:40:732:5860:1:51811:The boss was not defeated in time';
+// 2026-12-17: swarm waves (the 3 waves before the last two bosses: 5x raiders at 70% health, close together). Only the
+//   map-1 battle reaches them (37-39, 47-49): it still wins, with more raiders defeated and coins earned. tools/swarm-sim.test.ts.
+const GOLDEN = '0:50:1285:8279:0:0:over 2:50:882:7407:1:145856:The boss was not defeated in time 4:53:947:7411:8:147209:run 6:40:732:5860:1:51811:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {
