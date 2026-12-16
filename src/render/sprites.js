@@ -268,7 +268,7 @@ export const Sprites = {
     const seed = x * 0.37 + y * 0.11, at = st.a > 0 ? (1 - st.a) * 0.36 : null;
     let pose = st.pose != null ? st.pose : st.still ? 0 : this.poseAt(key, st.t || 0, seed, at), sxp = 0, sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
     if (pose > 0) { const strip = ACT.get(key); if (strip) { sw = (strip.naturalWidth || strip.width) / 3; sh = strip.naturalHeight || strip.height; sxp = (pose - 1) * sw; im = strip; } else { this.need(key); pose = 0; } }
-    const [top, half] = this.box(key);
+    const [top0, half0, top = top0, half = half0] = this.box(key);   // the whole picture (a hand-set box may size on a part of it)
     let d = this.dim(key, s);
     if (!st.nofit && c.getTransform) {   // keep the whole figure inside its canvas
       const m = c.getTransform(), k = Math.hypot(m.a, m.b) || 1, fx = m.a * x + m.c * y + m.e, fy = m.b * x + m.d * y + m.f;

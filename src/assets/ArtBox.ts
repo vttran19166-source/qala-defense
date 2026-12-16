@@ -1,9 +1,12 @@
 /* Measured size of every character picture. Generated: do not edit by hand.
    key: [top, hw]   top = the figure's height above its feet line, hw = its half width, both as a share of the
    frame's height (the feet line is 82% down the frame). A picture that is missing here uses DEFAULT_BOX.
-   To rebuild after adding or changing a picture, run the art-box script from the hand-over pack. */
-export const DEFAULT_BOX: readonly [number, number] = [0.76, 0.37];
-export const ART_BOX: Record<string, readonly [number, number]> = {
+   To rebuild after adding or changing a picture, run the art-box script from the hand-over pack.
+   Hand-set entries may carry two more numbers [top, hw, realTop, realHw]: the first pair sets the size it stands at
+   (a part of the picture, e.g. the rider), the second is the whole picture, so it is never cut off where room is short. */
+export type ArtBoxEntry = readonly [number, number] | readonly [number, number, number, number];
+export const DEFAULT_BOX: ArtBoxEntry = [0.76, 0.37];
+export const ART_BOX: Record<string, ArtBoxEntry> = {
   astro: [0.797, 0.482],
   blaze: [0.757, 0.289],
   boss0: [0.711, 0.375],
@@ -23,7 +26,7 @@ export const ART_BOX: Record<string, readonly [number, number]> = {
   crystal: [0.804, 0.297],
   dragon: [0.804, 0.417],
   falcon: [0.687, 0.286],
-  falcon_lb: [0.5, 0.2],   // by hand: the rider alone (hair to stirrup) stands as tall as the Falconer, so horse and falcons reach into the next tiles
+  falcon_lb: [0.5, 0.2, 0.72, 0.293],   // by hand: the rider alone (hair to stirrup) stands as tall as the Falconer; horse and falcons reach into the next tiles
   fox: [0.807, 0.393],
   golem: [0.797, 0.375],
   ink1: [0.679, 0.268],
@@ -45,6 +48,7 @@ export const ART_BOX: Record<string, readonly [number, number]> = {
   rifle: [0.804, 0.307],
   roc: [0.731, 0.302],
   sat: [0.786, 0.276],
+  sat_lb: [0.5, 0.142, 0.72, 0.203],   // by hand: its purple body as wide as the Orbital Tower's; dishes and crystals reach past the tile
   speaker: [0.807, 0.331],
   spirit: [0.578, 0.414],
   stone: [0.807, 0.281],
