@@ -18,6 +18,10 @@ interface PeerInfo { peer: string; p: Record<string, unknown>; t: number }
 const MAX_MSG = 16 * 1024;        // bytes per incoming message
 const MAX_PEERS = 40;             // per room (the lobby holds everyone online)
 const ROOM_RE = /^[a-z0-9.\-]{1,48}$/;
+const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;   // a tab's private reconnect key (?k=): the same key always gets the same player id
+/** a player id that only the holder of the key can claim (others see the id, never the key) */
+async function peerFor(k: string) { const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('qala-peer:' + k))); return Array.from(d.slice(0, 4), x => x.toString(16).padStart(2, '0')).join(''); }
+const REPLACED = 4001;   // close code for an older connection of the same tab: the client does not reconnect it
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -44,20 +48,31 @@ export class Room extends DurableObject<Env> {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
   }
 
-  async fetch(_req: Request): Promise<Response> {
+  async fetch(req: Request): Promise<Response> {
+    // A phone that went to the background (or lost its signal) comes back with the same key, so it gets its old player id
+    // back: the team sees the same player return instead of a stranger. Its old connection, if still open, is closed quietly.
+    const k = new URL(req.url).searchParams.get('k') || '';
+    const peer = KEY_RE.test(k) ? await peerFor(k) : crypto.randomUUID().slice(0, 8);
+    let p: Record<string, unknown> = {};
+    for (const old of this.ctx.getWebSockets()) {
+      const info = old.deserializeAttachment() as PeerInfo | null;
+      if (!info || info.peer !== peer) continue;
+      p = info.p; old.serializeAttachment(null);   // no 'left' for it: the same player is taking over
+      try { old.close(REPLACED, 'replaced'); } catch (e) { /* already closed */ }
+    }
     if (this.ctx.getWebSockets().length >= MAX_PEERS) return new Response('Room full', { status: 503 });
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    const peer = crypto.randomUUID().slice(0, 8);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ peer, p: {}, t: Date.now() } satisfies PeerInfo);
+    server.serializeAttachment({ peer, p, t: Date.now() } satisfies PeerInfo);
     server.send(JSON.stringify({ t: 'hi', me: peer }));
     this.broadcastPeers({ joined: [peer] });
     return new Response(null, { status: 101, webSocket: client });
   }
 
   peerList(): PeerInfo[] {
-    return this.ctx.getWebSockets().map(ws => ws.deserializeAttachment() as PeerInfo | null).filter((x): x is PeerInfo => !!x);
+    const seen = new Set<string>();   // one entry per player, even while an old connection of theirs is still closing
+    return this.ctx.getWebSockets().map(ws => ws.deserializeAttachment() as PeerInfo | null).filter((x): x is PeerInfo => !!x && !seen.has(x.peer) && !!seen.add(x.peer));
   }
 
   broadcastPeers(change: { joined?: string[]; left?: string[]; updated?: string[] }) {
@@ -80,7 +95,13 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  async webSocketClose(ws: WebSocket, code: number) { this.gone(ws); try { ws.close(code, 'bye'); } catch (e) { /* already closed */ } }
+  async webSocketClose(ws: WebSocket, code: number) {
+    this.gone(ws);
+    // echo the close so the phone's side finishes closing at once; 1005 (no status) and 1006 can't be sent back, and a
+    // close that was never answered left the phone stuck in 'closing' without reconnecting
+    const c = code >= 3000 && code < 5000 || code === 1000 ? code : 1000;
+    try { ws.close(c, 'bye'); } catch (e) { /* already closed */ }
+  }
   async webSocketError(ws: WebSocket) { this.gone(ws); }
   gone(ws: WebSocket) {
     const me = ws.deserializeAttachment() as PeerInfo | null; if (!me) return;

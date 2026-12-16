@@ -108,6 +108,8 @@ function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max
 
 // ---------- the platform room: asked for at load, so tapping Create or Join never waits on it ----------
 // state: checking -> ready | none. 'slow' means still checking after a few seconds (it can take a minute to say no).
+/** how long the team waits for a player whose connection dropped (phone in the background, signal lost) */
+const RECONNECT_WAIT = 120000;
 const ROOM = { R: null, state: 'checking', conn: false, peers: [], err: '', wait: null, tries: 0 };
 ROOM.wait = new Promise(done => {
   const hook = R => {
@@ -175,16 +177,53 @@ const NET = {
   role: null, room: null, code: '', peers: [], slots: [], gid: '', seq: 0, lastSnap: 0, lastStart: 0, startMsg: null, finalSnap: false,
   q: [], qseq: 0, lastSeq: {}, res: {}, hostPeer: null, chunks: {}, pendingRoul: null, pendingRecruit: null, unsub: [],
   connected: false, everConnected: false, recoveryRequired: false, lastMeta: '',
+  lostT: null, autoPaused: false, hostAwayT: null, away: {}, quit: {}, lastSnapAt: 0,   // reconnecting (see lostConnection)
   async api() { if (ROOM.R) return ROOM.R; if (ROOM.state === 'none') return null; return Promise.race([ROOM.wait, new Promise(r => setTimeout(() => r(null), 12000))]); },
   name() { if (ACCT.signedIn() && ACCT.name()) return ACCT.name().slice(0, 12); return ($('tmName').value || '').trim().slice(0, 12) || 'Player'; },   // signed in: always your account name
   actionsAvailable() { return this.role !== 'guest' || guestActionsEnabled(this.connected, this.recoveryRequired); },
-  blockUnsafeResume() {
-    if (this.recoveryRequired) return;
-    this.recoveryRequired = true;
-    if (Shared.G && Shared.G.team && !Shared.G.over) {
-      Shared.paused = true;
-      toast('Team connection lost. This slot cannot be safely resumed; rejoin after the host restarts.');
-    }
+  /* A phone that goes to the background (another app, the screen off) or loses its signal drops its connection. It comes
+     back as the same player (netroom.ts: a private reconnect key keeps its player id), so the team waits for it for up to
+     RECONNECT_WAIT instead of ending the battle: the host's battle pauses while the host is away, guests keep playing
+     while another guest is away. Only after the wait does the battle end (host or own connection) or go on without them. */
+  lostConnection() {
+    if (this.lostT || !Shared.G || !Shared.G.team || Shared.G.over) return;
+    if (this.role === 'host' && !Shared.paused) { Shared.paused = true; this.autoPaused = true; }   // nobody can see it: wait for the team
+    toast('Connection lost: reconnecting… The battle waits up to 2 minutes.');
+    this.lostT = setTimeout(() => {
+      this.lostT = null;
+      if (this.connected || !Shared.G || !Shared.G.team || Shared.G.over) return;
+      Shared.G.won = false; Shared.G.over = true; Shared.G.reason = 'Team connection lost';
+      if (this.autoPaused) { this.autoPaused = false; Shared.paused = false; }   // let the battle end properly
+    }, RECONNECT_WAIT);
+  },
+  reconnected() {
+    if (this.lostT) { clearTimeout(this.lostT); this.lostT = null; }
+    if (this.autoPaused) { this.autoPaused = false; Shared.paused = false; }
+    this.lastSnap = 0;   // host: send the team the current state at once
+    if (Shared.G && Shared.G.team && !Shared.G.over) toast('Reconnected: the battle goes on');
+  },
+  /** guest: the host's connection dropped; wait for them, with the battle paused (it runs on the host's phone) */
+  hostAway(quiet) {
+    if (this.hostAwayT || !Shared.G || !Shared.G.team || Shared.G.over) return;
+    if (!Shared.paused) { Shared.paused = true; this.autoPaused = true; }
+    toast(quiet ? 'Waiting for the host: their game stopped (another app open?). Up to 2 minutes' : 'The host lost connection: waiting for them (up to 2 minutes)');
+    this.hostAwayT = setTimeout(() => {
+      this.hostAwayT = null;
+      if (!Shared.G || !Shared.G.team || Shared.G.over) return;
+      Shared.G.over = true; Shared.G.reason = 'The host left the battle';
+      if (this.autoPaused) { this.autoPaused = false; Shared.paused = false; }
+    }, RECONNECT_WAIT);
+  },
+  hostBack() {
+    if (!this.hostAwayT) return;
+    clearTimeout(this.hostAwayT); this.hostAwayT = null;
+    if (this.autoPaused && !this.lostT) { this.autoPaused = false; Shared.paused = false; }
+    toast('The host is back: the battle goes on');
+  },
+  clearWaits() {
+    if (this.lostT) clearTimeout(this.lostT); if (this.hostAwayT) clearTimeout(this.hostAwayT);
+    for (const k in this.away) clearTimeout(this.away[k]);
+    this.lostT = this.hostAwayT = null; this.away = {}; this.quit = {}; this.autoPaused = false; this.lastSnapAt = 0;
   },
   refreshMeta() {
     if (!this.room) return Promise.resolve(false);
@@ -211,17 +250,14 @@ const NET = {
     // Subscribe before publishing presence: the host may start as soon as this peer appears.
     this.unsub.push(this.room.onConnection(connected => {
       this.connected = connected;
-      if (connected) {
-        if (this.everConnected && this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over) this.blockUnsafeResume();
-        this.everConnected = true;
-      } else if (this.everConnected && this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over) this.blockUnsafeResume();
-      else if (!connected && this.everConnected && this.role === 'host' && Shared.G && Shared.G.team && !Shared.G.over) {
-        Shared.G.won = false; Shared.G.over = true; Shared.G.reason = 'Team connection lost';
-      }
+      const live = Shared.G && Shared.G.team && !Shared.G.over;
+      if (connected) { if (this.everConnected && live) this.reconnected(); this.everConnected = true; }
+      else if (this.everConnected && live) this.lostConnection();
     }));
     this.unsub.push(this.room.onPeers(ch => { this.peers = ch.peers; this.onPeers(ch); }));
     this.unsub.push(this.room.on('start', m => this.onStart(m)));
     this.unsub.push(this.room.on('snap', m => this.onSnap(m)));
+    this.unsub.push(this.room.on('quit', m => { if (this.role === 'host' && m.data && m.data.gid === this.gid) { const s = slotForPeer(this.slots, m.peer); if (s > 0) this.quit[s] = true; } }));
     this.unsub.push(this.room.on('bye', m => { if (this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over && m.data && m.data.gid === this.gid) { Shared.G.over = true; Shared.G.won = !!m.data.wn; Shared.G.reason = m.data.o ? m.data.rs : 'The host ended the battle'; } }));   // the bye carries the result, so a guest who missed the last snapshot still gets the win
     try { await this.room.presence({ nm: this.name(), lv: levelInfo(prog.xp).lv, host: host ? 1 : 0, mt: initialMeta, pl: PLAYS.left(), rl: raidLeft(), si: ACCT.signedIn() ? 1 : 0, st: 'lobby', q: [] }); }
     catch (e) {
@@ -235,6 +271,8 @@ const NET = {
     return true;
   },
   async leave() {
+    if (this.room && this.role === 'guest' && this.gid && Shared.G && Shared.G.team && !Shared.G.over) { try { await this.room.emit('quit', { gid: this.gid }); } catch (e) { /* not connected: the host waits, then goes on */ } }
+    this.clearWaits();
     for (const u of this.unsub) try { u(); } catch (e) { /* the room is already closed */ }
     this.unsub = [];
     if (this.room) { try { if (this.role === 'host' && this.gid) await this.room.emit('bye', { gid: this.gid, o: Shared.G && Shared.G.over ? 1 : 0, wn: Shared.G && Shared.G.won ? 1 : 0, rs: Shared.G && Shared.G.reason || '' }); } catch (e) { /* the room is already closed */ } try { await this.room.leave(); } catch (e) { /* the room is already closed */ } }
@@ -258,16 +296,21 @@ const NET = {
   onPeers(ch) {
     renderLobby();
     if (!Shared.G || !Shared.G.team || Shared.G.over) return;
-    if (this.role === 'guest' && ch.left.some(p => p.peer === this.hostPeer)) { Shared.G.over = true; Shared.G.reason = 'The host left the battle'; }
+    if (this.role === 'guest') {
+      if (ch.left.some(p => p.peer === this.hostPeer)) this.hostAway();
+      else if (this.hostAwayT && ch.peers.some(p => p.peer === this.hostPeer)) this.hostBack();   // the same player id: the host is back
+    }
     if (this.role === 'host') {
       for (const p of ch.left) {
-        const s = slotForPeer(this.slots, p.peer);
-        if (s > 0) toast(Shared.G.names[s] + ' disconnected. Their slot cannot be safely reassigned during this battle.');
+        const s = slotForPeer(this.slots, p.peer); if (s <= 0) continue;
+        if (this.quit[s]) { toast(Shared.G.names[s] + ' left the battle. Their defenders keep fighting on their own.'); continue; }
+        if (this.away[s]) continue;
+        toast(Shared.G.names[s] + ' lost connection: waiting for them (up to 2 minutes)');
+        this.away[s] = setTimeout(() => { delete this.away[s]; if (Shared.G && Shared.G.team && !Shared.G.over) toast(Shared.G.names[s] + ' did not come back. Their defenders keep fighting on their own.'); }, RECONNECT_WAIT);
       }
       for (const p of ch.joined) {
-        if (slotForPeer(this.slots, p.peer) < 0 && p.presence && p.presence.gid === this.gid) {
-          toast('A returning connection could not be verified for an existing slot; its actions are not accepted.');
-        }
+        const s = slotForPeer(this.slots, p.peer);   // the same player id as before: the same player, back in their own slot
+        if (s > 0 && this.away[s]) { clearTimeout(this.away[s]); delete this.away[s]; this.lastSnap = 0; toast(Shared.G.names[s] + ' is back!'); }
       }
     }
   },
@@ -365,7 +408,7 @@ const NET = {
     if (decision.kind !== 'initialize') return false;
     if (d.raid ? raidLeft() <= 0 : PLAYS.left() <= 0) { tmMsg(d.raid ? 'You have no raid battles left today.' : 'You have no battles left today.'); return false; }
     if (!beginTeamGame(d, decision.slot)) { this.refreshMeta(); tmMsg('Waiting for the host to send a complete team roster.'); return false; }
-    this.hostPeer = senderPeer; this.gid = d.gid; this.recoveryRequired = false;
+    this.hostPeer = senderPeer; this.gid = d.gid; this.recoveryRequired = false; this.lastSnapAt = performance.now();
     this.room.presence({ gid: d.gid, st: 'play' }).catch(() => {});
     return true;
   },
@@ -381,6 +424,7 @@ const NET = {
       if (decision.kind === 'initialize') this.acceptStart(d.st, m.peer);
     }
     if (this.recoveryRequired || d.gid !== this.gid || !Shared.G || !Shared.G.team) return;
+    this.lastSnapAt = performance.now(); if (this.hostAwayT) this.hostBack();   // the host's game is running again
     const box = this.chunks[d.s] || (this.chunks[d.s] = { parts: {}, head: null });
     if (d.k) box.parts[d.k] = d.e; else box.head = d;
     if (!box.head || Object.keys(box.parts).length < box.head.n - 1) return;
@@ -388,6 +432,12 @@ const NET = {
     applySnap(box.head, [box.head.e].concat(Array.from({ length: box.head.n - 1 }, (_, k) => box.parts[k + 1] || [])).flat());
   }
 };
+// guest: the host sends the battle several times a second while their game runs. A phone that switches to another app
+// freezes the game before its connection drops, so silence from the host also means 'wait for the host'.
+setInterval(() => {
+  if (NET.role !== 'guest' || !NET.connected || NET.hostAwayT || !NET.lastSnapAt || !Shared.G || !Shared.G.team || Shared.G.over) return;
+  if (performance.now() - NET.lastSnapAt > 5000) NET.hostAway(true);
+}, 1000);
 function applySnap(h, E) {
   const wasBreak = Shared.G.breakT > 0, oldWave = Shared.G.wave;
   if (h.sx && h.sx !== Shared.speed) { Shared.speed = h.sx; spdLabel(); toast('The host set the speed to ' + h.sx + '×'); }

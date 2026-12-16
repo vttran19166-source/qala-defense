@@ -18,6 +18,8 @@ export interface Room {
   onConnection(f: (c: boolean) => void): () => void;
   join(n: string): Promise<Room>;
   leave(): Promise<void>;
+  /** close the connection as if the signal was lost; it reconnects by itself (tests) */
+  drop?(hold?: number): void;
 }
 
 export const NETSRV = (() => {
@@ -58,8 +60,18 @@ export const NETSRV = (() => {
     return probe;
   }
 
+  /** this tab's private reconnect key: the server gives the same key the same player id, so a phone that was in the
+      background or lost its signal returns as the same player (kept for the tab's lifetime, never shown to others) */
+  const peerKey = (() => {
+    let k = ''; try { k = sessionStorage.getItem('qala.peerKey') || ''; } catch (e) { /* storage blocked: a key for this page only */ }
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(k)) {
+      const a = new Uint8Array(18); crypto.getRandomValues(a); k = Array.from(a, x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
+      try { sessionStorage.setItem('qala.peerKey', k); } catch (e) { /* storage blocked: a key for this page only */ }
+    }
+    return k;
+  })();
   function makeRoom(name: string): Room {
-    const b = base(), wsUrl = b.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(name);
+    const b = base(), wsUrl = b.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(name) + '&k=' + peerKey;
     let ws: WebSocket | null = null, me: string | null = null, open = false, closed = false, tries = 0;
     let pres: Record<string, unknown> = {}, snap: readonly RoomPeer[] = Object.freeze([]);
     const peerL: ((c: PeersChange) => void)[] = [], connL: ((c: boolean) => void)[] = [], topicL: Record<string, ((e: RoomEvent) => void)[]> = {};
@@ -70,6 +82,7 @@ export const NETSRV = (() => {
       try { ws = new WebSocket(wsUrl); } catch (e) { return retry(); }
       ws.onmessage = ev => {
         let m: any; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.t === 'pong') { pongOk = true; if (pongT) { clearTimeout(pongT); pongT = null; } return; }
         if (m.t === 'hi') {
           me = m.me; tries = 0; setConn(true);
           if (Object.keys(pres).length) ws!.send(JSON.stringify({ t: 'pres', p: pres, partial: false }));
@@ -83,11 +96,41 @@ export const NETSRV = (() => {
           (topicL[m.topic] || []).slice().forEach(f => { try { f(e); } catch (er) { console.error('[room] a "' + m.topic + '" message handler failed', er); } });
         }
       };
-      ws.onclose = () => { setConn(false); retry(); };
-      ws.onerror = () => { try { ws!.close(); } catch (e) { /* already closed */ } };
+      const mine = ws;
+      ws.onclose = ev => {
+        if (ws !== mine) return;   // an older connection closing after a newer one opened
+        if (ev.code === 4001) { closed = true; setConn(false); return; }   // this tab connected again elsewhere (the server closed this copy)
+        setConn(false); retry();
+      };
+      ws.onerror = () => { try { mine.close(); } catch (e) { /* already closed */ } };
     }
-    function retry() { if (closed) return; const d = Math.min(8000, 500 * Math.pow(2, tries++)); setTimeout(connect, d); }
-    const pingT = setInterval(() => { if (open && ws && ws.readyState === 1) ws.send('{"t":"ping"}'); }, 25000);
+    /** give up on the current connection now and open a new one (a dead connection can take minutes to report itself) */
+    function reconnectNow() {
+      if (closed) return;
+      const old = ws; ws = null;   // its close event, whenever it comes, is ignored (ws !== mine)
+      try { old && old.close(3000, 'reconnect'); } catch (e) { /* already closed */ }
+      setConn(false); if (retryT) { clearTimeout(retryT); retryT = null; } tries = 0; connect();
+    }
+    // heartbeat: the server answers every ping with a pong. No pong in time means the connection died silently (a phone
+    // that was in the background, a lost signal): open a new one instead of waiting for the phone to notice.
+    let pongOk = true, pongT: ReturnType<typeof setTimeout> | null = null;
+    const ping = (wait: number) => {
+      if (!(ws && ws.readyState === 1)) return;
+      pongOk = false; try { ws.send('{"t":"ping"}'); } catch (e) { return reconnectNow(); }
+      if (pongT) clearTimeout(pongT);
+      pongT = setTimeout(() => { pongT = null; if (!pongOk) reconnectNow(); }, wait);
+    };
+    let retryT: ReturnType<typeof setTimeout> | null = null;
+    function retry() { if (closed) return; if (retryT) clearTimeout(retryT); const d = Math.min(8000, 500 * Math.pow(2, tries++)); retryT = setTimeout(() => { retryT = null; connect(); }, d); }
+    // back from the background: a phone often kills the connection without telling the page, so check at once instead of
+    // waiting for the next retry (or for a ping to fail)
+    const onVisible = () => {
+      if (closed || document.visibilityState !== 'visible') return;
+      if (!ws || ws.readyState > 1) reconnectNow();
+      else if (ws.readyState === 1) ping(4000);   // looks open: check it really is
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+    const pingT = setInterval(() => { if (open) ping(10000); }, 25000);
     connect();
     const send = (o: object) => { if (!(ws && ws.readyState === 1)) return Promise.reject({ code: 'unavailable', message: 'not connected' }); ws!.send(JSON.stringify(o)); return Promise.resolve(); };
     return Object.freeze<Room>({
@@ -107,7 +150,13 @@ export const NETSRV = (() => {
       connected: () => open,
       onConnection: (f: (c: boolean) => void) => { connL.push(f); setTimeout(() => f(open), 0); return () => { const i = connL.indexOf(f); if (i >= 0) connL.splice(i, 1); }; },
       join: async (n: string) => makeRoom(name + '.' + n),
-      leave: async () => { closed = true; clearInterval(pingT); setConn(false); try { ws && ws.close(1000, 'leave'); } catch (e) { /* already closed */ } }
+      leave: async () => { closed = true; clearInterval(pingT); if (retryT) clearTimeout(retryT); if (pongT) clearTimeout(pongT); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible); setConn(false); try { ws && ws.close(1000, 'leave'); } catch (e) { /* already closed */ } },
+      /** close the connection as if the signal was lost (it reconnects by itself): for tests */
+      drop: (hold = 0) => {   // as if the signal was lost for `hold` ms
+        const old = ws; ws = null; try { old && old.close(3000, 'drop'); } catch (e) { /* already closed */ }
+        setConn(false); if (retryT) clearTimeout(retryT);
+        retryT = setTimeout(() => { retryT = null; tries = 0; connect(); }, hold);
+      }
     });
   }
   let lobby: Room | null = null;
