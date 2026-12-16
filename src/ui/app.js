@@ -1086,7 +1086,7 @@ async function renderRaid(force) {
     }
   }
   el.innerHTML = `<div class="rsh"><b>Monthly Raid</b><span class="rwhen">${when}</span></div>${bar}${st ? `<small>${st}</small>` : ''}${btn}
-    <details class="rhow"><summary>How the raid works</summary><p>One giant boss for every player together, all month. Shared rewards when everyone's damage together passes ${RAID_MILESTONES.map(m => mFmt(m.at) + ' (' + milestoneText(m) + ')').join(', ')}: you get them if you played at least one raid battle that month. Play 3 raid battles (2 a day) and help defeat it (${mFmt(RAID_HP)}) to earn the <b>${reward}</b>. If the boss survives, next month brings a new one and a new chance.</p><p>${esc(RAID_LEVEL.hint)}</p></details>`;
+    <details class="rhow"><summary>How the raid works</summary><p>One giant boss for every player together, for one week each month (from the 21st). Shared rewards when everyone's damage together passes ${RAID_MILESTONES.map(m => mFmt(m.at) + ' (' + milestoneText(m) + ')').join(', ')}: you get them if you played at least one raid battle that week. Play 3 raid battles (2 a day) and help defeat it (${mFmt(RAID_HP)}) to earn the <b>${reward}</b>. If the boss survives its week, next month brings a new one and a new chance.</p><p>${esc(RAID_LEVEL.hint)}</p></details>`;
   const g = $('raidGo'); if (g) g.onclick = startRaid;
 }
 setInterval(() => { const m = $('menu'); if (m && m.classList.contains('on')) renderRaid(); }, 30000);   // the countdown ticks on the main screen

@@ -295,7 +295,7 @@ export class Account extends DurableObject {
     }
     if (op === 'raid-start' && req.method === 'POST') {
       const now = raidNow(this.env as any), s = raidSeason(now), day = raidDay(now);
-      if (!s.open) return err('The Monthly Raid has not started yet', 403);
+      if (!s.open) return err(s.n < 0 ? 'The Monthly Raid has not started yet' : 'This month\'s raid week is over: the next one opens on the 21st', 403);
       const old = (await this.get<RaidRec>('raid')) || null, rec: RaidRec = old && old.n === s.n ? old : { n: s.n, battles: 0, day, today: 0, started: 0, active: false };
       if (rec.day !== day) { rec.day = day; rec.today = 0; }
       if (rec.today >= RAID_PER_DAY) return json({ ok: false, error: 'No raid battles left today', raid: await this.raidInfo() }, 429);
