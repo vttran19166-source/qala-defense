@@ -15,22 +15,34 @@ export function createStats(X: GameCtx) {
   const SIG_AURA: Record<string, Record<string, number>> = { roc: { slowall: 0.04 }, tortoise: { allbrk: 0.05 }, astro: { crit: 0.03 }, sat: { pen: 0.1 }, stormdrg: { allspd: 0.04 } };
   function refreshAuras() {
     const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, penP: 0, penS: 0, crit: 0, exec: 0, execHp: 0 };
+    // Team boosts of the same kind stack: the strongest counts fully, every other one adds half its value.
+    // Copies of the same Mythic line (base or Limit Break, any player) count once, with their best value.
+    const src: Record<string, Record<string, number>> = {};
+    const put = (key: string, from: string, v: number) => { const m = src[key] || (src[key] = {}); m[from] = Math.max(m[from] || 0, v); };
+    const total = (key: string) => { const v = Object.values(src[key] || {}).sort((a, b) => b - a); return v.reduce((t, x, k) => t + (k ? x / 2 : x), 0); };
     g.cells.forEach((c, ci) => { if (!c || c.away! > 0) return; const p0 = UNITS[c.u].pas; if (!p0) return;
       const sk = sigKey(UNITS[c.u]), mine = X.metas[modOf(ci)] && X.metas[modOf(ci)].sig.has(sk), SB = mine ? SIG_AURA[sk] || {} : {};   // signature items raise the owner's team aura
       for (const p0b of [p0].concat(p0.x || [])) { const pk = p0b.k || '', p = pk in SB ? { ...p0b, v: (p0b.v || 0) + SB[pk], hp: pk === 'execute' ? (p0b.hp || 0.2) + (SB.executeHp || 0) : p0b.hp } : p0b;
-      if (p.k === 'pen') A.penS = Math.max(A.penS, p.v);   // Orbital Tower: Special penetration for the team
-      if (p.k === 'penp') A.penP = Math.max(A.penP, p.v);  // (for future Physical penetration supports)
-      if (p.k === 'crit') A.crit = Math.max(A.crit, p.v);
-      if (p.k === 'fam') A.fam[p.fam] = Math.max(A.fam[p.fam] || 0, p.v);
-      if (p.k === 'famspd') A.famSpd[p.fam] = Math.max(A.famSpd[p.fam] || 0, p.v);
-      if (p.k === 'all') A.all = Math.max(A.all, p.v);
-      if (p.k === 'allspd') A.allSpd = Math.max(A.allSpd, p.v);
-      if (p.k === 'slowall') A.slowAll = Math.max(A.slowAll, p.v);
-      if (p.k === 'fams') for (const f of p.fams) A.fam[f] = Math.max(A.fam[f] || 0, p.v);
-      if (p.k === 'allbrk') A.brk = Math.max(A.brk, p.v);
-      if (p.k === 'execute') { A.exec = Math.max(A.exec, p.v); A.execHp = Math.max(A.execHp, p.hp || 0.2); }   // Falconer / Apex Hunter: wounded raiders take more
-      if (p.k === 'allgauge') A.gauge = Math.max(A.gauge, p.v);
+      if (p.k === 'pen') put('penS', sk, p.v);   // Orbital Tower: Special penetration for the team
+      if (p.k === 'penp') put('penP', sk, p.v);  // (for future Physical penetration supports)
+      if (p.k === 'crit') put('crit', sk, p.v);
+      if (p.k === 'fam') put('fam:' + p.fam, sk, p.v);
+      if (p.k === 'famspd') put('famSpd:' + p.fam, sk, p.v);
+      if (p.k === 'all') put('all', sk, p.v);
+      if (p.k === 'allspd') put('allSpd', sk, p.v);
+      if (p.k === 'slowall') put('slowAll', sk, p.v);
+      if (p.k === 'fams') for (const f of p.fams) put('fam:' + f, sk, p.v);
+      if (p.k === 'allbrk') put('brk', sk, p.v);
+      if (p.k === 'execute') { put('exec', sk, p.v); A.execHp = Math.max(A.execHp, p.hp || 0.2); }   // Falconer / Apex Hunter: wounded raiders take more
+      if (p.k === 'allgauge') put('gauge', sk, p.v);
       if (p.k === 'coin') A.coin = 1; } });
+    for (const key of Object.keys(src)) {
+      const v = total(key);
+      if (key.startsWith('fam:')) A.fam[key.slice(4)] = v;
+      else if (key.startsWith('famSpd:')) A.famSpd[key.slice(7)] = v;
+      else (A as any)[key] = v;
+    }
+    A.slowAll = Math.min(0.6, A.slowAll);
     if (g.cells.some(c => c && c.tf)) A.all += 0.05;
     g.cells.forEach((c, i) => { if (c) c.mid = isMid(i); });
     g.cells.forEach((c, i) => { if (!c) return; c.ward = X.neigh(i).some(j => g.cells[j] && UNITS[g.cells[j].u].pas && UNITS[g.cells[j].u].pas!.k === 'auraspd') ? 0.1 : 0; });

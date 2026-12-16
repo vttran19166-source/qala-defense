@@ -234,7 +234,7 @@ export function createCombat(X: GameCtx) {
         if (s.tick <= 0) { s.tick = 0.2; for (const e of X.near(s.cx, s.cy, s.r + 30)) { const [x, y] = pathPos(e.d), a = Math.atan2(y - s.cy, x - s.cx), da = Math.abs(Math.atan2(Math.sin(a - s.ang), Math.cos(a - s.ang))); if (da < 0.5) hit(e, s.dmg * 0.2, { id: 'dragon', pas: { k: 'burn', v: 0.4, t: 2 } }); } } }
       if (s.k === 'volley' && s.tick <= 0 && s.left > 0) { s.tick = 0.13; const L = X.near(s.cx, s.cy, s.r); if (L.length) { const e = L[Math.floor(rnd() * L.length)], [x, y] = pathPos(e.d); hit(e, s.dmg, s.u); s.left--; g.fx.push({ k: 'proj', p: 'bullet', x1: s.cx + 6, y1: s.cy - 12, x2: x, y2: y, e, t: 0.12, d: 0.12, big: 1 }); g.fx.push({ k: 'muzzle', x: s.cx + 10, y: s.cy - 12, ang: Math.atan2(y - s.cy, x - s.cx), t: 0.12, d: 0.12 }); } }
       if (s.k === 'salvo' && s.tick <= 0 && s.left > 0) { s.tick = 0.26; const L = X.near(s.cx, s.cy, s.r); if (L.length) { const e = L.sort((a, b) => b.hp - a.hp)[0], [x, y] = pathPos(e.d); area(x, y, 55, s.dmg, s.u); s.left--; g.fx.push({ k: 'proj', p: 'ball', x1: s.cx, y1: s.cy - 10, x2: x, y2: y, e, t: 0.45, d: 0.45, big: 1 }); g.fx.push({ k: 'burst', x, y, r: 55, c: '#ffd98a', u: 'cannon', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.2); } }
-      if (s.k === 'orbital' && s.tick <= 0 && s.left > 0) { s.tick = 0.28; const L = X.near(s.cx, s.cy, s.r + 20); if (L.length) { const e = L.sort((a, b) => b.hp - a.hp)[s.left % Math.min(2, L.length)], [x, y] = pathPos(e.d); area(x, y, 55, s.dmg, s.u, s.s); s.left--; g.fx.push({ k: 'ult_orbit', x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: 55, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.2); } }
+      if (s.k === 'orbital' && s.tick <= 0 && s.left > 0) { s.tick = 0.28; const L = X.near(s.cx, s.cy, s.r + 20); if (L.length) { const e = L.sort((a, b) => b.hp - a.hp)[s.left % Math.min(2, L.length)], [x, y] = pathPos(e.d); const f = s.u.splashF ?? 1; area(x, y, 55, s.dmg * f, s.u, s.s); if (f < 1) hit(e, s.dmg * (1 - f), s.u, s.s); s.left--; /* Orbital Tower: full on the target, half splash */ g.fx.push({ k: 'ult_orbit', x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: 55, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.2); } }
       if (s.k === 'stars' && s.tick <= 0 && s.list.length) { s.tick = 0.14; const e = s.list.shift(), [x, y] = pathPos(e.d); area(x, y, 35, s.dmg, s.u); g.fx.push({ k: 'fallstar', x, y, t: 0.45, d: 0.45 }); }
       if (s.k === 'tornado') { s.pos -= 70 * dt; if (s.tick <= 0) { s.tick = 0.25; const [x, y] = pathPos(s.pos); for (const e of X.near(x, y, 46)) { hit(e, s.dmg * 0.25, s.u); slowE(e, 0.4, 1.5); } } }
     }
@@ -283,7 +283,7 @@ export function createCombat(X: GameCtx) {
     if (c.mirT > 0) {   // Mirage Step: every blow reaches every raider in range
       area(cx, cy, u.range, dmg * 0.6, u); hit(best, dmg * 0.4, u);
     } else if (u.splash) {
-      area(tx, ty, u.splash, dmg * 0.6, u); hit(best, dmg * 0.4, u);
+      area(tx, ty, u.splash, dmg * 0.6 * (u.splashF ?? 1), u); hit(best, dmg * 0.4, u);
     } else if (u.chain) {
       hit(best, dmg, u); chain(best, u.chain, dmg, 0.85, u, u.id === 'clock' || u.id === 'astro' ? '#f2b705' : '#bfe9ff');
     } else hit(best, dmg, u);

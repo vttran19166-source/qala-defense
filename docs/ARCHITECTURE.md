@@ -96,12 +96,27 @@ the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 
 | Unit | Role | Level 1 | Peak at level 10 |
 | --- | --- | --- | --- |
 | Prism Crystal Dragon (LB) | Grower, hardest to get | 6,500 | 21,100 |
-| Feast Master (LB) | Rapid Striker, hard (+20%) | 3,400 | 11,050 |
+| Feast Master (LB) | Rapid Striker, hard (+20%) | 2,550 | 8,290 |
 | Dune Emperor (LB) | Grower (starts just above the Sand King) | 2,550 | 20,700 |
 | Crystal Dragon | Grower | 375 | 11,000 |
 | Ronin of a Thousand Swords (LB) | Rapid Striker | 3,000 | 9,750 |
 | Ink Kraken (LB) | Grower / area | 2,990 | 9,700 |
 | Normal Mythics | all roles | 450–1,000 | 1,500–3,200 |
+
+### Patch 2026-12-16: Mythic trims and stacking team boosts
+
+Measured with `tools/patch-bench.test.ts` (focused bench; `IDS=a,b` limits the units). Single / crowd / boss DPS at Armory 1:
+
+| Unit | Change | Before | After |
+| --- | --- | --- | --- |
+| Flame Sword Master | 880 → 790 damage (base form only) | 3,028 / 29,481 / 2,819 | 2,719 / 26,466 / 2,531 |
+| Grand Chef / Feast Master | −25% damage (820 → 615, 2,000 → 1,500) | 3,218 / 16,502 / 3,218 | 2,413 / 12,376 / 2,413 |
+| Fortress Tortoise | −40% damage (540 → 324); a Supporter, below the normal band on purpose | 1,505 / 13,987 / 1,505 | 903 / 8,392 / 903 |
+| Star Astronomer | −20% damage (720 → 576) | 1,167 / 8,276 / 955 | 934 / 6,621 / 764 |
+| Orbital Tower | half splash damage (`splashF`, also on Orbital Strike), +60% vs bosses (Aegis: half splash, +50%) | 1,638 / 15,492 / 2,505 | 1,426 / 9,895 / 3,683 |
+
+Team boosts of the same kind (`refreshAuras` in `Stats.ts`) now stack: the strongest counts fully and every other
+Mythic line adds half its value. Copies of the same line (base or Limit Break, any player) count once. Slow-all is capped at 60%.
 
 ### Roster balance reassessment
 

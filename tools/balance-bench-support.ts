@@ -35,6 +35,8 @@ export interface BenchOptions {
   boss?: boolean;
   spread?: boolean;
   companions?: string[];
+  /** fixed Sword Keeper sword (0 Iron, 1 Frost, 2 Storm, 3 Sun); tap skills are skipped */
+  sword?: number;
 }
 
 export function simulateUnit(id: string, cls: 'f' | 'v' | 'r', crowd: number, copies = 1, seconds = 45, options: BenchOptions = {}) {
@@ -95,7 +97,7 @@ export function simulateUnit(id: string, cls: 'f' | 'v' | 'r', crowd: number, co
   let damage = 0, coins = 0, controlTicks = 0, totalTicks = 0;
   for (const seed of SEEDS) {
     const g = makeGame(0, rng(seed), { lv: levels });
-    for (const placement of placements) g.cells[placement.index] = { u: placement.unit, n: placement.copies, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, actCd: 0, sword: 0 };
+    for (const placement of placements) g.cells[placement.index] = { u: placement.unit, n: placement.copies, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, actCd: 0, sword: options.sword || 0 };
     g.wave = 1; g.spawnLeft = 0; g.waveT = 0;
     const foes = targetDistances.map((distance, k) => target(seed * 100 + k, distance, cls, !!options.boss));
     g.enemies = foes.slice();
@@ -117,7 +119,7 @@ export function simulateUnit(id: string, cls: 'f' | 'v' | 'r', crowd: number, co
           soak: 0, soakT: 0, sh: '', shN: 0, markT: 0, markV: 0
         });
       }
-      for (let i = 0; i < g.cells.length; i++) if (g.cells[i] && g.canAct(i)) g.act(i);
+      if (options.sword === undefined) for (let i = 0; i < g.cells.length; i++) if (g.cells[i] && g.canAct(i)) g.act(i);
       g.enemies = foes.slice();
     }
     damage += dealt / seconds;

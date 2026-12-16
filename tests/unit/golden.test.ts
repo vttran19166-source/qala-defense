@@ -14,7 +14,9 @@ import { rng, idx, cell } from './helpers';
 // 2026-12-14: refresh the fingerprint to match the reproducible committed combat behavior; verified with HEAD Combat.ts.
 // 2026-12-15: rebalance Mythics vs Epics/Legendaries, tone down Fort Tree perks, add compounding per-tier unit levelling, and smooth Maps 2-8 HP curves.
 // 2026-12-15: Mythic balance tweaks (Sun Dragon, Storm Dragon, Sun Archer, Star Astronomer, Fortress Tortoise, Storm Archer) and Sand Wanderer marked takedowns.
-const GOLDEN = '0:50:855:6954:0:0:over 2:50:882:7399:1:135066:The boss was not defeated in time 4:53:980:7294:7:153151:run 6:40:722:3255:1:205868:The boss was not defeated in time';
+// 2026-12-16: Mythic patch: Flame Sword Master 880 -> 790, Grand Chef/Feast Master -25%, Fortress Tortoise -40%, Star Astronomer -20%,
+//   Orbital Tower half splash (attacks and Orbital Strike) + 60% vs bosses, and same-kind team boosts stack (strongest fully, others at half).
+const GOLDEN = '0:50:863:7025:0:0:over 2:50:882:7407:1:145856:The boss was not defeated in time 4:53:947:7411:8:147209:run 6:40:732:5860:1:51811:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {
