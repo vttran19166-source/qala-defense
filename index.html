@@ -206,13 +206,13 @@ body.teamplay #bPause,#bSpd.spdlock{opacity:.45}
   <div id="bossIn" aria-live="polite"><i id="bossInW">Wave 10</i><b id="bossInN">BOSS</b><em id="bossInT"></em></div>
   <div id="cnGame" hidden><div class="cnc"><b>Qal'a Cannon!</b><small>Tap when the marker is in the gold centre. Every player shoots; closer = stronger.</small>
     <div class="cnbar"><span class="cnz"></span><span class="cnz2"></span><i id="cnMk"></i></div><div id="cnRate" class="cnrate"></div><div id="cnWho" class="cnwho"></div><small id="cnT"></small></div></div>
-  <div id="brk"><div class="bh"><b>Strategy break</b><span id="brkT">4:00</span><button id="brkGo">Ready</button></div><div id="brkPick"></div><small id="brkGift"></small></div>
+  <div id="brk"><div class="bh"><b id="brkH">🎁 Reward</b><span id="brkT" hidden>4:00</span><button id="brkGo" hidden>Ready</button><button class="xb" id="brkX" aria-label="Hide">✕</button></div><div id="brkPick"></div><small id="brkGift" hidden></small></div>
   <div id="qa" hidden><button id="qaM">Merge</button><button id="qaA">⚡ Skill</button><button id="qaL">⚡ LB</button><button id="qaI" aria-label="Info">i</button></div>
   <div class="sheet" id="sel">
     <button class="xb" data-x aria-label="Close">✕</button>
     <div class="shd"><b id="sN">Unit</b><small id="sI"></small></div>
     <div class="sst" id="sSt"></div>
-    <div class="sbt"><small>Tap another tile to move it</small><button class="sb" id="sSell">Sell</button><button class="sb m" id="sMerge">Merge 3</button><button class="sb m" id="sInk">Merge</button><button class="sb ac" id="sAct">Skill</button><button class="sb ac" id="sLbAct" style="display:none">LB Skill</button><button class="sb lbbtn" id="sTB" style="display:none">Triple Bond</button><button class="sb lbbtn" id="sLB" style="display:none">LIMIT BREAK</button></div>
+    <div class="sbt"><button class="sb sell" id="sSell">Sell</button><button class="sb m" id="sMerge">⇪ Merge</button><button class="sb m" id="sInk">⇪ Grow</button><button class="sb ac" id="sAct">⚡ Skill</button><button class="sb ac lbstep" id="sLbAct" style="display:none">✸ LB step</button><button class="sb bond" id="sTB" style="display:none">⛓ Triple Bond</button><button class="sb lbbtn" id="sLB" style="display:none">✸ LIMIT BREAK</button></div>
     <div class="gifts" id="sGift"></div>
     <div class="gifts rfs" id="sRf"></div>
     <div class="myr" id="sMy"></div>
@@ -272,7 +272,7 @@ body.teamplay #bPause,#bSpd.spdlock{opacity:.45}
 @keyframes myr{from{box-shadow:0 4px 0 rgba(0,0,0,.3),0 0 0 rgba(255,122,26,0)}to{box-shadow:0 4px 0 rgba(0,0,0,.3),0 0 16px rgba(255,150,50,.9)}}
 </style>
 <div id="ctl">
-  <div id="tray" class="res"><span class="coin" id="hCoin" title="Coins">100</span><span class="gem" id="hGem" title="Gems">2</span><span class="unt" id="rUnits" title="Units on the field / limit">0/45</span><button id="brkMini" hidden title="Start the next wave">Start ▶</button></div>
+  <div id="tray" class="res"><span class="coin" id="hCoin" title="Coins">100</span><span class="gem" id="hGem" title="Gems">2</span><span class="unt" id="rUnits" title="Units on the field / limit">0/45</span><button id="brkRew" hidden title="Choose your wave reward">🎁</button><button id="brkMini" hidden title="Start the next wave">Start ▶</button></div>
   <button class="cb side" id="bMyth">Mythic<small id="mTxt">0 ready</small></button>
   <button class="cb" id="bRec">Recruit<small id="rCost">cost 20</small></button>
   <button class="cb side" id="bRoul">Roulette<small>gems</small></button>

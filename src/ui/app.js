@@ -300,6 +300,17 @@ const ulvl = u => prog.lv[u.lvId || u.id] || 1;
 // gems for goals already reached before gems existed
 (function retroGems() { let n = 0; LEVELS.forEach((L, i) => { const b = prog.best[i], w = b === 'W' ? L.waves : (b | 0); MS.forEach(m => { if (m <= L.waves && w >= m && !prog.ms[i + ':' + m]) { prog.ms[i + ':' + m] = 1; n += msGems(i, m); } }); if (b === 'W' && !prog.fc[i]) { prog.fc[i] = 1; n += FCG[i]; } }); if (n) { prog.gems += n; save(); setTimeout(() => toast('+' + n + ' orbs from your past battles'), 900); } })();
 
+// Team battles: the stacked fields fill the stage, so a panel would lie over someone's field. Panels open on the side
+// away from your own field (above it or below it, whichever has more room), so your defenders always stay in view.
+function placePanels() {
+  const st = $('stage'), G = Shared.G;
+  if (!G || !G.team || !cv._s) { st.classList.remove('shb'); return; }
+  const z = G.zone(G.me || 0); if (!z.length) return;
+  let y0 = Infinity, y1 = -Infinity; for (const i of z) { const y = cellCenter(i)[1]; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const s = cv._s, top = cv.offsetTop + (y0 - CH / 2 - 6) * s, bot = cv.offsetTop + (y1 + CH / 2 + 6) * s;
+  const above = top - 8, below = st.clientHeight - bot - 8, down = below > above;
+  st.classList.toggle('shb', down); st.style.setProperty('--shH', Math.max(120, down ? below : above) + 'px');
+}
 function fit() {
   const st = $('stage'), aw = st.clientWidth - 16, ah = st.clientHeight - 16;
   // keep room above the board for the info sheets so the field always stays visible
@@ -311,6 +322,7 @@ function fit() {
   cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
   cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr);
   cv._s = s; st.style.setProperty('--boardH', H * s + 'px'); Shared.boardCv = null;
+  placePanels();
   if (typeof HD !== 'undefined') requestAnimationFrame(() => HD.fit());
 }
 window.addEventListener('resize', () => { fit(); Shared.boardCv = null; });
@@ -1121,33 +1133,34 @@ let mythReady = new Set();
 function pulse(i) { pulses.push({ i, t: 0.4 }); }
 /* moved to S (src/state/shared.ts): brkRes, brkKey */
 const PKC = { 2: '#2b8fd6', 3: '#8a44c9', 4: '#b88a00' };
+// Strategy break: the board stays free. The wave reward opens as a small panel on the side away from your field
+// (hide it with ✕, reopen it with 🎁); Ready / Start sits in the coin strip for the whole break.
+let brkHide = false, brkFor = -1;
 function breakBar() {
-  const el = $('brk'), on = !!(Shared.G && Shared.G.breakT > 0 && !Shared.G.over);
-  el.classList.toggle('on', on); if (!on) { Shared.brkKey = ''; $('brkMini').hidden = true; return; }
-  // one panel at a time: while a unit, shop, roulette or Mythic panel is open the break panel steps aside (the timer stays in the top bar)
-  const aside = ['sel', 'roul', 'upg', 'forge'].some(id => $(id).classList.contains('on'));
-  el.classList.toggle('aside', aside);
-  // ...and a small Start button stays in the coin strip so the wave can still be started
-  const mini = $('brkMini'), rd0 = Shared.G.ready || [], me0 = Shared.G.me || 0;
-  mini.hidden = !aside; mini.disabled = !!rd0[me0];
-  mini.textContent = Shared.G.team ? (rd0[me0] ? 'Ready ✓ ' : 'Ready ') + rd0.filter(Boolean).length + '/' + Shared.G.names.length : 'Start ▶';
-  const sec = Math.ceil(Shared.G.breakT); $('brkT').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-  const me = Shared.G.me || 0, o = Shared.G.pickOpts(), rd = Shared.G.ready || [], nr = rd.filter(Boolean).length, np = Shared.G.names.length;
-  const key = [Shared.G.breakAt, Shared.G.picked[me] ? 1 : 0, rd[me] ? 1 : 0, nr, Shared.brkRes, Shared.G.team ? (Shared.G.giftLeft(me) ? 1 : 0) : 0, o ? o.map((_, k) => Shared.G.canPick(k) ? 1 : 0).join('') : ''].join('|');
+  const el = $('brk'), G = Shared.G, on = !!(G && G.breakT > 0 && !G.over), mini = $('brkMini'), rew = $('brkRew');
+  if (!on) { el.classList.remove('on'); Shared.brkKey = ''; mini.hidden = true; rew.hidden = true; return; }
+  const me = G.me || 0, o = G.pickOpts(), rd = G.ready || [], nr = rd.filter(Boolean).length, np = G.names.length;
+  const pending = !!(o && !G.picked[me]);
+  if (brkFor !== G.breakAt) { brkFor = G.breakAt; brkHide = false; placePanels(); }   // a new break: show the reward once
+  const aside = ['sel', 'roul', 'upg', 'forge'].some(id => $(id).classList.contains('on'));   // one panel at a time
+  el.classList.toggle('on', pending && !brkHide && !aside);
+  rew.hidden = !(pending && (brkHide || aside));
+  mini.hidden = false; mini.disabled = !!rd[me];
+  mini.textContent = G.team ? (rd[me] ? '✓ ' : 'Ready ') + nr + '/' + np : 'Start ▶';
+  const key = [G.breakAt, pending ? 1 : 0, o ? o.map((_, k) => G.canPick(k) ? 1 : 0).join('') : ''].join('|');
   if (key === Shared.brkKey) return; Shared.brkKey = key;
-  $('brkGo').textContent = Shared.G.team ? (rd[me] ? 'Ready ✓ ' + nr + '/' + np : 'Ready ' + nr + '/' + np) : 'Start wave ' + (Shared.G.wave + 1) + ' ▶';
-  $('brkGo').disabled = !!rd[me];
   let h = '';
-  if (o && !Shared.G.picked[me]) {
-    if (o[0][1] >= 1) h = `<b>Wave ${Shared.G.breakAt} reward · choose your Legendary</b><div class="pkl">` + Shared.G.pickPool(o[0][0]).map(ui => `<button data-pu="${ui}" ${Shared.G.canPick(0) ? '' : 'disabled'}><canvas width="88" height="96" data-pp="${ui}"></canvas>${esc(UNITS[ui].name)}</button>`).join('') + '</div>';
-    else h = `<b>Wave ${Shared.G.breakAt} reward · choose a rarity</b><div class="pk">` + o.map(([t, ch], k) => `<button data-pk="${k}" style="background:${PKC[t]}" ${Shared.G.canPick(k) ? '' : 'disabled'}>${TIERS[t].name}<span>${Math.round(ch * 100)}% chance</span></button>`).join('') + '</div>';
-    if (!Shared.G.zone(me).some(i => !Shared.G.cells[i])) h += '<small>Free a tile first (sell or merge) to take your reward</small>';
-  } else if (Shared.brkRes) h = `<span class="res">${esc(Shared.brkRes)}</span>`;
+  if (pending) {
+    $('brkH').textContent = '🎁 Wave ' + G.breakAt + ' reward';
+    if (o[0][1] >= 1) h = `<div class="pkl">` + G.pickPool(o[0][0]).map(ui => `<button data-pu="${ui}" ${G.canPick(0) ? '' : 'disabled'}><canvas width="88" height="96" data-pp="${ui}"></canvas>${esc(UNITS[ui].name)}</button>`).join('') + '</div>';
+    else h = `<div class="pk">` + o.map(([t, ch], k) => `<button data-pk="${k}" style="background:${PKC[t]}" ${G.canPick(k) ? '' : 'disabled'}>${TIERS[t].name}<span>${Math.round(ch * 100)}%</span></button>`).join('') + '</div>';
+    if (!G.zone(me).some(i => !G.cells[i])) h += '<small>Free a tile first (sell or merge)</small>';
+  }
   $('brkPick').innerHTML = h;
   for (const c of $('brkPick').querySelectorAll('canvas[data-pp]')) portrait(c, UNITS[+c.dataset.pp], 1);
-  $('brkGift').style.display = Shared.G.team ? '' : 'none';
-  $('brkGift').textContent = Shared.G.team ? (Shared.G.giftLeft(me) ? 'Gift: send one defender (not a Mythic) to a teammate in these 20 waves. Tap it, then Gift.' : 'Gift used for these 20 waves.') : '';
 }
+$('brkX').onclick = () => { brkHide = true; breakBar(); };
+$('brkRew').onclick = () => { if (['sel', 'roul', 'upg', 'forge'].some(id => $(id).classList.contains('on'))) closeSheets(); brkHide = false; Shared.brkKey = ''; breakBar(); };
 function pickResult(id) {
   if (id === '-' || id == null) { Shared.brkRes = 'No luck this time. Next break brings a new pick.'; toast('No luck this time'); return; }
   const u = UNITS[UIDX(id)]; if (!u) return;
@@ -1226,8 +1239,8 @@ function qaSync() {
   const u = UNITS[c.u], m = G.canMerge(i), a1 = u.act ? G.canAct(i, u.lbAct ? 1 : undefined) : false, a2 = u.lbAct ? G.canAct(i, 2) : false;
   if (!m && !a1 && !a2) { Shared.sel = -1; return qaClose(); }
   $('qaM').style.display = m ? '' : 'none'; $('qaA').style.display = a1 ? '' : 'none'; $('qaL').style.display = a2 ? '' : 'none';
-  if (a1 && u.act) { const t = '⚡ ' + u.act.n; if ($('qaA').textContent !== t) $('qaA').textContent = t; }
-  if (a2 && u.lbAct) { const t = '⚡ ' + u.lbAct.n; if ($('qaL').textContent !== t) $('qaL').textContent = t; }
+  if (a1 && u.act) { const lb = isLBStep(u.act), t = (lb ? '✸ ' : '⚡ ') + u.act.n; $('qaA').classList.toggle('lbstep', lb); if ($('qaA').textContent !== t) $('qaA').textContent = t; }
+  if (a2 && u.lbAct) { const t = '✸ ' + u.lbAct.n; if ($('qaL').textContent !== t) $('qaL').textContent = t; }
   const r = cv.getBoundingClientRect(), [x, y] = cellCenter(i), el = $('qa');
   el.style.left = Math.round(r.left + x * cv._s) + 'px'; el.style.top = Math.round(r.top + (y - CH / 2) * cv._s) + 'px';
 }
@@ -1341,8 +1354,10 @@ const lvKey = u => u.lvId || u.id;
 function ingState(id) { return Shared.G.count(id) > 0 ? 'ok' : owned(id) ? 'miss' : 'nown'; }
 function renderForge() {
   const full = Shared.G.mythics() >= MAX_MYTHIC;
-  const info = MYTHIC_RECIPES.map(r => ({ r, have: r.need.filter(id => Shared.G.count(id) > 0).length, own: owned(r.m), ok: Shared.G.canCraft(r) }));
-  if (!fSel || !recOf(fSel)) { const best = info.slice().sort((a, b) => (b.ok - a.ok) || (b.own - a.own) || (b.have - a.have))[0]; fSel = best.r.m; }
+  // only the Mythics you own are listed (unlock more in the Armory)
+  const info = MYTHIC_RECIPES.filter(r => owned(r.m)).map(r => ({ r, have: r.need.filter(id => Shared.G.count(id) > 0).length, own: true, ok: Shared.G.canCraft(r) }));
+  if (!info.length) { $('fCount').textContent = Shared.G.mythics() + '/3 Mythics built'; $('fList').innerHTML = ''; $('fDet').innerHTML = '<p class="fnone">You don\'t own a Mythic yet. Unlock one with orbs in the Armory.</p>'; renderForge.key = forgeKey(); return; }
+  if (!fSel || !recOf(fSel) || !owned(fSel)) { const best = info.slice().sort((a, b) => (b.ok - a.ok) || (b.have - a.have))[0]; fSel = best.r.m; }
   $('fCount').textContent = Shared.G.mythics() + '/3 Mythics built' + (full ? ' · limit reached' : '');
   $('fList').innerHTML = info.map(({ r, have, own, ok }) => `<button class="fc ${ok ? 'ready' : ''} ${own ? '' : 'locked'} ${r.m === fSel ? 'sel' : ''}" data-m="${r.m}">${r.easy ? '<span class="ez">EASY</span>' : ''}<canvas width="104" height="108" data-p="${UIDX(r.m)}"></canvas><i>${own ? have + '/3' : 'locked'}</i></button>`).join('');
   const r = recOf(fSel), m = UNITS[UIDX(fSel)], own = owned(fSel), ok = Shared.G.canCraft(r);
@@ -1357,10 +1372,17 @@ const forgeKey = () => fSel + '|' + Shared.G.mythics() + '|' + RECIPES.map(r => 
 $('fList').addEventListener('click', e => { const b = e.target.closest('.fc'); if (!b) return; fSel = b.dataset.m; renderForge(); });
 $('fDet').addEventListener('click', e => { if (!e.target.closest('#fBuild')) return; const rec = recOf(fSel), src = forgeFrom(rec); const j = doAct('c', RECIPES.indexOf(rec)); if (j === RES_PENDING) { toast('Forging…'); closeSheets(); return; } if (j >= 0) { animForge(src, j); buzz([60, 40, 90]); toast('Mythic: ' + UNITS[Shared.G.cells[j].u].name + '!'); closeSheets(); } });
 $('bMyth').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('forge').classList.contains('on'); closeSheets(); if (on) { renderForge(); $('forge').classList.add('on'); } };
-function mythRows(u) {
-  const list = MYTHIC_RECIPES.filter(r => r.need.includes(u.id));
+function mythRows0(u) {
+  const list = MYTHIC_RECIPES.filter(r => r.need.includes(u.id) && owned(r.m));   // only Mythics you own
   if (!list.length) return '';
   return `<div class="myline"><b>Mythics</b>${list.map(r => `<button class="mygrp" data-fm="${r.m}"><canvas class="mp" width="64" height="68" data-p="${UIDX(r.m)}"></canvas><span class="eq">=</span>${r.need.map(id => `<div class="mini ${Shared.G.count(id) > 0 ? 'ok' : ''} ${id === u.id ? 'me' : ''}"><canvas width="60" height="64" data-p="${UIDX(id)}"></canvas>${Shared.G.count(id) > 0 ? '<span class="ck">✓</span>' : ''}</div>`).join('')}</button>`).join('')}</div>`;
+}
+// the recipes fold behind one line ("Mythics · 2"); open or closed is remembered for the whole battle screen
+let mythOpen = (() => { try { return localStorage.getItem('qala-sel-myth') === '1'; } catch (e) { return false; } })();
+function mythRows(u) {
+  const h = mythRows0(u); if (!h) return '';
+  const n = MYTHIC_RECIPES.filter(r => r.need.includes(u.id) && owned(r.m)).length;
+  return `<details class="sdd" id="sMyD"${mythOpen ? ' open' : ''}><summary><span>Used in Mythics</span><em>${n}</em></summary>${h}</details>`;
 }
 $('sMy').addEventListener('click', e => { const b = e.target.closest('[data-fm]'); if (!b) return; fSel = b.dataset.fm; closeSheets(); renderForge(); $('forge').classList.add('on'); });
 // selecting tiles
@@ -1371,7 +1393,8 @@ function openSel(i) {
   Shared.sel = i; const c = Shared.G.cells[i], u = UNITS[c.u], T = TIERS[u.tier];
   $('sN').textContent = u.name + ' ×' + c.n + ' · Lv ' + ulvl(u);
   $('sN').style.color = T.color;
-  $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged') + ' · ') + dtTag(u) + ccTag(u) + ' ' + vsTag(u) + ' ' + roleTag(u);
+  placePanels();
+  $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged')) + ' ' + dtTag(u) + ccTag(u) + ' ' + roleTag(u);
   const pct = Math.round(Shared.G.spChance(u) * 100);
   const chips = u.sp ? [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]] : [];   // the Caravan Trader has no skill
   if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
@@ -1382,18 +1405,19 @@ function openSel(i) {
   if (u.swords) chips.push(['sw', SWORDS[c.sword || 0].n, '']);
   chips.push(['info', 'Info', u.info + '. ' + DT_NAME[u.dt] + ' attack: ' + dtHint(u.dt) + '.' + ccHint(u)]);
   openSel.chips = chips;
-  $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s === 'lbact' ? 'act' : s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? 'ac' : ''}" id="sG"></span>` : ''}</button>`).join('');
+  $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s === 'lbact' ? 'act' : s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? (isLBStep(u.act) ? 'lb' : 'ac') : s === 'lbact' ? 'lb' : ''}" id="sG"></span>` : ''}</button>`).join('');
   const dk = openSel.open && openSel.open.u === c.u ? openSel.open.k : -1; showChip(dk);
   $('sMy').innerHTML = mythRows(u); for (const c of $('sMy').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], UNITS[+c.dataset.p].tier === MYTH ? 0.8 : 1);
+  if ($('sMyD')) $('sMyD').addEventListener('toggle', () => { mythOpen = $('sMyD').open; try { localStorage.setItem('qala-sel-myth', mythOpen ? '1' : '0'); } catch (e) { console.warn('[sheet] could not remember the recipes fold', e); } });
   $('sMerge').disabled = !Shared.G.canMerge(i);
   $('sMerge').style.display = u.tier < 4 ? '' : 'none'; openSel.key = forgeKey();
-  $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = Shared.G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? 'Merge ink → grow' : u.grow === 2 ? 'Merge → Large' : 'Max size';
-  $('sAct').style.display = u.act ? '' : 'none';
+  $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = Shared.G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? '⇪ Grow' : u.grow === 2 ? '⇪ Large' : 'Max size';
+  $('sAct').style.display = u.act ? '' : 'none'; $('sAct').classList.toggle('lbstep', isLBStep(u.act));
   $('sLbAct').style.display = u.lbAct && !c.lb ? '' : 'none';
   $('sLB').style.display = Shared.G.canLB(i) ? '' : 'none';
   const mineCell = !Shared.G.team || modOf(i) === Shared.G.me;
   if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
-  $('sGift').innerHTML = Shared.G.team && mineCell && Shared.G.giftLeft(Shared.G.me) && u.tier < MYTH ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-to="${p}" ${Shared.G.canGift(i, p) ? '' : 'disabled'}>Gift to ${esc(n)} · 1 per 20 waves</button>`).join('') : '';
+  teamArm = '';
   const busy = c.away > 0 || !!c.rf;
   if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
     $('sI').innerHTML += esc(c.rf ? ' · sent by ' + Shared.G.names[c.rf.p] + ', back home in ' + Math.ceil(c.rf.t) + 's' : ' · helping a teammate, back in ' + Math.ceil(c.away) + 's'); }
@@ -1401,12 +1425,15 @@ function openSel(i) {
   const triD = ['sundragon', 'jewel', 'stormdrg'].includes(u.lbOf || u.id), TC = Shared.G.team && Shared.G.NP === 3 && triD ? Shared.G.triCells() : null;
   $('sTB').style.display = Shared.G.team && Shared.G.NP === 3 && triD && mineCell && !busy ? '' : 'none';
   $('sTB').disabled = !Shared.G.canBond(i);
-  $('sTB').textContent = c.bond ? 'Bonded · waiting ' + (TC ? TC.filter(j => Shared.G.cells[j].bond).length : 1) + '/3' : TC ? 'Triple Bond · ' + TC.filter(j => Shared.G.cells[j].bond).length + '/3 ready' : 'Triple Bond: needs Sun, Crystal and Storm Dragon, one per player';
-  const rfl = Shared.G.team ? Shared.G.rfLeft(Shared.G.me) : 0;
-  $('sRf').innerHTML = Shared.G.team && mineCell && !busy && !u.summon && !u.grow ? Shared.G.names.map((n, p) => p === Shared.G.me ? '' : `<button data-rf="${p}" ${Shared.G.canSend(i, p) ? '' : 'disabled'}>Send to ${esc(n)} · 20s</button>`).join('') + `<small>Reinforcements: ${rfl} of 2 left in these 20 waves</small>` : '';
+  $('sTB').textContent = c.bond ? '⛓ Bonded ' + (TC ? TC.filter(j => Shared.G.cells[j].bond).length : 1) + '/3' : TC ? '⛓ Triple Bond ' + TC.filter(j => Shared.G.cells[j].bond).length + '/3' : '⛓ Triple Bond';
+  $('sTB').title = 'Triple Bond: Sun, Crystal and Storm Dragon, one per player. All three tap Bond to make the Tri-Crown Dragon';
+  // teammates: 🎁 gift (1 per 20 waves, not Mythics) and ➜ send for 20 s (2 per 20 waves); every one needs a second tap
+  { const G = Shared.G, canG = G.team && mineCell && !busy && G.giftLeft(G.me) && u.tier < MYTH, canR = G.team && mineCell && !busy && !u.summon && !u.grow, rfl = G.team ? G.rfLeft(G.me) : 0;
+    $('sGift').innerHTML = canG || canR ? G.names.map((n, p) => p === G.me ? '' : `<span class="tmate" style="--zc:${ZONECOL[p]}"><span class="tmn"><i></i>${esc(n)}</span>${canG ? `<button class="ic gift" data-to="${p}" title="Gift this defender to ${esc(n)} (1 per 20 waves)" ${G.canGift(i, p) ? '' : 'disabled'}>🎁</button>` : ''}${canR ? `<button class="ic send" data-rf="${p}" title="Send to help ${esc(n)} for 20 seconds (${rfl} left)" ${G.canSend(i, p) ? '' : 'disabled'}>➜<sup>${rfl}</sup></button>` : ''}</span>`).join('') + '<small class="tmh" id="tmH"></small>' : '';
+    $('sRf').innerHTML = ''; }
   if (!(Shared.G.team && busy)) $('sSell').style.display = T.sell ? '' : 'none';
-  if (T.sell) $('sSell').textContent = 'Sell · +' + (T.sell.coins ? T.sell.coins + ' coins' : T.sell.gems + (T.sell.gems > 1 ? ' gems' : ' gem'));   // the refund, on the button
-  if (T.sell && sellArm === i && performance.now() - sellArmT < 3000) $('sSell').textContent = 'Tap again to sell';   // keep the question while it stands
+  if (T.sell) $('sSell').textContent = 'Sell +' + (T.sell.coins ? T.sell.coins + ' 🪙' : T.sell.gems + ' 💎');   // the refund, on the button
+  if (T.sell && sellArm === i && performance.now() - sellArmT < 3000) $('sSell').textContent = 'Sure? Tap again';   // keep the question while it stands
   $('sel').classList.add('on');
   selLive();
 }
@@ -1441,6 +1468,8 @@ $('sTB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('tb', Sha
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sAct').onclick = () => { if (Shared.sel < 0) return; const u0 = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u], j = doAct('a', Shared.sel, u0 && u0.lbAct ? 1 : undefined); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sLbAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel, 2); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
+// a tap skill that works toward a Limit Break (it only matters for the transformation) looks different from a battle tap skill
+const isLBStep = A => !!A && /^Limit Break only/.test(A.d || '');
 function actLabel(c, u, A = u.act) {
   if (!A) return '';
   if (A.k === 'levelup') { const lv = (c.pw || 0) + 1; return lv >= u.gl.max ? 'Max level 10 · blue flames' : 'Level up · ' + u.gl.cost + ' gem · ' + Math.round(Shared.G.glChance(c) * 100) + '% (Lv ' + lv + '→' + (lv + 1) + ')'; }
@@ -1468,21 +1497,29 @@ function selLive() {
   if (f.rally) bon.push('Neighbour aura +' + Math.round(f.rally * 100) + '%'); if (f.fam) bon.push('Family banner +' + Math.round(f.fam * 100) + '%'); if (f.all) bon.push("Sun's Blessing +10%");
   if (f.buff) bon.push("King's Roar +" + Math.round(f.buff * 100) + '%'); if (Shared.G.boostT > 0) bon.push('2× Power'); if (f.spd) bon.push('Speed +' + Math.round(f.spd * 100) + '%'); if (Shared.G.richB()) bon.push('Treasury +' + Math.round(Shared.G.richB() * 100) + '%'); if (Shared.G.standB()) bon.push('Last Stand +' + Math.round(Shared.G.standB() * 100) + '%'); if (prog.pk[u.melee ? 'melee' : 'ranged']) bon.push((u.melee ? 'Melee' : 'Ranged') + ' hall +' + prog.pk[u.melee ? 'melee' : 'ranged'] * 4 + '%');
   $('sSt').innerHTML = `<div class="i-dmg" title="Damage per hit"><small>Damage / hit</small><b>${fmtN(f.dmg)}</b></div><div class="i-spd" title="Attacks per second"><small>Attacks / s</small><b>${f.rate.toFixed(2)}/s</b></div><div class="i-dps" title="Damage per second"><small>Damage / s</small><b>${fmtN(f.dps)}${f.area ? '+' : ''}</b></div><div class="i-rng" title="Reach"><small>Reach</small><b>${reachW(u)}</b></div>` +
-    `<div class="sbon">${bon.length ? 'Boosts ×' + f.mult.toFixed(2) + ': ' + bon.join(' · ') : 'No boosts yet'}</div>`;
+    (bon.length ? `<div class="sbon">Boosts ×${f.mult.toFixed(2)}: ${bon.join(' · ')}</div>` : '');
   if ($('sG')) $('sG').style.width = Math.min(100, c.mana) + '%';
   { const lbb = $('sLB'), ok = Shared.G.canLB(Shared.sel); lbb.style.display = ok ? '' : 'none'; }
-  if (u.act) { const ok = Shared.G.canAct(Shared.sel, u.lbAct ? 1 : undefined); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = actLabel(c, u, u.act); }
-  if (u.lbAct && !c.lb) { const okL = Shared.G.canAct(Shared.sel, 2); $('sLbAct').disabled = !okL; $('sLbAct').classList.toggle('rdy', okL); $('sLbAct').textContent = actLabel(c, u, u.lbAct); }
+  if (u.act) { const ok = Shared.G.canAct(Shared.sel, u.lbAct ? 1 : undefined); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = (isLBStep(u.act) ? '✸ ' : '⚡ ') + actLabel(c, u, u.act); }
+  if (u.lbAct && !c.lb) { const okL = Shared.G.canAct(Shared.sel, 2); $('sLbAct').disabled = !okL; $('sLbAct').classList.toggle('rdy', okL); $('sLbAct').textContent = '✸ ' + actLabel(c, u, u.lbAct); }
   if (u.grow) $('sInk').disabled = Shared.G.inkPartner(Shared.sel) < 0;
 }
 let sellArm = -1, sellArmT = 0;   // Epic and higher: the first tap on Sell asks, a second tap within 3 s sells
 $('sSell').onclick = () => { if (Shared.sel < 0) return;
   const cu = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u];
-  if (cu && cu.tier >= 3 && !(sellArm === Shared.sel && performance.now() - sellArmT < 3000)) { sellArm = Shared.sel; sellArmT = performance.now(); $('sSell').textContent = 'Tap again to sell'; buzz(15); return; }
+  if (cu && cu.tier >= 3 && !(sellArm === Shared.sel && performance.now() - sellArmT < 3000)) { sellArm = Shared.sel; sellArmT = performance.now(); $('sSell').textContent = 'Sure? Tap again'; buzz(15); return; }
   sellArm = -1; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], coins0 = Shared.G.coins; const r = doAct('s', Shared.sel); if (u0 && r !== -1) animSell(i0, u0, r === RES_PENDING ? 0 : Shared.G.coins - coins0); if (r === RES_PENDING) return closeSheets(); Shared.G.cells[Shared.sel] ? openSel(Shared.sel) : closeSheets(); };
 $('sMerge').onclick = () => { if (Shared.sel < 0) return; const i0 = Shared.sel, u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', Shared.sel); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); Tutorial.onAction('merge', Shared.G); } };
-$('sRf').addEventListener('click', e => { const b = e.target.closest('[data-rf]'); if (!b || Shared.sel < 0) return; const to = +b.dataset.rf, r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? 'Reinforcements on the way to ' + Shared.G.names[to] + ' for 20 seconds!' : 'No empty tile in that field'); });
-$('sGift').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (!b || Shared.sel < 0) return; const r = doAct('g', Shared.sel, +b.dataset.to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? 'Gift sent to ' + Shared.G.names[+b.dataset.to] + '!' : 'Could not send that gift'); if (ok) award('gift'); });
+let teamArm = '', teamArmT = 0;   // gift / send: the first tap marks the button, a second tap within 3 s sends
+$('sGift').addEventListener('click', e => { const b = e.target.closest('button[data-to],button[data-rf]'); if (!b || b.disabled || Shared.sel < 0) return;
+  const gift = b.dataset.to != null, to = +(gift ? b.dataset.to : b.dataset.rf), key = (gift ? 'g' : 'r') + to + ':' + Shared.sel;
+  if (teamArm !== key || performance.now() - teamArmT > 3000) {
+    teamArm = key; teamArmT = performance.now(); buzz(15);
+    for (const o of $('sGift').querySelectorAll('.arm')) o.classList.remove('arm'); b.classList.add('arm');
+    $('tmH').textContent = (gift ? '🎁 Gift to ' : '➜ Send to ') + Shared.G.names[to] + '? Tap again'; return; }
+  teamArm = '';
+  if (gift) { const r = doAct('g', Shared.sel, to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? '🎁 Gift sent to ' + Shared.G.names[to] + '!' : 'Could not send that gift'); if (ok) award('gift'); }
+  else { const r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? '➜ Helping ' + Shared.G.names[to] + ' for 20 seconds' : 'No empty tile in that field'); } });
 // DRAG TO MOVE. Press one of your own defenders and drag: it follows the finger and, dropped on another tile of your field,
 // swaps places with it. That is the same 'w' action as selecting it and tapping that tile, so no rule changes. A press that
 // does not move is a tap and opens the defender's info when the finger lifts.
