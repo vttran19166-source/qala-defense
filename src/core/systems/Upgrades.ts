@@ -119,7 +119,7 @@ export function createUpgrades(X: GameCtx) {
       g.events.push('fusestorm:' + i);
       return i;
     }
-    if (A!.k === 'hammer') {   // Mountain Breaker: absorb a neighbouring Crystal Golem (2 needed)
+    if (A!.k === 'hammer') {   // Mountain Breaker: absorb a neighbouring Golem, Lava Walker or Crystal Golem
       const j = hammerPick(i), d = g.cells[j]!, id = UNITS[d.u].id;
       if (--d.n <= 0) g.cells[j] = null;
       c!.ham = (c!.ham || []).concat(id);
@@ -230,7 +230,7 @@ export function createUpgrades(X: GameCtx) {
     if (id === 'colossus') return (c.prs || 0) >= 10;                             // 10 Steam Pressure
     if (id === 'sundragon') return (c.drg || 0) >= hearthNeed();                             // 2 Fire Dragons absorbed
     if (id === 'stormdrg') return !!c.stormFused;                                 // Storm Archer absorbed
-    if (id === 'breaker') return hammerLeft(c).length === 0;                     // 2 Crystal Golems absorbed
+    if (id === 'breaker') return hammerLeft(c).length === 0;                     // Golem, Lava Walker & Crystal Golem absorbed
     if (id === 'falcon') return (c.flk || 0) >= 5;                                // 5 falcons in the flock
     if (id === 'sat') return !!c.synced;                                          // 4 orthogonal Tech defenders absorbed
     if (id === 'sunarch') return (c.sarr || 0) >= 3;                              // 3 Solar Arrows drawn

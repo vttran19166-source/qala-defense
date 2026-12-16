@@ -781,7 +781,7 @@ const LB_WHEN = {
   colossus: 'Fuel the Furnace reaches 10 Steam Pressure by feeding neighbouring Tech or Creature defenders',
   sundragon: '2 neighbouring Fire Dragons are absorbed via Dragon\'s Hearth',
   stormdrg: 'a neighbouring Storm Archer is fused via Storm Fusion',
-  breaker: '2 neighbouring Crystal Golems are absorbed via Forge Hammer',
+  breaker: 'Pebble Golem, Lava Walker and Crystal Golem are all absorbed via Forge Hammer',
   falcon: '5 falcons are trained via Expand the Flock (5 battle gems each)',
   sat: 'all 4 touching tiles hold Tech defenders and Overload Uplink absorbs them',
   sunarch: '3 Solar Arrows are drawn via Draw the Golden Arrow (120 coins each, 30% chance)'
@@ -1486,7 +1486,7 @@ function actLabel(c, u, A = u.act) {
   if (A.k === 'furnace') { const p = c.prs || 0; return p >= 10 ? 'Steam 10/10 · ready!' : A.n + ' · ' + p + '/10 steam'; }
   if (A.k === 'hearth') { const d = c.drg || 0; return d >= 2 ? 'Hearth 2/2 · ready!' : A.n + ' · ' + d + '/2 dragons'; }
   if (A.k === 'fuseStorm') return (c.stormFused || (Shared.sel >= 0 && Shared.G && Shared.G.canLB && Shared.G.canLB(Shared.sel))) ? 'Storm Fused · ready!' : A.n + ' · Storm Archer';
-  if (A.k === 'hammer') { const h = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); return h >= LB_HAMMER.length ? 'Hammer ' + LB_HAMMER.length + '/' + LB_HAMMER.length + ' · ready!' : A.n + ' · ' + h + '/' + LB_HAMMER.length + ' Crystal Golems'; }
+  if (A.k === 'hammer') { const h = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); return h >= LB_HAMMER.length ? 'Hammer ' + LB_HAMMER.length + '/' + LB_HAMMER.length + ' · ready!' : A.n + ' · ' + h + '/' + LB_HAMMER.length + ' golems'; }
   if (A.k === 'flock') { const f = c.flk || 0; return f >= 5 ? 'Flock 5/5 · ready!' : A.n + ' · ' + f + '/5 (5 gems)'; }
   if (A.k === 'uplink') return c.synced ? 'Orbital Synced · ready!' : A.n + ' · 4 Tech';
   if (A.k === 'drawArrow') { const s = c.sarr || 0; return s >= 3 ? 'Solar Arrows 3/3 · ready!' : A.n + ' · ' + s + '/3 (120c)'; }
