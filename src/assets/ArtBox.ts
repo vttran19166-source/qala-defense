@@ -58,6 +58,7 @@ export const ART_BOX: Record<string, ArtBoxEntry> = {
   sunarch: [0.804, 0.323],
   sunarch_lb: [0.554, 0.203, 0.72, 0.264],   // by hand: about 30% bigger than the Sun Archer
   sundragon: [0.612, 0.339],
+  sundragon_lb: [0.42, 0.25, 0.678, 0.4],   // by hand: clearly bigger than the Sun Dragon (its wide wings would make it small)
   sword: [0.804, 0.323],
   tiger: [0.679, 0.396],
   tortoise: [0.747, 0.474],

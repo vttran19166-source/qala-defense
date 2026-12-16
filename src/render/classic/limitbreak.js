@@ -195,7 +195,7 @@ const PARTS = {
       }
     },
   },
-  // Solar Flare Dragon (Sun Dragon LB): blazing layered solar wing-flares behind, orbiting miniature suns in front
+  // Dwarf Star Dragon (Sun Dragon LB; was Solar Flare Dragon), the drawn form when its picture is missing: blazing layered solar wing-flares behind, orbiting miniature suns in front
   solarflare: {
     behind(c, t) {
       c.save(); c.globalAlpha = 0.24;
@@ -465,7 +465,7 @@ export const LB_FORMS = {
   chef: { name: 'Feast Master', parts: 'feast', scale: 1.16, hero: 'chef_lb', base: {}, tint: [['#fff6d8', '#f2c14e'], 0], wash: 0.02 },
   blaze: { name: 'Blue Flame Sword Master', parts: 'solarblade', scale: 1.18, base: {}, tint: [['#d8f0ff', '#2f8cff'], 0.22], wash: 0.08 },   // drawn only if blaze_lb.webp is missing
   colossus: { name: 'Citadel Engine', parts: 'citadel', scale: 1.2, base: {}, tint: [['#ffd98a', '#b85a2a'], 0.2], wash: 0.06 },
-  sundragon: { name: 'Solar Flare Dragon', parts: 'solarflare', scale: 1.2, base: {}, tint: [['#fff8c8', '#ff8c1a'], 0.24], wash: 0.09 },
+  sundragon: { name: 'Dwarf Star Dragon', parts: 'solarflare', scale: 1.2, base: {}, tint: [['#fff8c8', '#ff8c1a'], 0.24], wash: 0.09 },
   stormdrg: { name: 'Tempest Dragon', parts: 'tempest', scale: 1.2, base: {}, tint: [['#d8f4ff', '#3a78ff'], 0.24], wash: 0.08 },
   breaker: { name: 'Worldbreaker', parts: 'worldbreaker', scale: 1.2, base: {}, tint: [['#ffe0b2', '#d94a1e'], 0.22], wash: 0.06 },
   falcon: { name: 'Apex Hunter', parts: 'apexhunter', scale: 1.18, base: {}, tint: [['#fff0c2', '#d48b28'], 0.2], wash: 0.08 },
