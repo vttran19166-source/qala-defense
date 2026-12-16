@@ -1,5 +1,11 @@
 # Roadmap
 
+## To check with friends (live since 16 Dec 2026)
+- [ ] On a phone in a team game: Send (➜) and Gift (🎁) need two taps, then work
+- [ ] In a team strategy break: units can still be moved while Ready / 🎁 sit in the coin strip; the reward strip is not over your own field
+- [ ] seaweedsalad can join a 3-player game
+- [ ] Small phone: "Team board: Big (drag to scroll)" in Settings feels good to drag
+
 ## Phase 1: Foundation (done)
 - [x] TypeScript + Vite + PixiJS 8 project; strict TypeScript
 - [x] Game rules as a typed module (`src/core`), identical results to the old game (golden test)
