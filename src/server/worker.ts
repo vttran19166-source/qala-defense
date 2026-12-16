@@ -90,8 +90,13 @@ export class Room extends DurableObject<Env> {
       ws.serializeAttachment(me);
       this.broadcastPeers({ updated: [me.peer] });
     } else if (m.t === 'ev' && typeof m.topic === 'string' && m.topic.length < 24) {
-      const out = JSON.stringify({ t: 'ev', topic: m.topic, data: m.data, peer: me.peer });
-      for (const other of this.ctx.getWebSockets()) if (other !== ws) { try { other.send(out); } catch (e) { /* that player just left */ } }
+      // to: one player only (a guest's tap goes straight to the host); otherwise everyone else in the room
+      const out = JSON.stringify({ t: 'ev', topic: m.topic, data: m.data, peer: me.peer }), to = typeof m.to === 'string' ? m.to : '';
+      for (const other of this.ctx.getWebSockets()) {
+        if (other === ws) continue;
+        if (to) { const o = other.deserializeAttachment() as PeerInfo | null; if (!o || o.peer !== to) continue; }
+        try { other.send(out); } catch (e) { /* that player just left */ }
+      }
     }
   }
 

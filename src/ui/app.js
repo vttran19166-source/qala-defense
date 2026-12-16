@@ -1325,7 +1325,7 @@ $('bMergeAll').onclick = () => {
 let spin = 0, spinning = false;
 $('bRoul').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('roul').classList.contains('on'); closeSheets(); $('roul').classList.toggle('on', on); hud(); };
 $('bUpg').onclick = () => { if (!Shared.G || Shared.G.over) return; const on = !$('upg').classList.contains('on'); closeSheets(); $('upg').classList.toggle('on', on); };
-$('bRL').onclick = () => { if (Shared.G && Shared.G.canRL() && doAct('l')) toast('Recruit luck Lv ' + (Shared.G.rl + (Shared.G.mirror ? 1 : 0)) + '!'); };
+$('bRL').onclick = () => { if (Shared.G && Shared.G.canRL() && doAct('l')) toast('Recruit luck Lv ' + Shared.G.rl + '!'); };   // a team guest sees it at once too (net/team.js showNow)
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = closeSheets);
 function rouletteUnavailableReason(k) {
   const G = Shared.G, tier = CFG.roulette[k].t;

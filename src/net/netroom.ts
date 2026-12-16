@@ -20,6 +20,8 @@ export interface Room {
   leave(): Promise<void>;
   /** close the connection as if the signal was lost; it reconnects by itself (tests) */
   drop?(hold?: number): void;
+  /** send to one player only (no echo to this tab's own listeners) */
+  emitTo?(peer: string, topic: string, data: any): Promise<void>;
 }
 
 export const NETSRV = (() => {
@@ -143,6 +145,7 @@ export const NETSRV = (() => {
         const e: RoomEvent = { topic, data, peer: me, by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false };
         (topicL[topic] || []).slice().forEach(f => { try { f(e); } catch (er) { console.error('[room] a "' + topic + '" message handler failed', er); } });
       },
+      emitTo: (peer: string, topic: string, data: any) => send({ t: 'ev', topic, data, to: peer }),
       on: (topic: string, f: (e: RoomEvent) => void) => { (topicL[topic] = topicL[topic] || []).push(f); return () => { topicL[topic] = (topicL[topic] || []).filter(x => x !== f); }; },
       presence: async (patch: Record<string, any>) => {
         pres = mergePresenceState(pres, patch, true);

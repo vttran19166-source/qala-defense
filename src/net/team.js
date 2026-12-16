@@ -1,4 +1,4 @@
-import { LEVELS, RECIPES, TIERS, UNITS, bossTraits, isBoss, makeGame, modOf, setLayout } from '../core/game';
+import { LEVELS, RECIPES, UNITS, bossTraits, isBoss, makeGame, modOf, setLayout } from '../core/game';
 import { RAID_BASE, RAID_TRAITS } from '../core/raid';
 import { NETSRV } from './netroom';
 import { ACCT } from './account';
@@ -94,19 +94,27 @@ function applyAct(g, p, type, a, b) {
 function doAct(type, a, b) {
   if (NET.role === 'guest') {
     if (!NET.send(type, a, b)) return RES_REJECTED;
-    if (type === 's') predictSell(a);
+    if (SURE.has(type)) showNow(type, a, b);
     return RES_PENDING;
   }
   return applyAct(Shared.G, Shared.G.me, type, a, b);
 }
 
-/** guest: show a sell at once (the unit leaves the tile, its coins or gems arrive); the host's updates confirm it */
-function predictSell(i) {
-  const G = Shared.G, c = G && G.cells[i]; if (!c) return;
-  const s = TIERS[UNITS[c.u].tier].sell || {};
-  NET.pendSell.push({ seq: NET.qseq, i, u: c.u, coins: s.coins || 0, gems: s.gems || 0, at: performance.now() });
-  if (--c.n <= 0) G.cells[i] = null;
-  const S = G.pl[G.me]; if (S) { S.coins += s.coins || 0; S.gems += s.gems || 0; }
+/* Guest actions whose result is certain (no dice): sell, move, the two upgrades, recruit luck, 2x Power. They are carried
+   out on the guest's own screen at once, with the same rules the host uses (applyAct), and laid again over every update
+   from the host until the host reports it has handled them (res.a), so the screen never jumps back. Actions with a
+   random result (recruit, roulette, merge, forging) still wait for the host. */
+const SURE = new Set(['s', 'w', 'u', 'l', 'b']);
+function showNow(type, a, b) {
+  const G = Shared.G; if (!G) return;
+  applyAct(G, G.me, type, a, b);
+  NET.pend.push({ seq: NET.qseq, type, a, b, at: performance.now() });
+}
+/** lay the actions the host has not handled yet over its update (quietly: no second sound or effect) */
+function relayPending(ack) {
+  const G = Shared.G, now = performance.now();
+  NET.pend = NET.pend.filter(p => p.seq > ack && now - p.at < ACT_WAIT);
+  for (const p of NET.pend) { const ne = G.events.length, nf = G.fx.length; applyAct(G, G.me, p.type, p.a, p.b); G.events.length = ne; G.fx.length = nf; }
 }
 // ---------- compact encodings for the network (every message must stay under 4 KB) ----------
 const sig = x => +(+x).toPrecision(3);
@@ -192,7 +200,7 @@ function teamStatus() {
 const NET = {
   role: null, room: null, code: '', peers: [], slots: [], gid: '', seq: 0, lastSnap: 0, lastStart: 0, startMsg: null, finalSnap: false,
   q: [], qseq: 0, lastSeq: {}, res: {}, hostPeer: null, chunks: {}, pendingRoul: null, pendingRoulAt: 0, pendingRecruit: null, unsub: [],
-  tileLock: {}, pendSell: [],   // guest: tiles with an action on its way, and sells shown before the host confirms them
+  tileLock: {}, pend: [], qT: null,   // guest: tiles with an action on its way, and sells shown before the host confirms them
   connected: false, everConnected: false, recoveryRequired: false, lastMeta: '',
   lostT: null, autoPaused: false, hostAwayT: null, away: {}, quit: {}, lastSnapAt: 0, rejoinGid: '',   // reconnecting (see lostConnection, rejoinTeam)
   async api() { if (ROOM.R) return ROOM.R; if (ROOM.state === 'none') return null; return Promise.race([ROOM.wait, new Promise(r => setTimeout(() => r(null), 12000))]); },
@@ -261,7 +269,7 @@ const NET = {
     const R = await this.api();
     if (!R) { teamStatus(); tmMsg(ROOM.state === 'none' ? 'Team play is not available in this view (see above).' : 'Team play did not answer yet. Wait a moment and try again.'); return false; }
     try { this.room = await R.join('qala-' + code); } catch (e) { const c = e && e.code; tmMsg(c === 'not_permitted' ? 'Your access to this game does not allow team rooms. Ask the owner to invite you by name in Share.' : 'Could not open the team room (' + (c || 'error') + '). Try again in a moment.'); return false; }
-    this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.tileLock = {}; this.pendSell = []; this.pendingRoul = null; this.lastSeq = {}; this.res = {}; this.chunks = {}; this.pendingRecruit = null;
+    this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.tileLock = {}; this.pend = []; this.pendingRoul = null; this.lastSeq = {}; this.res = {}; this.chunks = {}; this.pendingRecruit = null;
     this.connected = this.room.connected(); this.everConnected = false; this.recoveryRequired = false; this.lastMeta = JSON.stringify(initialMeta);
     try { localStorage.setItem('qala.name', this.name()); } catch (e) { console.warn('[storage] could not save on this device', e); }
     // Subscribe before publishing presence: the host may start as soon as this peer appears.
@@ -274,6 +282,11 @@ const NET = {
     this.unsub.push(this.room.onPeers(ch => { this.peers = ch.peers; this.onPeers(ch); }));
     this.unsub.push(this.room.on('start', m => this.onStart(m)));
     this.unsub.push(this.room.on('snap', m => this.onSnap(m)));
+    this.unsub.push(this.room.on('act', m => {   // a guest's tap, sent straight to the host: handled and answered at once
+      if (this.role !== 'host' || !Shared.G || !Shared.G.team || Shared.G.over || !m.data || m.data.gid !== this.gid) return;
+      const slot = slotForPeer(this.slots, m.peer); if (slot <= 0) return;
+      if (this.takeGuestAction(m.peer, slot, m.data.it)) this.answerNow();
+    }));
     this.unsub.push(this.room.on('quit', m => { if (this.role === 'host' && m.data && m.data.gid === this.gid) { const s = slotForPeer(this.slots, m.peer); if (s > 0) this.quit[s] = true; } }));
     this.unsub.push(this.room.on('bye', m => { if (this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over && m.data && m.data.gid === this.gid) { Shared.G.over = true; Shared.G.won = !!m.data.wn; Shared.G.reason = m.data.o ? m.data.rs : 'The host ended the battle'; } }));   // the bye carries the result, so a guest who missed the last snapshot still gets the win
     try { await this.room.presence({ nm: this.name(), lv: levelInfo(prog.xp).lv, host: host ? 1 : 0, mt: initialMeta, pl: PLAYS.left(), rl: raidLeft(), si: ACCT.signedIn() ? 1 : 0, st: 'lobby', q: [] }); }
@@ -368,6 +381,21 @@ const NET = {
     this.room.emit('start', this.startMsg).catch(e => tmMsg('Could not start (' + (e && e.code) + '). The host needs Contributor access or higher.'));
     this.lastStart = performance.now();
   },
+  /** host: carry out one action of the guest in `slot`, once (actions are numbered; anything already seen is skipped) */
+  takeGuestAction(peer, slot, it) {
+    if (!Array.isArray(it) || !(it[0] > (this.lastSeq[peer] || 0))) return false;
+    this.lastSeq[peer] = it[0];
+    const r = applyAct(Shared.G, slot, String(it[1]), it[2], it[3]), R = this.res[slot] || (this.res[slot] = {});
+    if (it[1] === 'o') R.o = [it[0], r]; if (it[1] === 'r') R.r = [it[0], r];
+    if (it[1] === 'h' && r !== -1) R.h = [it[0], r >= 0 && Shared.G.cells[r] ? UNITS[Shared.G.cells[r].u].id : '-'];
+    R.a = it[0];   // the last action handled: the guest drops what it showed in advance up to here
+    return true;
+  },
+  /** host: send the battle now (a guest is waiting for the answer to a tap), at most every 40 ms */
+  answerNow() {
+    const now = performance.now();
+    if (now - this.lastSnap >= 40) { this.lastSnap = 0; this.hostTick(now); } else this.lastSnap = Math.min(this.lastSnap, now - 260);
+  },
   hostTick(now) {
     if (this.role !== 'host' || !this.connected || !Shared.G || !Shared.G.team || (Shared.G.over && !this.finalSnap)) return;   // finalSnap: the result after the end
     if (Shared.G.over && performance.now() - this.lastSnap < 300 && this.lastSnap) return;
@@ -377,20 +405,21 @@ const NET = {
       const slot = slotForPeer(this.slots, peer.peer); if (slot <= 0) continue;
       const pr = peer.presence || {}; if (pr.gid !== this.gid) continue;
       const q = Array.isArray(pr.q) ? pr.q : [];
-      let last = this.lastSeq[peer.peer] || 0;
-      for (const it of q) { if (!Array.isArray(it) || !(it[0] > last)) continue; last = it[0]; const r = applyAct(Shared.G, slot, String(it[1]), it[2], it[3]); const R = this.res[slot] || (this.res[slot] = {}); if (it[1] === 'o') R.o = [it[0], r]; if (it[1] === 'r') R.r = [it[0], r]; if (it[1] === 'h' && r !== -1) R.h = [it[0], r >= 0 && Shared.G.cells[r] ? UNITS[Shared.G.cells[r].u].id : '-']; }
-      this.lastSeq[peer.peer] = last;
-      (this.res[slot] || (this.res[slot] = {})).a = last;   // the last action handled: guests drop their predictions up to it
+      for (const it of q) this.takeGuestAction(peer.peer, slot, it);   // the backup route: actions also arrive directly ('act')
     }
     // keep announcing the start until every guest has picked it up
     const missing = missingStartAcknowledgements(this.slots, this.peers, this.gid);
     if (missing && now - this.lastStart > 2000) { this.lastStart = now; this.room.emit('start', this.startMsg).catch(() => {}); }
+    // the start (every player's roster: the biggest part) rides along only while someone still needs it, and every 3 s
+    // for a guest coming back after a reload; the other updates stay small and quick
+    const withStart = !!missing || now - (this.lastStIn || 0) > 3000 || !!this.finalSnap;
     if (now - this.lastSnap < 300) return;
     this.lastSnap = now; this.seq++;
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
     const head = { gid: this.gid, sx: Shared.speed, ...(Shared.G.raidDmgP ? { rdm: Shared.G.raidDmgP.map(v => Math.round(v)) } : {}),   /* rd is the Ready flags */ fg: Shared.G.pl.map(S => S.fg || {}), wk: Shared.G.pl.map(S => S.wk || {}), s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
-      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, st: this.startMsg, lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
+      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
+    if (withStart) this.lastStIn = now;
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
   },
@@ -406,13 +435,16 @@ const NET = {
     if (TILE_ACTS.has(type) && Number.isInteger(a) && this.tileLock[a] && now - this.tileLock[a].at < ACT_WAIT) { toast('One moment…'); return false; }
     if (type === 'o' && this.pendingRoul && now - this.pendingRoulAt < ACT_WAIT) { toast('Spinning…'); return false; }
     if (type === 'r' && !canQueueRecruit(this)) return false;
-    this.q.push([++this.qseq, type, a == null ? null : a, b == null ? null : b]);
+    const item = [++this.qseq, type, a == null ? null : a, b == null ? null : b];
+    this.q.push(item);
+    if (this.hostPeer && this.room && this.room.emitTo) this.room.emitTo(this.hostPeer, 'act', { gid: this.gid, it: item }).catch(() => {});   // straight to the host
     if (type === 'r') this.pendingRecruit = this.qseq;
     if (this.q.length > 12) this.q.shift();
     if (type === 'o') { this.pendingRoul = this.qseq; this.pendingRoulAt = now; }
     if (TILE_ACTS.has(type) && Number.isInteger(a)) this.tileLock[a] = { seq: this.qseq, at: now };
     if (type === 'h') this.pendingPick = this.qseq;
-    this.room && this.room.presence({ q: this.q }).catch(() => {});
+    // the backup copy in this player's profile (it goes to everyone with the whole player list): bundled, at most every 0.8 s
+    if (!this.qT) this.qT = setTimeout(() => { this.qT = null; this.room && this.room.presence({ q: this.q }).catch(() => {}); }, 800);
     return true;
   },
   onStart(m) {
@@ -481,6 +513,7 @@ function applySnap(h, E) {
     const C = Shared.G.cells[i]; C.away = aw || 0; C.rf = rfp ? { p: rfp - 1, t: rft, from: -1 } : null; C.bond = bd ? 1 : 0;
     if (UNITS[u] && UNITS[u].lbOf) Shared.G.cells[i].lb = 1;   // a Limit Break form keeps its red glow on a teammate's screen
   });
+  relayPending(h.res && h.res[Shared.G.me] && h.res[Shared.G.me].a || 0);   // before animDiff: what the guest already sees stays put
   animDiff(prevC);
   const byId = new Map(Shared.G.enemies.map(e => [e.id, e]));
   Shared.G.enemies = E.map(a => { const [id, dd, hp, max, f, spd] = a; let e = byId.get(id);
@@ -492,15 +525,9 @@ function applySnap(h, E) {
     return e; });
   if (h.w !== oldWave && isBoss(Shared.G.L, h.w)) toast('Boss wave! Beat it together in time');
   if (!wasBreak && Shared.G.breakT > 0) { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
-  const R = h.res && h.res[Shared.G.me];
+  const R = h.res && h.res[Shared.G.me]; NET._lastRes = R;   // (also read by the delay measurement)
   const ack = R && R.a || 0, nowP = performance.now();
   for (const k in NET.tileLock) if (NET.tileLock[k].seq <= ack || nowP - NET.tileLock[k].at > ACT_WAIT) delete NET.tileLock[k];
-  // a sell the host has not handled yet: show it anyway, so the tile does not come back for a moment and invite a second tap
-  NET.pendSell = NET.pendSell.filter(p => p.seq > ack && nowP - p.at < ACT_WAIT);
-  for (const p of NET.pendSell) {
-    const c = Shared.G.cells[p.i]; if (c && c.u === p.u) { if (--c.n <= 0) Shared.G.cells[p.i] = null; }
-    const S = Shared.G.pl[Shared.G.me]; if (S) { S.coins += p.coins; S.gems += p.gems; }
-  }
   if (R && R.o && NET.pendingRoul && R.o[0] === NET.pendingRoul) { NET.pendingRoul = null; roulResult(R.o[1]); }
   if (R && R.h && NET.pendingPick && R.h[0] === NET.pendingPick) { NET.pendingPick = null; pickResult(R.h[1]); Shared.brkKey = ''; }
   if (R && R.r) {
