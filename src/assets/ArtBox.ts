@@ -15,7 +15,7 @@ export const ART_BOX: Record<string, ArtBoxEntry> = {
   boss3: [0.708, 0.315],
   boss4: [0.729, 0.292],
   boss_stone: [0.734, 0.453],
-  breaker: [0.742, 0.531],
+  breaker: [0.742, 0.35, 0.742, 0.531],   // by hand: sized as if narrower, so the wide hammer pose stands bigger (owner: a bit smaller than Worldbreaker)
   breaker_lb: [0.54, 0.24, 0.674, 0.4],   // by hand: a bit bigger than the Mountain Breaker (owner: same size looked too small); hammer and arms reach past the tile
   camel: [0.802, 0.279],
   caravan: [0.807, 0.284],
