@@ -22,6 +22,7 @@ export const ART_BOX: Record<string, readonly [number, number]> = {
   crystal: [0.804, 0.297],
   dragon: [0.804, 0.417],
   falcon: [0.687, 0.286],
+  falcon_lb: [0.66, 0.24],   // by hand: sized on the rider and horse, so the falcons above him may reach past the tile
   fox: [0.807, 0.393],
   golem: [0.797, 0.375],
   ink1: [0.679, 0.268],
