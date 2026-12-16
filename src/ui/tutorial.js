@@ -42,7 +42,6 @@ const STEPS = [
 let step = 0;
 let active = false;
 let layer = null;
-let card = null;
 let elStep = null;
 let elTitle = null;
 let elBody = null;
@@ -106,7 +105,7 @@ function ensureDom() {
       </div>
     </div>`;
   document.body.appendChild(layer);
-  card = $('tutCard');
+
   elStep = $('tutStep');
   elTitle = $('tutTitle');
   elBody = $('tutBody');

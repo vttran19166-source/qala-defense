@@ -279,12 +279,10 @@ export class Account extends DurableObject {
       const rec = await this.get<Recovery>('recovery'), code = normRecovery(body.code);
       if (!rec) return err('This account has no recovery code', 404);
       if (typeof body.pass !== 'string' || body.pass.length < 6 || body.pass.length > 128) return err('The new password needs at least 6 characters', 400);
+      f.n++; if (f.n >= REC_LOCK_AFTER) { f.n = 0; f.until = Date.now() + REC_LOCK_MS; }   // counted before the slow check (see login)
+      await this.put('rfails', f);
       const ok = code.length === 12 && same(await pbkdf2(code, unhex(rec.salt), rec.iter), rec.hash);
-      if (!ok) {
-        f.n++; if (f.n >= REC_LOCK_AFTER) { f.n = 0; f.until = Date.now() + REC_LOCK_MS; }
-        await this.put('rfails', f);
-        return err('Wrong name or recovery code', 401);
-      }
+      if (!ok) return err('Wrong name or recovery code', 401);
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const a: Auth = { ...auth, salt: hex(salt), hash: await pbkdf2(body.pass, salt, ITER), iter: ITER };
       await this.put('auth', a); await this.put('tokens', []); await this.put('fails', { n: 0, until: 0 }); await this.put('rfails', { n: 0, until: 0 });
@@ -295,13 +293,12 @@ export class Account extends DurableObject {
     if (op === 'login') {
       const f = (await this.get<Fails>('fails')) || { n: 0, until: 0 };
       if (f.until > Date.now()) return err('Too many wrong passwords. Try again in ' + Math.ceil((f.until - Date.now()) / 60_000) + ' minutes', 429);
+      // the attempt is counted BEFORE the slow password check: attempts sent at the same moment can't all read the same count
+      f.n++; if (f.n >= LOCK_AFTER) { f.n = 0; f.until = Date.now() + LOCK_MS; }
+      await this.put('fails', f);
       const ok = typeof body.pass === 'string' && same(await pbkdf2(body.pass, unhex(auth.salt), auth.iter), auth.hash);
-      if (!ok) {
-        f.n++; if (f.n >= LOCK_AFTER) { f.n = 0; f.until = Date.now() + LOCK_MS; }
-        await this.put('fails', f);
-        return err('Wrong name or password', 401);
-      }
-      if (f.n) await this.put('fails', { n: 0, until: 0 });
+      if (!ok) return err('Wrong name or password', 401);
+      await this.put('fails', { n: 0, until: 0 });
       return json({ ...(await this.me(auth)), token: await this.newToken() });
     }
 
@@ -336,9 +333,12 @@ export class Account extends DurableObject {
       return json({ ok: true, trait: raidTrait(now), raid: await this.raidInfo() });
     }
     if (op === 'raid-claim' && req.method === 'POST') {   // give this player the shared milestones reached so far (each once)
-      const rec = await this.get<RaidRec>('raid'), grants: { at: number; stars?: number; orbs?: number; red?: number }[] = [];
-      if (rec && rec.battles >= 1) {
-        const m: any = await (await raidStub(this.env as any).fetch(new Request('https://raid/state?n=' + rec.n))).json();
+      // the shared total comes first: a call to another object lets other requests in, so this player's record is read
+      // and written only afterwards, with nothing in between (two claims at the same moment can't both pay out)
+      const first = await this.get<RaidRec>('raid'), grants: { at: number; stars?: number; orbs?: number; red?: number }[] = [];
+      const m: any = first && first.battles >= 1 ? await (await raidStub(this.env as any).fetch(new Request('https://raid/state?n=' + first.n))).json() : null;
+      const rec = await this.get<RaidRec>('raid');
+      if (m && rec && rec.n === first!.n && rec.battles >= 1) {
         const got = rec.ms || [];
         for (const x of RAID_MILESTONES) if (m && m.dmg >= x.at && !got.includes(x.at)) grants.push({ ...x });
         if (grants.length) {

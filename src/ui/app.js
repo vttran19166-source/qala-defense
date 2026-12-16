@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, ROLE, ROLES, makeGame, modOf, pathPos, setLayout, unitLvMult } from '../core/game';
+import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, SPLIT, glStage, makeGame, modOf, pathPos, setLayout, unitLvMult } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -12,13 +12,14 @@ import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
-import { RAID_BASE, RAID_HP, RAID_REWARD, RAID_LEVEL, RAID_MILESTONES, milestoneText } from '../core/raid';
-import { BOSS_TRAITS, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
+import { SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { Sprites } from '../render/sprites.js';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
+import { finishRaid, renderRaid } from './raid.js';
+import { ccHint, ccTag, dtHint, dtTag, rangeName, reachW, roleOf, roleTag, vsTag } from './labels.js';
 import ASSETS from 'virtual:asset-list';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
 import { hasLB, LB_FORMS } from '../render/classic/limitbreak.js';
@@ -134,6 +135,7 @@ const CLOUD = {
     else if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) { if (adoptProg(c)) save(); }
     else if (!c || (prog.upd || 0) > (s.upd || 0) || this.dirty) this.push();
     renderPlays(); acctUI(); markProgressReady(); NET.refreshMeta();
+    if ($('menu').classList.contains('on')) { renderRS(); renderRaid(); }   // the main screen was drawn before the account arrived
   },
   push() { if (!this.ready) { this.dirty = true; return; } clearTimeout(this.tm); this.tm = setTimeout(() => this.write(), 1500); },
   async write() {
@@ -1070,92 +1072,7 @@ function renderRS() {
     const g = $('rsGo'); if (g) g.onclick = startRS;
   });
 }
-/* ---------- Monthly Raid: one Raid Boss shared by every player (../core/raid.ts, server: ../server/raid.ts) ---------- */
-let raidPub = null, raidPubAt = 0;
-const fmtDur = ms => { const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return d ? d + 'd ' + h + 'h ' + mm + 'm' : h ? h + 'h ' + mm + 'm' : mm + 'm'; };
-/** the Caravan Trader: earned with enough raid battles once the community defeated that month's boss (the server decides) */
-// shared milestones (10, 20, 40 million): the server gives each one once; stars and orbs go into this device's progress
-let raidClaiming = false;
-const mFmt = n => n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : fmtN(n);   // 10M, 2.5M
-function claimRaidMilestones() {
-  const r = ACCT.signedIn() ? ACCT.raid : null; if (!r || !(r.claimable > 0) || raidClaiming) return;
-  raidClaiming = true;
-  // only once the online progress is loaded: loading it afterwards would replace the stars and orbs just given
-  if (!progressReady) { waitForProgressReady(20000).then(ok => { raidClaiming = false; if (ok) claimRaidMilestones(); }); return; }
-  ACCT.raidClaim().then(d => {
-    const G = (d && d.grants) || [];
-    for (const g of G) { if (g.stars) prog.stars += g.stars; if (g.orbs) prog.gems += g.orbs; }
-    if (G.length) toast('Raid milestone' + (G.length > 1 ? 's' : '') + ' reached: +' + G.map(milestoneText).join(', +') + '!');   // one message for all of them
-    if (G.length) { save(); if ($('raidCard')) renderRaid(); }
-  }).catch(e => console.warn('[raid] could not claim the milestones', e)).finally(() => { raidClaiming = false; });
-}
-function claimRaidReward() {
-  const r = ACCT.signedIn() ? ACCT.raid : null; if (!r || !r.reward || owned(r.rewardId || RAID_REWARD)) return;
-  prog.own.push(r.rewardId || RAID_REWARD); save(); toast('Monthly Raid reward: ' + UNITS[UIDX(r.rewardId || RAID_REWARD)].name + ' is yours!');
-}
-async function renderRaid(force) {
-  const el = $('raidCard'); if (!el) return;
-  try { if (!(await ACCT.available())) { el.hidden = true; return; } } catch (e) { el.hidden = true; return; }
-  if (force || !raidPub || Date.now() - raidPubAt > 60000) { try { raidPub = await ACCT.raidState(); raidPubAt = Date.now(); } catch (e) { console.warn('[raid] could not load the raid state', e); } }
-  const p = raidPub; if (!p || !p.ok) { el.hidden = true; return; }
-  el.hidden = false; claimRaidReward(); claimRaidMilestones();
-  const age = Date.now() - raidPubAt, me = ACCT.signedIn() ? ACCT.raid : null, reward = UNITS[UIDX(RAID_REWARD)].name;
-  // short card: countdown in the title, the shared bar, one status line, the button; the explanation folds away
-  let when = '', st = '', bar = '', btn = '';
-  if (!p.open) { when = 'Opens in <b class="raidT">' + fmtDur(p.opensIn - age) + '</b>';
-    bar = `<div class="rms">${RAID_MILESTONES.map(m => `<span>${mFmt(m.at)}<b>${milestoneText(m)}</b></span>`).join('')}<span>${mFmt(p.max)}<b>${reward}</b></span></div>`; }
-  else {
-    const pct = Math.max(0, Math.min(100, p.left / p.max * 100)), tr = me && me.trait ? BOSS_TRAITS[me.trait] : null;
-    const mine = me && me.ms ? me.ms : [];
-    bar = `<div class="raidbar"><i style="width:${pct.toFixed(1)}%"></i>${RAID_MILESTONES.map(m => `<em class="rtick" style="left:${(100 - m.at / p.max * 100).toFixed(1)}%"></em>`).join('')}<span>${p.defeated ? 'Defeated!' : mFmt(p.dmg) + ' / ' + mFmt(p.max) + ' damage'}</span></div>`
-      + `<div class="rms">${RAID_MILESTONES.map(m => `<span class="${p.dmg >= m.at ? 'on' : ''}">${mFmt(m.at)}<b>${milestoneText(m)}</b>${mine.includes(m.at) ? ' ✓' : ''}</span>`).join('')}<span class="${p.defeated ? 'on' : ''}">${mFmt(p.max)}<b>${reward}</b>${me && me.reward ? ' ✓' : ''}</span></div>`;
-    when = 'Ends in <b class="raidT">' + fmtDur(p.endsIn - age) + '</b>';
-    st = tr ? 'This week: ' + tr.i + ' ' + tr.n : '';
-    if (!ACCT.signedIn()) st += (st ? ' · ' : '') + 'Sign in to join';
-    else if (me) {
-      st += (st ? ' · ' : '') + (me.reward ? reward + ' earned ✓' : 'Your battles: ' + me.battles + (me.battles < me.need ? ' / ' + me.need : ' ✓'));
-      btn = me.left > 0 ? `<button class="big" id="raidGo">Raid battle · ${me.left} left today</button>` : `<button class="big" disabled>No raid battles left today</button>`;
-    }
-  }
-  el.innerHTML = `<div class="rsh"><b>Monthly Raid</b><span class="rwhen">${when}</span></div>${bar}${st ? `<small>${st}</small>` : ''}${btn}
-    <details class="rhow"><summary>How the raid works</summary><p>One giant boss for every player together, for one week each month (from the 21st). Shared rewards when everyone's damage together passes ${RAID_MILESTONES.map(m => mFmt(m.at) + ' (' + milestoneText(m) + ')').join(', ')}: you get them if you played at least one raid battle that week. Play 3 raid battles (2 a day) and help defeat it (${mFmt(RAID_HP)}) to earn the <b>${reward}</b>. If the boss survives its week, next month brings a new one and a new chance.</p><p>${esc(RAID_LEVEL.hint)}</p></details>`;
-  const g = $('raidGo'); if (g) g.onclick = startRaid;
-}
-setInterval(() => { const m = $('menu'); if (m && m.classList.contains('on')) renderRaid(); }, 30000);   // the countdown ticks on the main screen
-async function startRaid() {
-  const b = $('raidGo'); if (b) b.disabled = true;
-  try { const r = await ACCT.raidStart(); if (!r || !r.ok) { toast((r && r.error) || 'Could not start the raid'); renderRaid(true); return; } launchRaid(r.trait); }
-  catch (e) { console.warn(e); toast('No connection to the server'); if (b) b.disabled = false; }
-}
-function launchRaid(trait) {
-  if (TEAMN !== 1) { setLayout(1); fit(); }
-  setTheme(RAID_BASE); clearBattle();
-  Shared.G = makeGame(RAID_BASE, null, { lv: prog.lv, pk: prog.pk, own: prog.own, lbu: ACCT.lbu, sig: sigOwned() }, { raid: { trait } }); Shared.sel = -1; Shared.paused = false; show(null);
-  document.body.classList.remove('teamplay'); renderTeamBar();
-  $('hLv').textContent = 'Monthly Raid';
-  closeSheets(); toast('Monthly Raid: build up for 10 waves, then hit the Raid Boss for 90 seconds');
-}
-function finishRaid() {
-  const G = Shared.G, team = !!(G.team && G.raidDmgP), dmg = Math.floor(team ? G.raidDmgP[G.me || 0] || 0 : G.raidDmg || 0);
-  const all = team ? Math.floor(G.raidDmgP.reduce((a, b) => a + b, 0)) : dmg;
-  Shared.paused = true; closeSheets(); clearBattle(); $('brk').classList.remove('on');
-  $('eT').textContent = team ? 'Team Raid' : 'Monthly Raid';
-  $('eP').textContent = team
-    ? `Your team dealt ${fmtN(all)} damage to the Raid Boss (with the +20% team bonus). Your part: ${fmtN(dmg)}. ` + G.names.map((n, p) => n + ' ' + fmtN(G.raidDmgP[p] || 0)).join(' · ')
-    : G.won ? `You dealt ${fmtN(dmg)} damage to the Raid Boss.` : `${G.reason} before the Raid Boss left. Damage dealt: ${fmtN(dmg)}.`;
-  if (team && Shared.raidCounted === false) { $('eS').textContent = 'Not counted: this raid battle could not be started on your account'; $('eX').textContent = ''; $('eNext').style.display = 'none'; $('eRetry').style.display = 'none'; show('end'); return; }
-  $('eS').textContent = 'Stars: counting…'; $('eX').textContent = '';
-  $('eNext').style.display = 'none'; $('eRetry').style.display = 'none';
-  show('end');
-  ACCT.raidFinish(dmg).then(r => {
-    if (!r || !r.ok) { $('eS').textContent = 'Not counted: ' + ((r && r.error) || 'no connection'); return; }
-    prog.stars += r.stars; save();
-    $('eS').textContent = '+' + r.stars + ' stars · ' + prog.stars + ' total';
-    const sh = r.shared, mine = r.raid ? ' · your raid battles this month: ' + r.raid.battles : '';
-    $('eX').textContent = (sh ? (sh.defeatedAt ? 'The Raid Boss is defeated!' : 'Shared health left: ' + (Math.max(0, 1 - sh.dmg / RAID_HP) * 100).toFixed(1) + '%') : '') + mine;
-    raidPub = null; claimRaidReward(); claimRaidMilestones();
-  }).catch(e => { console.warn(e); $('eS').textContent = 'Not counted: no connection'; });
-}
+/* ---------- Monthly Raid: moved to ./raid.js ---------- */
 /* ---------- Signature items: forge a Mythic 40 times and its item is always on (data.ts SIGS) ---------- */
 /** the Mythic lines whose item this account has unlocked */
 export function sigOwned() { const f = prog.forged || {}; return Object.keys(SIGS).filter(k => (f[k] || 0) >= sigNeed(k)); }
@@ -1544,15 +1461,6 @@ const famRole = f => { const us = f.ids.map(id => UNITS[UIDX(id)]).filter(Boolea
   if (all(u => u.dt === 'p')) parts.push('physical'); else if (all(u => u.dt === 's')) parts.push('special');
   if (all(u => u.cc === 'stun')) parts.push('stun'); else if (all(u => u.cc === 'slow')) parts.push('slow');
   return parts.length ? ` <small class="famrole">${parts.join(' · ')}</small>` : ''; };
-const dtTag = u => `<span class="dt dt-${u.dt}">${DT_NAME[u.dt]}</span>`;
-const ccTag = u => (u.sup ? ' <span class="dt cc-sup">Support</span>' : '') + (u.cc === 'stun' ? ' <span class="dt cc-stun">Stun</span>' : u.cc === 'slow' ? ' <span class="dt cc-slow">Slow</span>' : '');
-const ccHint = u => (u.cc === 'stun' ? ' Stunner: stunned raiders stop in place.' : u.cc === 'slow' ? ' Slower: slowed raiders walk much slower.' : '') + (u.sup ? ' Support: buffs the team or weakens the raiders (see its passive).' : '') + (u.melee ? ' Close combat: +20% damage for its short reach.' : '');
-// short 'Strong vs' tag: Physical beats fruits, Special beats vegetables, both is even
-// a Mythic's role (Boss Breaker, Rapid Striker, …); a Limit Break keeps its Mythic's role
-const roleOf = u => ROLES[ROLE[u.lbOf || u.id]];
-const roleTag = u => { const r = roleOf(u); return r ? `<span class="role">${r.n}</span>` : ''; };
-const vsTag = u => `<span class="vs vs-${u.dt}">Strong vs ${u.dt === 'p' ? 'fruits' : u.dt === 's' ? 'vegetables' : 'both'}</span>`;
-const dtHint = dt => dt === 'p' ? 'Strong against fruits, weaker against vegetables' : dt === 's' ? 'Strong against vegetables, weaker against fruits' : 'Even against fruits and vegetables';
 function showChip(k) {
   const c = Shared.G.cells[Shared.sel]; if (!c) return;
   openSel.open = k >= 0 ? { u: c.u, k } : null;
@@ -2054,8 +1962,6 @@ function coverage(u, cx, cy) {
   for (let d = d0; d <= d0 + PERIM; d += 5) { const [x, y] = pathPos(d), inR = (x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range; if (inR) { on ? ctx.lineTo(x, y) : ctx.moveTo(x, y); on = true; } else on = false; }
   ctx.stroke(); ctx.restore();
 }
-const reachW = u => u.range < 100 ? 'Short' : u.range < 140 ? 'Medium' : u.range < 180 ? 'Long' : 'Very long';
-const rangeName = u => reachW(u) + ' reach';
 function boostGlow(t) {
   if (Shared.G.boostT <= 0) return;
   ctx.strokeStyle = 'rgba(242,183,5,' + (0.45 + 0.25 * Math.sin(t * 8)) + ')';
@@ -2178,4 +2084,4 @@ Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
 window.__qala = { get G() { return Shared.G; }, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
-export { BOARDS, RGB, TREE, closeSheets, fit, menu, pickResult, prog, pulses, qalaGate, roulPrev, roulResult, setTheme, show, teamOverlay };
+export { BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };

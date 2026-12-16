@@ -20,15 +20,23 @@ src/render/
   hd/TextureAtlas.ts       bakes unit/raider frames onto shared pages
   interp.ts                smooth movement between simulation steps
   pixi.ts                  the PixiJS classes used (loaded on demand)
-src/ui/                    app.js (screens, input, HUD, frame loop), effects.js (UI motion, sound), dom.js
+src/ui/                    app.js (screens, input, HUD, frame loop), raid.js (Monthly Raid card, raid battles, milestones),
+                           labels.js (defender tags and reach in words), hub.js (main screen), tutorial.js,
+                           effects.js (UI motion, sound), dom.js, skin.css (the look)
 src/net/                   netroom.ts (WebSocket rooms), team.js (team battles: host runs, guests mirror)
 src/debug/                 error monitor, performance overlay (?perf)
 src/server/worker.ts       Cloudflare Worker: serves dist/, /health, /ws team rooms (Durable Object per room)
 src/server/accounts.ts     /api/* accounts: one Account Durable Object per name (password hash, sign-in tokens,
-                           saved progress, today's battle count in the account's time zone)
+                           recovery code, saved progress, today's battle count in the account's time zone, raid record)
+src/server/raid.ts         the shared Monthly Raid boss (RaidStore Durable Object), GET /api/raid
+src/server/art.ts          Art Lab: picture generation (Workers AI) and the chosen character pictures (ArtStore)
+src/server/recovery.ts     recovery codes (pure, tested)
 src/net/account.ts         client side of the accounts (sign-in kept on the device, calls /api/*)
 tests/unit                 Vitest: rules, golden balance test, animation, pool, atlas packer
 tests/e2e                  Playwright: battle, timestep, HD, animations, every screen, perf overlay, 3-player team
+tools/                     balance benches (vitest.tools.config.ts), pack-sprites.mjs (art), asset-list.plugin.ts
+                           (build-time list of the files in public/assets: the game only asks for pictures that exist)
+docs/archive/              finished handouts, kept for history
 ```
 
 ## Decisions
