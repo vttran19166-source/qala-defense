@@ -306,7 +306,18 @@ const ulvl = u => prog.lv[u.lvId || u.id] || 1;
 // away from your own field (above it or below it, whichever has more room), so your defenders always stay in view.
 function placePanels() {
   const st = $('stage'), G = Shared.G;
-  if (!G || !G.team || !cv._s) { st.classList.remove('shb'); return; }
+  if (!G || !G.team || !cv._s) {
+    // solo: panels sit in the sky above the board. On a small phone that sky is too low for them, so they open over the
+    // buttons at the bottom instead (close the panel to use the buttons again): the board itself is never covered.
+    st.classList.remove('shb');
+    const free = st.clientHeight - cv.offsetHeight - 18, ctl = $('ctl'), over = TEAMN === 1 && free < 215 && ctl && ctl.offsetHeight > 0;
+    st.classList.toggle('shc', !!over);
+    if (over) { const r = ctl.getBoundingClientRect(); st.style.setProperty('--shL', r.left + 'px'); st.style.setProperty('--shW', r.width + 'px'); st.style.setProperty('--shBot', Math.max(4, innerHeight - r.bottom + 4) + 'px'); const cr = cv.getBoundingClientRect(), lastRow = G && G.cells.length ? cr.top + (cellCenter(G.cells.length - 1)[1] + CH / 2) * cv._s : cr.bottom;   // never over a tile
+      st.style.setProperty('--shH', Math.round(Math.max(r.height, r.bottom - lastRow - 4)) + 'px'); }
+    else st.style.setProperty('--shH', Math.max(120, free) + 'px');
+    return;
+  }
+  st.classList.remove('shc');
   const z = G.zone(G.me || 0); if (!z.length) return;
   let y0 = Infinity, y1 = -Infinity; for (const i of z) { const y = cellCenter(i)[1]; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const s = cv._s, top = cv.offsetTop + (y0 - CH / 2 - 6) * s, bot = cv.offsetTop + (y1 + CH / 2 + 6) * s;
@@ -333,6 +344,8 @@ function applyPan() {
   if (typeof HD !== 'undefined' && HD.ready) { HD.el.style.top = cv.offsetTop + 'px'; HD.el.style.left = cv.offsetLeft + 'px'; }
   placePanels();
 }
+// place a panel each time one opens (the buttons and the board may have moved since the last fit)
+if (typeof MutationObserver !== 'undefined') { const mo = new MutationObserver(ms => { if (ms.some(m => m.target.classList.contains('on'))) placePanels(); }); for (const id of ['sel', 'roul', 'upg', 'forge', 'brk']) mo.observe($(id), { attributes: true, attributeFilter: ['class'] }); }
 function fit() {
   const st = $('stage'), aw = st.clientWidth - 16, ah = st.clientHeight - 16;
   const big = bigBoard && TEAMN > 1 && aw / W > ah / H * 1.08;   // only when it really makes the tiles bigger

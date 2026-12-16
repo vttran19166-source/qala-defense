@@ -662,3 +662,20 @@ html body .raidcard .rsh b{white-space:nowrap;font-size:22px}
 html body .raidcard .rwhen{text-align:right}
 html body .raidcard .rsh{display:block}
 html body .raidcard .rwhen{display:block;text-align:left;margin-top:3px;font-size:13px}
+/* small phones, solo: panels open over the bottom buttons (placePanels sets .shc and the position) */
+html body #stage.shc .sheet,html body #stage.shc #brk{position:fixed;top:auto;right:auto;left:var(--shL);width:var(--shW);bottom:var(--shBot);max-height:var(--shH);z-index:30;box-shadow:0 -8px 20px rgba(0,0,0,.45)}
+html body #stage.shc .sheet{max-height:var(--shH)!important;top:auto}
+/* over the buttons (small phones): a little tighter so the tallest panels fit without scrolling */
+html body #stage.shc .sheet{padding:6px 9px 7px}
+html body #stage.shc .sheet .shx b{font-size:17px}
+html body #stage.shc #upg .ur{padding:3px 0}
+html body #stage.shc #upg .ur .sb{min-height:32px}
+html body #stage.shc #upg #oddsTxt{display:none}
+html body #stage.shc #forge .fc{width:38px;height:40px}
+html body #stage.shc #forge .fc canvas{width:34px;height:36px}
+html body #stage.shc #forge .fdh b{font-size:15px}
+html body #stage.shc #forge.on{gap:3px}
+html body #stage.shc #forge .rec .ing{padding:1px 2px 2px}
+html body #stage.shc #forge .rec .ing canvas{width:28px;height:30px}
+html body #stage.shc #forge .rec .ing i{margin-top:1px}
+html body #stage.shc #forge .fd{gap:3px}html body #stage.shc #forge .fl{padding:0 1px 1px}
