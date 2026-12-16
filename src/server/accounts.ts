@@ -5,7 +5,7 @@
 //   save   the player's progress (JSON text) and when it was last changed
 //   plays  today's battle count. The server decides the day, so changing the phone's clock does not help.
 import { DurableObject } from 'cloudflare:workers';
-import { RAID_MAX_DMG, RAID_MIN_MS, RAID_NEED, RAID_PER_DAY, RAID_REWARD, raidDay, raidSeason, raidStars, raidTrait } from '../core/raid';
+import { RAID_MAX_DMG, RAID_MILESTONES, RAID_MIN_MS, RAID_NEED, RAID_PER_DAY, RAID_REWARD, raidDay, raidSeason, raidStars, raidTrait } from '../core/raid';
 import { type RaidStore, raidNow, raidStub } from './raid';
 import { levelInfo, RED_SANDS_LEVEL } from '../core/levels';
 import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
@@ -142,7 +142,7 @@ interface Fails { n: number; until: number }
 interface RedSands { day: string; started: number; done: boolean; wave: number; gained: number }
 
 export interface AcctEnv { ACCOUNTS: DurableObjectNamespace<Account>; RAIDS?: DurableObjectNamespace<RaidStore> }
-interface RaidRec { n: number; battles: number; day: string; today: number; started: number; active: boolean }
+interface RaidRec { n: number; battles: number; day: string; today: number; started: number; active: boolean; ms?: number[] }
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer | Uint8Array) => Array.from(b instanceof Uint8Array ? b : new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
@@ -218,10 +218,16 @@ export class Account extends DurableObject {
     if (!reward && rec && rec.battles >= RAID_NEED && env.RAIDS) {
       try { const m: any = await (await raidStub(env as any).fetch(new Request('https://raid/state?n=' + rec.n))).json(); if (m && m.defeatedAt) { reward = true; await this.put('raidReward', true); } } catch { /* try again next time */ }
     }
+    // shared milestones reached but not yet given to this player (they played a raid battle that month)
+    let claimable = 0;
+    if (rec && rec.battles >= 1 && (rec.ms || []).length < RAID_MILESTONES.length && env.RAIDS) {
+      try { const m: any = await (await raidStub(env as any).fetch(new Request('https://raid/state?n=' + rec.n))).json(); claimable = RAID_MILESTONES.filter(x => m && m.dmg >= x.at && !(rec!.ms || []).includes(x.at)).length; } catch { /* try again next time */ }
+    }
+    const ms = rec && rec.n === s.n ? rec.ms || [] : [];
     if (rec && rec.n !== s.n) rec = null;   // a new month: count again
     const today = rec && rec.day === day ? rec.today : 0;
     return { open: s.open, n: s.n, left: s.open ? Math.max(0, RAID_PER_DAY - today) : 0, perDay: RAID_PER_DAY, battles: rec ? rec.battles : 0, need: RAID_NEED,
-      running: !!(rec && rec.active && rec.day === day), trait: raidTrait(now), reward, rewardId: RAID_REWARD };
+      running: !!(rec && rec.active && rec.day === day), trait: raidTrait(now), reward, rewardId: RAID_REWARD, ms, claimable };
   }
   private async me(auth: Auth) {
     const save = (await this.get<Save>('save')) || null;
@@ -296,6 +302,19 @@ export class Account extends DurableObject {
       rec.today++; rec.started = now; rec.active = true;   // the battle counts when it starts, so leaving early can't give extra tries
       await this.put('raid', rec);
       return json({ ok: true, trait: raidTrait(now), raid: await this.raidInfo() });
+    }
+    if (op === 'raid-claim' && req.method === 'POST') {   // give this player the shared milestones reached so far (each once)
+      const rec = await this.get<RaidRec>('raid'), grants: { at: number; stars?: number; orbs?: number; red?: number }[] = [];
+      if (rec && rec.battles >= 1) {
+        const m: any = await (await raidStub(this.env as any).fetch(new Request('https://raid/state?n=' + rec.n))).json();
+        const got = rec.ms || [];
+        for (const x of RAID_MILESTONES) if (m && m.dmg >= x.at && !got.includes(x.at)) grants.push({ ...x });
+        if (grants.length) {
+          rec.ms = got.concat(grants.map(g => g.at)); await this.put('raid', rec);
+          const red = grants.reduce((t, g) => t + (g.red || 0), 0); if (red) await this.put('red', ((await this.get<number>('red')) || 0) + red);
+        }
+      }
+      return json({ ok: true, grants, red: (await this.get<number>('red')) || 0, raid: await this.raidInfo() });
     }
     if (op === 'raid-finish' && req.method === 'POST') {
       const now = raidNow(this.env as any), s = raidSeason(now), rec = await this.get<RaidRec>('raid');

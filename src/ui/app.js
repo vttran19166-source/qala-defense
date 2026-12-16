@@ -12,7 +12,7 @@ import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
-import { RAID_BASE, RAID_HP, RAID_REWARD, RAID_LEVEL } from '../core/raid';
+import { RAID_BASE, RAID_HP, RAID_REWARD, RAID_LEVEL, RAID_MILESTONES, milestoneText } from '../core/raid';
 import { BOSS_TRAITS, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
@@ -1042,6 +1042,21 @@ function renderRS() {
 let raidPub = null, raidPubAt = 0;
 const fmtDur = ms => { const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return d ? d + 'd ' + h + 'h ' + mm + 'm' : h ? h + 'h ' + mm + 'm' : mm + 'm'; };
 /** the Caravan Trader: earned with enough raid battles once the community defeated that month's boss (the server decides) */
+// shared milestones (10, 20, 40 million): the server gives each one once; stars and orbs go into this device's progress
+let raidClaiming = false;
+const mFmt = n => n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : fmtN(n);   // 10M, 2.5M
+function claimRaidMilestones() {
+  const r = ACCT.signedIn() ? ACCT.raid : null; if (!r || !(r.claimable > 0) || raidClaiming) return;
+  raidClaiming = true;
+  // only once the online progress is loaded: loading it afterwards would replace the stars and orbs just given
+  if (!progressReady) { waitForProgressReady(20000).then(ok => { raidClaiming = false; if (ok) claimRaidMilestones(); }); return; }
+  ACCT.raidClaim().then(d => {
+    const G = (d && d.grants) || [];
+    for (const g of G) { if (g.stars) prog.stars += g.stars; if (g.orbs) prog.gems += g.orbs; }
+    if (G.length) toast('Raid milestone' + (G.length > 1 ? 's' : '') + ' reached: +' + G.map(milestoneText).join(', +') + '!');   // one message for all of them
+    if (G.length) { save(); if ($('raidCard')) renderRaid(); }
+  }).catch(e => console.warn('[raid] could not claim the milestones', e)).finally(() => { raidClaiming = false; });
+}
 function claimRaidReward() {
   const r = ACCT.signedIn() ? ACCT.raid : null; if (!r || !r.reward || owned(r.rewardId || RAID_REWARD)) return;
   prog.own.push(r.rewardId || RAID_REWARD); save(); toast('Monthly Raid reward: ' + UNITS[UIDX(r.rewardId || RAID_REWARD)].name + ' is yours!');
@@ -1051,14 +1066,17 @@ async function renderRaid(force) {
   try { if (!(await ACCT.available())) { el.hidden = true; return; } } catch (e) { el.hidden = true; return; }
   if (force || !raidPub || Date.now() - raidPubAt > 60000) { try { raidPub = await ACCT.raidState(); raidPubAt = Date.now(); } catch (e) { console.warn('[raid] could not load the raid state', e); } }
   const p = raidPub; if (!p || !p.ok) { el.hidden = true; return; }
-  el.hidden = false; claimRaidReward();
+  el.hidden = false; claimRaidReward(); claimRaidMilestones();
   const age = Date.now() - raidPubAt, me = ACCT.signedIn() ? ACCT.raid : null, reward = UNITS[UIDX(RAID_REWARD)].name;
   // short card: countdown in the title, the shared bar, one status line, the button; the explanation folds away
   let when = '', st = '', bar = '', btn = '';
-  if (!p.open) { when = 'Opens in <b class="raidT">' + fmtDur(p.opensIn - age) + '</b>'; st = 'Reward: the <b>' + reward + '</b>'; }
+  if (!p.open) { when = 'Opens in <b class="raidT">' + fmtDur(p.opensIn - age) + '</b>';
+    bar = `<div class="rms">${RAID_MILESTONES.map(m => `<span>${mFmt(m.at)}<b>${milestoneText(m)}</b></span>`).join('')}<span>${mFmt(p.max)}<b>${reward}</b></span></div>`; }
   else {
     const pct = Math.max(0, Math.min(100, p.left / p.max * 100)), tr = me && me.trait ? BOSS_TRAITS[me.trait] : null;
-    bar = `<div class="raidbar"><i style="width:${pct.toFixed(1)}%"></i><span>${p.defeated ? 'Defeated!' : pct.toFixed(1) + '% left'}</span></div>`;
+    const mine = me && me.ms ? me.ms : [];
+    bar = `<div class="raidbar"><i style="width:${pct.toFixed(1)}%"></i>${RAID_MILESTONES.map(m => `<em class="rtick" style="left:${(100 - m.at / p.max * 100).toFixed(1)}%"></em>`).join('')}<span>${p.defeated ? 'Defeated!' : mFmt(p.dmg) + ' / ' + mFmt(p.max) + ' damage'}</span></div>`
+      + `<div class="rms">${RAID_MILESTONES.map(m => `<span class="${p.dmg >= m.at ? 'on' : ''}">${mFmt(m.at)}<b>${milestoneText(m)}</b>${mine.includes(m.at) ? ' ✓' : ''}</span>`).join('')}<span class="${p.defeated ? 'on' : ''}">${mFmt(p.max)}<b>${reward}</b>${me && me.reward ? ' ✓' : ''}</span></div>`;
     when = 'Ends in <b class="raidT">' + fmtDur(p.endsIn - age) + '</b>';
     st = tr ? 'This week: ' + tr.i + ' ' + tr.n : '';
     if (!ACCT.signedIn()) st += (st ? ' · ' : '') + 'Sign in to join';
@@ -1068,7 +1086,7 @@ async function renderRaid(force) {
     }
   }
   el.innerHTML = `<div class="rsh"><b>Monthly Raid</b><span class="rwhen">${when}</span></div>${bar}${st ? `<small>${st}</small>` : ''}${btn}
-    <details class="rhow"><summary>How the raid works</summary><p>One giant boss for every player together, all month. Play 3 raid battles (2 a day) and help defeat it to earn the <b>${reward}</b>.</p><p>${esc(RAID_LEVEL.hint)}</p></details>`;
+    <details class="rhow"><summary>How the raid works</summary><p>One giant boss for every player together, all month. Shared rewards when everyone's damage together passes ${RAID_MILESTONES.map(m => mFmt(m.at) + ' (' + milestoneText(m) + ')').join(', ')}: you get them if you played at least one raid battle that month. Play 3 raid battles (2 a day) and help defeat it (${mFmt(RAID_HP)}) to earn the <b>${reward}</b>. If the boss survives, next month brings a new one and a new chance.</p><p>${esc(RAID_LEVEL.hint)}</p></details>`;
   const g = $('raidGo'); if (g) g.onclick = startRaid;
 }
 setInterval(() => { const m = $('menu'); if (m && m.classList.contains('on')) renderRaid(); }, 30000);   // the countdown ticks on the main screen
@@ -1099,7 +1117,7 @@ function finishRaid() {
     $('eS').textContent = '+' + r.stars + ' stars · ' + prog.stars + ' total';
     const sh = r.shared, mine = r.raid ? ' · your raid battles this month: ' + r.raid.battles : '';
     $('eX').textContent = (sh ? (sh.defeatedAt ? 'The Raid Boss is defeated!' : 'Shared health left: ' + (Math.max(0, 1 - sh.dmg / RAID_HP) * 100).toFixed(1) + '%') : '') + mine;
-    raidPub = null; claimRaidReward();
+    raidPub = null; claimRaidReward(); claimRaidMilestones();
   }).catch(e => { console.warn(e); $('eS').textContent = 'Not counted: no connection'; });
 }
 /* ---------- Signature items: forge a Mythic 40 times and its item is always on (data.ts SIGS) ---------- */

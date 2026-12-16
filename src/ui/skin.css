@@ -679,3 +679,11 @@ html body #stage.shc #forge .rec .ing{padding:1px 2px 2px}
 html body #stage.shc #forge .rec .ing canvas{width:28px;height:30px}
 html body #stage.shc #forge .rec .ing i{margin-top:1px}
 html body #stage.shc #forge .fd{gap:3px}html body #stage.shc #forge .fl{padding:0 1px 1px}
+/* raid card: milestone ticks on the shared bar and the reward row */
+html body .raidbar{position:relative}
+html body .raidbar .rtick{position:absolute;top:2px;bottom:2px;width:2px;margin-left:-1px;background:rgba(255,240,200,.85);border-radius:1px;z-index:1}
+html body .raidbar span{z-index:2}
+html body .raidcard .rms{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:6px 0 2px}
+html body .raidcard .rms span{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px;border-radius:9px;background:rgba(0,0,0,.25);border:1.5px solid rgba(255,231,168,.25);font:800 12px/1.1 Rubik,sans-serif;color:#ffe7a8;text-align:center}
+html body .raidcard .rms span b{font:600 10.5px/1.15 Rubik,sans-serif;color:#ffe9dc}
+html body .raidcard .rms span.on{background:rgba(120,200,110,.28);border-color:#9fe08a}

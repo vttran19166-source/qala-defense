@@ -86,6 +86,7 @@ export const ACCT = {
   /** starts a raid battle (2 a day); the answer carries this week's Raid Boss trait */
   async raidStart(): Promise<any> { const { data } = await this.call('POST', 'raid-start', { name: this.name() }); return data; },
   /** reports the damage dealt to the Raid Boss; the server checks it and adds it to the shared total */
+  async raidClaim(): Promise<any> { const { data } = await this.call('POST', 'raid-claim', { name: this.name() }); return data; },
   async raidFinish(dmg: number): Promise<any> { const { data } = await this.call('POST', 'raid-finish', { name: this.name(), dmg }); return data; },
   /** starts today's Red Sands run on the server (once a day) */
   async rsStart(): Promise<{ ok: boolean; error?: string }> {
