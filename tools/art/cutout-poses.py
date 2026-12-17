@@ -7,6 +7,7 @@ between frames; only a swing trail is drawn on the strike.
 Dev helper (Python, Pillow + OpenCV + NumPy), not a game dependency. Configs: tools/art/cutout_configs.py.
   python3 tools/art/cutout-poses.py keeper_lb [more keys]       -> public/assets/units/<dir>/<key>_act.webp
   python3 tools/art/cutout-poses.py keeper_lb --preview out.png  -> only a preview sheet (nothing written)
+  python3 tools/art/cutout-poses.py --motion keeper_lb            -> full motion: 10-frame strip (list it in UNIT_MOTION)
 """
 import sys, os, math
 import numpy as np, cv2
@@ -96,7 +97,7 @@ def trail(shape, pivot, r0, r1, a0, a1, col, alpha=0.55):
     return L
 
 
-def build(key):
+def prepare(key):
     C = CONFIGS[key]
     im = Image.open(path_of(key)).convert('RGBA')
     base = np.asarray(im).astype(np.float32) / 255
@@ -113,8 +114,6 @@ def build(key):
         g = C['fill_grow']
         grown = cv2.dilate(piece_m.astype(np.uint8), np.ones((2 * g + 1, 2 * g + 1), np.uint8)) > 0
         fill_m = grown & A & poly_mask(base.shape, C.get('fill')) & ~poly_mask(base.shape, C.get('keep'))
-        piece_m = piece_m | (fill_m & ~piece_m & False)
-    # the picture without the piece; where the body goes on behind it, fill it in from around
     rest = base.copy(); rest[piece_m] = 0
     if fill_m.any() and not C.get('fill_mode'):
         rest[fill_m] = 0
@@ -177,36 +176,145 @@ def build(key):
     props = np.zeros_like(base); props[props_m] = base[props_m]; rest[props_m] = 0
     piece = np.zeros_like(base); piece[piece_m] = base[piece_m]
     keep = np.zeros_like(base); keep[keep_m] = base[keep_m]
-    frames = []
-    for P in C['poses']:
-        pv = tuple(P.get('pivot', C['pivot'])); hdx = hdy = 0
-        ctrl = list(P.get('body', []))
-        if C.get('follow'):
-            # the weapon swings on its own (around pivot); the joints where the body holds it (elbows) go along,
-            # so the arms stretch with the swing instead of coming apart
-            M = cv2.getRotationMatrix2D(pv, P.get('ang', 0), 1.0)
-            for fx, fy in C['follow']:
-                nx = M[0, 0] * fx + M[0, 1] * fy + M[0, 2] + P.get('dx', 0); ny = M[1, 0] * fx + M[1, 1] * fy + M[1, 2] + P.get('dy', 0)
-                ctrl.append((fx, fy, nx - fx, ny - fy))
-        if ctrl:
-            maps, move = body_field(base.shape, ctrl, C.get('anchors', []))
-            if not C.get('follow'): hdx, hdy = move(*pv)            # the hands' move: the weapon goes along
-            out = remap(rest, maps); keep_l = remap(keep, maps)
-        else:
-            out = rest.copy(); keep_l = keep
-        moved = warp(piece, P.get('ang', 0), pv, P.get('dx', 0) + hdx, P.get('dy', 0) + hdy)
-        if props_m.any(): out = over(props, out)
-        for T in P.get('trails', []):
-            tp = T.get('pivot', C['pivot']); tp = (tp[0] + hdx, tp[1] + hdy)
-            out = over(out, trail(base.shape, tp, T['r0'], T['r1'], T['a0'], T['a1'], T['col'], T.get('alpha', 0.55)))
-        if P.get('behind'):   # the piece goes behind the body in this pose (e.g. a sword swung back over the head)
-            out = over(moved, out)
-        else:
-            out = over(out, moved)
-        if keep_m.any():
-            out = over(out, keep_l)
-        frames.append(out)
-    return base, frames, dict(piece=piece_m, keep=keep_m, fill=fill_m)
+    return dict(C=C, base=base, rest=rest, piece=piece, keep=keep, props=props, props_m=props_m, keep_m=keep_m,
+                masks=dict(piece=piece_m, keep=keep_m, fill=fill_m))
+
+
+def puff(shape, x, y, k, col=(214, 196, 160)):
+    """dust kicked up at a foot on impact: a few soft ovals spreading out"""
+    h, w = shape[:2]
+    L = np.zeros((h, w, 4), np.float32)
+    for dx, dy, r in ((-26, -4, 14), (-8, -10, 18), (14, -6, 15), (30, -2, 11)):
+        cx, cy, rr = x + dx * (0.7 + 0.5 * k), y + dy * (0.6 + 0.6 * k), r * (0.7 + 0.6 * k)
+        yy, xx = np.ogrid[0:h, 0:w]
+        d = ((xx - cx) / rr) ** 2 + ((yy - cy) / (rr * 0.7)) ** 2
+        a = np.clip(1 - d, 0, 1) ** 0.6 * 0.55 * (1.15 - k)
+        L[..., 3] = np.maximum(L[..., 3], a)
+    L[..., :3] = np.array(col, np.float32) / 255
+    return L
+
+
+def flash(shape, x, y, r, col):
+    """bright burst at the weapon on impact: soft core and four short rays"""
+    h, w = shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx, dy = xx - x, yy - y; d = np.hypot(dx, dy)
+    core = np.clip(1 - d / r, 0, 1) ** 1.5
+    ang = np.arctan2(dy, dx)
+    rays = np.clip(1 - d / (r * 2.2), 0, 1) * (np.abs(np.cos(2 * ang)) ** 18)
+    a = np.clip(core * 0.9 + rays * 0.8, 0, 1)
+    L = np.zeros((h, w, 4), np.float32); L[..., :3] = np.array(col, np.float32) / 255; L[..., 3] = a
+    L[..., :3] = L[..., :3] * (1 - core[..., None] * 0.7) + core[..., None] * 0.7   # white-hot middle
+    return L
+
+
+def render(R, P):
+    """one frame for pose P (see cutout_configs.py)"""
+    C, base, rest, piece, keep, props = R['C'], R['base'], R['rest'], R['piece'], R['keep'], R['props']
+    pv = tuple(P.get('pivot', C['pivot'])); hdx = hdy = 0
+    ctrl = list(P.get('body', []))
+    M = cv2.getRotationMatrix2D(pv, P.get('ang', 0), 1.0)
+    if C.get('follow'):
+        # the weapon swings on its own (around pivot); the joints where the body holds it (elbows) go along,
+        # so the arms stretch with the swing instead of coming apart
+        for fx, fy in C['follow']:
+            nx = M[0, 0] * fx + M[0, 1] * fy + M[0, 2] + P.get('dx', 0); ny = M[1, 0] * fx + M[1, 1] * fy + M[1, 2] + P.get('dy', 0)
+            ctrl.append((fx, fy, nx - fx, ny - fy))
+    move = None
+    if ctrl and any(abs(c[2]) + abs(c[3]) > 0.01 for c in ctrl):
+        maps, move = body_field(base.shape, ctrl, C.get('anchors', []))
+        if not C.get('follow'): hdx, hdy = move(*pv)            # the hands' move: the weapon goes along
+        out = remap(rest, maps); keep_l = remap(keep, maps)
+    else:
+        out = rest.copy(); keep_l = keep
+    ox, oy = P.get('dx', 0) + hdx, P.get('dy', 0) + hdy
+    moved = warp(piece, P.get('ang', 0), pv, ox, oy)
+    if R['props_m'].any(): out = over(props, out)
+    for T in P.get('trails', []):
+        tp = T.get('pivot', C['pivot']); tp = (tp[0] + hdx, tp[1] + hdy)
+        out = over(out, trail(base.shape, tp, T['r0'], T['r1'], T['a0'], T['a1'], T['col'], T.get('alpha', 0.55)))
+    if P.get('puff') is not None and C.get('foot'):
+        fx, fy = C['foot']; mx, my = move(fx, fy) if move else (0, 0)
+        out = over(puff(base.shape, fx + mx, fy + my, P['puff']), out)          # dust behind the feet
+    if P.get('behind'):
+        out = over(moved, out)
+    else:
+        out = over(out, moved)
+    if R['keep_m'].any():
+        out = over(out, keep_l)
+    if P.get('flash') and C.get('tip'):
+        tx, ty = C['tip']
+        nx = M[0, 0] * tx + M[0, 1] * ty + M[0, 2] + ox; ny = M[1, 0] * tx + M[1, 1] * ty + M[1, 2] + oy
+        out = over(out, flash(base.shape, nx, ny, 26 * P['flash'], C.get('flash_col', (255, 240, 190))))
+    return out
+
+
+def build(key):
+    R = prepare(key)
+    return R['base'], [render(R, P) for P in R['C']['poses']], R['masks']
+
+
+# ---- full motion: the three key poses (idle, wind-up, strike) become 10 frames with easing --------------------------
+def _bodymap(P):
+    return {(x, y): (dx, dy) for x, y, dx, dy in P.get('body', [])}
+
+
+def mix(A, B, t, extra=None):
+    """pose between A and B (t 0..1); missing control points count as not moved"""
+    a, b = _bodymap(A), _bodymap(B)
+    body = []
+    for k in list(dict.fromkeys(list(a) + list(b))):
+        (ax, ay), (bx, by) = a.get(k, (0, 0)), b.get(k, (0, 0))
+        body.append((k[0], k[1], ax + (bx - ax) * t, ay + (by - ay) * t))
+    P = {'body': body}
+    for f in ('ang', 'dx', 'dy'):
+        P[f] = A.get(f, 0) + (B.get(f, 0) - A.get(f, 0)) * t
+    if extra: P.update(extra)
+    return P
+
+
+def scaled(A, k, extra=None):
+    """body moves scaled by k; the weapon's turn and shift never past the key pose (k capped at 1 for those)"""
+    P = mix({}, A, k, extra)
+    for f in ('ang', 'dx', 'dy'):
+        P[f] = A.get(f, 0) * min(k, 1)
+    if extra: P.update(extra)
+    return P
+
+
+MOTION_FRAMES = ['idle1', 'idle2', 'idle3', 'antic', 'windup', 'swing', 'strike', 'impact', 'recover1', 'recover2']
+
+
+def motion_poses(C):
+    idle, wind, strike = C['poses']
+    S = C.get('amp', 1.3)                                     # bigger than the key poses: reads on a small phone
+    W = scaled(wind, S, {'behind': wind.get('behind', False)})
+    T = scaled(strike, S)
+    trails = strike.get('trails', [])
+    def tr(alpha_k, a_from=None):
+        out = []
+        for t in trails:
+            t2 = dict(t); t2['alpha'] = t.get('alpha', 0.5) * alpha_k
+            if a_from is not None: t2['a0'] = t['a0'] + (t['a1'] - t['a0']) * a_from
+            out.append(t2)
+        return out
+    impact = scaled(strike, S * 1.14); impact['ang'] = strike.get('ang', 0) + C.get('overshoot', -7)
+    impact.update({'trails': tr(0.45), 'puff': 0.25, 'flash': 1.0})
+    swing = mix(W, T, 0.55, {'trails': tr(0.55, 0.0)})
+    swing['ang'] = W.get('ang', 0) + (T.get('ang', 0) - W.get('ang', 0)) * 0.62
+    return {
+        'idle1': scaled(idle, 0.4), 'idle2': scaled(idle, 0.8), 'idle3': scaled(idle, 1.15),
+        'antic': scaled(wind, S * 0.45, {'behind': wind.get('behind', False) and C.get('antic_behind', True)}),
+        'windup': W, 'swing': swing, 'strike': dict(T, trails=tr(1.0), puff=0.0),
+        'impact': impact,
+        'recover1': scaled(strike, S * 0.55, {'puff': 0.75}), 'recover2': scaled(strike, S * 0.2),
+    }
+
+
+def build_motion(key):
+    R = prepare(key)
+    P = motion_poses(R['C'])
+    return R['base'], [render(R, P[n]) for n in MOTION_FRAMES]
 
 
 def to_img(f):
@@ -249,14 +357,19 @@ if __name__ == '__main__':
     masks = '--masks' in args
     args = [a for a in args if a != '--masks']
     items = []
+    full = '--motion' in args
+    args = [a for a in args if a != '--motion']
     for key in args:
-        base, frames, M = build(key)
+        if full:
+            base, frames = build_motion(key); M = None
+        else:
+            base, frames, M = build(key)
         items.append((key, base, frames, M))
         if not pv:
-            strip = Image.new('RGBA', (base.shape[1] * 3, base.shape[0]), (0, 0, 0, 0))
+            strip = Image.new('RGBA', (base.shape[1] * len(frames), base.shape[0]), (0, 0, 0, 0))
             for k, f in enumerate(frames):
                 strip.paste(to_img(f), (k * base.shape[1], 0))
-            strip.save(path_of(key, True), 'WEBP', quality=92, method=6)
+            strip.save(path_of(key, True), 'WEBP', quality=88, method=6)
             print('wrote', path_of(key, True))
     if pv:
         preview(items, pv, masks)

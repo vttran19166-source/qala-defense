@@ -71,6 +71,9 @@ export const UNIT_ACT: readonly string[] = [
   // bosses: the other step of the walk, a roar, a dizzy stance (see src/render/boss.js)
   'boss0', 'boss1', 'boss2', 'boss3', 'boss4', 'boss_stone',
 ];
+// Characters whose <id>_act.webp holds a full motion of 10 frames instead of 3 (tools/art/cutout-poses.py --motion):
+// 1-3 breathing, 4 anticipation, 5 wind-up, 6 swing, 7 strike, 8 impact, 9-10 recovery. They are also in UNIT_ACT.
+export const UNIT_MOTION: readonly string[] = ['keeper_lb', 'blaze_lb', 'breaker_lb', 'sunarch_lb'];
 export const unitArtPath = (key: string) => MANIFEST.basePath + (key.startsWith('boss') ? 'enemies/' + key : 'units/' + key.replace(/_(lb|tf)$/, '') + '/' + key) + '.webp';
 export const unitActPath = (key: string) => unitArtPath(key).replace(/\.webp$/, '_act.webp');
 /** Candidate URLs for a unit picture: bundled .webp first, then .png for newly added art. */

@@ -7,6 +7,7 @@ behind: the piece is drawn behind the body in that pose. trails: swing trail (a0
 CONFIGS = {
     # Ronin of a Thousand Swords: the Sun Sword turns in his raised hands, back over his head, then slashes down
     'keeper_lb': {
+        'foot': (330, 352), 'tip': (357, 56), 'flash_col': (255, 205, 120),
         'pivot': (212, 140),
         'piece': [[(168, 134), (186, 128), (222, 108), (226, 90), (240, 80), (300, 52), (345, 42), (364, 46), (362, 64),
                    (345, 92), (320, 104), (296, 121), (276, 126), (262, 126), (252, 126), (244, 130), (238, 137),
@@ -38,6 +39,7 @@ CONFIGS = {
     },
     # Blue Flame Sword Master: draws the greatsword up to shoulder height, then lunges and cuts down with a blue trail
     'blaze_lb': {
+        'foot': (332, 404), 'tip': (417, 367), 'flash_col': (175, 225, 255),
         'pivot': (165, 200),
         # a wide band along the blade; inside it only the blade's own blues and its navy outline are taken
         'piece': [[(140, 178), (168, 168), (232, 200), (300, 238), (370, 268), (392, 270), (430, 372), (396, 380),
@@ -63,6 +65,7 @@ CONFIGS = {
     # Worldbreaker: hammer, stone fists and gauntlets swing as one piece around his chest; elbows follow, so his
     # upper arms stretch with it. Lifts it high and back, then slams it down in front with a green shock
     'breaker_lb': {
+        'foot': (275, 410), 'tip': (410, 175), 'flash_col': (175, 255, 195), 'overshoot': -9,
         'pivot': (232, 232),
         'piece': [[(80, 66), (472, 76), (472, 252), (350, 252), (347, 160), (286, 152), (270, 143), (240, 133),
                    (200, 124), (184, 126), (166, 124), (80, 118)],
@@ -87,13 +90,14 @@ CONFIGS = {
     # Dawn Sovereign: the tripod shifts its weight, the body leans back to draw and forward on the release; the bow
     # with its arrows pulls back, then jolts forward with a streak of light
     'sunarch_lb': {
+        'foot': (338, 396), 'tip': (388, 118), 'flash_col': (205, 222, 255), 'overshoot': -3, 'amp': 1.9,
         'pivot': (262, 170),
         'piece': [[(256, 86), (402, 80), (402, 248), (266, 244), (262, 200), (264, 150), (246, 152), (234, 158),
                    (250, 120)]],
         'poses': [
             {'dy': -7, 'body': [(225, 110, 0, -8), (225, 220, 0, -6), (225, 290, 0, -3), (165, 330, -2, -1),
                                 (300, 330, 2, -1), (128, 386, 0, 0), (192, 410, 0, 0), (338, 396, 0, 0)]},
-            {'dx': -8, 'dy': 4, 'ang': 7,
+            {'dx': -14, 'dy': 5, 'ang': 9,
              'body': [(225, 110, -16, 8), (225, 220, -12, 7), (225, 290, -6, 6), (165, 330, -8, 3),
                       (300, 330, -2, 3), (128, 386, -6, 0), (192, 410, -2, 0), (338, 396, 0, 0)]},
             {'dx': 5, 'dy': -2, 'ang': -5,
