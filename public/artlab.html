@@ -34,6 +34,25 @@ button:disabled{opacity:.5}
 const STYLE = 'Keep the exact same art style as the reference picture: thick dark-brown outline, flat cel shading with at most 3 or 4 shades per part, the same colours and chibi proportions. '
   + 'Strict rules: no visible eyes (hair or a covering hides the upper face), no horns, no halo, no wings on people. Full body with both feet visible, centred, plain flat pure white background, no ground, no shadow, no text. ';
 const JOBS = {
+  jewel_3: { name: 'Crystal Dragon Lv 3', refs: ['/assets/units/jewel/jewel.webp'],
+    prompt: 'Redraw the creature from the reference picture at a slightly higher level. Keep its design: the same small chibi gem dragon with a round white body and icy-blue crystal scales, '
+      + 'the same spiky crest of icy-blue crystals hanging over the upper half of its face and hiding it completely, the crystal-covered arms, legs and tail. No horns. '
+      + 'Upgrade it a little: slightly bigger, two small crystal wings on its back, a few more crystal scales on its shoulders and tail, and a small light-blue gem on its chest. Floating, same playful pose. ' },
+  jewel_6: { name: 'Crystal Dragon Lv 6', refs: ['/assets/units/jewel/jewel.webp'],
+    prompt: 'Redraw the creature from the reference picture at a higher level, clearly grown. Keep its design: the same gem dragon with a white body and icy-blue crystal scales, '
+      + 'the same spiky crest of icy-blue crystals hanging over the upper half of its face and hiding it completely, crystal-covered arms, legs and tail. No horns. '
+      + 'Upgrade it: bigger and stronger, medium crystal wings made of pale-blue crystal panes, a row of crystal spikes down its back, a glowing light-blue gem on its chest, '
+      + 'and a tail that ends in a big pointed crystal. Floating, confident pose with one claw raised. ' },
+  jewel_9: { name: 'Crystal Dragon Lv 9', refs: ['/assets/units/jewel/jewel.webp'],
+    prompt: 'Redraw the creature from the reference picture at a very high level, almost fully grown and grand. Keep its design: the same gem dragon with a white body and icy-blue crystal scales, '
+      + 'the same spiky crest of icy-blue crystals, now larger and grander, hanging over the upper half of its face and hiding it completely. No horns. '
+      + 'Upgrade it: much bigger and proud, large crystal wings of deep-blue and pale-blue crystal panes with sparkling edges, thick crystal armour on its shoulders and chest, '
+      + 'a large glowing sapphire gem on its chest, small floating crystal shards around it, and a long tail ending in a cluster of crystals. Floating, regal pose. ' },
+  jewel_10: { name: 'Crystal Dragon Lv 10 (blue flames)', refs: ['/assets/units/jewel/jewel.webp'],
+    prompt: 'Redraw the creature from the reference picture at its highest level, where it bursts into blue flames. Keep its design: the same gem dragon with a white body and icy-blue crystal scales, '
+      + 'the same spiky crest of icy-blue crystals hanging over the upper half of its face and hiding it completely. No horns. '
+      + 'Upgrade it: its biggest and grandest form, large crystal wings, crystal armour and a bright sapphire gem on its chest, and bright blue and cyan flames everywhere: '
+      + 'blue flames rising from its crest, its wing edges, its shoulders and its tail tip, with small blue embers floating around it. The flames are drawn in the same flat cel style with thick outlines. Floating, powerful pose. ' },
   colossus_lb: { name: 'Citadel Engine (Iron Colossus Limit Break)', refs: ['/assets/units/colossus/colossus.webp'],
     prompt: 'Redraw the character from the reference picture as its Limit Break form, a walking fortress. Keep its design: the same massive bulky steam-powered iron golem, much wider than tall, '
       + 'the same tiny round iron helmet head sunk low between the shoulders whose front is one flat dark plate with only a horizontal vent grille and nothing else, the same steel-grey riveted plates. '
