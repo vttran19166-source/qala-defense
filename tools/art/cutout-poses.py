@@ -176,7 +176,26 @@ def prepare(key):
     props = np.zeros_like(base); props[props_m] = base[props_m]; rest[props_m] = 0
     piece = np.zeros_like(base); piece[piece_m] = base[piece_m]
     keep = np.zeros_like(base); keep[keep_m] = base[keep_m]
-    return dict(C=C, base=base, rest=rest, piece=piece, keep=keep, props=props, props_m=props_m, keep_m=keep_m,
+    # loose pieces that move on their own (birds flying around a rider): cut out whole, each with its own move
+    extras = []
+    for X in C.get('extras', []):
+        xm = A & poly_mask(base.shape, [X['poly']])
+        if X.get('rule'):
+            rgb8 = base[..., :3] * 255
+            xm &= cv2.dilate(X['rule'](rgb8[..., 0], rgb8[..., 1], rgb8[..., 2]).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        L = np.zeros_like(base); L[xm] = base[xm]; rest[xm] = 0
+        if X.get('fill'):   # what the piece covered (a wing behind a thrown arrow) gets the nearest body colours
+            body = (rest[..., 3] > 0.02)
+            k = X.get('close', 61)
+            hull = cv2.morphologyEx(body.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
+            fm = xm & hull
+            _, lab = cv2.distanceTransformWithLabels((~body).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+            ys, xs = np.nonzero(body); lut = np.zeros((lab.max() + 1, 2), np.int64); lut[lab[ys, xs]] = np.stack([ys, xs], 1)
+            fy, fx = np.nonzero(fm); sy, sx = lut[lab[fy, fx]].T
+            rest[fy, fx] = rest[sy, sx]
+        if X.get('javelin'): L = X['javelin']          # redrawn clean (see javelin()), the cut-out pixels are dropped
+        extras.append((L, X['pivot'], bool(X.get('held'))))
+    return dict(C=C, base=base, rest=rest, piece=piece, keep=keep, props=props, props_m=props_m, keep_m=keep_m, extras=extras,
                 masks=dict(piece=piece_m, keep=keep_m, fill=fill_m))
 
 
@@ -208,10 +227,39 @@ def flash(shape, x, y, r, col):
     return L
 
 
+def javelin(shape, tail, tip, scale=2):
+    """a storm arrow in the picture's style: navy outline, white shaft, cyan glow, arrowhead and fletching"""
+    h, w = shape[:2]; S = scale
+    img = np.zeros((h * S, w * S, 4), np.float32)
+    t = np.array(tail, np.float64) * S; p = np.array(tip, np.float64) * S
+    d = p - t; L = np.hypot(*d); u = d / L; n = np.array([-u[1], u[0]])
+    def line(a, b, col, wd, alpha=1.0):
+        lay = np.zeros_like(img); cv2.line(lay, tuple(np.int32(a)), tuple(np.int32(b)), (*col, alpha), int(wd * S), cv2.LINE_AA)
+        return lay
+    def poly(pts, col, alpha=1.0, outline=None):
+        lay = np.zeros_like(img); P = np.int32(np.round(pts))
+        cv2.fillPoly(lay, [P], (*col, alpha), cv2.LINE_AA)
+        if outline: cv2.polylines(lay, [P], True, (*outline, 1.0), int(2.5 * S), cv2.LINE_AA)
+        return lay
+    navy, white, cyan = (0.10, 0.13, 0.33), (0.96, 0.99, 1.0), (0.55, 0.88, 1.0)
+    head_b = p - u * 26 * S
+    layers = [line(t, p, cyan, 13, 0.35), line(t, head_b, navy, 7), line(t, head_b, white, 3.2)]
+    for side in (-1, 1):   # fletching
+        layers.append(poly([t + u * 6 * S, t + u * 22 * S + n * side * 3 * S, t - u * 2 * S + n * side * 11 * S], white, 1.0, navy))
+    layers.append(poly([p, head_b + n * 10 * S, head_b + u * 5 * S, head_b - n * 10 * S], white, 1.0, navy))   # head
+    layers.append(line(head_b + u * 4 * S, p - u * 5 * S, cyan, 2.2))
+    out = np.zeros_like(img)
+    for lay in layers:
+        a = lay[..., 3:4]; out[..., :3] = lay[..., :3] * a + out[..., :3] * (1 - a); out[..., 3:4] = a + out[..., 3:4] * (1 - a)
+    out = cv2.resize(out, (w, h), interpolation=cv2.INTER_AREA)
+    out[..., :3] = np.where(out[..., 3:4] > 1e-4, out[..., :3] / np.maximum(out[..., 3:4], 1e-4), 0)
+    return np.clip(out, 0, 1)
+
+
 def render(R, P):
     """one frame for pose P (see cutout_configs.py)"""
     C, base, rest, piece, keep, props = R['C'], R['base'], R['rest'], R['piece'], R['keep'], R['props']
-    pv = tuple(P.get('pivot', C['pivot'])); hdx = hdy = 0
+    pv = tuple(P.get('pivot', C.get('pivot', (256, 256)))); hdx = hdy = 0
     ctrl = list(P.get('body', []))
     M = cv2.getRotationMatrix2D(pv, P.get('ang', 0), 1.0)
     if C.get('follow'):
@@ -231,17 +279,29 @@ def render(R, P):
     moved = warp(piece, P.get('ang', 0), pv, ox, oy)
     if R['props_m'].any(): out = over(props, out)
     for T in P.get('trails', []):
-        tp = T.get('pivot', C['pivot']); tp = (tp[0] + hdx, tp[1] + hdy)
+        tp = T.get('pivot', C.get('pivot', (256, 256))); tp = (tp[0] + hdx, tp[1] + hdy)
         out = over(out, trail(base.shape, tp, T['r0'], T['r1'], T['a0'], T['a1'], T['col'], T.get('alpha', 0.55)))
     if P.get('puff') is not None and C.get('foot'):
-        fx, fy = C['foot']; mx, my = move(fx, fy) if move else (0, 0)
-        out = over(puff(base.shape, fx + mx, fy + my, P['puff']), out)          # dust behind the feet
+        feet = C['foot'] if isinstance(C['foot'][0], (tuple, list)) else [C['foot']]
+        for fx, fy in feet:
+            mx, my = move(fx, fy) if move else (0, 0)
+            out = over(puff(base.shape, fx + mx, fy + my, P['puff']), out)      # dust behind the feet
     if P.get('behind'):
         out = over(moved, out)
     else:
         out = over(out, moved)
     if R['keep_m'].any():
         out = over(out, keep_l)
+    ex = P.get('extra', [])
+    for i, (L, xpv, held) in enumerate(R['extras']):
+        T = ex[i] if i < len(ex) else {}
+        mx, my = move(*xpv) if (held and move) else (0, 0)          # held in a hand: goes along with the body
+        if isinstance(L, tuple):                                       # a redrawn javelin: move its two ends
+            Mj = cv2.getRotationMatrix2D(tuple(xpv), T.get('ang', 0), 1.0)
+            ends = [(Mj[0, 0] * x + Mj[0, 1] * y + Mj[0, 2] + T.get('dx', 0) + mx, Mj[1, 0] * x + Mj[1, 1] * y + Mj[1, 2] + T.get('dy', 0) + my) for x, y in L]
+            out = over(out, javelin(base.shape, ends[0], ends[1]))
+        else:
+            out = over(out, warp(L, T.get('ang', 0), tuple(xpv), T.get('dx', 0) + mx, T.get('dy', 0) + my))
     if P.get('flash') and C.get('tip'):
         tx, ty = C['tip']
         nx = M[0, 0] * tx + M[0, 1] * ty + M[0, 2] + ox; ny = M[1, 0] * tx + M[1, 1] * ty + M[1, 2] + oy
@@ -269,6 +329,12 @@ def mix(A, B, t, extra=None):
     P = {'body': body}
     for f in ('ang', 'dx', 'dy'):
         P[f] = A.get(f, 0) + (B.get(f, 0) - A.get(f, 0)) * t
+    ea, eb = A.get('extra', []), B.get('extra', [])
+    if ea or eb:
+        n = max(len(ea), len(eb)); P['extra'] = []
+        for i in range(n):
+            a1 = ea[i] if i < len(ea) else {}; b1 = eb[i] if i < len(eb) else {}
+            P['extra'].append({f: a1.get(f, 0) + (b1.get(f, 0) - a1.get(f, 0)) * t for f in ('ang', 'dx', 'dy')})
     if extra: P.update(extra)
     return P
 
@@ -278,6 +344,8 @@ def scaled(A, k, extra=None):
     P = mix({}, A, k, extra)
     for f in ('ang', 'dx', 'dy'):
         P[f] = A.get(f, 0) * min(k, 1)
+    if A.get('extra'):
+        P['extra'] = [{f: e.get(f, 0) * min(k, 1) for f in ('ang', 'dx', 'dy')} for e in A['extra']]
     if extra: P.update(extra)
     return P
 
@@ -300,6 +368,8 @@ def motion_poses(C):
         return out
     impact = scaled(strike, S * 1.14); impact['ang'] = strike.get('ang', 0) + C.get('overshoot', -7)
     impact.update({'trails': tr(0.45), 'puff': 0.25, 'flash': 1.0})
+    if C.get('extras_fly') and strike.get('extra'):   # thrown things keep flying on the impact frame
+        impact['extra'] = [{f: e.get(f, 0) * (C['extras_fly'] if f != 'ang' else 1) for f in ('ang', 'dx', 'dy')} for e in strike['extra']]
     swing = mix(W, T, 0.55, {'trails': tr(0.55, 0.0)})
     swing['ang'] = W.get('ang', 0) + (T.get('ang', 0) - W.get('ang', 0)) * 0.62
     return {
@@ -307,7 +377,8 @@ def motion_poses(C):
         'antic': scaled(wind, S * 0.45, {'behind': wind.get('behind', False) and C.get('antic_behind', True)}),
         'windup': W, 'swing': swing, 'strike': dict(T, trails=tr(1.0), puff=0.0),
         'impact': impact,
-        'recover1': scaled(strike, S * 0.55, {'puff': 0.75}), 'recover2': scaled(strike, S * 0.2),
+        'recover1': scaled(strike, S * 0.55, {'puff': 0.75, **({'extra': []} if C.get('extras_return') else {})}),
+        'recover2': scaled(strike, S * 0.2, {'extra': []} if C.get('extras_return') else None),
     }
 
 

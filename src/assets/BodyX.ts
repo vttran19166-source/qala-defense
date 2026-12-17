@@ -16,11 +16,11 @@ export const BODY_X: Record<string, readonly number[]> = {
   chef_lb: [-0.005, 0.002, 0.009, -0.036],
   clock: [0.067, 0.019, 0.1, 0.016],
   colossus: [0.001, 0.078, -0.006, -0.027],
-  colossus_lb: [-0.007],
+  colossus_lb: [-0.007, -0.007, -0.007, -0.007],   // full motion: same as the picture, so the moves stay visible
   crystal: [-0.002, 0.005, 0.005, -0.039],
   dragon: [0.03, 0.053, 0.019, 0.059],
   falcon: [-0.015, -0.015, -0.003, -0.016],
-  falcon_lb: [-0.009],
+  falcon_lb: [-0.009, -0.009, -0.009, -0.009],   // full motion: same as the picture, so the moves stay visible
   fox: [0.019, -0.081, -0.06, 0.042],
   golem: [-0.001, 0.004, 0.012, 0.053],
   ink1: [0.006, 0.002, 0.006, 0.061],
