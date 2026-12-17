@@ -1,7 +1,7 @@
 /* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_BOSS_HP, RAID_BOSS_TIME } from '../raid';
-import { BOSS, BURN, CFG, FOE_CLASS, SWARM, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, modOf, pathPos, zoneCells } from '../data';
+import { BOSS, BURN, CFG, FOE_CLASS, SWARM, lateHp, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
 
@@ -57,7 +57,7 @@ export function createWaves(X: GameCtx) {
       if (e.bt.includes('call') && (e.callT -= dt) <= 0) {
         e.callT = BOSS.callEvery;
         for (let k = 0; k < BOSS.callN; k++) {
-          const hp = hpFor(g.wave), kind = e.kind === STONE.kind ? 0 : e.kind, v = k & 1;
+          const hp = hpFor(g.wave) * (g.rs ? 1 : lateHp(g.wave)), kind = e.kind === STONE.kind ? 0 : e.kind, v = k & 1;
           add.push({ id: g.eidN = (g.eidN || 0) + 1, d: Math.max(0, e.d - 14 - 12 * k), hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd, slowT: 0, slowF: 1, stunT: 0, kind, v, cls: FOE_CLASS[li][kind][v], hitT: 0 });
         }
         const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 44, c: '#f2c14e', t: 0.5, d: 0.5 }); g.events.push('bosscall');

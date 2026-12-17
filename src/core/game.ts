@@ -1,6 +1,6 @@
 /* makeGame: builds one battle. The rules live in systems (./systems), each created once per battle with a
    shared context X (./context.ts). Data tables and helpers are in ./data.ts and re-exported from here. */
-import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, cellCenter, isBoss, isStoneWave, isSwarm, modOf, pathPos, rowStart, zoneCells } from './data';
+import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, cellCenter, isBoss, isStoneWave, isSwarm, modOf, pathPos, rowStart, zoneCells } from './data';
 import type { Enemy, Game, GameOptions, Meta, PlayerState, Rnd, Unit } from './types';
 import type { GameCtx } from './context';
 import { createTargeting } from './systems/Targeting';
@@ -120,7 +120,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
         g.spawnT -= dt;
         const sw = isSwarm(L, g.wave);   // a swarm wave: many weaker raiders close together, nothing special among them
         while (g.spawnLeft > 0 && g.spawnT <= 0) {
-          const hp = hpFor(g.wave) * (sw ? SWARM.hp : 1);
+          const hp = hpFor(g.wave) * (sw ? SWARM.hp : 1) * (RS ? 1 : lateHp(g.wave));   // normal raiders: tougher from wave 30 (LATE)
           const rock = !sw && g.wave >= 4 && rnd() < (isStoneWave(g.wave) ? STONE.wave : STONE.p[li]);
           const e: Enemy = { id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd * (rock ? STONE.spd : 1), slowT: 0, slowF: 1, stunT: 0, kind: rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4, v: rnd() < 0.5 ? 0 : 1, hitT: 0 };
           e.cls = rock ? 'r' : FOE_CLASS[li][e.kind][e.v];

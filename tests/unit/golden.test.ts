@@ -24,7 +24,9 @@ import { rng, idx, cell } from './helpers';
 //   tools/stun-sim.test.ts.
 // 2026-12-17 (merge): the balance patch (fewer splashers) together with the above.
 // 2026-12-17: Crystal Dragon levels: damage Lv 10 x9 -> x4 (Lv 9 x7 -> x2.45), new moves Crystal Spikes (Lv 6) and Crystal Barrage (Lv 9).
-const GOLDEN = '0:50:1401:8661:0:0:over 2:50:912:7392:1:102426:The boss was not defeated in time 4:53:959:7532:0:0:run 6:30:535:4013:1:6409:The boss was not defeated in time';
+// 2026-12-18: swarms 4x at 90% health, gem training up to Lv 30 (price capped at 30 gems), later maps +25% raider health
+//   (the map-6 battle now falls at wave 30), normal raiders +2% health per wave from wave 30 up to +40%, Falconer flock up to 10.
+const GOLDEN = '0:50:1195:8002:0:0:over 2:50:898:7490:1:126191:The boss was not defeated in time 4:53:951:7670:4:212413:run 6:30:547:4072:1:2463:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {

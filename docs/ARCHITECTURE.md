@@ -271,3 +271,16 @@ and certain by wave 10-12 for a near top-tier reward (tools/sandking-bench.test.
 hits per battle, Lv 6 / Lv 10 account: standing still 22 / 13, dragged along with the boss 29 / 20, dragged + Fortress
 Tortoise + Star Astronomer 65 / 32. Left alone from wave 1 he now becomes the Sand King around wave 30-50, sometimes never.
 
+Balance, 18 Dec 2026 (owner's requests; tools/maps-compare.test.ts, tools/swarm-sim.test.ts):
+- Swarm waves 4x raiders at 90% health (6x at 80% was far too many in real play, wave 57 on Dune Road). Without splash a team is
+  still overrun in the swarms; with splash the road peaks at about 45-90%.
+- Gem training (Legendary, Mythic and Limit Break, +20% damage per level) goes to Lv 30 (CFG.upMaxGem); price as before
+  (2 + level gems) but never more than 30. Coin training stays at Lv 10. In bot battles gem training rarely passes Lv 10
+  (gem income), so the higher cap matters for gem-rich battles.
+- Later maps +25% raider health: Iron Citadel 12.5, Ember Wadi 27.5, Black Dunes 45, The Last Qal'a 69. Red Sands keeps its own 10.
+- Normal raiders (not bosses, not Red Sands) +2% health per wave from wave 30, at most +40% (data.ts LATE, lateHp). Measured:
+  from wave 30 the road holds only 2-4% of its capacity on average (raiders die almost on arrival); with +40% 3-6%, swarm
+  peaks 59-94% (were 54-72%). Wins are decided by the bosses, so results barely move.
+- Falconer: every Falconer can grow his flock to 10 falcons (data.ts FLOCK) with Expand the Flock, also without the Limit Break;
+  5 still wake the Apex Hunter. Each falcon is about +5% damage against crowds (3,568 -> 5,253 per second at 10).
+

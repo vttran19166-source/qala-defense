@@ -476,6 +476,10 @@ const sigKey = (u: { id: string; lbOf?: string; lvId?: string }) => { const id =
 const CROWN = { hits: 20 };
 /** Falconer's flock (Expand the Flock): every Falconer can grow it to `max` falcons; `apex` of them wake the Apex Hunter */
 const FLOCK = { max: 10, apex: 5 };
+/** Normal raiders (not bosses, not Red Sands) get tougher late: from wave `from` +`per` health per wave, up to +`max`
+ *  (+40% at wave 49 and after). 18 Dec, owner: weak raiders were too easy to clear in the later waves. */
+const LATE = { from: 30, per: 0.02, max: 0.4 };
+const lateHp = (w: number) => 1 + Math.min(LATE.max, LATE.per * Math.max(0, w - LATE.from + 1));
 const SWARM = { n: 4, hp: 0.9, gap: 0.1 };   // 18 Dec: 6x at 80% was far too many in real play (wave 57). tools/swarm-sim.test.ts: a team with splash keeps its results (road peak 45-90%), one without splash is still overrun in the swarms
 function isSwarm(L: Level, w: number) {
   if (L.raid || L.endless || L.waves < 30) return false;
@@ -518,4 +522,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { CROWN, FLOCK, SWARM, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { CROWN, FLOCK, LATE, lateHp, SWARM, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
