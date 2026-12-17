@@ -906,6 +906,24 @@ function drawCasts(c, G, t) {
       for (let i = 0; i < 34; i++) { const d = ((t * 170 + i * 23) % (s.r + 20)), sp = (((i * 37) % 21) - 10) / 10 * 0.45 * d / s.r * 40, r = 3 + d * 0.11, f = d / (s.r + 20);
         c.globalAlpha = q * (1 - f) * 0.9; c.fillStyle = f < 0.3 ? '#fff3c4' : f < 0.6 ? '#ffb347' : '#e8452a'; c.beginPath(); c.arc(d, sp, r, 0, 7); c.fill(); }
       c.restore(); c.globalAlpha = 1; }
+    if (s.k === 'flamesword') {   // Blue Flame Brand: a giant blue-flame greatsword stuck point-down in the road
+      const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 5, s.t * 2), drop = Math.max(0, 1 - (s.d - s.t) * 6) * 120;
+      c.save(); c.translate(x, y - drop); c.globalAlpha = q;
+      const pulse = 0.85 + Math.sin(t * 9) * 0.15;
+      c.fillStyle = 'rgba(40,140,255,' + (0.38 * pulse) + ')'; c.beginPath(); c.ellipse(0, 4, s.r, s.r * 0.42, 0, 0, 7); c.fill();   // burning ring on the ground
+      c.scale(1.35, 1.35);
+      for (let i = 0; i < 14; i++) {   // blue flames licking up the blade
+        const ph = (t * 2.2 + i * 0.37) % 1, fx = Math.sin(i * 2.1 + t * 5) * 9, fy = -6 - ph * 70;
+        c.globalAlpha = q * (1 - ph) * 0.85; c.fillStyle = ph < 0.25 ? '#d8f0ff' : ph < 0.6 ? '#4fb0ff' : '#1f62d6';
+        c.beginPath(); c.arc(fx, fy, 6 - ph * 4, 0, 7); c.fill();
+      }
+      c.globalAlpha = q; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = '#16304f';
+      c.fillStyle = '#bfe6ff'; c.beginPath(); c.moveTo(0, 6); c.lineTo(-7, -8); c.lineTo(-6, -64); c.lineTo(6, -64); c.lineTo(7, -8); c.closePath(); c.fill(); c.stroke();   // blade, point in the ground
+      c.fillStyle = '#4fb6ff'; c.fillRect(-2, -60, 4, 54);   // glowing fuller
+      c.fillStyle = '#d9a93a'; c.beginPath(); c.roundRect(-20, -72, 40, 9, 3); c.fill(); c.stroke();   // gold crossguard
+      c.fillStyle = '#2a3e63'; c.beginPath(); c.roundRect(-4, -94, 8, 23, 2); c.fill(); c.stroke();   // grip
+      c.fillStyle = '#d9a93a'; c.beginPath(); c.arc(0, -98, 6, 0, 7); c.fill(); c.stroke();   // pommel
+      c.restore(); c.globalAlpha = 1; }
     if (s.k === 'tornado') { const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 3, s.t * 3); c.save(); c.translate(x, y); c.globalAlpha = q;
       for (let i = 0; i < 8; i++) { const yy = -i * 6, rx = 7 + i * 3.2, ph = t * 14 + i * 0.7; c.strokeStyle = i % 2 ? 'rgba(120,230,210,.9)' : 'rgba(240,230,200,.9)'; c.lineWidth = 3; c.beginPath(); c.ellipse(Math.sin(ph * 0.3) * 2, yy, rx, rx * 0.32, 0, ph % 6.28, ph % 6.28 + 4.2); c.stroke(); }
       for (let i = 0; i < 6; i++) { const aa = t * 8 + i, rr = 10 + (i % 3) * 8; c.fillStyle = '#b98d52'; c.fillRect(Math.cos(aa) * rr, -10 - i * 5 + Math.sin(aa) * 3, 2.4, 2.4); }

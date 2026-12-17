@@ -16,7 +16,7 @@ import { rng, idx, cell } from './helpers';
 // 2026-12-15: Mythic balance tweaks (Sun Dragon, Storm Dragon, Sun Archer, Star Astronomer, Fortress Tortoise, Storm Archer) and Sand Wanderer marked takedowns.
 // 2026-12-16: Mythic patch: Flame Sword Master 880 -> 790, Grand Chef/Feast Master -25%, Fortress Tortoise -40%, Star Astronomer -20%,
 //   Orbital Tower half splash (attacks and Orbital Strike) + 60% vs bosses, and same-kind team boosts stack (strongest fully, others at half).
-const GOLDEN = '0:50:863:7025:0:0:over 2:50:882:7407:1:145856:The boss was not defeated in time 4:53:947:7411:8:147209:run 6:40:732:5860:1:51811:The boss was not defeated in time';
+const GOLDEN = '0:50:869:7001:0:0:over 2:50:892:7440:1:123461:The boss was not defeated in time 4:53:960:7383:12:241113:run 6:30:529:4323:1:18106:The boss was not defeated in time';   // 2026-12-17 splash patch: Rapid Strikers single-target, Boss Breakers 30% splash, Blue Flame Brand
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {

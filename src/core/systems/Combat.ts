@@ -118,6 +118,11 @@ export function createCombat(X: GameCtx) {
     if (fresh && g.fx.length < 160) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'stunhit', x, y, t: 0.35, d: 0.35 }); }
   }
   function area(x: number, y: number, r: number, dmg: number, u: Unit, st?: any) { for (const e of X.near(x, y, r)) hit(e, dmg, u, st); }
+  /** Weak splash (Boss Breakers, splashF): the target takes the full blow, every other raider around it only splashF of it */
+  function weakArea(main: Enemy, x: number, y: number, r: number, dmg: number, f: number, u: Unit, st?: any) {
+    for (const e of X.near(x, y, r)) if (e !== main) hit(e, dmg * f, u, st);
+    hit(main, dmg, u, st);
+  }
   function chain(first: Enemy, n: number, dmg: number, f0: number, u: Unit, col?: string) {
     let px, py; [px, py] = pathPos(first.d);
     const done = new Set([first]); let f = 1;
@@ -162,10 +167,20 @@ export function createCombat(X: GameCtx) {
         for (const e of list) { const cr = SC && rnd() < SC[0]; hit(e, dmg * m * (cr ? SC![1] : 1), u); const [x, y] = pathPos(e.d); if (cr) g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5, c: SW.col }); g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx, y1: cy - 14, x2: x, y2: y, e, t: 0.42, d: 0.42, big: true }); }
         break;
       }
+      case 'swordfall': {   // Sword Keeper / Ronin: every sword plunges into the same spot; the target takes them all, neighbours a small share
+        const SW = SWORDS[c.sword || 0], SC = SW.crit || (u.swCrit as number[] | undefined), col = SW.col;
+        for (let k = 0; k < s.cnt; k++) {
+          const cr = SC && rnd() < SC[0], d1 = dmg * m * (cr ? SC![1] : 1);
+          weakArea(best, tx, ty, s.r!, d1, s.f, u);
+          if (cr) g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: SW.col });
+          g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx + (k - s.cnt / 2) * 6, y1: cy - 14, x2: tx + (k % 3 - 1) * 8, y2: ty, e: best, t: 0.42, d: 0.42, big: true });
+        }
+        break;
+      }
       case 'big': hit(best, dmg * m, u, s.s); shot(u, cx, cy, best, true);
         if (u.id === 'storm') g.fx.push({ k: 'sky', x: tx, y: ty, t: 0.35, d: 0.35 });
         break;
-      case 'area': area(tx, ty, s.r!, dmg * m, u, s.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: s.r!, c: TIERS[u.tier].color, u: u.id, t: 0.45, d: 0.45 }); break;
+      case 'area': if (u.splashF != null) weakArea(best, tx, ty, s.r!, dmg * m, u.splashF, u, s.s); else area(tx, ty, s.r!, dmg * m, u, s.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: s.r!, c: TIERS[u.tier].color, u: u.id, t: 0.45, d: 0.45 }); break;
       case 'flurry': for (let k = 0; k < s.cnt; k++) hit(best, dmg * m, u); g.fx.push({ k: 'flurry', x: tx, y: ty, t: 0.4, d: 0.4 }); break;
       case 'chain': hit(best, dmg * m, u); chain(best, s.cnt, dmg * m, 0.95, u, '#bfe9ff'); break;
       case 'coins': g.coins += s.v * g.spPower(u); g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.8, d: 0.8, n: 6 }); break;
@@ -175,7 +190,7 @@ export function createCombat(X: GameCtx) {
         const list = X.near(cx, cy, u.range);
         for (let k = 0; k < s.cnt && list.length; k++) {
           const e = list[Math.floor(rnd() * list.length)], [x, y] = pathPos(e.d);
-          area(x, y, s.r!, dmg * m, u, s.s); shot(u, cx, cy, e, true);
+          if (u.splashF != null) weakArea(e, x, y, s.r!, dmg * m, u.splashF, u, s.s); else area(x, y, s.r!, dmg * m, u, s.s); shot(u, cx, cy, e, true);
         }
         break;
       }
@@ -217,6 +232,12 @@ export function createCombat(X: GameCtx) {
       case 'spikes': { const L = X.near(cx, cy, u.range + 40); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_spikes', pts: L.map(e => pathPos(e.d)), x: cx, y: cy, t: 0.9, d: 0.9 }); break; }
       case 'inkgeyser': { for (const e of X.near(tx, ty, U.r)) { hit(e, dmg * U.m, u); slowE(e, 0.5, 3); } g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, t: 0.8, d: 0.8, c: '#3b2a5c' }); g.fx.push({ k: 'ult_inferno', x: tx, y: ty, x0: cx, y0: cy, r: U.r * 0.7, t: 1, d: 1 }); g.shake = 0.4; break; }
       case 'bazaar': { g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.coins += 30; g.fx.push({ k: 'coins', x: cx, y: cy, t: 1.2, d: 1.2, n: 10 }); g.flash = Math.max(g.flash, 0.2); break; }
+      case 'flamesword': {   // Blue Flame Brand: a giant blue sword is driven into the road; raiders who walk into it burn
+        for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u);
+        g.casts.push({ k: 'flamesword', t: U.dur, d: U.dur, tick: 0.3, pos: best.d, r: U.zr, dmg: dmg * U.tm, f: U.f, u });
+        g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, c: '#4fb6ff', u: u.id, t: 0.6, d: 0.6 }); g.shake = Math.max(g.shake, 0.5);
+        break;
+      }
       case 'inferno': { for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_inferno', u: u.id, x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.2, d: 1.2 }); break; }
       case 'tribreath': for (const e of X.live()) { hit(e, dmg * U.m, u, 1); slowE(e, 0.5, 3); e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * 0.5); e.burnT = 3; }
         if (X.metas.some(m => m.sig.has('tridragon'))) { X.each(() => { g.gems += 1; }); g.fx.push({ k: 'ulttxt', n: '+1 gem each', u: 'tridragon', x: cx, y: cy - 40, t: 1.4, d: 1.4, c: '#7fd8ff' }); }   // Crown Jewel
@@ -240,13 +261,15 @@ export function createCombat(X: GameCtx) {
       if (s.k === 'salvo' && s.tick <= 0 && s.left > 0) { s.tick = 0.26; const L = X.near(s.cx, s.cy, s.r); if (L.length) { const e = L.sort((a, b) => b.hp - a.hp)[0], [x, y] = pathPos(e.d); area(x, y, 55, s.dmg, s.u); s.left--; g.fx.push({ k: 'proj', p: 'ball', x1: s.cx, y1: s.cy - 10, x2: x, y2: y, e, t: 0.45, d: 0.45, big: 1 }); g.fx.push({ k: 'burst', x, y, r: 55, c: '#ffd98a', u: 'cannon', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.2); } }
       if (s.k === 'orbital' && s.tick <= 0 && s.left > 0) { s.tick = 0.28; const L = X.near(s.cx, s.cy, s.r + 20); if (L.length) { const e = L.sort((a, b) => b.hp - a.hp)[s.left % Math.min(2, L.length)], [x, y] = pathPos(e.d); const f = s.u.splashF ?? 1; area(x, y, 55, s.dmg * f, s.u, s.s); if (f < 1) hit(e, s.dmg * (1 - f), s.u, s.s); s.left--; /* Orbital Tower: full on the target, half splash */ g.fx.push({ k: 'ult_orbit', x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: 55, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.2); } }
       if (s.k === 'stars' && s.tick <= 0 && s.list.length) { s.tick = 0.14; const e = s.list.shift(), [x, y] = pathPos(e.d); area(x, y, 35, s.dmg, s.u); g.fx.push({ k: 'fallstar', x, y, t: 0.45, d: 0.45 }); }
+      if (s.k === 'flamesword' && s.tick <= 0) { s.tick = 0.3; const [x, y] = pathPos(s.pos);
+        for (const e of X.near(x, y, s.r)) { hit(e, e.boss ? s.dmg * 0.5 : s.dmg, s.u); slowE(e, s.f, 0.4); } }
       if (s.k === 'tornado') { s.pos -= 70 * dt; if (s.tick <= 0) { s.tick = 0.25; const [x, y] = pathPos(s.pos); for (const e of X.near(x, y, 46)) { hit(e, s.dmg * 0.25, s.u); slowE(e, 0.4, 1.5); } } }
     }
     X.cp = op; X.curM = om;
     g.casts = g.casts.filter(s => s.t > 0);
   }
   const SWU: Record<number, Unit> = {};
-  const swordUnit = (u: Unit, k: number) => SWU[k] || (SWU[k] = Object.assign({}, u, SWORDS[k].slow ? { slow: SWORDS[k].slow } : {}, SWORDS[k].splash ? { splash: SWORDS[k].splash } : {}, SWORDS[k].burn ? { burn: SWORDS[k].burn } : {}));
+  const swordUnit = (u: Unit, k: number) => SWU[k] || (SWU[k] = Object.assign({}, u, SWORDS[k].splash ? { splash: SWORDS[k].splash } : {}, SWORDS[k].slow ? { slow: SWORDS[k].slow } : {}, SWORDS[k].burn ? { burn: SWORDS[k].burn } : {}));
   const MIDU: Record<string, Unit> = {};
   const midUnit = (u: Unit) => MIDU[u.id + (u.slow ? 's' : '') + (u.splash || '')] || (MIDU[u.id + (u.slow ? 's' : '') + (u.splash || '')] = Object.assign({}, u, { range: Math.round(u.range * 1.3) }));
   const HEAD_ICE = { id: 'jewel', tier: 5, proj: 'icebreath', dt: 'b', dmg: 0, rate: 1, range: 0 } as unknown as Unit;
@@ -286,8 +309,10 @@ export function createCombat(X: GameCtx) {
     shot(u, cx, cy, best, false);
     if (c.mirT > 0) {   // Mirage Step: every blow reaches every raider in range
       area(cx, cy, u.range, dmg * 0.6, u); hit(best, dmg * 0.4, u);
+    } else if (u.splash && u.splashF != null) {
+      weakArea(best, tx, ty, u.splash, dmg, u.splashF, u);   // Boss Breakers: 100% on the target, splashF (30%) to the others
     } else if (u.splash) {
-      area(tx, ty, u.splash, dmg * 0.6 * (u.splashF ?? 1), u); hit(best, dmg * 0.4, u);
+      area(tx, ty, u.splash, dmg * 0.6, u); hit(best, dmg * 0.4, u);
     } else if (u.chain) {
       hit(best, dmg, u); chain(best, u.chain, dmg, 0.85, u, u.id === 'clock' || u.id === 'astro' ? '#f2b705' : '#bfe9ff');
     } else hit(best, dmg, u);
