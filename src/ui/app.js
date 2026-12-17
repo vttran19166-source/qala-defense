@@ -12,7 +12,7 @@ import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
-import { LB_HAMMER, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
+import { CROWN, LB_HAMMER, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
@@ -816,7 +816,7 @@ function formsOf(u) {
   const F = [], base = u.lvId ? UNITS[UIDX(u.lvId)] : u;
   if (base.stack) {
     F.push({ n: base.name, u: base, m: 1, req: 'Starting form. Each marked raider defeated adds +' + +(base.stack.per * 100).toFixed(1) + '% damage' });
-    F.push({ n: base.tfU.name, tf: 1, u: base.tfU, m: base.stack.tf, req: 'Defeat ' + base.stack.n + ' raiders in one battle. It then transforms for the rest of the battle' });
+    F.push({ n: base.tfU.name, tf: 1, u: base.tfU, m: base.stack.tf, req: 'Defeat ' + base.stack.n + ' marked raiders in one battle, then pass the Crown Trial: land ' + CROWN.hits + ' hits on bosses. It then transforms for the rest of the battle' });
   } else if (base.grow) {
     F.push({ n: 'Ink Drop', u: UNITS[UIDX('ink1')], m: 1, req: 'Forged from its recipe' });
     F.push({ n: 'Ink Brute', u: UNITS[UIDX('ink2')], m: 1, req: 'Tap Merge with a second Ink Drop' });
@@ -1220,6 +1220,7 @@ function onEvent(ev) {
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
   else if (ev === 'swarm') { toast('Swarm! 3 waves of many raiders: splash and area skills clear them'); buzz(60); }
   else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
+  else if (ev === 'crowntrial') toast('Crown Trial! The Sand Wanderer must land ' + CROWN.hits + ' hits on bosses. Drag him close to the boss, boosters help');
   else if (ev === 'transform') toast('The Sand Wanderer became the Sand King! All allies +5% damage');
   else if (ev === 'split') toast('New raider! Cracked ×2 raiders split in two when beaten');
   else if (ev === 'shield') toast('Shielded raiders! Orange blocks Physical, blue blocks Special. Every hit wears it down');
@@ -1904,7 +1905,7 @@ function units(t) {
       drawGroup(ctx, u, c.n, x, y - 4, { lb: c.lb, tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
       if (c.lb) ctx.restore();
     }
-    if (u.stack) pillText(ctx, u.lbOf ? 'Hunt +' + ((c.st || 0) * 0.3).toFixed(1) + '%' : c.tf ? (ACCT.lbu.includes('wanderer') ? 'SAND KING · ' + Math.min(200, c.tfk || 0) + '/200' : 'SAND KING') : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
+    if (u.stack) pillText(ctx, u.lbOf ? 'Hunt +' + ((c.st || 0) * 0.3).toFixed(1) + '%' : c.tf ? (ACCT.lbu.includes('wanderer') ? 'SAND KING · ' + Math.min(200, c.tfk || 0) + '/200' : 'SAND KING') : (c.st || 0) >= u.stack.n ? 'Crown ' + Math.min(CROWN.hits, c.cr || 0) + '/' + CROWN.hits : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
     boostBadges(c, u, x, y, t);
     Persona.draw(ctx, u, c, x, y, t, i);   // its ground effect and the mood over its head (render/persona.js)
     if (u.act && u.act.k === 'empower' && c.pw) pillText(ctx, 'Lv ' + c.pw, x + CW / 2 - 14, y - CH / 2 + 10, '#c084ff', 7.5, null, true);

@@ -2,7 +2,7 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
 import { sigKey } from '../data';
-import { BOSS, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
+import { BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
 import { rsMods } from '../redsands';
@@ -12,7 +12,12 @@ export function createCombat(X: GameCtx) {
   function stackKill(c: Cell, u: Unit) {
     if (c.tf) { c.tfk = (c.tfk || 0) + 1; return; }   // Sand King: marked takedowns after the change (Limit Break needs 150)
     c.st = (c.st || 0) + 1;
-    if (c.st >= u.stack!.n && !u.lbOf) { c.tf = 1; const i = g.cells.indexOf(c), [x, y] = i >= 0 ? cellCenter(i) : [0, 0]; g.fx.push({ k: 'ulttxt', n: 'SAND KING!', u: u.id, x, y: y - 34, t: 2.2, d: 2.2, c: '#f2b705' }); g.shake = 0.6; g.flash = 0.45; g.events.push('transform'); X.refreshAuras(); }
+    // 100 marked takedowns: the Crown Trial starts (CROWN.hits hits on bosses, counted in hit); the Dune Emperor has no trial
+    if (c.st === u.stack!.n && !u.lbOf) { const i = g.cells.indexOf(c), [x, y] = i >= 0 ? cellCenter(i) : [0, 0]; g.fx.push({ k: 'ulttxt', n: 'CROWN TRIAL: HIT BOSSES', u: u.id, x, y: y - 34, t: 2.2, d: 2.2, c: '#e9d3a6' }); g.events.push('crowntrial'); }
+  }
+  /** the Crown Trial is won: the Sand Wanderer becomes the Sand King for the rest of the battle */
+  function crown(c: Cell, u: Unit) {
+    c.tf = 1; const i = g.cells.indexOf(c), [x, y] = i >= 0 ? cellCenter(i) : [0, 0]; g.fx.push({ k: 'ulttxt', n: 'SAND KING!', u: u.id, x, y: y - 34, t: 2.2, d: 2.2, c: '#f2b705' }); g.shake = 0.6; g.flash = 0.45; g.events.push('transform'); X.refreshAuras();
   }
   function creditWandererMarks(e: Enemy) {
     if (e.wDone || !e.wMarks) return;
@@ -91,6 +96,8 @@ export function createCombat(X: GameCtx) {
       const ex = marks.find(m => m.c === g.src);
       if (ex) ex.until = g.t + 3; else marks.push({ c: g.src, until: g.t + 3 });
     }
+    // Crown Trial: every hit the Sand Wanderer lands on a boss after his 100 marked takedowns
+    if (e.boss && g.src && dmg > 0 && !g.src.tf) { const su = UNITS[g.src.u]; if (su.stack && !su.lbOf && (g.src.st || 0) >= su.stack.n && (g.src.cr = (g.src.cr || 0) + 1) >= CROWN.hits) crown(g.src, su); }
     if (e.hp <= 0 && e.hp + dmg > 0) creditWandererMarks(e);
     if (g.src && e.hp <= 0 && e.hp + dmg > 0) chefTip(g.src, e);
     const B = u.burn || (u.pas && u.pas.k === 'burn' ? [u.pas.v, u.pas.t] : null);

@@ -17,16 +17,16 @@ function battle(li: number, LV: number, seed: number, drag: boolean, boosters: b
   g.cells[free[0]] = wc;
   for (let k = 1; k <= 4; k++) g.cells[free[k]] = cell('musket', 3);
   if (boosters) { g.cells[free[5]] = cell('tortoise', 1); g.cells[free[6]] = cell('astro', 1); }
-  const shares: number[] = []; let cur: any = null, dealt = 0, next = 0, dragT = 0;
+  const shares: number[] = [], hitsL: number[] = [], reach: Record<number, number> = {}; let total = 0; let cur: any = null, dealt = 0, hits = 0, next = 0, dragT = 0;
   while (!g.over && g.t < 9000) {
     g.update(0.1);
     const b = g.enemies.find((e: any) => e.boss && e.hp > 0);
     if (b && b !== cur) {
-      if (cur) shares.push(dealt / cur.max);
-      cur = b; dealt = 0; let hp = b.hp;
-      Object.defineProperty(b, 'hp', { get: () => hp, set: (v: number) => { if (v < hp && g.src === wc) dealt += Math.min(hp, hp - v); hp = v; }, configurable: true });
+      if (cur) { shares.push(dealt / cur.max); hitsL.push(hits); }
+      cur = b; dealt = 0; hits = 0; let hp = b.hp;
+      Object.defineProperty(b, 'hp', { get: () => hp, set: (v: number) => { if (v < hp && g.src === wc) { dealt += Math.min(hp, hp - v); hits++; total++; for (const T of [10, 20, 30, 40, 60]) if (total >= T && !reach[T]) reach[T] = g.wave; } hp = v; }, configurable: true });
     }
-    if (!b && cur) { shares.push(dealt / cur.max); cur = null; }
+    if (!b && cur) { shares.push(dealt / cur.max); hitsL.push(hits); cur = null; }
     if (drag && b && g.t >= dragT) {   // drag him to the tile closest to the boss
       dragT = g.t + 0.5;
       const [bx, by] = pathPos(b.d); const at = g.cells.indexOf(wc);
@@ -37,10 +37,44 @@ function battle(li: number, LV: number, seed: number, drag: boolean, boosters: b
     if (g.t < next) continue; next = g.t + 0.5;
     if (g.canUp(1)) g.upgrade(1); if (g.canUp(0)) g.upgrade(0);
   }
-  return { shares, wave: g.wave, won: !!g.won };
+  return { shares, hitsL, reach, total, wave: g.wave, won: !!g.won };
 }
 
+it('crown trial: total boss hits', () => {
+  if (!process.env.TOTAL) return;
+  const n0 = W.stack.n; W.stack.n = 1e9;
+  const ways: [string, boolean, boolean][] = [['still', false, false], ['dragged', true, false], ['still + boosters', false, true], ['dragged + boosters', true, true]];
+  const lines: string[] = [];
+  for (const LV of [6, 10]) for (const [name, drag, boo] of ways) {
+    const rs: any[] = [];
+    for (const li of [0, 1, 2, 3]) for (const seed of [1, 2, 3]) rs.push(battle(li, LV, seed * 17 + li, drag, boo));
+    const med = (xs: number[]) => { const a = xs.slice().sort((x, y) => x - y); return a.length ? a[Math.floor((a.length - 1) / 2)] : NaN; };
+    const cols = [10, 20, 30, 40, 60].map(T => { const got = rs.filter(r => r.reach[T]); return `${T}: ${got.length}/${rs.length}` + (got.length ? ' w' + med(got.map(r => r.reach[T])) : ''); });
+    lines.push(`Lv${LV} ${name.padEnd(20)} total boss hits ${String(med(rs.map(r => r.total))).padStart(3)} | reached (battles, median wave) ` + cols.join('  '));
+  }
+  W.stack.n = n0;
+  console.log('\nTOTAL\n' + lines.join('\n'));
+}, 2400000);
+
+it('crown trial: hits', () => {
+  if (!process.env.HITS || process.env.TOTAL) return;
+  const n0 = W.stack.n; W.stack.n = 1e9;
+  const ways: [string, boolean, boolean][] = [['still', false, false], ['dragged', true, false], ['still + boosters', false, true], ['dragged + boosters', true, true]];
+  const lines: string[] = [];
+  for (const LV of [6, 10]) for (const [name, drag, boo] of ways) {
+    const all: number[] = [];
+    for (const li of [0, 1, 2, 3]) for (const seed of [1, 2, 3]) all.push(...battle(li, LV, seed * 17 + li, drag, boo).hitsL);
+    all.sort((a, b) => a - b);
+    const q = (p: number) => String(all[Math.floor(p * (all.length - 1))]);
+    const atLeast = (x: number) => Math.round(all.filter(h => h >= x).length / all.length * 100) + '%';
+    lines.push(`Lv${LV} ${name.padEnd(20)} bosses ${String(all.length).padStart(3)}  median ${q(0.5).padStart(3)} hits (25%-75%: ${q(0.25)}-${q(0.75)})  >=20: ${atLeast(20).padStart(4)}  >=30: ${atLeast(30).padStart(4)}  >=40: ${atLeast(40).padStart(4)}  >=50: ${atLeast(50).padStart(4)}  >=60: ${atLeast(60).padStart(4)}`);
+  }
+  W.stack.n = n0;
+  console.log('\nHITS\n' + lines.join('\n'));
+}, 2400000);
+
 it('crown trial', () => {
+  if (process.env.HITS || process.env.TOTAL) return;
   const n0 = W.stack.n; W.stack.n = 1e9;   // he must not transform in this study
   const ways: [string, boolean, boolean][] = [['still', false, false], ['dragged', true, false], ['still + boosters', false, true], ['dragged + boosters', true, true]];
   const lines: string[] = [];

@@ -54,7 +54,7 @@ export interface Enemy {
 export interface Cell {
   u: number; n: number; cd: number; atkT: number; ang: number; sp: number;
   mana: number; hits: number; ultT: number;
-  actCd?: number; dripT?: number; serveWave?: number; sword?: number; pw?: number; st?: number; tf?: number;
+  actCd?: number; dripT?: number; serveWave?: number; sword?: number; pw?: number; st?: number; tf?: number; /** Sand Wanderer's Crown Trial: hits landed on bosses (CROWN.hits) */ cr?: number;
   [extra: string]: any;
 }
 

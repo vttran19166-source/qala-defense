@@ -262,3 +262,12 @@ Rock Canyon reliably (2/5) or any harder map; one Limit Break adds 10–25 waves
 from the boss timer, not a full road. The new unit limits cost about 2–12 waves against the old ones on the hard maps.
 
 Stuns and shields (Dec 2026): only the stunners by role keep full stuns: the Tech series (Old Radio, Loudspeaker, Retro TV, Battle Computer), the Orbital Tower and Aegis Array, the Elephant Clock, Storm Archer and the Storm Dragons (CC 'stun' in data.ts). Crystal Golem, Fire Dragon, Iron Colossus, Citadel Engine and Ink Titan stun half as much on hits, chance skills and the Ink Slam (ultimates and tap skills unchanged) and have no Stun tag. In return every burning raider's shield loses one hit per BURN.melt = 0.5 s of burn (Waves.moveEnemies, e.melt), and the Fire Dragon's burn is 0.4 (was 0.3). Shields are otherwise broken by many hits: that is the Rapid Strikers' job (no heavy-blow bonus, by design). tools/stun-sim.test.ts measures the time raiders and bosses spend stunned (CMP=1: whole battles by a bot, LINE=1: fixed boards built around one unit, SOURCES=1: what ultimates and taps alone add). Before: raiders stunned 24-41% of the time at account level 10. Win rates stayed the same (32 vs 29 of 72 bot battles, average wave 53.4 vs 53.7).
+
+Sand Wanderer's Crown Trial (Dec 2026): after 100 marked takedowns he no longer transforms straight away. The Crown Trial
+starts ('crowntrial' event, tile text "Crown n/20"): every hit he lands on a boss counts (any boss, the whole
+battle; his ultimate counts per hit; `Cell.cr`, `CROWN.hits` = 20 in data.ts, counted in Combat.hit, `crown()` makes the
+Sand King). The Dune Emperor has no trial. Team play sends `cr` as the 14th cell field. Why: the transform used to be free
+and certain by wave 10-12 for a near top-tier reward (tools/sandking-bench.test.ts). tools/crown-trial-sim.test.ts: boss
+hits per battle, Lv 6 / Lv 10 account: standing still 22 / 13, dragged along with the boss 29 / 20, dragged + Fortress
+Tortoise + Star Astronomer 65 / 32. Left alone from wave 1 he now becomes the Sand King around wave 30-50, sometimes never.
+

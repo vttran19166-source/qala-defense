@@ -123,7 +123,7 @@ const teamPerkKeys = () => TREE.flatMap(b => b.nodes.map(n => n.k));
 function packMeta() { return packTeamMeta(prog, ACCT.lbu, TEAM_UNIT_IDS, teamPerkKeys(), sigOwned()); }
 function unpackMeta(m, name) { return decodeTeamMeta(m, name, TEAM_UNIT_IDS, teamPerkKeys()); }
 const metaReady = m => inspectTeamMeta(m, TEAM_UNIT_IDS.length, teamPerkKeys().length).state === 'ready';
-function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0, c.serveWave == null ? -1 : c.serveWave] : 0); }
+function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0, c.serveWave == null ? -1 : c.serveWave, c.cr || 0] : 0); }
 function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max), (e.boss ? 1 : 0) | ((e.kind & 3) << 1) | (e.v << 3) | (e.kind === 4 ? 512 : 0) | (e.stunT > 0 ? 16 : 0) | (e.slowT > 0 ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.brkT > 0 ? 128 : 0) | (e.cls === 'v' ? 256 : 0) | (e.split ? 1024 : 0) | (e.mini ? 2048 : 0) | (e.sh === 'p' ? 4096 : e.sh === 's' ? 8192 : 0), Math.round(e.spd)]; }
 
 // ---------- the platform room: asked for at load, so tapping Create or Join never waits on it ----------
@@ -507,9 +507,9 @@ function applySnap(h, E) {
   const prevC = Shared.G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
   (h.c || []).forEach((v, i) => {
     if (!v) { Shared.G.cells[i] = null; return; }
-    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft, bd, serveWave] = v, c = Shared.G.cells[i];
-    if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.serveWave = serveWave >= 0 ? serveWave : undefined; c.sword = sw; c.pw = pw || 0; c.st = st || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
-    else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, serveWave: serveWave >= 0 ? serveWave : undefined, sword: sw, pw: pw || 0, st: st || 0, tf: tf || 0 };
+    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft, bd, serveWave, cr] = v, c = Shared.G.cells[i];
+    if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.serveWave = serveWave >= 0 ? serveWave : undefined; c.sword = sw; c.pw = pw || 0; c.st = st || 0; c.cr = cr || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
+    else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, serveWave: serveWave >= 0 ? serveWave : undefined, sword: sw, pw: pw || 0, st: st || 0, cr: cr || 0, tf: tf || 0 };
     const C = Shared.G.cells[i]; C.away = aw || 0; C.rf = rfp ? { p: rfp - 1, t: rft, from: -1 } : null; C.bond = bd ? 1 : 0;
     if (UNITS[u] && UNITS[u].lbOf) Shared.G.cells[i].lb = 1;   // a Limit Break form keeps its red glow on a teammate's screen
   });
