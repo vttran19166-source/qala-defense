@@ -47,7 +47,31 @@
 - Leaderboard groundwork
 
 ## Phase 5: Polish
-- Effects, UI refinement, real-device mobile profiling, browser compatibility
+### Attack poses for the Limit Breaks (waiting for the new Limit Break pictures)
+- [ ] Put the new Limit Break pictures in (cut background, centre the body, check for eyes and horns)
+- [ ] Rewrite the 18 pose jobs in `public/artlab.html` (branch `art-lab-poses`) for the new designs, then put the Art Lab page live
+- [ ] Vuong makes 3 poses each in the Art Lab (second stance, wind-up, strike): Blue Flame Sword Master, Worldbreaker,
+      Citadel Engine, Apex Hunter, Ronin (hair exactly half white, half black in every pose), Aegis Orbital Array
+- [ ] Build the strips with `tools/art/make-act.py`, add the keys to `UNIT_ACT`, show the attacks on the board
+- Later: Storm Dragon and Sun Dragon Limit Breaks (skipped for now); Dawn Sovereign once its new design is picked
+  (blue-purple dwarf star turret with flames, new angle)
+
+### Special effects for the Mythic attacks (one new chat per batch, to save usage)
+- [ ] Effects kit (own chat): arrow and bolt trails, impact bursts and sparks, ground cracks and dust rings, flame /
+      ice / lightning / ink splashes, short hit-pause and small screen shake on big hits, a stronger Limit Break
+      version, and a cap so phones stay smooth in 3-player battles
+- [ ] Batch 1, archers and shooters: Storm Archer, Sun Archer, Falconer (sets the look: brightness, size, how long)
+- [ ] Batch 2, slammers: Mountain Breaker, Iron Colossus, Grand Chef
+- [ ] Batch 3, blades: Flame Sword Master, Sword Keeper, Sand Wanderer
+- [ ] Batch 4, casters and gadgets: Orbital Tower, Jewel, Astro and the other remaining Mythics (2–3 per chat)
+- [ ] Batch 5, dragons and flyers: Sun Dragon, Storm Dragon, Tri-Crown Dragon (after their Limit Break pictures are settled)
+- How each batch runs: 3 Mythics (4 if very alike); normal attack, special and ultimate each get an effect fitting
+  their role; Vuong gives all feedback in one message; a short handoff note at the end starts the next chat.
+  Effects follow the content rules: no eyes or faces in sun or star shapes, nothing devilish, sound effects only.
+  Collected into a patch, deployed only when Vuong says so.
+
+### Other polish
+- UI refinement, real-device mobile profiling, browser compatibility
 - Optional app-store build with Capacitor
 
 ## Phase 6: Expansion
