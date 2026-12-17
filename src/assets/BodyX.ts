@@ -13,7 +13,7 @@ export const BODY_X: Record<string, readonly number[]> = {
   camel: [0.007, -0.026, 0, 0.006],
   caravan: [-0.002, -0.003, 0.026, 0.01],
   chef: [-0.065, -0.087, -0.163, -0.252],
-  chef_lb: [-0.005, 0.002, 0.009, -0.036],
+  chef_lb: [-0.005, -0.005, -0.005, -0.005],   // full motion: same as the picture, so the moves stay visible
   clock: [0.067, 0.019, 0.1, 0.016],
   colossus: [0.001, 0.078, -0.006, -0.027],
   colossus_lb: [-0.007, -0.007, -0.007, -0.007],   // full motion: same as the picture, so the moves stay visible
@@ -49,7 +49,7 @@ export const BODY_X: Record<string, readonly number[]> = {
   sunarch: [0.013, 0, 0.017, -0.009],
   sunarch_lb: [-0.085, -0.085, -0.085, -0.085],   // cut-out poses: same as the picture, so the lunge and step stay visible
   sundragon: [0, 0, 0, -0.13],
-  sundragon_lb: [0.06],
+  sundragon_lb: [0.06, 0.06, 0.06, 0.06],   // full motion: same as the picture, so the moves stay visible
   sword: [-0.01, 0.044, 0.007, 0.032],
   tiger: [-0.019, -0.089, -0.002, -0.213],
   tortoise: [0.041, 0.015, 0.025, 0.002],
@@ -57,7 +57,7 @@ export const BODY_X: Record<string, readonly number[]> = {
   tv: [0.001, 0.004, 0.06, -0.137],
   twin: [0.024, -0.013, 0.052, 0.122],
   wanderer: [0.009, 0.031, -0.027, 0.005],
-  wanderer_lb: [0.015, -0.008, 0, -0.023],
+  wanderer_lb: [0.015, 0.015, 0.015, 0.015],   // full motion: same as the picture, so the moves stay visible
   wanderer_tf: [-0.009, -0.085, -0.047, -0.026],
   xbow: [0.013, -0.018, -0.019, -0.017],
 };
