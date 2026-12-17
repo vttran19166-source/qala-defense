@@ -4,11 +4,12 @@
    it takes the median centre of the widest run of each row through the figure's middle, so weapons, hammers and wings
    held out to one side do not count. Rebuild after adding or changing a picture. A key missing here is already centred. */
 export const BODY_X: Record<string, readonly number[]> = {
+  keeper_lb: [0.0, 0.0, 0.0, 0.0],   // cut-out poses: same as the picture, so the lunge and step stay visible
   astro: [-0.114, -0.111, -0.102, -0.124],
   blaze: [-0.016, -0.094, -0.005, 0.028],
-  blaze_lb: [-0.049],
+  blaze_lb: [-0.049, -0.049, -0.049, -0.049],   // cut-out poses: same as the picture, so the lunge and step stay visible
   breaker: [0.151, 0.145, -0.022, -0.202],
-  breaker_lb: [-0.102],
+  breaker_lb: [-0.102, -0.102, -0.102, -0.102],   // cut-out poses: same as the picture, so the lunge and step stay visible
   camel: [0.007, -0.026, 0, 0.006],
   caravan: [-0.002, -0.003, 0.026, 0.01],
   chef: [-0.065, -0.087, -0.163, -0.252],
@@ -46,7 +47,7 @@ export const BODY_X: Record<string, readonly number[]> = {
   storm: [-0.005, -0.011, -0.026, -0.026],
   stormdrg: [0.007, -0.009, 0.08, -0.085],
   sunarch: [0.013, 0, 0.017, -0.009],
-  sunarch_lb: [-0.085],
+  sunarch_lb: [-0.085, -0.085, -0.085, -0.085],   // cut-out poses: same as the picture, so the lunge and step stay visible
   sundragon: [0, 0, 0, -0.13],
   sundragon_lb: [0.06],
   sword: [-0.01, 0.044, 0.007, 0.032],
