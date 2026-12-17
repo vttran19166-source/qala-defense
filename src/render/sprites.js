@@ -14,7 +14,7 @@
    figure's measured height and half width. All characters therefore stand the same height at the same scale,
    and a portrait is shrunk until the whole figure is inside its card. */
 import ASSETS from 'virtual:asset-list';
-import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_ART, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths } from '../assets/AssetManifest';
+import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_MOTION, UNIT_ART, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths } from '../assets/AssetManifest';
 import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
 import { BODY_X } from '../assets/BodyX';
 
@@ -22,7 +22,7 @@ const IMG = new Map();      // key -> picture
 const ACT = new Map();      // key -> strip of three more poses, once loaded
 const FOE_IMG = new Map();  // key -> illustrated normal raider picture
 const ENV_IMG = new Map();  // level index -> illustrated ground picture
-const ACT_SET = new Set(UNIT_ACT), asked = new Set(), foeAsked = new Set(), envAsked = new Set();
+const MOTION_SET = new Set(UNIT_MOTION), ACT_SET = new Set(UNIT_ACT), asked = new Set(), foeAsked = new Set(), envAsked = new Set();
 const waiters = [], actWaiters = [], foeWaiters = [], envWaiters = [];
 let left = 0, started = false;
 
@@ -62,6 +62,10 @@ const kindOf = key => KIND[key.replace(/_lb$/, '')] || 'p';
 // idle: how often it shifts between its two stances, in shifts a second
 const TEMPO = { p: 1.15, r: 1.0, b: 1.3, t: 1.6, h: 0.85, f: 1.1, j: 1.9 };
 const WIND = 0.1, STRIKE = 0.34;   // an attack: wind-up for the first tenth of a second, strike until 0.34 s
+// FULL MOTION (UNIT_MOTION): a 10-frame strip. Waiting it breathes through frames 1-3 and back; an attack plays
+// anticipation, wind-up (held), swing, strike, impact (held), recovery in 0.36 s, the same time as a 4-pose attack.
+const M_IDLE = [0, 1, 2, 3, 2, 1], M_IDLE_FPS = 6, M_ATK = [4, 5, 5, 6, 7, 8, 8, 9, 10], M_ATK_FPS = 25;
+const stripFrames = key => MOTION_SET.has(key) ? 10 : 3;
 // PERSONALITY. A Mythic shows its mood in how it holds and moves itself while it waits (brief: posture and animation
 // speed, never eyes). mood() adds that to the standing movement; persona.js draws the small things around the figure.
 const MOOD = { astro: 'sleepy', wanderer: 'sad', falcon: 'calm', colossus: 'grumpy', sunarch: 'nervous', sundragon: 'playful', jewel: 'vain', sat: 'busy', blaze: 'restless', chef: 'sniff', breaker: 'flex' };
@@ -198,6 +202,10 @@ export const Sprites = {
       t: seconds; seed: differs per tile so neighbours are out of step; at: seconds since its attack began, or null. */
   poseAt(key, t, seed, at) {
     if (!ACT_SET.has(key)) return 0;
+    if (MOTION_SET.has(key)) {
+      if (at != null && at >= 0 && at < M_ATK.length / M_ATK_FPS) return M_ATK[Math.floor(at * M_ATK_FPS)];
+      return M_IDLE[Math.floor(t * M_IDLE_FPS + (seed || 0) * 3.7) % M_IDLE.length];
+    }
     if (at != null && at >= 0 && at < STRIKE) return at < WIND ? 2 : 3;
     return Math.floor(t * (PACE[key] || TEMPO[kindOf(key)]) + (seed || 0) * 0.61) & 1;
   },
@@ -269,10 +277,10 @@ export const Sprites = {
     st = st || {};
     const seed = x * 0.37 + y * 0.11, at = st.a > 0 ? (1 - st.a) * 0.36 : null;
     let pose = st.pose != null ? st.pose : st.still ? 0 : this.poseAt(key, st.t || 0, seed, at), sxp = 0, sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
-    if (pose > 0) { const strip = ACT.get(key); if (strip) { sw = (strip.naturalWidth || strip.width) / 3; sh = strip.naturalHeight || strip.height; sxp = (pose - 1) * sw; im = strip; } else { this.need(key); pose = 0; } }
+    if (pose > 0) { const strip = ACT.get(key); if (strip) { sw = (strip.naturalWidth || strip.width) / stripFrames(key); sh = strip.naturalHeight || strip.height; sxp = (pose - 1) * sw; im = strip; } else { this.need(key); pose = 0; } }
     const [top0, half0, top = top0, half1 = half0] = this.box(key);   // the whole picture (a hand-set box may size on a part of it)
     // a lone figure stands with its body (not its picture) on x: shift the frame by where the body sits in it (BodyX.ts)
-    const bx = st.nocen ? 0 : ((BODY_X[key] || [])[pose] || 0), half = half1 + Math.abs(bx) * sw / sh;
+    const BX = BODY_X[key] || [], bx = st.nocen ? 0 : (BX[pose] ?? BX[0] ?? 0), half = half1 + Math.abs(bx) * sw / sh;
     let d = this.dim(key, s);
     if (!st.nofit && c.getTransform) {   // keep the whole figure inside its canvas
       const m = c.getTransform(), k = Math.hypot(m.a, m.b) || 1, fx = m.a * x + m.c * y + m.e, fy = m.b * x + m.d * y + m.f;

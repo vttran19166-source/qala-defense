@@ -300,6 +300,18 @@ export function createCombat(X: GameCtx) {
     const SW = u0.swords ? SWORDS[c.sword || 0] : null;
     if (SW && SW.crit && rnd() < SW.crit[0]) { dmg *= SW.crit[1]; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: SW.col }); }
     if (P2 && ((P2.k === 'crit' && c.hits % P2.every === 0) || (P2.k === 'critc' && rnd() < P2.c + 0.05 * (c.sarr || 0) + (sigKey(u0) === 'sunarch' && X.sig('sunarch') ? 0.1 : 0)))) { dmg *= P2.m; g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: TIERS[u.tier].color }); }
+    if (u.spikes && c.hits % u.spikes.every === 0) {   // Crystal Dragon Lv 6+: Crystal Spikes burst from the road around the target
+      const S = u.spikes;
+      for (const e of X.near(tx, ty, S.r)) { hit(e, dmg * S.m, u); stunE(e, e.boss ? S.frz * 0.5 : S.frz); }
+      g.fx.push({ k: 'burst', x: tx, y: ty, r: S.r, t: 0.5, d: 0.5, c: '#8fe3ff' }); g.fx.push({ k: 'sptxt', n: 'Crystal Spikes', u: u.id, x: cx, y: cy - 30, t: 1, d: 1, c: '#bdf0ff' });
+    }
+    if (u.prism && g.t >= (c.prT || 0)) {   // Crystal Dragon Lv 9+: Crystal Barrage, ice-crystal shards at different raiders every few seconds
+      const P = u.prism; c.prT = g.t + P.cd;
+      const list = g.enemies.filter(e => e.hp > 0 && (() => { const [x, y] = pathPos(e.d); return (x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range; })()).sort((a, b) => b.d - a.d).slice(0, P.cnt);
+      const cols = ['#bdf0ff', '#8fe3ff', '#d8f6ff', '#7fd0ff', '#aee9ff'];
+      list.forEach((e, k) => { hit(e, dmg * P.m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'proj', p: 'zap', col: cols[k % 5], x1: cx, y1: cy - 10, x2: x, y2: y, e, t: 0.3, d: 0.3 }); });
+      if (list.length) g.fx.push({ k: 'sptxt', n: 'Crystal Barrage', u: u.id, x: cx, y: cy - 42, t: 1, d: 1, c: '#d8f6ff' });
+    }
     if (u.slam && c.hits % u.slam.every === 0) { area(tx, ty, u.slam.r, dmg * u.slam.m, u, u.slam.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: u.slam.r, t: 0.5, d: 0.5, c: '#5b3f8c' }); g.fx.push({ k: 'sptxt', n: 'Ink Slam', u: u.id, x: cx, y: cy - 30, t: 1, d: 1, c: '#c9a6ff' }); g.shake = Math.max(g.shake || 0, 0.25); }
     const coin = u.coin as number[] | undefined;   // [chance, coins]
     if (coin && rnd() < coin[0]) { g.coins += coin[1]; c.earned = (c.earned || 0) + coin[1]; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); if (coin[1] >= 3) g.fx.push({ k: 'sptxt', n: '+' + coin[1], u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); }

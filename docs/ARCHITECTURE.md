@@ -153,6 +153,16 @@ Area Crushers (19k–26k) far above Rapid Strikers (5k–15k); bosses, Boss Brea
 Breaks on bosses (Apex Hunter 13,688, Worldbreaker 16,511). Sun Archer / Dawn Sovereign still clear crowds with their
 ultimates (Rain of Light / Rain of Dawn), on purpose.
 
+### Patch 2026-12-17: Crystal Dragon grows with moves, not only damage
+
+His level-ups were almost pure damage (Lv 10 ×9), more than most Limit Breaks. Now: damage Lv 2 ×1.15 ... Lv 9 ×2.45,
+Lv 10 ×4, and new moves on his stages (`gl.stages`, `Combat.ts`): **Crystal Spikes** from Lv 6 (every 6th attack, 2× around
+the target and a 0.5s freeze, bosses half) and **Crystal Barrage** from Lv 9 (every 5s, 5 crystal shards at 5 raiders,
+1.5× each). Lv 10 keeps the blue flames. The ultimate is now **Crystal Breath** (same effect); "Prism" stays for his
+Limit Break. Single / crowd (12) / boss DPS at Armory 1, before → after: Lv 6 2,074 / 14,122 / 1,860 → 1,246 / 9,567 /
+1,117; Lv 9 4,033 / 29,002 / 3,616 → 1,909 / 14,627 / 1,711; Lv 10 10,685 / 83,545 / 9,157 → 6,051 / 52,159 / 5,425.
+`tools/balance-bench-support.ts` takes `pw` (gem level - 1) to measure him at a level.
+
 Team boosts of the same kind (`refreshAuras` in `Stats.ts`) now stack: the strongest counts fully and every other
 Mythic line adds half its value. Copies of the same line (base or Limit Break, any player) count once. Slow-all is capped at 60%.
 

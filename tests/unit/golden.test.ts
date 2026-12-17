@@ -23,7 +23,8 @@ import { rng, idx, cell } from './helpers';
 //   a burning raider's shield melts (BURN), Fire Dragon burn 0.3 -> 0.4. The map-6 battle now gets past its wave-40 boss.
 //   tools/stun-sim.test.ts.
 // 2026-12-17 (merge): the balance patch (fewer splashers) together with the above.
-const GOLDEN = '0:50:1401:8661:0:0:over 2:50:912:7392:1:99925:The boss was not defeated in time 4:54:965:7632:1:35577:run 6:40:666:4768:43:1137433:The boss was not defeated in time';
+// 2026-12-17: Crystal Dragon levels: damage Lv 10 x9 -> x4 (Lv 9 x7 -> x2.45), new moves Crystal Spikes (Lv 6) and Crystal Barrage (Lv 9).
+const GOLDEN = '0:50:1401:8661:0:0:over 2:50:912:7392:1:102426:The boss was not defeated in time 4:53:959:7532:0:0:run 6:30:535:4013:1:6409:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {

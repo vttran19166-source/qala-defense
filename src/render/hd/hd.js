@@ -62,10 +62,10 @@ const UB = { w: 170, h: 170, ox: 85, oy: 140 };      // unit bake box, feet at (
 const EB = { w: 72, h: 72, ox: 36, oy: 40 };          // raider bake box, body centre at (ox, oy)
 function texUnit(c, frame, pose) {
   const u = UNITS[c.u], lv = (c.pw || 0) + 1, stg = u.gl ? CD_STAGE(lv) : 0;
-  const art = Sprites.has(u.lbOf || u.id); if (art) frame = pose | 0;   // a picture has up to four poses (sprites.js): each is baked once, the view picks one per frame
+  const art = Sprites.has(u.lbOf || u.id); if (art) frame = pose | 0;   // a picture has up to four poses, or 11 with full motion (sprites.js): each is baked once, the view picks one per frame
   const key = 'unit.' + u.id + '|' + c.n + '|' + stg + '|' + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + frame + (c.lb ? '|lb' : '');
   return HDA.get(key, () => HDA.bake(UB.w, UB.h, g => {
-    const atk = frame >= 4 ? [0.9, 0.7, 0.45][frame - 4] : 0;   // attack frames: 4 charging, 5 swing / shot, 6 hit
+    const atk = !art && frame >= 4 ? [0.9, 0.7, 0.45][frame - 4] : 0;   // attack frames: 4 charging, 5 swing / shot, 6 hit (drawn characters; pictures use their poses)
     if (c.lb) { g.shadowColor = 'rgba(255,40,40,.95)'; g.shadowBlur = 10 * BK; }   // Limit Break: red glow along the outline
     drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { lb: c.lb, t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, still: art, pose: art ? frame : undefined, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
   }, 0, true));
