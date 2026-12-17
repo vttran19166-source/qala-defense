@@ -4,6 +4,7 @@
    Run: npx vitest run -c tools/vitest.tools.config.ts tools/swarm-sim.test.ts */
 import { it } from 'vitest';
 import { makeGame, UNITS, RECIPES, LEVELS, SWARM, isSwarm } from '../src/core/game';
+import { ROLE } from '../src/core/data';
 
 function rng(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 const PK_MAX: Record<string, number> = { coins: 3, bounty: 2, odds: 3, rich: 3, train: 5, boost: 3, boss: 2, stand: 3, gems: 3, luck: 3, myth: 3, melee: 5, ranged: 5 };
@@ -36,14 +37,17 @@ function noSplash(on: boolean) {
     else { u.splash = saved[i].splash; if (saved[i].sp) u.sp = { ...saved[i].sp }; u.ult = saved[i].ult; }
   });
 }
+// a preview of the splash nerf: only the Area Crushers (ROLE 'area') keep their full splash, every other unit half
+function halfSplash() { UNITS.forEach((u: any, i) => { if (saved[i].splash && ROLE[u.lbOf || u.id] !== 'area') u.splash = Math.round(saved[i].splash / 2); }); }
 it('swarm waves', () => {
   const S0 = { ...SWARM, ...(process.env.SW ? JSON.parse(process.env.SW) : {}) }, rows: string[] = [];
   const MAPS = process.env.MAPS ? JSON.parse(process.env.MAPS) : [0, 1, 2, 3], LVS = process.env.LVS ? JSON.parse(process.env.LVS) : [3, 6, 10];
-  const ONLY = process.env.ONLY ? JSON.parse(process.env.ONLY) : [0, 1, 2];
+  const ONLY = process.env.ONLY ? JSON.parse(process.env.ONLY) : [0, 1, 2, 3];
   const setups: [string, () => void][] = [
     ['no swarms', () => { Object.assign(SWARM, { n: 1, hp: 1, gap: 0.5 }); noSplash(false); }],
     ['swarms', () => { Object.assign(SWARM, S0); noSplash(false); }],
     ['swarms, no splash', () => { Object.assign(SWARM, S0); noSplash(true); }],
+    ['swarms, half splash', () => { Object.assign(SWARM, S0); noSplash(false); halfSplash(); }],
   ];
   rows.push('SWARM ' + JSON.stringify(S0)); rows.push('map / level'.padEnd(20) + setups.filter((_, k) => ONLY.includes(k)).map(s => s[0].padStart(24)).join(''));
   for (const li of MAPS) for (const lv of LVS) {

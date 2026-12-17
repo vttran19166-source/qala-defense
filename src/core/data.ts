@@ -465,7 +465,7 @@ const sigKey = (u: { id: string; lbOf?: string; lvId?: string }) => { const id =
     send about four times as many raiders, a little weaker each, close together. Single-target defenders can't take them
     down fast enough and the road fills up; splash and skills that hit many clear them. No rocks, shields or splitters:
     the danger is the number. Not in the raid or in endless Red Sands. */
-const SWARM = { n: 5, hp: 0.7, gap: 0.1 };   // tools/swarm-sim.test.ts: a team with splash or area skills keeps its results, one without is overrun
+const SWARM = { n: 6, hp: 0.8, gap: 0.1 };   // tools/swarm-sim.test.ts: a team with splash or area skills keeps its results (the road gets about 90% full), half splash costs battles, none is overrun
 function isSwarm(L: Level, w: number) {
   if (L.raid || L.endless || L.waves < 30) return false;
   const a = L.waves - 10, b = L.waves;   // the second-to-last boss and the final boss
