@@ -382,16 +382,17 @@ const NEXT_TIER = (t: number) => t === 0 ? 2 : t + 1;
 // Fresh accounts start with a limited cross-rarity roster; the Oasis clear unlocks the rest.
 const STARTER = ['sword', 'stone', 'fox', 'radio', 'golem', 'twin', 'xbow', 'lava', 'master', 'crystal', 'lance'];
 const PRICE: Record<string, number> = {};
+// 18 Dec: the later maps +25% raider health (Iron Citadel 10 -> 12.5, Ember Wadi 22 -> 27.5, Black Dunes 36 -> 45, Last Qal'a 55 -> 69)
 const LEVELS: Level[] = [
   { name: 'Oasis Gate', waves: 50, hp: 12.7, bossX: 1.15, cap: 100, spd: 1.0, units: 25, hint: 'Mixed raiders: bring both Physical and Special' },
   { name: 'Dune Road', waves: 60, hp: 24, cap: 100, spd: 1.05, units: 24, hint: 'Mostly fruits: Physical damage works best' },
   { name: 'Rock Canyon', waves: 70, hp: 22, cap: 95, spd: 1.1, units: 23, hint: 'Mostly vegetables: Special damage works best' },
   { name: 'Storm Plains', waves: 80, hp: 18, cap: 90, spd: 1.15, units: 22, hint: 'Mostly vegetables, fast raiders: bring Special damage and slowers' },
-  { name: 'Iron Citadel', waves: 100, hp: 10, cap: 90, spd: 1.2, units: 20, hint: 'Mixed raiders: bring both Physical and Special' },
+  { name: 'Iron Citadel', waves: 100, hp: 12.5, cap: 90, spd: 1.2, units: 20, hint: 'Mixed raiders: bring both Physical and Special' },
   // doom maps: nearly impossible for now. Their bosses mark a tile red; whatever still stands there after 3s is destroyed
-  { name: 'Ember Wadi', waves: 100, hp: 22, cap: 85, spd: 1.25, ft: 2, doom: 7, units: 21, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
-  { name: 'Black Dunes', waves: 120, hp: 36, cap: 85, spd: 1.3, ft: 3, doom: 6, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
-  { name: "The Last Qal'a", waves: 150, hp: 55, cap: 80, spd: 1.35, ft: 4, doom: 5, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' }
+  { name: 'Ember Wadi', waves: 100, hp: 27.5, cap: 85, spd: 1.25, ft: 2, doom: 7, units: 21, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
+  { name: 'Black Dunes', waves: 120, hp: 45, cap: 85, spd: 1.3, ft: 3, doom: 6, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' },
+  { name: "The Last Qal'a", waves: 150, hp: 69, cap: 80, spd: 1.35, ft: 4, doom: 5, units: 20, hint: 'Mixed raiders and doom tiles: keep empty tiles to move to' }
 ];
 LEVELS.forEach((L, i) => { if (L.ft == null) L.ft = i; });   // units: how many defenders one player may have on the field (every unit counts as 1, Mythics too)
 const CFG = {
@@ -404,7 +405,7 @@ const CFG = {
   // recruit luck levels (bought with coins in battle): chance of Common, (unused), Rare, Epic, Legendary
   luckOdds: [[0.86, 0, 0.12, 0.018, 0.002], [0.81, 0, 0.16, 0.026, 0.004], [0.76, 0, 0.2, 0.034, 0.006], [0.71, 0, 0.236, 0.045, 0.009], [0.645, 0, 0.278, 0.065, 0.012], [0.58, 0, 0.32, 0.085, 0.015], [0.55, 0, 0.337, 0.095, 0.018], [0.52, 0, 0.354, 0.105, 0.021], [0.495, 0, 0.364, 0.117, 0.024], [0.465, 0, 0.38, 0.128, 0.027], [0.44, 0, 0.39, 0.14, 0.03]],
   luckCost: [60, 100, 150, 210, 280, 360, 450, 550, 660, 800],   // 10 levels: smaller steps, higher costs
-  upMax: 10,   // both training upgrades stop at level 10 in a battle
+  upMax: 10, upMaxGem: 30,   // coin training stops at level 10 in a battle; gem training (Legendary and up) at level 30 (2, 3, ... gems, at most 30)
   roulette: [{ t: 2, cost: 1, p: 0.6 }, { t: 3, cost: 1, p: 0.2 }, { t: 4, cost: 2, p: 0.1 }]
 };
 // meta perks (fort tree): key -> per level effect
@@ -473,7 +474,7 @@ const sigKey = (u: { id: string; lbOf?: string; lvId?: string }) => { const id =
  *  his ultimate counts per hit) before he becomes the Sand King. tools/crown-trial-sim.test.ts: dragged along with the boss and
  *  helped by boosters he gets there around wave 40-50, left alone on one tile often not at all. */
 const CROWN = { hits: 20 };
-const SWARM = { n: 6, hp: 0.8, gap: 0.1 };   // tools/swarm-sim.test.ts: a team with splash or area skills keeps its results (the road gets about 90% full), half splash costs battles, none is overrun
+const SWARM = { n: 4, hp: 0.9, gap: 0.1 };   // 18 Dec: 6x at 80% was far too many in real play (wave 57). tools/swarm-sim.test.ts: a team with splash keeps its results (road peak 45-90%), one without splash is still overrun in the swarms
 function isSwarm(L: Level, w: number) {
   if (L.raid || L.endless || L.waves < 30) return false;
   const a = L.waves - 10, b = L.waves;   // the second-to-last boss and the final boss

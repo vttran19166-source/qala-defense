@@ -93,7 +93,7 @@ describe('summoning and merging', () => {
     expect(g.coins).toBe(100);
     expect(g.gems).toBe(2);
     expect(g.upCost(0)).toEqual({ coins: 60 });
-    expect(g.upCost(1)).toEqual({ gems: 2 });
+    expect(g.upCost(1)).toEqual({ gems: 2 });   // gem training: 2, 3, ... gems, at most 30
     expect(g.canUp(0)).toBe(true);
     expect(g.canUp(1)).toBe(true);
 
@@ -102,6 +102,16 @@ describe('summoning and merging', () => {
     expect(g.up).toEqual([1, 1]);
     expect(g.coins).toBe(40);
     expect(g.gems).toBe(0);
+    expect(g.upCost(1)).toEqual({ gems: 3 });
+  });
+  it('gem training goes up to level 30 (coin training stops at 10)', () => {
+    const g = makeGame(0, () => 0);
+    g.gems = 10000; g.coins = 1e9;
+    let spent = 0;
+    while (g.canUp(1)) { spent += g.upCost(1).gems!; g.upgrade(1); }
+    while (g.canUp(0)) g.upgrade(0);
+    expect(g.up).toEqual([10, 30]);
+    expect(spent).toBe(494);   // 2 + 3 + ... + 30, and 30 again for the last level
   });
   it('three of a kind can merge into a higher tier', () => {
     const g = makeGame(0, rng(2));

@@ -2019,9 +2019,9 @@ function hud() {
     for (const k of [0, 1]) {   // effect preview: what the next level does for your strongest unit it trains
       const G = Shared.G, lv = G.up[k]; let best = 0, who = null;
       G.cells.forEach((c, j) => { if (!c || modOf(j) !== G.me) return; const u = UNITS[c.u]; if ((u.tier < 4) !== (k === 0)) return; const d = u.dmg * G.cellMult(c, u); if (d > best) { best = d; who = u; } });
-      $('u' + k + 'fx').textContent = who && lv < CFG.upMax ? who.name + ': ' + fmtN(best) + ' → ' + fmtN(best * (1 + CFG.upPct * (lv + 1)) / (1 + CFG.upPct * lv)) + ' damage' : '';
+      $('u' + k + 'fx').textContent = who && lv < (k === 0 ? CFG.upMax : CFG.upMaxGem) ? who.name + ': ' + fmtN(best) + ' → ' + fmtN(best * (1 + CFG.upPct * (lv + 1)) / (1 + CFG.upPct * lv)) + ' damage' : '';
     }
-    $('u1').textContent = Shared.G.up[1] >= CFG.upMax ? 'Maxed' : c1.gems + ' gems'; $('bUp1').disabled = !actionsReady || !Shared.G.canUp(1); $('u1lv').textContent = Shared.G.up[1];
+    $('u1').textContent = Shared.G.up[1] >= CFG.upMaxGem ? 'Maxed' : c1.gems + (c1.gems === 1 ? ' gem' : ' gems'); $('bUp1').disabled = !actionsReady || !Shared.G.canUp(1); $('u1lv').textContent = Shared.G.up[1];
     const o = Shared.G.odds(), names = ['Common', '', 'Rare', 'Epic', 'Legendary'];
     $('oddsBar').innerHTML = o.map((p, k) => `<i style="width:${p * 100}%;background:${TIERS[k].color}"></i>`).join('');
     $('oddsTxt').textContent = o.map((p, k) => names[k] ? names[k] + ' ' + (Math.round(p * 1000) / 10) + '%' : '').filter(Boolean).join(' · ');
