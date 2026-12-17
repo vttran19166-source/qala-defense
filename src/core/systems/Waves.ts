@@ -1,7 +1,7 @@
 /* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_BOSS_HP, RAID_BOSS_TIME } from '../raid';
-import { BOSS, CFG, FOE_CLASS, SWARM, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, modOf, pathPos, zoneCells } from '../data';
+import { BOSS, BURN, CFG, FOE_CLASS, SWARM, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
 
@@ -81,7 +81,14 @@ export function createWaves(X: GameCtx) {
       if (e.chipT! > 0) e.chipT! -= dt;
       if (e.soakT > 0) e.soakT -= dt;
       if (e.markT > 0) e.markT -= dt;   // Mark Prey
-      if (e.burnT! > 0) { e.burnT! -= dt; e.hp -= e.burnD * dt; }
+      if (e.burnT! > 0) {
+        e.burnT! -= dt; e.hp -= e.burnD * dt;
+        // fire melts shields: one shield hit for every BURN.melt seconds of burn
+        if (e.sh && (e.melt = (e.melt ?? BURN.melt) - dt) <= 0) {
+          e.melt! += BURN.melt;
+          if (--e.shN <= 0) { const sh = e.sh; e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: sh }); g.events.push('shbreak'); X.tally('shield'); }
+        }
+      }
       if (e.slowT > 0) e.slowT -= dt;
       if (e.stunT > 0) { e.stunT -= dt; continue; }
       let s = e.spd * (1 - g.aura.slowAll) * (1 - Pmax('slow')) * (g.rs ? rsMods(g.wave).fast : 1);

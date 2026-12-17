@@ -19,7 +19,7 @@ export interface Unit {
   id: string; name: string; fam: FamilyId; tier: number;
   dmg: number; rate: number; range: number;
   melee?: boolean | number; proj?: string; splash?: number; /** share of the normal splash damage (Orbital Tower: half) */ splashF?: number; chain?: number;
-  stun?: number[]; slow?: number[]; burn?: number[]; brk?: number[]; bossPct?: number[];
+  stun?: number[]; slow?: number[]; burn?: number[]; /** each hit counts this many hits against a shield (heavy blows) */ shc?: number; brk?: number[]; bossPct?: number[];
   boss?: number; team?: number; heads?: number; soak?: number[]; coin?: number[]; drip?: number[]; raid?: number; grow?: number; cnt?: number; sup?: unknown; summon?: unknown; swords?: unknown;
   sp?: UnitSpecial; pas?: { k?: string; d?: string; [extra: string]: any }; ult?: UnitUlt; act?: UnitAct; lbAct?: UnitAct;
   orbs?: number; lvId?: string; info?: string;
@@ -45,7 +45,7 @@ export interface Enemy {
   id: number; d: number; hp: number; max: number; spd: number;
   boss: boolean; kind: number; v: number; cls?: string;
   slowT: number; slowF: number; stunT: number; hitT: number;
-  burnT?: number; brkT?: number; chipT?: number; chipV?: number; split?: number; mini?: number; sw?: number;   // sw: part of a swarm wave (data.ts SWARM)
+  burnT?: number; /** burn time left before the next shield hit melts (BURN.melt) */ melt?: number; brkT?: number; chipT?: number; chipV?: number; split?: number; mini?: number; sw?: number;   // sw: part of a swarm wave (data.ts SWARM)
   wMark?: number; wMarks?: { c: Cell; until: number }[]; wDone?: number;
   [extra: string]: any;
 }

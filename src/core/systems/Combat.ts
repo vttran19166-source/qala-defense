@@ -35,9 +35,9 @@ export function createCombat(X: GameCtx) {
     if (g.aura.exec && e.hp < e.max * (g.aura.execHp || 0.2)) dmg *= 1 + g.aura.exec;   // Hunting Instinct / Apex Instinct
     if (e.markT > 0) dmg *= 1 + e.markV;                                  // Mark Prey
     if (e.boss && u.boss) dmg *= 1 + u.boss;
-    // shield: every hit counts toward breaking it, and while it is up penetration does nothing
+    // shield: every hit counts toward breaking it (heavy blows, shc, count double), and while it is up penetration does nothing
     let shield = '';
-    if (e.sh) { shield = e.sh; if (--e.shN <= 0) { e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: shield }); g.events.push('shbreak'); X.tally('shield'); } }
+    if (e.sh) { shield = e.sh; if ((e.shN -= (u as Unit).shc || 1) <= 0) { e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: shield }); g.events.push('shbreak'); X.tally('shield'); } }
     const soak = e.soakT > 0 ? e.soak : 0;
     const flatBeforeResistance = dmg;
     const resistanceMultiplier = shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);

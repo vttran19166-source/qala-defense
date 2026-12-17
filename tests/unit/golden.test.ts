@@ -18,7 +18,11 @@ import { rng, idx, cell } from './helpers';
 //   Orbital Tower half splash (attacks and Orbital Strike) + 60% vs bosses, and same-kind team boosts stack (strongest fully, others at half).
 // 2026-12-17: swarm waves (the 3 waves before the last two bosses: 5x raiders at 70% health, close together). Only the
 //   map-1 battle reaches them (37-39, 47-49): it still wins, with more raiders defeated and coins earned. tools/swarm-sim.test.ts.
-const GOLDEN = '0:50:1285:8279:0:0:over 2:50:882:7407:1:145856:The boss was not defeated in time 4:53:947:7411:8:147209:run 6:40:732:5860:1:51811:The boss was not defeated in time';
+// 2026-12-17: fewer stuns. Crystal Golem, Fire Dragon, Iron Colossus / Citadel Engine and Ink Titan stun half as much (hits,
+//   chance skills, Ink Slam; ultimates unchanged) and lose the Stun tag; their heavy blows count double against shields (shc),
+//   a burning raider's shield melts (BURN), Fire Dragon burn 0.3 -> 0.4. The map-6 battle now gets past its wave-40 boss.
+//   tools/stun-sim.test.ts.
+const GOLDEN = '0:50:1293:8285:0:0:over 2:50:898:7345:1:152413:The boss was not defeated in time 4:53:943:7316:11:183810:run 6:50:861:6572:41:2837487:run';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {
