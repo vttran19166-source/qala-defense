@@ -173,8 +173,9 @@ export function createCombat(X: GameCtx) {
           const cr = SC && rnd() < SC[0], d1 = dmg * m * (cr ? SC![1] : 1);
           weakArea(best, tx, ty, s.r!, d1, s.f, u);
           if (cr) g.fx.push({ k: 'crit', x: tx, y: ty, t: 0.5, d: 0.5, c: SW.col });
-          g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx + (k - s.cnt / 2) * 6, y1: cy - 14, x2: tx + (k % 3 - 1) * 8, y2: ty, e: best, t: 0.42, d: 0.42, big: true });
+          if (u.id !== 'keeper_x') g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx + (k - s.cnt / 2) * 6, y1: cy - 14, x2: tx + (k % 3 - 1) * 8, y2: ty, e: best, t: 0.42, d: 0.42, big: true });
         }
+        if (u.id === 'keeper_x') g.fx.push({ k: 'ronin_edges', n: s.cnt, x0: cx, y0: cy, x: tx, y: ty, e: best, t: 0.8, d: 0.8 });   // Thousand Edges: the swords rise, then plunge one after another
         break;
       }
       case 'big': hit(best, dmg * m, u, s.s); shot(u, cx, cy, best, true);
@@ -238,7 +239,7 @@ export function createCombat(X: GameCtx) {
         g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, c: '#4fb6ff', u: u.id, t: 0.6, d: 0.6 }); g.shake = Math.max(g.shake, 0.5);
         break;
       }
-      case 'inferno': { for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_inferno', u: u.id, x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.2, d: 1.2 }); break; }
+      case 'inferno': { for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u); g.fx.push({ k: u.id === 'keeper_x' ? 'ult_sunfall' : 'ult_inferno', u: u.id, x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.2, d: 1.2 }); break; }   // keeper_x: Sunfall, the Sun Greatsword drops from the sky
       case 'tribreath': for (const e of X.live()) { hit(e, dmg * U.m, u, 1); slowE(e, 0.5, 3); e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * 0.5); e.burnT = 3; }
         if (X.metas.some(m => m.sig.has('tridragon'))) { X.each(() => { g.gems += 1; }); g.fx.push({ k: 'ulttxt', n: '+1 gem each', u: 'tridragon', x: cx, y: cy - 40, t: 1.4, d: 1.4, c: '#7fd8ff' }); }   // Crown Jewel
         g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.8; g.flash = 0.6; break;
@@ -333,6 +334,7 @@ export function createCombat(X: GameCtx) {
       if (c.actCd! > 0) c.actCd! -= dt;
       if (c.atkT > 0) c.atkT -= dt;
       if (c.sp > 0) c.sp -= dt;
+      if (c.actPoseT! > 0) c.actPoseT! -= dt;   // tap-skill pose (picture only)
       c.cd -= dt;
       const u = UNITS[c.u], op = X.cp, om = X.curM; X.cp = X.curM = c.rf ? c.rf.p : modOf(i);
       g.src = c; while (c.cd <= 0) { if (!fire(c, i)) { c.cd = 0; break; } c.cd += 1 / g.cellRate(c, u); } g.src = null;

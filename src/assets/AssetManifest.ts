@@ -65,12 +65,18 @@ export const UNIT_ACT: readonly string[] = [
   'jewel_lb', 'ink3_lb', 'ink1', 'ink2', 'ink3', 'inkling',
   'tiger', 'speaker', 'tv', 'pc', 'lava', 'crystal', 'dragon',
   'roc', 'clock', 'spirit', 'tortoise', 'keeper', 'storm', 'caravan',
-  'wanderer_tf', 'wanderer_lb', 'chef_lb', 'stormdrg', 'tridragon',   // keeper_lb: one pose only since the 50/50-hair Ronin (Dec 2026)
+  'wanderer_tf', 'wanderer_lb', 'chef_lb', 'stormdrg', 'tridragon', 'keeper_lb',
   // bosses: the other step of the walk, a roar, a dizzy stance (see src/render/boss.js)
   'boss0', 'boss1', 'boss2', 'boss3', 'boss4', 'boss_stone',
 ];
 export const unitArtPath = (key: string) => MANIFEST.basePath + (key.startsWith('boss') ? 'enemies/' + key : 'units/' + key.replace(/_(lb|tf)$/, '') + '/' + key) + '.webp';
 export const unitActPath = (key: string) => unitArtPath(key).replace(/\.webp$/, '_act.webp');
+/** Characters that also have <id>_skill.webp: a strip of three skill poses at the same scale and feet line as the
+    first picture: the skill, the ultimate and the tap skill (src/render/sprites.js, skillPose). */
+export const UNIT_SKILL: readonly string[] = ['keeper_lb'];
+export const unitSkillPath = (key: string) => unitArtPath(key).replace(/\.webp$/, '_skill.webp');
+/** <id>_swords.webp: the character's own weapons cut from its pose art, one per 96 x 192 cell, tip down (skill effects). */
+export const unitSwordsPath = (key: string) => unitArtPath(key).replace(/\.webp$/, '_swords.webp');
 /** Candidate URLs for a unit picture: bundled .webp first, then .png for newly added art. */
 export const unitArtPaths = (key: string): readonly string[] => {
   const webp = unitArtPath(key);

@@ -169,7 +169,10 @@ export function createUpgrades(X: GameCtx) {
       const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0);
       if (A!.k === 'dive') { const st = X.sig('roc'); for (const e of live) { if (!e.boss) e.d = Math.max(0, e.d - A!.push); X.slowE(e, A!.f, A!.t); if (st) X.stunE(e, 1); } }   // Storm Feather: Dive also stuns 1s
       if (A!.k === 'freeze') for (const e of live) e.stunT = Math.max(e.stunT || 0, e.boss ? A!.s / 2 : A!.s);
-      if (A!.k === 'flare') for (const e of live) X.hit(e, dmg * A!.m, u);
+      if (A!.k === 'flare') {
+        for (const e of live) X.hit(e, dmg * A!.m, u);
+        if (u.id === 'keeper_x') { c!.actPoseT = 0.85; g.fx.push({ k: 'rain_blades', pts: live.slice(0, 28).map(e => pathPos(e.d)), t: 0.85, d: 0.85 }); }   // Rain of Blades: a sword falls on each raider (28 at most, for phones)
+      }
       if (A!.k === 'detonate') for (const e of live) { const burning = (e.burnT || 0) > 0; X.hit(e, dmg * (burning ? A!.m : A!.m0), u); if (burning) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 50, c: '#ff7a1a', u: u.id, t: 0.5, d: 0.5 }); } }
       if (A!.k === 'steamvent') for (const e of live) { X.hit(e, dmg * A!.m, u); X.stunE(e, e.boss ? A!.s * 0.5 : A!.s); }
       if (A!.k === 'eclipse') { for (const e of live) X.hit(e, dmg * A!.m, u); g.buffs.push({ v: A!.v, t: A!.t }); }

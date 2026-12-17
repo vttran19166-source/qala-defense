@@ -55,6 +55,7 @@ export interface Cell {
   u: number; n: number; cd: number; atkT: number; ang: number; sp: number;
   mana: number; hits: number; ultT: number;
   actCd?: number; dripT?: number; serveWave?: number; sword?: number; pw?: number; st?: number; tf?: number;
+  /** seconds left on the tap-skill pose (a picture only, the simulation never reads it) */ actPoseT?: number;
   [extra: string]: any;
 }
 
