@@ -1,4 +1,4 @@
-/* Swarm waves: the three waves before the last two bosses send five times as many raiders, weaker each and close
+/* Swarm waves: the three waves before the last two bosses send six times as many raiders, weaker each and close
    together, with no rocks, shields or splitters; never in the raid or in endless Red Sands. */
 import { describe, expect, it } from 'vitest';
 import { CFG, LEVELS, SWARM, isSwarm, makeGame } from '../../src/core/game';
@@ -16,11 +16,12 @@ describe('swarm waves', () => {
   });
   it('send many weaker raiders close together, nothing special among them', () => {
     const g: any = makeGame(0, rng(5));
-    g.wave = 36;
+    g.wave = 36; g.cap = 1e9;   // no defenders here: the road may hold every raider
     const hpN = g.hpFor ? g.hpFor(37) : 0;
     // run wave 37 from its start until its raiders are out
-    while (g.wave < 37) g.update(0.05);
-    const start = g.t; while (g.spawnLeft > 0) g.update(0.02);
+    for (let k = 0; g.wave < 37 && k < 1e5; k++) g.update(0.05);
+    const start = g.t; for (let k = 0; g.spawnLeft > 0 && k < 1e5; k++) g.update(0.02);
+    expect(g.over).toBeFalsy();
     const mine = g.enemies.filter((e: any) => e.sw);
     expect(mine.length).toBe(Math.round(CFG.perWave * SWARM.n));
     expect(g.t - start).toBeLessThan(CFG.perWave * SWARM.n * SWARM.gap + 0.5);   // close together

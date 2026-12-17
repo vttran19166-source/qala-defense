@@ -22,7 +22,8 @@ import { rng, idx, cell } from './helpers';
 //   chance skills, Ink Slam; ultimates unchanged) and lose the Stun tag;
 //   a burning raider's shield melts (BURN), Fire Dragon burn 0.3 -> 0.4. The map-6 battle now gets past its wave-40 boss.
 //   tools/stun-sim.test.ts.
-const GOLDEN = '0:50:1293:8285:0:0:over 2:50:898:7345:1:152413:The boss was not defeated in time 4:53:943:7316:11:183810:run 6:50:861:6572:41:2837487:run';
+// 2026-12-17 (merge): the balance patch (fewer splashers) together with the above.
+const GOLDEN = '0:50:1401:8661:0:0:over 2:50:912:7392:1:99925:The boss was not defeated in time 4:54:965:7632:1:35577:run 6:40:666:4768:43:1137433:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {

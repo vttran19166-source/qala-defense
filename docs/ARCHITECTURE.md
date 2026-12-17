@@ -128,6 +128,31 @@ Measured with `tools/patch-bench.test.ts` (focused bench; `IDS=a,b` limits the u
 | Orbital Tower | half splash damage (`splashF`, also on Orbital Strike), +60% vs bosses (Aegis: half splash, +50%) | 1,638 / 15,492 / 2,505 | 1,426 / 9,895 / 3,683 |
 | Sword Keeper | 760 → 1,100 damage; Sun Sword +80% → +150%; Ronin 2,000 → 2,700 | avg ~1,680 / ~7,700 (Sun 2,639) | avg ~2,500 / ~11,700 (Sun 5,306) |
 
+### Patch 2026-12-17: fewer splashers, every role its own job
+
+Most Mythics splashed, and splash had no downside, so roles blurred. Now: Area Crushers (and Growers, Controllers,
+Supporters) keep their splash; Rapid Strikers hit one target; Boss Breakers splash weakly. New rule in `Combat.ts`:
+a unit with `splashF` hits its target for 100% and every other raider in the splash for `splashF` (`weakArea`),
+also on its `area`/`shower` specials. Measured with `tools/patch-bench.test.ts`, single / crowd (12) / boss DPS at Armory 1:
+
+| Unit | Change | Before | After |
+| --- | --- | --- | --- |
+| Sword Keeper | no splash, rate 1.3 → 1.6, +30% vs bosses; Sword Fall: 4 swords into one spot, 0.6× each, neighbours 30% (was 4 swords spread over his range); the Sun Sword (lucky 5% draw) keeps its wide burning splash | 2,384 / 10,183 / 2,219 | 3,036 / 5,364 / 3,675 |
+| Ronin of a Thousand Swords (LB) | no splash, rate 1.5 → 1.7, +10% vs bosses; Thousand Edges: 8 swords into one spot, 0.5× each | 9,992 / 76,871 / 9,386 | 12,639 / 61,973 / 12,819 |
+| Grand Chef | no splash, rate 1.5 → 2.0, +25% vs bosses | 2,001 / 10,263 / 2,001 | 2,945 / 7,902 / 3,681 |
+| Feast Master (LB) | no splash, rate 1.7 → 1.75 | 13,807 / 59,642 / 13,807 | 13,553 / 37,313 / 13,553 |
+| Sun Archer | no splash, rate 1.1 → 1.35, +25% vs bosses; Sun Lance 3.5× single shot (was a 2.6× area burst) | 2,444 / 20,166 / 2,276 | 3,283 / 14,517 / 3,821 |
+| Dawn Sovereign (LB) | no splash, rate 1.35 → 1.55, +10% vs bosses | 10,599 / 86,436 / 9,823 | 12,937 / 71,910 / 13,239 |
+| Mountain Breaker / Worldbreaker | splash: 100% on the target, 30% to the others (also Aftershock / Tectonic Rift) | 9,572 / 57,927 crowd | 4,684 / 42,010 crowd (single and boss unchanged) |
+| Orbital Tower / Aegis Array | splash 30% to the others (was 50%, and the target lost 30% of its hit) | 1,426 / 9,895 / 3,683 · 3,694 / 32,959 / 6,985 | 1,419 / 6,048 / 4,006 · 3,668 / 17,631 / 7,618 |
+| Blue Flame Sword Master (LB) | ult Blue Inferno (6× in a 175 blast) → Blue Flame Brand: 3× in a 100 blast, then a blue-flame sword stays in the road 6s: raiders within 50 take 0.5× every 0.3s, burn and walk 30% slower (bosses half damage) | 9,906 / 111,462 / 9,564 | 10,038 / 105,534 / 8,652 |
+
+Role order after the patch: single target, Rapid Strikers (2,950–3,280) above Area Crushers (2,670–2,720); crowds,
+Area Crushers (19k–26k) far above Rapid Strikers (5k–15k); bosses, Boss Breakers (4,000–6,200) above Rapid Strikers
+(3,680–3,820). Rapid Limit Breaks stay below the Prism Crystal Dragon (18,420) and below the Boss Breaker Limit
+Breaks on bosses (Apex Hunter 13,688, Worldbreaker 16,511). Sun Archer / Dawn Sovereign still clear crowds with their
+ultimates (Rain of Light / Rain of Dawn), on purpose.
+
 Team boosts of the same kind (`refreshAuras` in `Stats.ts`) now stack: the strongest counts fully and every other
 Mythic line adds half its value. Copies of the same line (base or Limit Break, any player) count once. Slow-all is capped at 60%.
 
