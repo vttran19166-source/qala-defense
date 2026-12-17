@@ -12,7 +12,7 @@ import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
-import { CROWN, LB_HAMMER, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
+import { CROWN, FLOCK, LB_HAMMER, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
@@ -1504,7 +1504,7 @@ function actLabel(c, u, A = u.act) {
   if (A.k === 'hearth') { const d = c.drg || 0; return d >= 2 ? 'Hearth 2/2 · ready!' : A.n + ' · ' + d + '/2 dragons'; }
   if (A.k === 'fuseStorm') return (c.stormFused || (Shared.sel >= 0 && Shared.G && Shared.G.canLB && Shared.G.canLB(Shared.sel))) ? 'Storm Fused · ready!' : A.n + ' · Storm Archer';
   if (A.k === 'hammer') { const h = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); return h >= LB_HAMMER.length ? 'Hammer ' + LB_HAMMER.length + '/' + LB_HAMMER.length + ' · ready!' : A.n + ' · ' + h + '/' + LB_HAMMER.length + ' golems'; }
-  if (A.k === 'flock') { const f = c.flk || 0; return f >= 5 ? 'Flock 5/5 · ready!' : A.n + ' · ' + f + '/5 (5 gems)'; }
+  if (A.k === 'flock') { const f = c.flk || 0; return f >= FLOCK.max ? 'Flock ' + f + '/' + FLOCK.max + ' · full' : A.n + ' · ' + f + '/' + FLOCK.max + ' (5 gems)'; }
   if (A.k === 'uplink') return c.synced ? 'Orbital Synced · ready!' : A.n + ' · 4 Tech';
   if (A.k === 'drawArrow') { const s = c.sarr || 0; return s >= 3 ? 'Solar Arrows 3/3 · ready!' : A.n + ' · ' + s + '/3 (120c)'; }
   if (A.k === 'serve' && c.serveWave === Shared.G.wave) return 'Used this wave';
@@ -1868,7 +1868,7 @@ function boostBadges(c, u, x, y, t) {
   if (lbOn && u.id === 'colossus' && (c.prs || 0) > 0) pillText(ctx, 'Steam ' + Math.min(10, c.prs || 0) + '/10', x, y + CH / 2 - 4, '#ffd08a', 7, null, true);
   if (lbOn && u.id === 'sundragon' && (c.drg || 0) > 0) pillText(ctx, 'Hearth ' + Math.min(2, c.drg || 0) + '/2', x, y + CH / 2 - 4, '#ff9a5a', 7, null, true);
   if (lbOn && u.id === 'breaker' && c.ham) { const hm = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); if (hm > 0) pillText(ctx, 'Hammer ' + Math.min(LB_HAMMER.length, hm) + '/' + LB_HAMMER.length, x, y + CH / 2 - 4, '#e0c69a', 7, null, true); }
-  if (lbOn && u.id === 'falcon' && (c.flk || 0) > 0) pillText(ctx, 'Flock ' + Math.min(5, c.flk || 0) + '/5', x, y + CH / 2 - 4, '#ffe28a', 7, null, true);
+  if (u.id === 'falcon' && (c.flk || 0) > 0) pillText(ctx, 'Flock ' + Math.min(FLOCK.max, c.flk || 0) + '/' + FLOCK.max, x, y + CH / 2 - 4, '#ffe28a', 7, null, true);
   if (lbOn && u.id === 'sunarch' && (c.sarr || 0) > 0) pillText(ctx, 'Arrows ' + Math.min(3, c.sarr || 0) + '/3', x, y + CH / 2 - 4, '#ffe066', 7, null, true);
   if (i >= 0 && Shared.G.canLB(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7); ctx.save(); ctx.globalAlpha = 0.75 + 0.25 * q; pillText(ctx, 'LIMIT BREAK!', x, y - CH / 2 + 2, '#ff6a4a', 8, null, true); ctx.restore(); }
 }

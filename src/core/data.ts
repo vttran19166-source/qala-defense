@@ -141,7 +141,7 @@ const UNITS: Unit[] = [
     pas: { n: 'Hunting Instinct', d: 'Team: raiders under 20% health take double damage from every defender. Talons: every hit on a boss also takes 1.5% of its current health, +0.25% per Armory level (3.75% at Lv 10)', k: 'execute', v: 1 },
     ult: { n: 'Sky Hunt', d: 'The whole cast of falcons strikes the 8 weakest raiders for 5× each', g: 10, k: 'skyhunt', cnt: 8, m: 5 },
     act: { n: 'Mark Prey', d: 'Tap: the raider furthest along the road takes +30% damage from every defender for 8s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.3, t: 8 },
-    lbAct: { n: 'Expand the Flock', d: 'Limit Break only: spend 5 battle gems to add a falcon (+1 Falcon Dive target). At 5 falcons, Apex Hunter can wake', free: 1, cd: 0, k: 'flock', gems: 5 } },
+    lbAct: { n: 'Expand the Flock', d: 'Spend 5 battle gems to add a falcon (+1 Falcon Dive target), up to 10 falcons. With his Limit Break unlocked, 5 falcons wake the Apex Hunter', free: 1, cd: 0, k: 'flock', gems: 5 } },
   // Storm Dragon: the third dragon (with Sun and Crystal); thunder from a storm cloud, chains and stuns
   { id: 'stormdrg', fam: 'myth', name: 'Storm Dragon', tier: 5, dmg: 620, rate: 1.3, range: 215, proj: 'zap', chain: 3, stun: [0.12, 0.6], info: 'Stunner: lightning breath jumps to 3 raiders and can stun them',
     sp: { n: 'Thunderclap', c: 0.12, k: 'area', r: 110, m: 2.5, s: 0.8, d: '2.5× thunderclap with a 0.8s stun' },
@@ -474,6 +474,8 @@ const sigKey = (u: { id: string; lbOf?: string; lvId?: string }) => { const id =
  *  his ultimate counts per hit) before he becomes the Sand King. tools/crown-trial-sim.test.ts: dragged along with the boss and
  *  helped by boosters he gets there around wave 40-50, left alone on one tile often not at all. */
 const CROWN = { hits: 20 };
+/** Falconer's flock (Expand the Flock): every Falconer can grow it to `max` falcons; `apex` of them wake the Apex Hunter */
+const FLOCK = { max: 10, apex: 5 };
 const SWARM = { n: 4, hp: 0.9, gap: 0.1 };   // 18 Dec: 6x at 80% was far too many in real play (wave 57). tools/swarm-sim.test.ts: a team with splash keeps its results (road peak 45-90%), one without splash is still overrun in the swarms
 function isSwarm(L: Level, w: number) {
   if (L.raid || L.endless || L.waves < 30) return false;
@@ -516,4 +518,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { CROWN, SWARM, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { CROWN, FLOCK, SWARM, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

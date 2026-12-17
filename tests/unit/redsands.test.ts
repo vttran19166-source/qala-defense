@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeGame, LEVELS } from '../../src/core/game';
-import { RS_BASE, redOrbsFor, rsMods } from '../../src/core/redsands';
+import { RS_BASE, RED_SANDS, redOrbsFor, rsMods } from '../../src/core/redsands';
 
 describe('Red Sands', () => {
   it('pays red orbs by wave reached', () => {
@@ -18,7 +18,8 @@ describe('Red Sands', () => {
     // run a Red Sands game a little and check the first raider's health against a normal wave-1 raider
     rs.update(0.05); n.update(0.05);
     const h1 = rs.enemies[0].max / n.enemies[0].max;
-    expect(h1).toBeCloseTo(Math.pow(1.1, 14), 5);
+    // Red Sands keeps its own raider health (RED_SANDS.hp), the map it starts from may differ (Iron Citadel +25% on 18 Dec)
+    expect(h1).toBeCloseTo(Math.pow(1.1, 14) * RED_SANDS.hp / LEVELS[RS_BASE].hp!, 5);
   });
   it('makes the roulette dearer from wave 40', () => {
     const g = makeGame(RS_BASE, () => 0.5, {}, { redSands: 1 });

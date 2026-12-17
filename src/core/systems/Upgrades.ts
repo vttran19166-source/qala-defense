@@ -1,6 +1,6 @@
 /* Upgrades: in-battle upgrades (coins/gems), tap skills, Crystal Dragon gem levels, boost.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, EXT, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, modOf, pathPos } from '../data';
+import { CFG, EXT, FLOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 
 export function createUpgrades(X: GameCtx) {
@@ -132,7 +132,7 @@ export function createUpgrades(X: GameCtx) {
     if (A!.k === 'flock') {   // Falconer: spend 5 battle gems to add a falcon (+1 Falcon Dive count)
       g.gems -= (A!.gems || 5);
       c!.flk = (c!.flk || 0) + 1;
-      g.fx.push({ k: 'ulttxt', n: 'Flock ' + c!.flk + '/5', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#ffcf6a' });
+      g.fx.push({ k: 'ulttxt', n: 'Flock ' + c!.flk + '/' + FLOCK.max, u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#ffcf6a' });
       g.events.push('flock:' + i + ':' + c!.flk);
       return i;
     }
@@ -214,9 +214,11 @@ export function createUpgrades(X: GameCtx) {
   function hammerPick(i: number) { const left = hammerLeft(g.cells[i]!); return X.neigh(i).find(j => { const d = g.cells[j]; return !!d && inZone(j) && left.includes(UNITS[d.u].id); }) ?? -1; }
   function uplinkReady(i: number) { const nb = X.neigh(i).filter(j => inZone(j)); return nb.length === 4 && nb.every(j => { const d = g.cells[j]; return !!d && UNITS[d.u].fam === 'tech'; }); }
   function canLbAct(i: number, c: any, u: any) {
-    const LA = u.lbAct; if (!LA || c.lb || !X.metas[X.cp].lbu.has(u.id) || g.lbReady(i)) return false;
+    const LA = u.lbAct; if (!LA || c.lb) return false;
+    // every Falconer can grow his flock (also without the Limit Break, and past the 5 that wake the Apex Hunter)
+    if (LA.k === 'flock') return (c.flk || 0) < FLOCK.max && g.gems >= (LA.gems || 5);
+    if (!X.metas[X.cp].lbu.has(u.id) || g.lbReady(i)) return false;
     if (LA.k === 'hammer') return hammerPick(i) >= 0;
-    if (LA.k === 'flock') return (c.flk || 0) < 5 && g.gems >= (LA.gems || 5);
     if (LA.k === 'drawArrow') return (c.sarr || 0) < 3 && g.coins >= (LA.coins || 120);
     return false;
   }
@@ -232,7 +234,7 @@ export function createUpgrades(X: GameCtx) {
     if (id === 'sundragon') return (c.drg || 0) >= hearthNeed();                             // 2 Fire Dragons absorbed
     if (id === 'stormdrg') return !!c.stormFused;                                 // Storm Archer absorbed
     if (id === 'breaker') return hammerLeft(c).length === 0;                     // Golem, Lava Walker & Crystal Golem absorbed
-    if (id === 'falcon') return (c.flk || 0) >= 5;                                // 5 falcons in the flock
+    if (id === 'falcon') return (c.flk || 0) >= FLOCK.apex;                                // 5 falcons in the flock
     if (id === 'sat') return !!c.synced;                                          // 4 orthogonal Tech defenders absorbed
     if (id === 'sunarch') return (c.sarr || 0) >= 3;                              // 3 Solar Arrows drawn
     return false; };
