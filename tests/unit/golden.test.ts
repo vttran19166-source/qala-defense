@@ -19,7 +19,7 @@ import { rng, idx, cell } from './helpers';
 // 2026-12-17: swarm waves (the 3 waves before the last two bosses: 5x raiders at 70% health, close together). Only the
 //   map-1 battle reaches them (37-39, 47-49): it still wins, with more raiders defeated and coins earned. tools/swarm-sim.test.ts.
 // 2026-12-17: fewer stuns. Crystal Golem, Fire Dragon, Iron Colossus / Citadel Engine and Ink Titan stun half as much (hits,
-//   chance skills, Ink Slam; ultimates unchanged) and lose the Stun tag; their heavy blows count double against shields (shc),
+//   chance skills, Ink Slam; ultimates unchanged) and lose the Stun tag;
 //   a burning raider's shield melts (BURN), Fire Dragon burn 0.3 -> 0.4. The map-6 battle now gets past its wave-40 boss.
 //   tools/stun-sim.test.ts.
 const GOLDEN = '0:50:1293:8285:0:0:over 2:50:898:7345:1:152413:The boss was not defeated in time 4:53:943:7316:11:183810:run 6:50:861:6572:41:2837487:run';

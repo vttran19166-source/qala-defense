@@ -80,7 +80,7 @@ it('stun check', () => {
 it('lineups', () => {
   if (!process.env.LINE) return;
   const LV = +(process.env.LV || 4), N = +(process.env.SEEDS || 5);
-  const filler = UNITS.find((u: any) => u.tier === 3 && !u.stun && !u.slow && !u.burn && !u.shc && !u.sup && !u.cc)!;
+  const filler = UNITS.find((u: any) => u.tier === 3 && !u.stun && !u.slow && !u.burn && !u.sup && !u.cc)!;
   const cellOf = (id: string, n: number) => ({ u: UIDX(id), n, cd: 0.3, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 });
   const rows = ['filler: ' + filler.name + ', account level ' + LV, 'board'.padEnd(18) + 'Rock Canyon: wave/road/boss'.padStart(30) + 'Storm Plains: wave/road/boss'.padStart(31) + '  stunned'];
   for (const [id, tiles, n] of [['crystal', 4, 3], ['dragon', 4, 3], ['colossus', 3, 1], ['ink3', 3, 1], ['tv', 4, 3]] as [string, number, number][]) {
