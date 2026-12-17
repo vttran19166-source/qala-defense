@@ -242,7 +242,10 @@ export async function handleArt(req: Request, env: ArtEnv, path: string): Promis
     if (!env.AI) return err('Workers AI is not connected on this server', 503);
     const prompt = String(body.prompt || '').slice(0, 2400);
     if (prompt.length < 10) return err('Describe the character first');
-    const refs: string[] = (Array.isArray(body.refs) ? body.refs : []).filter((r: unknown) => typeof r === 'string' && r.length < MAX_REF).slice(0, 4);
+    const all: unknown[] = Array.isArray(body.refs) ? body.refs : [];
+    // never drop a reference silently: without it the model draws a different character
+    if (all.some(r => typeof r !== 'string' || r.length >= MAX_REF)) return err('A reference picture is too large (at most ' + MAX_REF + ' characters). Use a smaller picture', 413);
+    const refs = (all as string[]).slice(0, 4);
     const form = new FormData();
     form.append('prompt', prompt);
     form.append('width', '768'); form.append('height', '768');
