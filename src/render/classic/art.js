@@ -488,11 +488,19 @@ function unitFill(u, st) {
   if (FILL_ID[u.id]) return FILL_ID[u.id];
   return /_tf$/.test(u.id) ? FILL_TF : FILL[u.tier] || 0.76;
 }
+/** The Crystal Dragon has its own picture at Lv 3, 6, 9 and 10 (jewel_<lv>); below Lv 3, or while one is missing, its first one. */
+const CD_KEYS = ['jewel', 'jewel_3', 'jewel_6', 'jewel_9', 'jewel_10'];
+function crystalKey(u, st) {
+  if (!u.gl) return u;
+  const k = CD_KEYS[CD_STAGE((st && st.lv) || 1)];
+  return k !== u.id && Sprites.has(k) ? { ...u, id: k } : u;
+}
 /** the scale a picture of `u` is drawn at when n of it share a tile; 0 when it has no picture. st: { lb, tf, lv } */
 export function groupScale(u, n, st) {
   if (u.lbOf) { st = { ...st, lb: 1 }; u = UNITS[UIDX(u.lbOf)]; }
   if (st && st.lb && Sprites.has(u.id + '_lb')) return Sprites.fitScale(u.id + '_lb', FILL_LB, CW, CH);
   if (st && st.tf && Sprites.has(u.id + '_tf')) u = { ...u, id: u.id + '_tf' };
+  u = crystalKey(u, st);
   return Sprites.has(u.id) ? Sprites.fitScale(u.id, unitFill(u, st), CW, CH) * (STACK[n] || 1) : 0;
 }
 /** The Armory's Limit Break preview: the form's picture standing on the ring at (x, y + 40), a little larger than on the
@@ -532,6 +540,7 @@ function drawGroup(c, u, n, cx, cy, st) {
   if (st.lb && Sprites.draw(c, u.id + '_lb', cx, cy + 22, Sprites.fitScale(u.id + '_lb', FILL_LB, CW, CH), st)) return;   // Limit Break picture
   if (st.lb && hasLB(u.id)) return drawLBForm(c, u, cx, cy, st);   // Limit Break: its new form
   if (st.tf && typeof HEROES !== 'undefined' && HEROES[u.id + '_tf']) u = { ...u, id: u.id + '_tf' };
+  if (!st.lb) u = crystalKey(u, st);
   const myth = u.tier === MYTH;
   const spr = Sprites.has(u.id);
   if (spr) {   // a picture: sized to its tile

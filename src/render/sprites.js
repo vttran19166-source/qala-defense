@@ -58,7 +58,7 @@ const KIND = {
   tridragon: 'h',   // the Tri-Crown Dragon stands on the ground
   spirit: 'f', roc: 'f', dragon: 'f', sundragon: 'f', jewel: 'f', stormdrg: 'f', ink1: 'j', inkling: 'j',
 };
-const kindOf = key => KIND[key.replace(/_lb$/, '')] || 'p';
+const kindOf = key => KIND[key.replace(/_(lb|\d+)$/, '')] || 'p';   // jewel_6 moves like jewel
 // idle: how often it shifts between its two stances, in shifts a second
 const TEMPO = { p: 1.15, r: 1.0, b: 1.3, t: 1.6, h: 0.85, f: 1.1, j: 1.9 };
 const WIND = 0.1, STRIKE = 0.34;   // an attack: wind-up for the first tenth of a second, strike until 0.34 s
@@ -73,7 +73,7 @@ const MOOD = { astro: 'sleepy', wanderer: 'sad', falcon: 'calm', colossus: 'grum
 const PACE = { astro: 0.45, wanderer: 0.5, falcon: 0.5, colossus: 0.65, sunarch: 2.5, sat: 2.3, blaze: 2, sundragon: 1.6, jewel: 0.7,
   clock: 0.6, spirit: 0.45, tortoise: 0.4, keeper: 0.5, storm: 1.7, caravan: 1.4, wanderer_lb: 0.5, wanderer_tf: 0.9, stormdrg: 0.7, tridragon: 0.8 };   // the patient, the moody, the steady, the careful, the impatient, the coin flipper
 function mood(key, t, seed, o) {
-  const m = MOOD[key.replace(/_(lb|tf)$/, '')]; if (!m) return;
+  const m = MOOD[key.replace(/_(lb|tf|\d+)$/, '')]; if (!m) return;
   const ph = (seed || 0) * 0.37;
   if (m === 'sleepy') {            // nods off slowly, wakes with a jolt, ruffles
     const u = (t / 3.2 + ph) % 1;
@@ -207,7 +207,7 @@ export const Sprites = {
       return M_IDLE[Math.floor(t * M_IDLE_FPS + (seed || 0) * 3.7) % M_IDLE.length];
     }
     if (at != null && at >= 0 && at < STRIKE) return at < WIND ? 2 : 3;
-    return Math.floor(t * (PACE[key] || TEMPO[kindOf(key)]) + (seed || 0) * 0.61) & 1;
+    return Math.floor(t * ((PACE[key] || PACE[key.replace(/_\d+$/, '')]) || TEMPO[kindOf(key)]) + (seed || 0) * 0.61) & 1;
   },
   /** Movement of the whole figure: offsets in px at scale 1 (dx is toward the way it faces), a lean in radians, and
       a stretch. A character with poses moves less here, because its drawings already do the moving. */
@@ -215,7 +215,7 @@ export const Sprites = {
     const k = kindOf(key), ph = (seed || 0) * 1.7, o = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 }, posed = ACT_SET.has(key);
     if (posed) {
       // a soft bounce in step with the change of stance: the change falls mid-bounce, where the eye expects movement
-      const b = Math.sin(Math.PI * (t * (PACE[key] || TEMPO[k]) + (seed || 0) * 0.61));
+      const b = Math.sin(Math.PI * (t * ((PACE[key] || PACE[key.replace(/_\d+$/, '')]) || TEMPO[k]) + (seed || 0) * 0.61));
       o.sy = 1 + 0.022 * b; o.sx = 1 - 0.012 * b;
       if (k === 'f') o.dy = -2 + 2 * Math.sin(t * 1.9 + ph);
       if (k === 'j') { const h = Math.abs(b); o.dy = -2.6 * h; }

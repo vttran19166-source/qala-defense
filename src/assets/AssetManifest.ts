@@ -51,6 +51,8 @@ export const UNIT_ART: readonly string[] = [
   'blaze', 'astro', 'colossus', 'sundragon', 'sat', 'chef', 'sunarch', 'jewel', 'wanderer', 'breaker',
   'ink1', 'ink2', 'ink3', 'inkling', 'keeper',
   'jewel_lb', 'keeper_lb', 'ink3_lb', 'wanderer_lb', 'chef_lb', 'wanderer_tf', 'falcon',
+  // the Crystal Dragon's own picture per gem level (Lv 3, 6, 9, 10): jewel/jewel_<lv>.webp, see crystalKey in art.js
+  'jewel_3', 'jewel_6', 'jewel_9', 'jewel_10',
   'stormdrg', 'tridragon',
   // bosses, one per raider theme (0 Oasis melon, 1 Dune citrus, 2 Canyon carrot, 3 Storm pepper, 4 Citadel eggplant) and the
   // Boulder King of the stone boss waves: assets/enemies/<key>.webp
@@ -75,7 +77,7 @@ export const UNIT_ACT: readonly string[] = [
 // 1-3 breathing, 4 anticipation, 5 wind-up, 6 swing, 7 strike, 8 impact, 9-10 recovery. They are also in UNIT_ACT.
 export const UNIT_MOTION: readonly string[] = ['keeper_lb', 'blaze_lb', 'breaker_lb', 'sunarch_lb', 'colossus_lb', 'falcon_lb', 'sat_lb', 'stormdrg_lb',
   'sundragon_lb', 'chef_lb', 'wanderer_lb'];
-export const unitArtPath = (key: string) => MANIFEST.basePath + (key.startsWith('boss') ? 'enemies/' + key : 'units/' + key.replace(/_(lb|tf)$/, '') + '/' + key) + '.webp';
+export const unitArtPath = (key: string) => MANIFEST.basePath + (key.startsWith('boss') ? 'enemies/' + key : 'units/' + key.replace(/_(lb|tf|\d+)$/, '') + '/' + key) + '.webp';
 export const unitActPath = (key: string) => unitArtPath(key).replace(/\.webp$/, '_act.webp');
 /** Candidate URLs for a unit picture: bundled .webp first, then .png for newly added art. */
 export const unitArtPaths = (key: string): readonly string[] => {

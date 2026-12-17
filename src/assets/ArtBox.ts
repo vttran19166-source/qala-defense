@@ -36,6 +36,10 @@ export const ART_BOX: Record<string, ArtBoxEntry> = {
   inkling: [0.56, 0.24],
   jewel: [0.807, 0.273],
   jewel_lb: [0.797, 0.273],
+  jewel_3: [0.722, 0.396],
+  jewel_6: [0.722, 0.395],
+  jewel_9: [0.64, 0.402],
+  jewel_10: [0.64, 0.402, 0.715, 0.428],   // by hand: sized as Lv 9 (its glow and sparkles reach past the dragon)
   keeper: [0.802, 0.281],
   keeper_lb: [0.765, 0.255],
   lance: [0.804, 0.323],
