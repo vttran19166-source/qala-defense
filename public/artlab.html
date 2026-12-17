@@ -34,25 +34,29 @@ button:disabled{opacity:.5}
 const STYLE = 'Keep the exact same art style as the reference picture: thick dark-brown outline, flat cel shading with at most 3 or 4 shades per part, the same colours and chibi proportions. '
   + 'Strict rules: no visible eyes (hair or a covering hides the upper face), no horns, no halo, no wings on people. Full body with both feet visible, centred, plain flat pure white background, no ground, no shadow, no text. ';
 const JOBS = {
-  jewel_3: { name: 'Crystal Dragon Lv 3', refs: ['/assets/units/jewel/jewel.webp'],
-    prompt: 'Redraw the creature from the reference picture at a slightly higher level. Keep its design: the same small chibi gem dragon with a round white body and icy-blue crystal scales, '
-      + 'the same spiky crest of icy-blue crystals hanging over the upper half of its face and hiding it completely, the crystal-covered arms, legs and tail. No horns. '
-      + 'Upgrade it a little: slightly bigger, two small crystal wings on its back, a few more crystal scales on its shoulders and tail, and a small light-blue gem on its chest. Floating, same playful pose. ' },
-  jewel_6: { name: 'Crystal Dragon Lv 6', refs: ['/assets/units/jewel/jewel.webp'],
-    prompt: 'Redraw the creature from the reference picture at a higher level, clearly grown. Keep its design: the same gem dragon with a white body and icy-blue crystal scales, '
-      + 'the same spiky crest of icy-blue crystals hanging over the upper half of its face and hiding it completely, crystal-covered arms, legs and tail. No horns. '
-      + 'Upgrade it: bigger and stronger, medium crystal wings made of pale-blue crystal panes, a row of crystal spikes down its back, a glowing light-blue gem on its chest, '
-      + 'and a tail that ends in a big pointed crystal. Floating, confident pose with one claw raised. ' },
-  jewel_9: { name: 'Crystal Dragon Lv 9', refs: ['/assets/units/jewel/jewel.webp'],
-    prompt: 'Redraw the creature from the reference picture at a very high level, almost fully grown and grand. Keep its design: the same gem dragon with a white body and icy-blue crystal scales, '
-      + 'the same spiky crest of icy-blue crystals, now larger and grander, hanging over the upper half of its face and hiding it completely. No horns. '
-      + 'Upgrade it: much bigger and proud, large crystal wings of deep-blue and pale-blue crystal panes with sparkling edges, thick crystal armour on its shoulders and chest, '
-      + 'a large glowing sapphire gem on its chest, small floating crystal shards around it, and a long tail ending in a cluster of crystals. Floating, regal pose. ' },
-  jewel_10: { name: 'Crystal Dragon Lv 10 (blue flames)', refs: ['/assets/units/jewel/jewel.webp'],
-    prompt: 'Redraw the creature from the reference picture at its highest level, where it bursts into blue flames. Keep its design: the same gem dragon with a white body and icy-blue crystal scales, '
-      + 'the same spiky crest of icy-blue crystals hanging over the upper half of its face and hiding it completely. No horns. '
-      + 'Upgrade it: its biggest and grandest form, large crystal wings, crystal armour and a bright sapphire gem on its chest, and bright blue and cyan flames everywhere: '
-      + 'blue flames rising from its crest, its wing edges, its shoulders and its tail tip, with small blue embers floating around it. The flames are drawn in the same flat cel style with thick outlines. Floating, powerful pose. ' },
+  jewel_6: { grow: 1, name: 'Crystal Dragon Lv 6 (from your Lv 3 pick)', refs: ['/assets/units/jewel/jewel_lv3_pick.webp'],
+    prompt: 'Redraw the dragon from the reference picture a few years older: a young adult crystal dragon, clearly bigger and stronger, with grown-up proportions instead of baby proportions: his head is now small compared to his body (about a quarter of his height), with a longer neck, a longer and broader chest, longer arms and longer legs. '
+      + 'Keep his tail exactly the same as in the reference: the long, thin, whip-like dark indigo tail that curls in a big loop, with the small tuft of teal-green leaf-shaped crystals halfway along it and the pale-blue crystal blade at the tip, just longer. '
+      + 'His body is covered in faceted crystal scales: icy-blue crystal scales on his arms, shoulders and back, the dark indigo stripe down his back, white-blue crystal plates on his belly, and both legs fully covered in faceted blue crystal scales down to crystal claws. Teal-green crystal spikes along his back. '
+      + 'The same big cluster of icy-blue crystals forms his crest and covers his whole upper head down to the snout: no eyes, no eye holes, no glowing dots. No horns. '
+      + 'Bigger bat-like wings with teal-green crystal bones and pale-yellow membranes with a soft rainbow shine on the edges. '
+      + 'Pose: seen from the side, facing right, flying forward with his wings raised high, front claws reaching ahead, tail curling behind him, mouth closed in a confident smile. ' },
+  jewel_9: { grow: 1, name: 'Crystal Dragon Lv 9 (from your Lv 3 pick)', refs: ['/assets/units/jewel/jewel_lv3_pick.webp'],
+    prompt: 'Redraw the dragon from the reference picture fully grown: an adult crystal dragon, large and powerful, with adult proportions: a small head compared to his big body (about a fifth of his height), a long strong neck, a broad crystal-armoured chest, long muscular arms and legs. '
+      + 'Keep his tail the same as in the reference: a very long, thin, whip-like dark indigo tail curling in a loop, with teal-green leaf-shaped crystal tufts along it and a large pale-blue crystal blade at the tip. '
+      + 'Fully covered in faceted crystal scales: emerald and teal-green crystal scales on his back and shoulders, icy-blue crystal scales on his arms, white-blue crystal plates on his belly, both legs fully covered in faceted crystal scales with big crystal claws, and big teal-green crystal spikes along his neck and back. '
+      + 'A large, sharp, swept-back crest of icy-blue crystals covers his whole upper head down to the snout: no eyes, no eye holes, no glowing dots. No horns. '
+      + 'Big wings of clear crystal panes shining in rainbow colours (blue, green, purple, gold) on teal-green crystal bones. Fierce and proud. '
+      + 'Pose: seen in a three-quarter view from slightly above, facing left, swooping down in a dive, wings swept back, front claws stretched forward, mouth open in a fierce roar. ' },
+  jewel_10: { grow: 1, name: 'Crystal Dragon Lv 10 (from your Lv 3 pick)', refs: ['/assets/units/jewel/jewel_lv3_pick.webp'],
+    prompt: 'Redraw the dragon from the reference picture as an ancient, wise old crystal dragon, his final and biggest form, with adult proportions: a small head compared to his huge body, a long neck, a broad crystal-armoured chest and strong legs. '
+      + 'Keep his tail the same as in the reference: a very long, thin, whip-like dark indigo tail coiled calmly around his feet, with teal-green crystal tufts along it and a large glowing pale-blue crystal blade at the tip. '
+      + 'Fully covered in faceted crystal scales: deep emerald and teal-green crystal scales, the dark indigo stripe down his back, white-blue crystal plates on his belly, both legs fully covered in faceted crystal scales, tall teal-green crystal spikes along his back, and big crystal clusters grown on his shoulders like an old geode. '
+      + 'A very long crest of icy-blue crystals flows back like a mane and covers his whole upper head down to the snout: no eyes, no eye holes, no glowing dots. No horns. '
+      + 'Huge wings of clear crystal panes shining in rainbow prism colours (blue, teal, purple, gold) on teal-green crystal bones, a few rainbow sparkles around him. Old, calm and wise. '
+      + 'Pose: seen straight from the front, standing tall and still on his back legs, wings spread wide, one front claw resting on his chest, head held high, mouth calmly closed. ' },
+  jewel_3: { name: 'Crystal Dragon Lv 3 (picked: the reference above)', refs: ['/assets/units/jewel/jewel_lv3_pick.webp'],
+    prompt: 'Redraw the dragon from the reference picture in the same pose and design. ' },
   colossus_lb: { name: 'Citadel Engine (Iron Colossus Limit Break)', refs: ['/assets/units/colossus/colossus.webp'],
     prompt: 'Redraw the character from the reference picture as its Limit Break form, a walking fortress. Keep its design: the same massive bulky steam-powered iron golem, much wider than tall, '
       + 'the same tiny round iron helmet head sunk low between the shoulders whose front is one flat dark plate with only a horizontal vent grille and nothing else, the same steel-grey riveted plates. '
@@ -115,7 +119,8 @@ async function toPng(url) {   // the reference as a PNG on white, at most 768 px
 }
 let refUrls = [];
 function pick() {
-  const j = JOBS[$('unit').value]; $('prompt').value = j.prompt ? STYLE + j.prompt : STYLE; refUrls = j.refs.slice();
+  const j = JOBS[$('unit').value], st = j.grow ? STYLE.replace('the same colours and chibi proportions', 'the same colours, and the same simple chunky cartoon shapes (he grows up, so his body gets bigger and his head smaller)') : STYLE;
+  $('prompt').value = j.prompt ? st + j.prompt : st; refUrls = j.refs.slice();
   $('refs').innerHTML = refUrls.map(u => `<img src="${u}" alt="">`).join('') || '<small>No reference. Type a path like /assets/units/lion/lion.webp:</small> <input id="refIn" style="flex:1;padding:6px;border-radius:8px">';
   const ri = $('refIn'); if (ri) ri.onchange = () => { refUrls = ri.value.trim() ? [ri.value.trim()] : []; };
 }
