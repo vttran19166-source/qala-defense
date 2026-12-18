@@ -141,7 +141,7 @@ const UNITS: Unit[] = [
     pas: { n: 'Hunting Instinct', d: 'Team: raiders under 20% health take double damage from every defender. Talons: every hit on a boss also takes 1.5% of its current health, +0.25% per Armory level (3.75% at Lv 10)', k: 'execute', v: 1 },
     ult: { n: 'Sky Hunt', d: 'The whole cast of falcons strikes the 8 weakest raiders for 5× each', g: 10, k: 'skyhunt', cnt: 8, m: 5 },
     act: { n: 'Mark Prey', d: 'Tap: the raider furthest along the road takes +30% damage from every defender for 8s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.3, t: 8 },
-    lbAct: { n: 'Expand the Flock', d: 'Spend 5 battle gems to add a falcon (+1 Falcon Dive target), up to 10 falcons. With his Limit Break unlocked, 5 falcons wake the Apex Hunter', free: 1, cd: 0, k: 'flock', gems: 5 } },
+    lbAct: { n: 'Expand the Flock', d: 'Spend 5 battle gems to add a falcon (+1 Falcon Dive target), up to 5 falcons. With his Limit Break unlocked, 5 falcons wake the Apex Hunter, who keeps them and can grow the flock to 10', free: 1, cd: 0, k: 'flock', gems: 5 } },
   // Storm Dragon: the third dragon (with Sun and Crystal); thunder from a storm cloud, chains and stuns
   { id: 'stormdrg', fam: 'myth', name: 'Storm Dragon', tier: 5, dmg: 620, rate: 1.3, range: 215, proj: 'zap', chain: 3, stun: [0.12, 0.6], info: 'Stunner: lightning breath jumps to 3 raiders and can stun them',
     sp: { n: 'Thunderclap', c: 0.12, k: 'area', r: 110, m: 2.5, s: 0.8, d: '2.5× thunderclap with a 0.8s stun' },
@@ -187,10 +187,11 @@ const UNITS: Unit[] = [
     act: { n: 'Fault Line', d: 'Tap: shatters all shields on the road and stuns every raider for 2.5s (bosses 1.25s). 50s cooldown', free: 1, cd: 50, k: 'faultline', s: 2.5 } },
   { id: 'falcon_x', lbOf: 'falcon', fam: 'myth', name: 'Apex Hunter', tier: 5, dmg: 2400, rate: 1.4, range: 245, proj: 'bolt', bossPct: [0.025, 0.003],
     info: 'Master of the full falcon cast, tearing bosses apart and executing wounded raiders',
-    sp: { n: 'Apex Dive', c: 0.16, k: 'weakest', cnt: 6, m: 3, d: '6 falcons dive at the weakest raiders for 3×' },
+    sp: { n: 'Apex Dive', c: 0.16, k: 'weakest', cnt: 1, m: 3, d: 'His falcons dive at the weakest raiders for 3×: one raider per falcon, plus one (6 with the 5 falcons he keeps)' },
     pas: { n: 'Apex Instinct', d: 'Team: raiders under 25% health take double damage from every defender. Talons: every hit on a boss also takes 2.5% of its current health, +0.3% per Armory level', k: 'execute', v: 1, hp: 0.25 },
     ult: { n: 'Apex Hunt', d: 'The whole cast strikes the 12 weakest raiders for 6× each', g: 10, k: 'skyhunt', cnt: 12, m: 6 },
-    act: { n: 'Apex Mark', d: 'Tap: the raider furthest along the road takes +45% damage from every defender for 10s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.45, t: 10 } },
+    act: { n: 'Apex Mark', d: 'Tap: the raider furthest along the road takes +45% damage from every defender for 10s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.45, t: 10 },
+    lbAct: { n: 'Expand the Flock', d: 'Spend 5 battle gems to add a falcon (+1 Apex Dive target), up to 10 falcons', free: 1, cd: 0, k: 'flock', gems: 5 } },
   { id: 'sat_x', lbOf: 'sat', fam: 'myth', name: 'Aegis Orbital Array', tier: 5, sup: 1, dmg: 1350, rate: 1.15, range: 260, proj: 'signal', splash: 75, splashF: 0.3, boss: 0.5, brk: [0.35, 3.5], stun: [0.2, 1.0],
     info: 'An orbital relay network piercing resistances and empowering every Tech defender on the board',
     sp: { n: 'Aegis Uplink', c: 0.15, k: 'shower', cnt: 3, m: 2.2, r: 60, d: '3 extra orbital beams at 2.2×' },
@@ -373,7 +374,7 @@ function dmgThrough(dt: string, cls: string | undefined, boss: boolean, penP: nu
   return dt === 'p' ? p : dt === 's' ? s : (p + s) / 2;
 }
 const UIDX = (id: string) => { if (!UIDX_MAP || UIDX_MAP.size !== UNITS.length) UIDX_MAP = new Map(UNITS.map((u, k) => [u.id, k])); const k = UIDX_MAP.get(id); return k === undefined ? -1 : k; };
-const MAX_MYTHIC = 3;
+const MAX_MYTHIC = Infinity;   // 18 Dec, owner: no limit on Mythics (each still on its own tile; the field's unit limit still counts)
 // Armory unit level multiplier: compounding per level so every upgrade matters, with steeper gains for weaker tiers
 // so Commons, Rares and Epics stay viable in early/mid waves of later maps while Mythics remain clearly on top.
 const LV_STEP = [0.30, 0.28, 0.25, 0.22, 0.20, 0.19];
@@ -475,7 +476,7 @@ const sigKey = (u: { id: string; lbOf?: string; lvId?: string }) => { const id =
  *  helped by boosters he gets there around wave 40-50, left alone on one tile often not at all. */
 const CROWN = { hits: 20 };
 /** Falconer's flock (Expand the Flock): every Falconer can grow it to `max` falcons; `apex` of them wake the Apex Hunter */
-const FLOCK = { max: 10, apex: 5 };
+const FLOCK = { max: 5, apexMax: 10, apex: 5 };   // the Falconer up to 5 falcons (5 wake the Apex Hunter), the Apex Hunter keeps them and grows to 10
 /** Normal raiders (not bosses, not Red Sands) get tougher late: from wave `from` +`per` health per wave, up to +`max`
  *  (+40% at wave 49 and after). 18 Dec, owner: weak raiders were too easy to clear in the later waves. */
 const LATE = { from: 30, per: 0.02, max: 0.4 };

@@ -132,7 +132,7 @@ export function createUpgrades(X: GameCtx) {
     if (A!.k === 'flock') {   // Falconer: spend 5 battle gems to add a falcon (+1 Falcon Dive count)
       g.gems -= (A!.gems || 5);
       c!.flk = (c!.flk || 0) + 1;
-      g.fx.push({ k: 'ulttxt', n: 'Flock ' + c!.flk + '/' + FLOCK.max, u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#ffcf6a' });
+      g.fx.push({ k: 'ulttxt', n: 'Flock ' + c!.flk + '/' + (c!.lb ? FLOCK.apexMax : FLOCK.max), u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#ffcf6a' });
       g.events.push('flock:' + i + ':' + c!.flk);
       return i;
     }
@@ -214,9 +214,10 @@ export function createUpgrades(X: GameCtx) {
   function hammerPick(i: number) { const left = hammerLeft(g.cells[i]!); return X.neigh(i).find(j => { const d = g.cells[j]; return !!d && inZone(j) && left.includes(UNITS[d.u].id); }) ?? -1; }
   function uplinkReady(i: number) { const nb = X.neigh(i).filter(j => inZone(j)); return nb.length === 4 && nb.every(j => { const d = g.cells[j]; return !!d && UNITS[d.u].fam === 'tech'; }); }
   function canLbAct(i: number, c: any, u: any) {
-    const LA = u.lbAct; if (!LA || c.lb) return false;
-    // every Falconer can grow his flock (also without the Limit Break, and past the 5 that wake the Apex Hunter)
-    if (LA.k === 'flock') return (c.flk || 0) < FLOCK.max && g.gems >= (LA.gems || 5);
+    const LA = u.lbAct; if (!LA) return false;
+    // every Falconer can grow his flock to 5 (also without the Limit Break); the Apex Hunter keeps his and grows it to 10
+    if (LA.k === 'flock') return (c.flk || 0) < (c.lb ? FLOCK.apexMax : FLOCK.max) && g.gems >= (LA.gems || 5);
+    if (c.lb) return false;
     if (!X.metas[X.cp].lbu.has(u.id) || g.lbReady(i)) return false;
     if (LA.k === 'hammer') return hammerPick(i) >= 0;
     if (LA.k === 'drawArrow') return (c.sarr || 0) < 3 && g.coins >= (LA.coins || 120);
@@ -246,7 +247,7 @@ export function createUpgrades(X: GameCtx) {
     if (base === 'jewel') c.pw = 0;                       // its power is now built in
     if (base === 'wanderer') { c.tf = 0; c.st = 0; }      // Endless Hunt starts counting again
     if (base === 'blaze') c.tmp = 0;                      // its power is now built in
-    if (base === 'falcon') c.flk = 0;                     // Apex Dive already has 6 falcons
+    if (base === 'falcon') c.flk = Math.max(c.flk || 0, FLOCK.apex);   // the Apex Hunter keeps his falcons (Apex Dive: 1 + falcons)
     if (base === 'sunarch') c.sarr = 0;                   // Solar Precision already has 35% crit
     g.fx.push({ k: 'ulttxt', n: 'LIMIT BREAK!', u: UNITS[c.u].id, x: cx, y: cy - 40, t: 2.4, d: 2.4, c: '#ff4a3a' });
     g.fx.push({ k: 'burst', x: cx, y: cy, r: 160, t: 0.9, d: 0.9, c: '#ff4a3a' });

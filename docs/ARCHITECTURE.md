@@ -283,6 +283,8 @@ Balance, 18 Dec 2026 (owner's requests; tools/maps-compare.test.ts, tools/swarm-
 - Normal raiders (not bosses, not Red Sands) +2% health per wave from wave 30, at most +40% (data.ts LATE, lateHp). Measured:
   from wave 30 the road holds only 2-4% of its capacity on average (raiders die almost on arrival); with +40% 3-6%, swarm
   peaks 59-94% (were 54-72%). Wins are decided by the bosses, so results barely move.
-- Falconer: every Falconer can grow his flock to 10 falcons (data.ts FLOCK) with Expand the Flock, also without the Limit Break;
-  5 still wake the Apex Hunter. Each falcon is about +5% damage against crowds (3,568 -> 5,253 per second at 10).
+- Falconer: every Falconer can grow his flock to 5 falcons (data.ts FLOCK) with Expand the Flock, also without the Limit Break;
+  5 wake the Apex Hunter, who keeps them and grows the flock to 10 (Apex Dive hits 1 + falcons). Each falcon is about +5%
+  damage against crowds.
+- No Mythic limit any more (MAX_MYTHIC = Infinity; the field's unit limit still counts).
 

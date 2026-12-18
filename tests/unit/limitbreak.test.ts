@@ -157,9 +157,13 @@ describe('Limit Break', () => {
     }
     expect(g.canAct(4, 2)).toBe(false);
     expect(g.gems).toBe(0); expect(g.canLB(4)).toBe(true);
-    g.limitBreak(4); expect(UNITS[g.cells[4]!.u].id).toBe('falcon_x'); expect(g.cells[4]!.flk).toBe(0);
+    g.limitBreak(4); expect(UNITS[g.cells[4]!.u].id).toBe('falcon_x'); expect(g.cells[4]!.flk).toBe(5);   // keeps his 5 falcons
     g.update(0.001);
     expect(g.aura.exec).toBe(1); expect(g.aura.execHp).toBe(0.25);
+    // the Apex Hunter grows his flock to 10 (5 gems each), then no more
+    g.gems = 100;
+    for (let k = 6; k <= 10; k++) { expect(g.canAct(4, 2)).toBe(true); g.act(4, 2); expect(g.cells[4]!.flk).toBe(k); }
+    expect(g.canAct(4, 2)).toBe(false); expect(g.gems).toBe(75);
   });
   it('requires all 4 orthogonal Tech neighbours for Orbital Tower -> Aegis Orbital Array', () => {
     const g = makeGame(0, () => 0.5, { lv: lv10, lbu: ['sat'] });

@@ -1391,9 +1391,9 @@ function renderForge() {
   const full = Shared.G.mythics() >= MAX_MYTHIC;
   // only the Mythics you own are listed (unlock more in the Armory)
   const info = MYTHIC_RECIPES.filter(r => owned(r.m)).map(r => ({ r, have: r.need.filter(id => Shared.G.count(id) > 0).length, own: true, ok: Shared.G.canCraft(r) }));
-  if (!info.length) { $('fCount').textContent = Shared.G.mythics() + '/3 Mythics built'; $('fList').innerHTML = ''; $('fDet').innerHTML = '<p class="fnone">You don\'t own a Mythic yet. Unlock one with orbs in the Armory.</p>'; renderForge.key = forgeKey(); return; }
+  if (!info.length) { $('fCount').textContent = Shared.G.mythics() + ' Mythics built'; $('fList').innerHTML = ''; $('fDet').innerHTML = '<p class="fnone">You don\'t own a Mythic yet. Unlock one with orbs in the Armory.</p>'; renderForge.key = forgeKey(); return; }
   if (!fSel || !recOf(fSel) || !owned(fSel)) { const best = info.slice().sort((a, b) => (b.ok - a.ok) || (b.have - a.have))[0]; fSel = best.r.m; }
-  $('fCount').textContent = Shared.G.mythics() + '/3 Mythics built' + (full ? ' · limit reached' : '');
+  $('fCount').textContent = Shared.G.mythics() + ' Mythics built' + (full ? ' · limit reached' : '');
   $('fList').innerHTML = info.map(({ r, have, own, ok }) => `<button class="fc ${ok ? 'ready' : ''} ${own ? '' : 'locked'} ${r.m === fSel ? 'sel' : ''}" data-m="${r.m}">${r.easy ? '<span class="ez">EASY</span>' : ''}<canvas width="104" height="108" data-p="${UIDX(r.m)}"></canvas><i>${own ? have + '/3' : 'locked'}</i></button>`).join('');
   const r = recOf(fSel), m = UNITS[UIDX(fSel)], own = owned(fSel), ok = Shared.G.canCraft(r);
   const tiles = r.need.map(id => { const q = UNITS[UIDX(id)], s = ingState(id); return `<div class="ing ${s}"><canvas width="88" height="92" data-p="${UIDX(id)}"></canvas><small>${q.name}</small><i>${s === 'ok' ? 'On field' : s === 'miss' ? 'Missing' : 'Not owned'}</i></div>`; }).join('<b class="pl">+</b>');
@@ -1448,7 +1448,7 @@ function openSel(i) {
   $('sMerge').style.display = u.tier < 4 ? '' : 'none'; openSel.key = forgeKey();
   $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = Shared.G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? '⇪ Grow' : u.grow === 2 ? '⇪ Large' : 'Max size';
   $('sAct').style.display = u.act ? '' : 'none'; $('sAct').classList.toggle('lbstep', isLBStep(u.act));
-  $('sLbAct').style.display = u.lbAct && !c.lb ? '' : 'none';
+  $('sLbAct').style.display = u.lbAct && (!c.lb || u.lbAct.k === 'flock') ? '' : 'none';   // the Apex Hunter keeps growing his flock
   $('sLB').style.display = Shared.G.canLB(i) ? '' : 'none';
   const mineCell = !Shared.G.team || modOf(i) === Shared.G.me;
   if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
@@ -1504,7 +1504,7 @@ function actLabel(c, u, A = u.act) {
   if (A.k === 'hearth') { const d = c.drg || 0; return d >= 2 ? 'Hearth 2/2 · ready!' : A.n + ' · ' + d + '/2 dragons'; }
   if (A.k === 'fuseStorm') return (c.stormFused || (Shared.sel >= 0 && Shared.G && Shared.G.canLB && Shared.G.canLB(Shared.sel))) ? 'Storm Fused · ready!' : A.n + ' · Storm Archer';
   if (A.k === 'hammer') { const h = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); return h >= LB_HAMMER.length ? 'Hammer ' + LB_HAMMER.length + '/' + LB_HAMMER.length + ' · ready!' : A.n + ' · ' + h + '/' + LB_HAMMER.length + ' golems'; }
-  if (A.k === 'flock') { const f = c.flk || 0; return f >= FLOCK.max ? 'Flock ' + f + '/' + FLOCK.max + ' · full' : A.n + ' · ' + f + '/' + FLOCK.max + ' (5 gems)'; }
+  if (A.k === 'flock') { const f = c.flk || 0, mx = c.lb ? FLOCK.apexMax : FLOCK.max; return f >= mx ? 'Flock ' + f + '/' + mx + ' · full' : A.n + ' · ' + f + '/' + mx + ' (5 gems)'; }
   if (A.k === 'uplink') return c.synced ? 'Orbital Synced · ready!' : A.n + ' · 4 Tech';
   if (A.k === 'drawArrow') { const s = c.sarr || 0; return s >= 3 ? 'Solar Arrows 3/3 · ready!' : A.n + ' · ' + s + '/3 (120c)'; }
   if (A.k === 'serve' && c.serveWave === Shared.G.wave) return 'Used this wave';
@@ -1868,7 +1868,7 @@ function boostBadges(c, u, x, y, t) {
   if (lbOn && u.id === 'colossus' && (c.prs || 0) > 0) pillText(ctx, 'Steam ' + Math.min(10, c.prs || 0) + '/10', x, y + CH / 2 - 4, '#ffd08a', 7, null, true);
   if (lbOn && u.id === 'sundragon' && (c.drg || 0) > 0) pillText(ctx, 'Hearth ' + Math.min(2, c.drg || 0) + '/2', x, y + CH / 2 - 4, '#ff9a5a', 7, null, true);
   if (lbOn && u.id === 'breaker' && c.ham) { const hm = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); if (hm > 0) pillText(ctx, 'Hammer ' + Math.min(LB_HAMMER.length, hm) + '/' + LB_HAMMER.length, x, y + CH / 2 - 4, '#e0c69a', 7, null, true); }
-  if (u.id === 'falcon' && (c.flk || 0) > 0) pillText(ctx, 'Flock ' + Math.min(FLOCK.max, c.flk || 0) + '/' + FLOCK.max, x, y + CH / 2 - 4, '#ffe28a', 7, null, true);
+  if ((u.id === 'falcon' || u.id === 'falcon_x') && (c.flk || 0) > 0) pillText(ctx, 'Flock ' + (c.flk || 0) + '/' + (c.lb ? FLOCK.apexMax : FLOCK.max), x, y + CH / 2 - 4, '#ffe28a', 7, null, true);
   if (lbOn && u.id === 'sunarch' && (c.sarr || 0) > 0) pillText(ctx, 'Arrows ' + Math.min(3, c.sarr || 0) + '/3', x, y + CH / 2 - 4, '#ffe066', 7, null, true);
   if (i >= 0 && Shared.G.canLB(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7); ctx.save(); ctx.globalAlpha = 0.75 + 0.25 * q; pillText(ctx, 'LIMIT BREAK!', x, y - CH / 2 + 2, '#ff6a4a', 8, null, true); ctx.restore(); }
 }
@@ -2031,7 +2031,7 @@ function hud() {
   }
   if (Shared.sel >= 0 && Shared.G.cells[Shared.sel]) { $('sMerge').disabled = !Shared.G.canMerge(Shared.sel); if (!hud.lt || performance.now() - hud.lt > 250) { hud.lt = performance.now(); selLive(); } }
   const rdyL = MYTHIC_RECIPES.filter(r => Shared.G.canCraft(r)), rdy = rdyL.length;
-  $('mTxt').textContent = rdy ? 'READY! tap to build' : Shared.G.mythics() + '/3 built';
+  $('mTxt').textContent = rdy ? 'READY! tap to build' : Shared.G.mythics() + ' built';
   if ($('forge').classList.contains('on') && renderForge.key !== forgeKey()) renderForge();
   if (Shared.sel >= 0 && QA.i < 0 && Shared.G.cells[Shared.sel] && openSel.key !== forgeKey()) openSel(Shared.sel); $('bMyth').classList.toggle('rdy', rdy > 0);
   const key = rdyL.map(r => r.m).join();
