@@ -59,3 +59,6 @@
 - [x] Storm Dragon (third dragon Mythic: musket + lion + Fire Dragon) and the Tri-Crown Dragon: 3-player Triple Bond of
       Sun, Crystal and Storm Dragon (one per player, all three tap Bond), three heads that each attack
 - More team modes on Durable Objects, leaderboards, new modes; AI art if a provider is chosen (R2 storage)
+
+## Limit Break redesign (backlog, not approved)
+See docs/LIMIT_BREAK_BACKLOG.md: proposed new Limit Break abilities and open questions. Nothing there is approved for building.
