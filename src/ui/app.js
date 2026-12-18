@@ -1218,7 +1218,7 @@ function onEvent(ev) {
   if (ev === 'boss') { if (Shared.G.L.doom) toast('Doom boss! Move defenders off red tiles'); bossBanner(); }
   else if (ev === 'bossdown') { buzz([80, 50, 80]); toast('Boss down! Gems earned'); }
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
-  else if (ev === 'swarm') { toast('Swarm! 3 waves of many raiders: splash and area skills clear them'); buzz(60); }
+  else if (ev === 'swarm') { toast('Siege! 3 fast waves of many raiders: clear each one before the next comes. Splash and area skills are key'); buzz(60); }
   else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
   else if (ev === 'crowntrial') toast('Crown Trial! The Sand Wanderer must land ' + CROWN.hits + ' hits on bosses. Drag him close to the boss, boosters help');
   else if (ev === 'transform') toast('The Sand Wanderer became the Sand King! All allies +5% damage');
@@ -1988,7 +1988,7 @@ function hud() {
   const L = Shared.G.L, boss = Shared.G.enemies.find(e => e.boss);
   $('hWv').textContent = 'Wave ' + Shared.G.wave + (L.endless ? '' : '/' + L.waves);
   { const w = Shared.G.wave + 1, nx = Shared.G.over || (!L.endless && w > L.waves) ? '' : isBoss(L, w) ? 'boss' : isSwarm(L, w) ? 'swarm' : isStoneWave(w) ? 'stones' : w >= SPLIT.from ? 'split' : 'raid';   // next-wave icon
-    if ($('hNx').dataset.k !== nx) { $('hNx').dataset.k = nx; $('hNx').className = 'nx ' + nx; $('hNx').textContent = nx ? 'Next: ' + { boss: 'BOSS', swarm: 'SWARM', stones: 'stones', split: 'splitters', raid: 'raiders' }[nx] : ''; } }
+    if ($('hNx').dataset.k !== nx) { $('hNx').dataset.k = nx; $('hNx').className = 'nx ' + nx; $('hNx').textContent = nx ? 'Next: ' + { boss: 'BOSS', swarm: 'SIEGE', stones: 'stones', split: 'splitters', raid: 'raiders' }[nx] : ''; } }
   $('hCoin').textContent = Shared.G.coins; $('hGem').textContent = Shared.G.gems;
   { // wave plaque: a big countdown and what it counts down to
     const clk = v => { v = Math.max(0, Math.ceil(v)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };

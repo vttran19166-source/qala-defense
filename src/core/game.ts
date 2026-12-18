@@ -1,6 +1,6 @@
 /* makeGame: builds one battle. The rules live in systems (./systems), each created once per battle with a
    shared context X (./context.ts). Data tables and helpers are in ./data.ts and re-exported from here. */
-import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, cellCenter, isBoss, isStoneWave, isSwarm, modOf, pathPos, rowStart, zoneCells } from './data';
+import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, swarmGap, cellCenter, isBoss, isStoneWave, isSwarm, modOf, pathPos, rowStart, zoneCells } from './data';
 import type { Enemy, Game, GameOptions, Meta, PlayerState, Rnd, Unit } from './types';
 import type { GameCtx } from './context';
 import { createTargeting } from './systems/Targeting';
@@ -71,6 +71,8 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   X.busy = c => !!c && ((c.away || 0) > 0 || !!c.rf);   // lent to a teammate (away) or a lent copy (rf): no merging, selling or skills
   g.spawnRow = () => TEAM ? g.nBrk % NP : 0;
   X.spawnD = () => TEAM ? rowStart(g.spawnRow()) : 0;
+  // a siege raider in team play: every gate, most at the middle one (SWARM.gates: weights per field, top to bottom)
+  const siegeD = () => { if (!TEAM) return 0; const w = SWARM.gates[NP - 1] || [1], tot = w.reduce((a, b) => a + b, 0); let k = (g.swN = (g.swN || 0) + 1) % tot, f = 0; while (k >= w[f]) { k -= w[f]; f++; } return rowStart(f); };
   Object.assign(X, createTargeting(X), createStats(X), createSummoning(X), createMerging(X), createUpgrades(X), createCombat(X), createWaves(X));
 
   // Qal'a Cannon (team): every defeated raider fills a shared bar. When it is full anyone can fire it: the battle freezes,
@@ -122,16 +124,16 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
         while (g.spawnLeft > 0 && g.spawnT <= 0) {
           const hp = hpFor(g.wave) * (sw ? SWARM.hp : 1) * (RS || sw ? 1 : lateHp(g.wave));   // normal raiders: tougher from wave 30 (LATE); not in a swarm, its size is the danger
           const rock = !sw && g.wave >= 4 && rnd() < (isStoneWave(g.wave) ? STONE.wave : STONE.p[li]);
-          const e: Enemy = { id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd * (rock ? STONE.spd : 1), slowT: 0, slowF: 1, stunT: 0, kind: rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4, v: rnd() < 0.5 ? 0 : 1, hitT: 0 };
+          const e: Enemy = { id: g.eidN = (g.eidN || 0) + 1, d: sw ? siegeD() : X.spawnD(), hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd * (rock ? STONE.spd : 1), slowT: 0, slowF: 1, stunT: 0, kind: rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4, v: rnd() < 0.5 ? 0 : 1, hitT: 0 };
           e.cls = rock ? 'r' : FOE_CLASS[li][e.kind][e.v];
           if (sw) e.sw = 1;
           if (!rock && !sw && g.wave >= SPLIT.from && rnd() < SPLIT.p[li] * (RS ? rsMods(g.wave).splitX : 1)) { e.split = 1; if (!g.splitSeen) { g.splitSeen = 1; g.events.push('split'); } }
           if (!rock && !sw && li >= SHIELD.minMap && g.wave >= SHIELD.from && rnd() < SHIELD.p) { e.sh = rnd() < 0.5 ? 'p' : 's'; e.shN = e.shM = SHIELD.hits(g.wave); if (!g.shieldSeen) { g.shieldSeen = 1; g.events.push('shield'); } }
           g.enemies.push(e);
-          g.spawnLeft--; g.spawnT += sw ? SWARM.gap : CFG.spawnGap;
+          g.spawnLeft--; g.spawnT += sw ? swarmGap() : CFG.spawnGap;
         }
       }
-      if (g.waveT >= CFG.waveTime) X.nextWave();
+      if (g.waveT >= (isSwarm(L, g.wave) ? SWARM.wave : CFG.waveTime)) X.nextWave();   // siege waves follow each other faster
     }
     X.moveEnemies(dt);
     X.bossTick(dt);

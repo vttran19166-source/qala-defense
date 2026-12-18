@@ -481,7 +481,13 @@ const FLOCK = { max: 5, apexMax: 10, apex: 5 };   // the Falconer up to 5 falcon
  *  (+40% at wave 49 and after). 18 Dec, owner: weak raiders were too easy to clear in the later waves. */
 const LATE = { from: 30, per: 0.02, max: 0.4 };
 const lateHp = (w: number) => 1 + Math.min(LATE.max, LATE.per * Math.max(0, w - LATE.from + 1));
-const SWARM = { n: 3, hp: 0.85, gap: 0.12 };   // 18 Dec: 6x and 4x were near impossible with 3 players. tools/team-swarm-sim.test.ts: 3x keeps the road under ~65% with 1-3 players and no battle is lost in a swarm; without splash a solo team is still overrun
+/** Siege waves (the 3 waves before each of the last two bosses, isSwarm): `n`x the raiders at `hp` health, coming in steadily
+ *  over `spread` of the wave (not as one block), and the next wave starts after `wave` seconds instead of CFG.waveTime, so what
+ *  is not cleared piles up. In team play they enter at every gate, most at the middle one (`gates`, weights per field). Tuned
+ *  with tools/swarm-sim.test.ts and tools/team-swarm-sim.test.ts (18 Dec: the old 6x in 10 s was over in seconds). */
+const SWARM = { n: 5, hp: 0.8, spread: 0.85, wave: 16, gates: [[1], [1, 1], [1, 2, 1]] as number[][] };
+/** the gap between two siege raiders */
+const swarmGap = () => SWARM.spread * SWARM.wave / Math.max(1, Math.round(CFG.perWave * SWARM.n));
 function isSwarm(L: Level, w: number) {
   if (L.raid || L.endless || L.waves < 30) return false;
   const a = L.waves - 10, b = L.waves;   // the second-to-last boss and the final boss
@@ -523,4 +529,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { CROWN, FLOCK, LATE, lateHp, SWARM, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

@@ -14,7 +14,7 @@ describe('swarm waves', () => {
     for (const L of LEVELS) expect(on(L)).toEqual([L.waves - 13, L.waves - 12, L.waves - 11, L.waves - 3, L.waves - 2, L.waves - 1]);
     expect(isSwarm(RED_SANDS, 37)).toBe(false); expect(isSwarm(RAID_LEVEL, 8)).toBe(false);
   });
-  it('send many weaker raiders close together, nothing special among them', () => {
+  it('send many raiders steadily over the wave (not one block), nothing special among them, and the next wave comes sooner', () => {
     const g: any = makeGame(0, rng(5));
     g.wave = 36; g.cap = 1e9;   // no defenders here: the road may hold every raider
     const hpN = g.hpFor ? g.hpFor(37) : 0;
@@ -24,7 +24,10 @@ describe('swarm waves', () => {
     expect(g.over).toBeFalsy();
     const mine = g.enemies.filter((e: any) => e.sw);
     expect(mine.length).toBe(Math.round(CFG.perWave * SWARM.n));
-    expect(g.t - start).toBeLessThan(CFG.perWave * SWARM.n * SWARM.gap + 0.5);   // close together
+    const took = g.t - start;   // spread over most of the (shorter) siege wave
+    expect(took).toBeGreaterThan(SWARM.spread * SWARM.wave * 0.8); expect(took).toBeLessThan(SWARM.spread * SWARM.wave + 0.5);
+    for (let k = 0; g.wave < 38 && k < 1e5; k++) g.update(0.05);
+    expect(g.t - start).toBeLessThan(SWARM.wave + 0.5);   // wave 38 starts after SWARM.wave seconds, not CFG.waveTime
     expect(mine.every((e: any) => !e.sh && !e.split && e.cls !== 'r')).toBe(true);
     if (hpN) expect(mine[0].max).toBeCloseTo(hpN * SWARM.hp, 0);
   });

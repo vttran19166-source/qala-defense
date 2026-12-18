@@ -29,10 +29,16 @@ function battle(li: number, seed: number, lv: number, np: number) {
   }
   return { won: !!g.won, wave: g.wave, peak, swarmLoss };
 }
+// NOSPLASH=1: no splash and no area skills (ultimates kept); NOSPLASH=2: ultimates off too
+function noSplash(level: number) {
+  if (!level) return;
+  UNITS.forEach((u: any) => { u.splash = 0; if (u.sp && !['crit', 'critc', 'execute', 'mark', 'pen', 'big', 'weakest', 'boss'].includes(u.sp.k)) u.sp.c = 0; if (level >= 2) u.ult = undefined; });
+}
 it('team swarms', () => {
+  noSplash(+(process.env.NOSPLASH || 0));
   const S0 = { ...SWARM, ...(process.env.SW ? JSON.parse(process.env.SW) : {}) }; Object.assign(SWARM, S0);
   const MAPS = process.env.MAPS ? JSON.parse(process.env.MAPS) : [0, 1, 2], LVS = process.env.LVS ? JSON.parse(process.env.LVS) : [6, 10], NPS = process.env.NPS ? JSON.parse(process.env.NPS) : [1, 2, 3], N = +(process.env.SEEDS || 3);
-  const rows: string[] = ['SWARM ' + JSON.stringify(S0)];
+  const rows: string[] = ['SWARM ' + JSON.stringify(S0) + (process.env.NOSPLASH ? '  NO SPLASH ' + process.env.NOSPLASH : '')];
   for (const li of MAPS) for (const lv of LVS) {
     let line = (LEVELS[li].name + ' Lv' + lv).padEnd(18);
     for (const np of NPS) {

@@ -96,7 +96,7 @@ export interface Game extends PlayerState {
   giftUsed: number[]; picked: unknown[]; ready: unknown[]; marks: any[]; markT: number; names: string[];
   over: boolean; won: boolean; reason: string; kills: number; raidDmg?: number; raidDmgP?: number[]; leaks: number[]; spawnRow(): number; rfUsed: number[][]; rfLeft(p?: number): number; canSend(i: number, to: number): boolean; send(i: number, to: number): number; cbar: number; cannonNeed: number; cannon: { t: number; taps: (number | null)[]; by: number } | null; canCannon(p: number): boolean; fireCannon(p: number): number; cannonTap(p: number, acc: number): number; cannonPower(acc: number | null): number; triCells(): number[] | null; canBond(i: number): boolean; bond(i: number): number;
   buffs: any[]; casts: any[]; shake: number; flash: number; tstopT: number;
-  aura: Aura; pl: PlayerState[]; eidN?: number; splitSeen?: boolean | number; shieldSeen?: boolean | number; src?: Cell | null;
+  aura: Aura; pl: PlayerState[]; eidN?: number; /** siege raiders spawned (picks their gate in team play) */ swN?: number; splitSeen?: boolean | number; shieldSeen?: boolean | number; src?: Cell | null;
 
   update(dt: number): void;
   setMe(p: number): void; setReady(p: number): void;
