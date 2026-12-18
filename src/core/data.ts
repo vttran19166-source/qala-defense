@@ -480,7 +480,7 @@ const FLOCK = { max: 10, apex: 5 };
  *  (+40% at wave 49 and after). 18 Dec, owner: weak raiders were too easy to clear in the later waves. */
 const LATE = { from: 30, per: 0.02, max: 0.4 };
 const lateHp = (w: number) => 1 + Math.min(LATE.max, LATE.per * Math.max(0, w - LATE.from + 1));
-const SWARM = { n: 4, hp: 0.9, gap: 0.1 };   // 18 Dec: 6x at 80% was far too many in real play (wave 57). tools/swarm-sim.test.ts: a team with splash keeps its results (road peak 45-90%), one without splash is still overrun in the swarms
+const SWARM = { n: 3, hp: 0.85, gap: 0.12 };   // 18 Dec: 6x and 4x were near impossible with 3 players. tools/team-swarm-sim.test.ts: 3x keeps the road under ~65% with 1-3 players and no battle is lost in a swarm; without splash a solo team is still overrun
 function isSwarm(L: Level, w: number) {
   if (L.raid || L.endless || L.waves < 30) return false;
   const a = L.waves - 10, b = L.waves;   // the second-to-last boss and the final boss

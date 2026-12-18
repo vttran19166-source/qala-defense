@@ -272,8 +272,10 @@ hits per battle, Lv 6 / Lv 10 account: standing still 22 / 13, dragged along wit
 Tortoise + Star Astronomer 65 / 32. Left alone from wave 1 he now becomes the Sand King around wave 30-50, sometimes never.
 
 Balance, 18 Dec 2026 (owner's requests; tools/maps-compare.test.ts, tools/swarm-sim.test.ts):
-- Swarm waves 4x raiders at 90% health (6x at 80% was far too many in real play, wave 57 on Dune Road). Without splash a team is
-  still overrun in the swarms; with splash the road peaks at about 45-90%.
+- Swarm waves 3x raiders at 85% health, spawned 0.12 s apart, and without the late raider health (LATE). 6x (live 17 Dec) was
+  near impossible, worst with 3 players (tools/team-swarm-sim.test.ts: Oasis Gate Lv 6, 3 players, all battles lost in the
+  swarm, road 100% full); 4x still reached 75-83% with 3 players. 3x: no battle lost in a swarm with 1-3 players, road peak
+  24-61% solo, 50-63% with 3 players; a solo team without splash is still overrun.
 - Gem training (Legendary, Mythic and Limit Break, +20% damage per level) goes to Lv 30 (CFG.upMaxGem); price as before
   (2 + level gems) but never more than 30. Coin training stays at Lv 10. In bot battles gem training rarely passes Lv 10
   (gem income), so the higher cap matters for gem-rich battles.
