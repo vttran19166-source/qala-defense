@@ -115,8 +115,15 @@ describe('guest seats', () => {
   });
   it('seats one player once, never a host, and prefers players who are synced and answering', () => {
     expect(ids(chooseGuests([p('a', 'A'), p('a', 'A'), p('b', 'B', 0, { host: 1 })], ok, order, none))).toEqual(['a']);
-    expect(ids(chooseGuests([p('a', 'A', 9, { ok: false }), p('b', 'B', 1), p('c', 'C', 2)], ok, order, none))).toEqual(['b', 'c']);
-    expect(ids(chooseGuests([p('a', 'A', 9), p('b', 'B', 1), p('c', 'C', 2)], ok, order, new Set(['a'])))).toEqual(['b', 'c']);
+    expect(ids(chooseGuests([p('a', 'A', 9, { ok: false }), p('b', 'B', 1), p('c', 'C', 2)], ok, order, none, 2))).toEqual(['b', 'c']);
+    expect(ids(chooseGuests([p('a', 'A', 9), p('b', 'B', 1), p('c', 'C', 2)], ok, order, new Set(['a']), 2))).toEqual(['b', 'c']);
+  });
+  it('seats up to five guests, and takes a start for six players but not seven', () => {
+    const many = Array.from({ length: 7 }, (_, k) => p('g' + k, 'G' + k, 10 - k)), joined = new Map(many.map((x, k) => [x.peer, k]));
+    expect(ids(chooseGuests(many, ok, joined, none))).toEqual(['g0', 'g1', 'g2', 'g3', 'g4']);
+    const big = (n: number) => { const slots = ['host-peer', ...Array.from({ length: n - 1 }, (_, k) => 'g' + k)]; return { ...start, slots, names: slots.map(String), metas: slots.map(() => ({ valid: true })) }; };
+    for (const n of [4, 5, 6]) expect(resolveGuestStart(big(n), 'host-peer', 'g' + (n - 2), null, '', false, ready)).toEqual({ kind: 'initialize', slot: n - 1 });
+    expect(resolveGuestStart(big(7), 'host-peer', 'g5', null, '', false, ready)).toEqual({ kind: 'reject' });
   });
   it('tells equal names apart without going over 12 characters', () => {
     expect(distinctNames(['Player', 'Player', 'player'])).toEqual(['Player', 'Player 2', 'player 3']);

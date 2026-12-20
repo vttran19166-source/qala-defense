@@ -50,7 +50,7 @@ export const NETSRV = (() => {
       };
       const timer = setTimeout(() => finish(false), 5000);
       // The server answers exactly 'ok'; other hosts may serve the game page (200) at this path.
-      fetch(b + '/health', { cache: 'no-store' })
+      fetch(b + '/health', { cache: 'no-store', priority: 'high' })   // before the pictures that load at the same time
         .then(r => r.ok ? r.text() : '')
         .then(t => finish(t.trim() === 'ok'), () => finish(false));
     });
@@ -103,7 +103,9 @@ export const NETSRV = (() => {
       try { ws = new WebSocket(wsUrl()); } catch (e) { return retry(); }
       ws.onmessage = ev => {
         let m: any; try { m = JSON.parse(ev.data); } catch (e) { return; }
-        if (m.t === 'pong') { pongOk = true; if (pongT) { clearTimeout(pongT); pongT = null; } return; }
+        // anything that arrives shows the connection lives, also when the pong itself waits behind a queue of battle updates
+        pongOk = true; if (pongT) { clearTimeout(pongT); pongT = null; }
+        if (m.t === 'pong') return;
         if (m.t === 'hi') {
           clearTimeout(helloT);
           me = m.me; tries = 0; setConn(true);

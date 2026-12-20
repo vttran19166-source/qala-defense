@@ -374,10 +374,18 @@ const PAN = { on: false, g: null, y: 0, max: 0, id: -1, y0: 0, p0: 0, moved: fal
 function bbLabels() { for (const id of ['bbM', 'bbP']) { const b = $(id); if (b) b.textContent = 'Team board: ' + (bigBoard ? 'Big (drag to scroll)' : 'Fit to screen'); } }
 for (const id of ['bbM', 'bbP']) $(id).onclick = () => { bigBoard = !bigBoard; try { localStorage.setItem('qala-bigboard', bigBoard ? '1' : '0'); } catch (e) { console.warn('[board] could not save the setting', e); } bbLabels(); PAN.y = -1; fit(); };
 bbLabels();
+/** scroll the big board to one player's field */
+function panTo(p) {
+  const G = Shared.G, z = G && G.team ? G.zone(p) : []; if (!PAN.on || !z.length) return;
+  PAN.y = (cellCenter(z[0])[1] + cellCenter(z[z.length - 1])[1]) / 2 * cv._s - $('stage').clientHeight / 2; applyPan();
+}
+$('teamBar').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) panTo(+b.dataset.f); });
+/** a height on the board at this share of what is on screen (the big board shows only a part of it) */
+const viewY = q => PAN.on ? (PAN.y + ($('stage').clientHeight - 16) * q) / cv._s : H * q;
 function panHome() {   // centre your own field on the screen
   const G = Shared.G, st = $('stage'), z = G && G.team ? G.zone(G.me || 0) : [];
   PAN.g = G; PAN.y = z.length ? (cellCenter(z[0])[1] + cellCenter(z[z.length - 1])[1]) / 2 * cv._s - st.clientHeight / 2 : 0;
-  if (!PAN.told && G && G.team) { PAN.told = true; setTimeout(() => toast('Big board: drag empty ground to scroll'), 600); }
+  if (!PAN.told && G && G.team) { PAN.told = true; setTimeout(() => toast('Drag empty ground to scroll, or tap a name to see that field'), 600); }
   applyPan();
 }
 function applyPan() {
@@ -391,7 +399,8 @@ function applyPan() {
 if (typeof MutationObserver !== 'undefined') { const mo = new MutationObserver(ms => { if (ms.some(m => m.target.classList.contains('on'))) placePanels(); }); for (const id of ['sel', 'roul', 'upg', 'forge', 'brk']) mo.observe($(id), { attributes: true, attributeFilter: ['class'] }); }
 function fit() {
   const st = $('stage'), aw = st.clientWidth - 16, ah = st.clientHeight - 16;
-  const big = bigBoard && TEAMN > 1 && aw / W > ah / H * 1.08;   // only when it really makes the tiles bigger
+  // four and more fields would shrink to postage stamps on one screen: there the board is always big, and scrolls
+  const big = (bigBoard || TEAMN > 3) && TEAMN > 1 && aw / W > ah / H * 1.08;   // only when it really makes the tiles bigger
   // keep room above the board for the info sheets so the field always stays visible
   // team: the stacked fields are tall, so they fill the whole stage (the info sheets lie over the board)
   const s = big ? aw / W : TEAMN > 1 ? Math.max(0.3, Math.min(aw / W, ah / H)) : Math.max(0.5, Math.max(Math.min(aw / W, (ah - 150) / H), Math.min(aw / W, ah / H) * 0.72));
@@ -1806,7 +1815,7 @@ function bossFx(t) {
   const f = G.bossT - Math.floor(G.bossT), p = 0.5 + 0.5 * Math.sin(t * 10);
   ctx.save();
   ctx.strokeStyle = 'rgba(255,70,40,' + (0.45 + 0.45 * p) + ')'; ctx.lineWidth = 6; rr(3, 3, W - 6, H - 6, 14); ctx.stroke();
-  const k = 1 + 0.35 * f, y = TEAMN > 1 ? H * 0.3 : GY - 34;
+  const k = 1 + 0.35 * f, y = TEAMN > 1 ? viewY(0.3) : GY - 34;
   ctx.translate(W / 2, y); ctx.scale(k, k); ctx.globalAlpha = 0.5 + 0.5 * f;
   ctx.font = '900 44px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   ctx.lineWidth = 7; ctx.strokeStyle = '#5a0b0b'; ctx.strokeText(String(s), 0, 0); ctx.fillStyle = s <= 3 ? '#ff3b2f' : '#ffb03a'; ctx.fillText(String(s), 0, 0);
@@ -1823,7 +1832,7 @@ function dangerFx(t) {
   g.addColorStop(0, 'rgba(220,30,30,0)'); g.addColorStop(1, 'rgba(220,30,30,' + (0.35 + 0.3 * p) + ')');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'rgba(255,60,60,' + (0.6 + 0.4 * p) + ')'; ctx.lineWidth = 5; rr(3, 3, W - 6, H - 6, 14); ctx.stroke();
-  const sx = W / 2, sy = TEAMN > 1 ? H / 2 : GY + CH * 1.5, k = 1 + 0.06 * p;
+  const sx = W / 2, sy = TEAMN > 1 ? viewY(0.5) : GY + CH * 1.5, k = 1 + 0.06 * p;
   ctx.translate(sx, sy); ctx.scale(k, k);
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(27, 22); ctx.lineTo(-27, 22); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.moveTo(0, -27); ctx.lineTo(26, 18); ctx.lineTo(-26, 18); ctx.closePath(); ctx.fill();

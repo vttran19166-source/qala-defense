@@ -799,3 +799,8 @@ html body #app #tray>span{box-sizing:border-box;height:30px;margin:0}
 html body .lvl small .lneed{display:block;margin-top:6px;padding-right:84px}
 /* the buildings keep their place while their pictures load: without this the buttons had no height and could not be tapped */
 #hub .hub-gate>img{aspect-ratio:469/395}#hub .hub-arm>img{aspect-ratio:445/424}#hub .hub-team>img{aspect-ratio:419/464}
+/* team bar: with many players the names scroll sideways beside the cannon, so the bar never takes a second row */
+html body #app #teamBar{flex-wrap:nowrap}
+html body #app #teamBar .tms{display:flex;gap:6px;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px}
+html body #app #teamBar .tms::-webkit-scrollbar{display:none}
+html body #app #teamBar .tm{flex:none;border:0}html body #app #teamBar .cnb{flex:none}

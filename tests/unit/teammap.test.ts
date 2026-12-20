@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { makeGame, UIDX, UNITS, setLayout, cellCenter, cellAt, pathPos, LOOP, rowStart, fieldPassAt, modOf, NCELLS, H } from '../../src/core/game';
+import { makeGame, UIDX, UNITS, setLayout, cellCenter, cellAt, pathPos, LOOP, rowStart, fieldPassAt, modOf, NCELLS, H, SWARM, MAX_TEAM } from '../../src/core/game';
+import { MAX_SEATS } from '../../src/net/team-start';
 import { decodeTeamMeta, packTeamMeta } from '../../src/net/team-sync';
 const cell = (id: string, n = 1) => ({ u: UIDX(id), n, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 });
 const team = (np: number, seed = 1) => { setLayout(np); let s = seed; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -64,6 +65,18 @@ describe('stacked team map', () => {
     expect(pathPos(LOOP - 1)[1]).toBe(794);             // the last row, under the bottom field
     expect(pathPos(LOOP)).toEqual([26, 26]);            // through the Qal'a gate and back in at the top
     for (let d = 0; d < LOOP; d += 3) { const [x1, y1] = pathPos(d), [x2, y2] = pathPos(d + 3); if (Math.floor((d + 3) / LOOP) === 0) expect(Math.hypot(x2 - x1, y2 - y1)).toBeLessThan(3.01); }
+  });
+  it.each([4, 5, 6])('%i players: a field each, one unbroken road past all of them, every gate used', np => {
+    const g = team(np); expect(NCELLS()).toBe(18 * np); expect(H).toBe(308 + (np - 1) * 256);
+    for (let i = 0; i < 18 * np; i++) { const [x, y] = cellCenter(i); expect(cellAt(x, y)).toBe(i); }
+    for (let d = 0; d + 3 < LOOP; d += 3) { const [x1, y1] = pathPos(d), [x2, y2] = pathPos(d + 3); expect(Math.hypot(x2 - x1, y2 - y1)).toBeLessThan(3.01); }
+    expect(new Set(Array.from({ length: np }, (_, k) => { g.nBrk = k; return g.spawnRow(); })).size).toBe(np);
+    expect(SWARM.gates[np - 1]).toHaveLength(np); expect(MAX_TEAM).toBe(MAX_SEATS);
+    g.nBrk = 0; for (let k = 0; k < 400; k++) g.update(0.05); expect(Number.isFinite(g.enemies[0].hp)).toBe(true);
+  });
+  it('a perfect volley never hits harder with more than three players', () => {
+    const left = (np: number) => { const g = team(np); g.update(0.001); g.cbar = 999; g.fireCannon(0); g.enemies = [{ id: 9, d: 100, hp: 1000, max: 1000, spd: 60, boss: false, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }]; for (let p = 0; p < np; p++) g.cannonTap(p, 1); g.update(0.01); return g.enemies[0].hp; };
+    for (const np of [4, 5, 6]) expect(left(np)).toBeCloseTo(left(3), 3);
   });
   it('solo layout is unchanged', () => {
     setLayout(1); expect(pathPos(0)).toEqual([26, 26]); expect(NCELLS()).toBe(18); expect(cellCenter(17)).toEqual([58 + 5 * 66 + 33, 58 + 2 * 64 + 32]);

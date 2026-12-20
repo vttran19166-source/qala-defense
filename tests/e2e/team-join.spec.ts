@@ -14,14 +14,14 @@ const Q = (P: Page) => P.evaluate(() => {
 });
 const plays = (P: Page) => P.evaluate(() => JSON.parse(localStorage.getItem('qala.plays') || '{}').n || 0);
 
-async function open(b: Browser, nm: string) {
+async function open(b: Browser, nm: string, gated = true) {
   const ctx = await b.newContext({ viewport: { width: 400, height: 860 } });
   const p = await ctx.newPage(); (p as any)._errs = watchErrors(p, nm + ' ');
   await p.emulateMedia({ reducedMotion: 'reduce' });
   await p.addInitScript(() => { localStorage.setItem('qala.tut.v1', '1'); localStorage.setItem('qala.gfx', 'classic'); });
   // every room message passes through here, so a test can lose some of them on purpose
   const gate = { toPlayer: (_: any) => true, toServer: (_: any) => true }; (p as any)._gate = gate;
-  await p.routeWebSocket(/\/ws\?/, ws => {
+  if (gated) await p.routeWebSocket(/\/ws\?/, ws => {
     const server = ws.connectToServer();
     server.onMessage(m => { if (gate.toPlayer(JSON.parse(String(m)))) ws.send(m); });
     ws.onMessage(m => { if (gate.toServer(JSON.parse(String(m)))) server.send(m); });
@@ -33,18 +33,20 @@ async function open(b: Browser, nm: string) {
 const gateOf = (p: Page) => (p as any)._gate as { toPlayer: (m: any) => boolean; toServer: (m: any) => boolean };
 const pass = () => true, isStart = (m: any) => m.t === 'ev' && (m.topic === 'start' || m.topic === 'snap' && !!m.data.st);
 /** three players in one lobby, the host ready to start */
-async function team(b: Browser, names = ['Anna', 'Bea', 'Cleo']) {
-  const all = await Promise.all(names.map(n => open(b, n))), [A, ...guests] = all, code = await create(A);
+async function team(b: Browser, names = ['Anna', 'Bea', 'Cleo'], gated = true) {
+  const all: Page[] = []; for (const n of names) all.push(await open(b, n, gated));   // one by one: six games loading at once choke one computer
+  const [A, ...guests] = all, code = await create(A);
   await Promise.all(guests.map(g => join(g, code)));
   await A.bringToFront(); await expect(A.locator('#tmGo')).toContainText(names.length + ' players'); await expect(A.locator('#tmGo')).toBeEnabled();
   return all;
 }
 /** all screens show the same running battle: same wave and the same coins for every player */
 async function expectSynced(all: Page[]) {
+  // the answer names who differs and how, so a failure explains itself
   await expect.poll(async () => {
-    const st = await Promise.all(all.map(p => p.evaluate(() => { const G = (window as any).__qala.G; return { t: G.t, over: G.over, k: JSON.stringify([G.wave, G.pl.map((x: any) => [x.coins, x.gems])]) }; })));
-    return st.every(x => x.k === st[0].k && !x.over && x.t > 0);
-  }, { timeout: 20_000 }).toBe(true);
+    const st = await Promise.all(all.map(p => p.evaluate(() => { const q = (window as any).__qala, G = q.G, N = q.NET; return { me: G.me, t: +G.t.toFixed(1), over: G.over, starting: !!N.starting, away: !!N.hostAwayT, connected: N.connected, k: JSON.stringify([G.wave, G.pl.map((x: any) => [x.coins, x.gems])]) }; })));
+    return st.filter(x => x.k !== st[0].k || x.over || !(x.t > 0)).map(x => JSON.stringify({ ...x, host: st[0] })).join('\n') || 'in sync';
+  }, { timeout: 20_000 }).toBe('in sync');
 }
 async function lobby(p: Page, nm?: string) {
   await expect(p.locator('#openTeam')).toBeVisible({ timeout: 15_000 });
@@ -124,7 +126,7 @@ for (const [label, names] of [['both guests', ['Anna', 'Sam', 'Sam']], ['all thr
   test(`the same display name for ${label} still gives three seats`, async ({ browser }) => {
     const all: Page[] = []; for (const n of names) all.push(await open(browser, n));
     const [A, B, C] = all, code = await create(A); await Promise.all([join(B, code), join(C, code)]);
-    await A.bringToFront(); await expect(A.locator('#tmPeers li')).toHaveCount(3);
+    await A.bringToFront(); await expect(A.locator('#tmPeers li:not(.empty)')).toHaveCount(3);
     await expect(A.locator('#tmGo')).toContainText('3 players', { timeout: 10_000 }); await A.click('#tmGo');
     await expectTogether(A, [B, C]);
     expect(new Set((await Q(A)).names).size).toBe(3);   // told apart on the team bar
@@ -251,4 +253,36 @@ test('the host sees at once when a guest has no battles left, and nothing starts
   await C.evaluate(() => { const N = (window as any).__qala.NET, d = new Date(); const day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); localStorage.setItem('qala.plays', JSON.stringify({ day, n: 5 })); (window as any).__qala.PLAYS.load(); void N; });
   await A.click('#tmGo'); await expect(A.locator('#tmMsg')).toContainText('Cleo has no battles left today'); await expect(A.locator('#tmLobby')).toBeVisible();
   expect(await plays(A)).toBe(0); await close(all);
+});
+
+test('a server that is slow to answer at first does not lock a player out of team play', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 } }), p = await ctx.newPage(); let asked = 0;
+  await p.route('**/health', r => ++asked <= 3 ? r.abort() : r.continue());
+  await p.addInitScript(() => { localStorage.setItem('qala.tut.v1', '1'); localStorage.setItem('qala.gfx', 'classic'); });
+  await p.goto('/', { waitUntil: 'domcontentloaded' }); await p.click('#openTeam');
+  await expect(p.locator('#tmStat')).toContainText('Online', { timeout: 20_000 }); expect(asked).toBeGreaterThan(3);
+  await create(p); await ctx.close();
+});
+
+for (const n of [4, 5, 6]) test(n + ' players: a field each, all in the same battle, and back after a lost connection', async ({ browser }) => {
+  const all = await team(browser, ['Anna', 'Bea', 'Cleo', 'Dina', 'Emre', 'Faris'].slice(0, n), false), [A, ...guests] = all, last = guests[guests.length - 1];   // not gated: passing every message through the test makes a queue of seconds with six
+  // the largest update the host makes: every roster rides along with it
+  const biggest = () => A.evaluate(() => new Promise<number>(done => { const N = (window as any).__qala.NET, room = N.room; let most = 0, k = 0; N.room = { ...room, emit: (t: string, d: any) => { most = Math.max(most, JSON.stringify({ t: 'ev', topic: t, data: d }).length); if (++k > 14) { N.room = room; done(most); } return room.emit(t, d); } }; }));
+  await A.click('#tmGo'); await expectTogether(A, guests); await expectSynced(all);
+  expect(await Promise.all(all.map(plays))).toEqual(all.map(() => 1));
+  // every guest's own recruit lands on their own field on the host's board
+  for (const g of guests) { const me = (await Q(g)).me; await A.evaluate(k => { (window as any).__qala.G.pl[k].coins = 500; }, me); await expect.poll(() => g.evaluate(() => (window as any).__qala.G.coins), { timeout: 20_000 }).toBeGreaterThan(400);
+    await g.evaluate(() => (document.getElementById('bRec') as HTMLButtonElement).click()); await expect.poll(() => A.evaluate(k => (window as any).__qala.G.unitCount(k), me), { timeout: 15_000 }).toBe(1); }
+  // the board opens on your own field, finger-sized, and a name scrolls to that player's field
+  const view = () => last.evaluate(() => { const q = (window as any).__qala, cv = document.getElementById('cv') as any, st = document.getElementById('stage')!.getBoundingClientRect(), r = cv.getBoundingClientRect(); return [...Array(q.G.NP).keys()].filter((p: number) => { const z = q.G.zone(p), y = (i: number) => r.top + q.cellCenter(i)[1] * cv._s; return y(z[0]) > st.top && y(z[z.length - 1]) < st.bottom; }); });
+  const own = (await Q(last)).me, far = own >= n / 2 ? 0 : n - 1;   // seats follow the joining order
+  expect(await view()).toContain(own); expect(await view()).not.toContain(far);
+  await last.screenshot({ path: 'test-results/team' + n + '-own.png' });
+  await last.evaluate(p => (document.querySelector('#teamBar [data-f="' + p + '"]') as HTMLElement).click(), far); expect(await view()).toContain(far);
+  await last.screenshot({ path: 'test-results/team' + n + '-first.png' });
+  const before = await Q(last); await last.evaluate(() => (window as any).__qala.NET.room.drop(1500));
+  await expect.poll(() => last.evaluate(() => (window as any).__qala.NET.connected), { timeout: 15_000 }).toBe(true);
+  await expectTogether(A, guests); expect(await Q(last)).toMatchObject({ gid: before.gid, me: before.me, peer: before.peer });
+  const size = await biggest(); console.log(n + ' players: biggest message ' + size); expect(size).toBeLessThan(24 * 1024);
+  noErrors(all); await close(all);
 });

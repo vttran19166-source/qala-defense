@@ -1,3 +1,6 @@
+/** the most players in one team battle (the same as MAX_TEAM in core/data.ts; this file stays free of game code) */
+export const MAX_SEATS = 6;
+
 export interface TeamStartEnvelope {
   gid: string;
   li: number;
@@ -45,7 +48,7 @@ export function resolveGuestStart(
   if (typeof start.gid !== 'string' || !start.gid ||
     !Number.isInteger(start.li) || (start.li as number) < 0 ||
     !Number.isInteger(start.seed) ||
-    !Array.isArray(start.slots) || start.slots.length < 2 || start.slots.length > 3 ||
+    !Array.isArray(start.slots) || start.slots.length < 2 || start.slots.length > MAX_SEATS ||
     !start.slots.every(peer => typeof peer === 'string' && peer.length > 0) ||
     new Set(start.slots).size !== start.slots.length ||
     !Array.isArray(start.names) || start.names.length !== start.slots.length ||
@@ -82,7 +85,7 @@ export interface SeatPeer { peer: string; updatedAt?: number; presence: Record<s
     Synced players first, players who just failed to answer a start last, then the most recently active. The chosen ones
     sit in the order they joined, so seats do not swap while people wait. */
 export function chooseGuests<T extends SeatPeer>(
-  peers: readonly T[], ready: (p: T) => boolean, joinOrder: ReadonlyMap<string, number>, silent: ReadonlySet<string>, seats = 2
+  peers: readonly T[], ready: (p: T) => boolean, joinOrder: ReadonlyMap<string, number>, silent: ReadonlySet<string>, seats = MAX_SEATS - 1
 ): T[] {
   const byPeer = new Map<string, T>();
   for (const p of peers) if (!p.presence.host) byPeer.set(p.peer, p);

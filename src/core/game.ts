@@ -14,6 +14,10 @@ import { RED_SANDS, RS_START, rsGrowth, rsMods } from './redsands';
 import { RAID_LEVEL } from './raid';
 export * from './data';
 
+/** raider health by team size (index = players): one road for everybody, so more fields shoot at the same raiders.
+    4 to 6 players: set with tools/team-swarm-sim.test.ts so bots win about as often as three do (maps 1 and 3, Lv 6 and 10) */
+export const TEAM_HP = [1, 1, 1.9, 3.2, 3.5, 4.1, 4.5];
+
 function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game {
 
   const rnd: Rnd = rnd0 || Math.random;
@@ -31,7 +35,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const RAID = opts.raid as { trait?: string } | undefined;   // Monthly Raid battle (./raid.ts)
   const L = RAID ? { ...RAID_LEVEL, rt: RAID.trait } : RS ? RED_SANDS : LEVELS[li];
   const CANNON_NEED = 150, CANNON_TIME = 9, CANNON_HIT = 0.22, CANNON_BOSS = 0.25;   // 9 game seconds = 6 real seconds
-  const TH = TEAM ? (opts.teamHp || [1, 1, 1.9, 3.2][NP]) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
+  const TH = TEAM ? (opts.teamHp || TEAM_HP[NP]) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
   const g = ({
     li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() }, () => null),
     fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: L.cap,
@@ -77,7 +81,8 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
 
   // Qal'a Cannon (team): every defeated raider fills a shared bar. When it is full anyone can fire it: the battle freezes,
   // every player stops a moving marker on a target, and each player's shot hits every raider on the road.
-  // The closer to the centre, the harder it hits; the three shots add up.
+  // The closer to the centre, the harder it hits; the shots add up
+  // (from four players on each shot is smaller, so a full team still does not wipe the road with one volley).
   g.cannonNeed = CANNON_NEED;
   g.canCannon = p => TEAM && !g.over && !g.cannon && g.breakT <= 0 && g.cbar >= CANNON_NEED && p != null && p >= 0 && p < NP;
   g.fireCannon = p => { if (!g.canCannon(p)) return -1; g.cbar = 0; g.cannon = { t: CANNON_TIME, taps: metas.map(() => null), by: p }; g.events.push('cannon:' + p); return 1; };
@@ -86,7 +91,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   function resolveCannon() {
     const C = g.cannon!; g.cannon = null;
     const pw = C.taps.map(g.cannonPower), tot = pw.reduce((a: number, b: number) => a + b, 0);
-    for (const e of g.enemies) if (e.hp > 0) e.hp -= e.max * CANNON_HIT * tot * (e.boss ? CANNON_BOSS : 1);
+    for (const e of g.enemies) if (e.hp > 0) e.hp -= e.max * CANNON_HIT * tot * Math.min(1, 3 / NP) * (e.boss ? CANNON_BOSS : 1);
     g.flash = Math.max(g.flash, 0.6); g.shake = Math.max(g.shake, 0.8);
     for (const e of g.enemies) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 30, c: '#ffcf6a', u: 'cannon', t: 0.6, d: 0.6 }); if (g.fx.length > 150) break; }
     g.events.push('cannonfire:' + C.taps.map((a: number | null) => a == null ? -1 : Math.round(a * 100)).join(','));

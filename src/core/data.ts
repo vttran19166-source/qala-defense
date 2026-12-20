@@ -9,6 +9,8 @@ import type { Cell, Enemy, ExtContext, Level, Recipe, Unit, UnitAct } from './ty
 let W = 512, H = 308, P0 = 26, P1x = 486, P1y = 282, SIDES: number[] = [], PERIM = 0;
 let COLS = 6, ROWS = 3, GX = 58, GY = 58;
 const CW = 66, CH = 64, ZONE = 18, FH = 256;   // FH: distance between road rows (one field's height)
+/** the most players in one team battle: one field each, stacked */
+const MAX_TEAM = 6;
 let TEAMN = 1, MH = 308, LOOP = 0, RL = 460;
 let UIDX_MAP: Map<string, number> | null = null;
 function setLayout(n: number) {
@@ -485,7 +487,7 @@ const lateHp = (w: number) => 1 + Math.min(LATE.max, LATE.per * Math.max(0, w - 
  *  over `spread` of the wave (not as one block), and the next wave starts after `wave` seconds instead of CFG.waveTime, so what
  *  is not cleared piles up. In team play they enter at every gate, most at the middle one (`gates`, weights per field). Tuned
  *  with tools/swarm-sim.test.ts and tools/team-swarm-sim.test.ts (18 Dec: the old 6x in 10 s was over in seconds). */
-const SWARM = { n: 5, hp: 0.8, spread: 0.85, wave: 16, gates: [[1], [1, 1], [1, 2, 1]] as number[][] };
+const SWARM = { n: 5, hp: 0.8, spread: 0.85, wave: 16, gates: [[1], [1, 1], [1, 2, 1], [1, 2, 2, 1], [1, 2, 2, 2, 1], [1, 2, 2, 2, 2, 1]] as number[][] };
 /** the gap between two siege raiders */
 const swarmGap = () => SWARM.spread * SWARM.wave / Math.max(1, Math.round(CFG.perWave * SWARM.n));
 function isSwarm(L: Level, w: number) {
@@ -529,4 +531,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

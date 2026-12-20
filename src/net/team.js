@@ -9,7 +9,7 @@ import { $, srand, toast } from '../ui/dom.js';
 import { animDiff } from '../ui/effects.js';
 import { allTeamMetasReady, decodeTeamMeta, guestActionsEnabled, inspectTeamMeta, packTeamMeta, publishTeamMeta, slotForPeer } from './team-sync';
 import { applyRecruitAcknowledgement, canQueueRecruit } from './recruit-request';
-import { chooseGuests, distinctNames, missingStartAcknowledgements, resolveGuestStart, resolveSnapshotStart, unconfirmedSlots } from './team-start';
+import { MAX_SEATS, chooseGuests, distinctNames, missingStartAcknowledgements, resolveGuestStart, resolveSnapshotStart, unconfirmedSlots } from './team-start';
 
 /* ==TEAM== daily plays, team lobby and networked play (host runs the game, guests follow its snapshots) */
 
@@ -153,6 +153,9 @@ ROOM.wait = new Promise(done => {
   // 1) our own server, when the game is opened from it (or a server address is set)
   const first = () => NETSRV.available().then(ok => { if (ok) { ROOM.srv = true; hook(NETSRV.lobby()); } else ask(); });
   const ask = () => {
+    if (!(window.claude && window.claude.use) && NETSRV.base()) {   // our own server was too slow to answer (weak signal, a busy phone): keep asking, never give up until a reload
+      ROOM.srv = true; ROOM.state = 'slow'; teamStatus(); return setTimeout(first, 2000);
+    }
     if (!(window.claude && window.claude.use)) { if (++ROOM.tries < 20) return setTimeout(ask, 500); ROOM.state = 'none'; teamStatus(); return done(null); }
     let pr; try { pr = window.claude.use('room'); } catch (e) { pr = Promise.resolve(null); }
     Promise.resolve(pr).then(R => {
@@ -376,6 +379,7 @@ const NET = {
     const syncing = guests.find(p => !metaReady(p.presence.mt));
     if (syncing) return tmMsg('Waiting for ' + String(syncing.presence.nm || 'a player').slice(0, 12) + ' to sync account progress.');
     if (raid) {
+      if (guests.length > 2) return tmMsg('The Monthly Raid is for up to 3 players. Choose a normal map to play with ' + (guests.length + 1) + '.');
       if (!ACCT.signedIn()) return tmMsg('Sign in to play the Monthly Raid.');
       if (raidLeft() <= 0) return tmMsg('You have no raid battles left today.');
       const out = guests.find(p => !(p.presence.si && p.presence.rl > 0));
@@ -627,7 +631,7 @@ function applySnap(h, E) {
 // ---------- starting a team battle on every device ----------
 function beginTeamGame(d, slot) {
   if (!d || !Array.isArray(d.slots) || !Array.isArray(d.names) || !Array.isArray(d.metas) ||
-    d.slots.length < 2 || d.slots.length > 3 || d.names.length !== d.slots.length ||
+    d.slots.length < 2 || d.slots.length > MAX_SEATS || d.names.length !== d.slots.length ||
     d.metas.length !== d.slots.length || !Number.isInteger(slot) || slot < 0 || slot >= d.slots.length) return false;
   const metas = d.metas.map((m, i) => unpackMeta(m, d.names[i]));
   if (metas.some(m => !m)) return false;
@@ -652,11 +656,12 @@ function renderTeamBar() {
   const el = $('teamBar'); if (!el) return;
   if (!Shared.G || !Shared.G.team) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = Shared.G.names.map((n, p) => `<span class="tm ${p === Shared.G.me ? 'me' : ''}" style="--zc:${ZONECOL[p]}"><i></i>${esc(n)}${p === Shared.G.me ? ' (you)' : ''}</span>`).join('')
+  // tap a name: the big board scrolls to that player's field (app.js)
+  el.innerHTML = '<div class="tms">' + Shared.G.names.map((n, p) => `<button class="tm ${p === Shared.G.me ? 'me' : ''}" data-f="${p}" style="--zc:${ZONECOL[p]}"><i></i>${esc(n)}${p === Shared.G.me ? ' (you)' : ''}</button>`).join('') + '</div>'
     + `<button id="cnBtn" class="cnb" aria-label="Qal'a Cannon"><i></i><span>Qal'a Cannon</span></button>`;
 }
-const ZONECOL = ['#f2b705', '#4fc3f7', '#ff8a65'];
-const ZONENAME = (k, n) => n === 2 ? ['Top field', 'Bottom field'][k] : n >= 3 ? ['Top field', 'Middle field', 'Bottom field'][k] : 'Field ' + (k + 1);
+const ZONECOL = ['#f2b705', '#4fc3f7', '#ff8a65', '#8fdc6a', '#c9a2ff', '#ff9ecb'];
+const ZONENAME = (k, n) => n === 2 ? ['Top field', 'Bottom field'][k] : n === 3 ? ['Top field', 'Middle field', 'Bottom field'][k] : ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k] + ' field';
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 /** the panel over the battlefield while a start waits for every player */
@@ -687,8 +692,8 @@ function renderLobby() {
   list.forEach((p, k) => { p.nm = labels[k] + (k ? '' : ' (you)'); });
   // the host decides the seats, so a guest only knows the host's: the top field
   const seatsKnown = NET.role === 'host'; if (!seatsKnown) list.sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
-  $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${(seatsKnown || p.host) && ZONECOL[k] || '#8fb8bc'}"><i></i><div class="tmwho"><span class="${p.lv >= 60 ? 'gname' : ''}">${esc(p.nm.slice(0, 20))}</span>${p.lv >= 10 ? '<b class="lvb10">Lv ' + p.lv + '</b>' : ''}${p.host ? '<em>Host</em>' : ''}</div><small>${p.skip ? 'Left out' : p.silent ? 'Did not connect' : seatsKnown || p.host ? (k < 3 ? ZONENAME(k, Math.min(3, list.length)) : 'Waiting: a team has 3 seats') : 'Ready to play'} · ${raidSel ? (!p.si ? 'not signed in' : p.rl > 0 ? p.rl + ' raid battles left' : 'no raid battles left today') : p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small>${NET.role === 'host' && (p.silent || p.skip) ? `<button class="tmskip" data-peer="${esc(p.peer)}">${p.skip ? 'Include again' : 'Leave out'}</button>` : ''}</li>`).join('')
-    + Array.from({ length: Math.max(0, 3 - list.length) }, () => '<li class="empty"><i></i><small>Open seat</small></li>').join('');
+  $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${(seatsKnown || p.host) && ZONECOL[k] || '#8fb8bc'}"><i></i><div class="tmwho"><span class="${p.lv >= 60 ? 'gname' : ''}">${esc(p.nm.slice(0, 20))}</span>${p.lv >= 10 ? '<b class="lvb10">Lv ' + p.lv + '</b>' : ''}${p.host ? '<em>Host</em>' : ''}</div><small>${p.skip ? 'Left out' : p.silent ? 'Did not connect' : seatsKnown || p.host ? (k < MAX_SEATS ? ZONENAME(k, Math.min(MAX_SEATS, list.length)) : 'Waiting: a team has ' + MAX_SEATS + ' seats') : 'Ready to play'} · ${raidSel ? (!p.si ? 'not signed in' : p.rl > 0 ? p.rl + ' raid battles left' : 'no raid battles left today') : p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small>${NET.role === 'host' && (p.silent || p.skip) ? `<button class="tmskip" data-peer="${esc(p.peer)}">${p.skip ? 'Include again' : 'Leave out'}</button>` : ''}</li>`).join('')
+    + (list.length < MAX_SEATS ? `<li class="empty"><i></i><small>${MAX_SEATS - list.length} more ${MAX_SEATS - list.length === 1 ? 'friend' : 'friends'} can join</small></li>` : '');
   $('tmHostCtl').hidden = NET.role !== 'host'; $('tmWait').hidden = NET.role === 'host';
   if (NET.role === 'host') {
     const seats = seated, syncing = seats.find(p => !metaReady(p.presence.mt));

@@ -15,7 +15,7 @@ export { Account, ArtStore, RaidStore };
 export interface Env { ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ARTS: DurableObjectNamespace<ArtStore>; RAIDS: DurableObjectNamespace<RaidStore>; AI?: any; ASSETS: Fetcher }
 interface PeerInfo { peer: string; p: Record<string, unknown>; t: number }
 
-const MAX_MSG = 16 * 1024;        // bytes per incoming message
+const MAX_MSG = 48 * 1024;        // bytes per incoming message (a six-player update with every roster is the largest)
 const MAX_PEERS = 40;             // per room (the lobby holds everyone online)
 const ROOM_RE = /^[a-z0-9.\-]{1,48}$/;
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;   // a tab's private reconnect key (?k=): the same key always gets the same player id
@@ -81,7 +81,7 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
-    if (typeof raw !== 'string' || raw.length > MAX_MSG) return;
+    if (typeof raw !== 'string' || raw.length > MAX_MSG) { if (typeof raw === 'string') console.warn('[room] message too large, not passed on: ' + raw.length); return; }
     let m: any; try { m = JSON.parse(raw); } catch (e) { return; }
     const me = ws.deserializeAttachment() as PeerInfo | null; if (!me) return;
     if (m.t === 'pres' && m.p && typeof m.p === 'object') {
