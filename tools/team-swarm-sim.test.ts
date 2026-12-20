@@ -1,7 +1,7 @@
 /* Team battles with 1 to 6 players: every player is a sensible bot on his own field (as in swarm-sim), all on one road.
    Env: SW='{"n":3,"hp":0.85}' swarm setting, MAPS, LVS, SEEDS, NPS, THP=4.1 (raider health for the team size tried, see TEAM_HP in game.ts). Run: npx vitest run -c tools/vitest.tools.config.ts tools/team-swarm-sim.test.ts */
 import { it } from 'vitest';
-import { makeGame, UNITS, RECIPES, LEVELS, SWARM, isSwarm } from '../src/core/game';
+import { makeGame, setLayout, UNITS, RECIPES, LEVELS, SWARM, isSwarm } from '../src/core/game';
 import { modOf } from '../src/core/data';
 function rng(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 const PK_MAX: Record<string, number> = { coins: 3, bounty: 2, odds: 3, rich: 3, train: 5, boost: 3, boss: 2, stand: 3, gems: 3, luck: 3, myth: 3, melee: 5, ranged: 5 };
@@ -9,6 +9,7 @@ const perks = (lv: number) => Object.fromEntries(Object.entries(PK_MAX).map(([k,
 function battle(li: number, seed: number, lv: number, np: number) {
   const levels: Record<string, number> = {}; for (const u of UNITS) levels[u.id] = lv;
   const meta = () => ({ lv: levels, pk: perks(lv), lbu: [] });
+  setLayout(np);   // the team board for this many players (without it every team played on the 1-player board)
   const g: any = makeGame(li, rng(seed), meta() as any, np > 1 ? { metas: Array.from({ length: np }, meta), ...(process.env.THP ? { teamHp: +process.env.THP } : {}) } as any : undefined);
   let next = 0, peak = 0, swarmLoss = false;
   while (!g.over && g.t < 12000) {

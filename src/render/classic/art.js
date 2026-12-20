@@ -1,6 +1,6 @@
 import { drawLBForm, hasLB } from './limitbreak.js';
 import { drawD } from '../interp';
-import { CH, COLS, CW, FH, GX, GY, H, MYTH, P0, P1x, P1y, TEAMN, UIDX, UNITS, W, pathPos } from '../../core/game';
+import { fieldAt, CH, COLS, CW, FH, GX, GY, H, MYTH, P0, P1x, P1y, TEAMN, UIDX, UNITS, W, pathPos } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { HEROES, drawHero } from './heroes.js';
 import { drawAi, hasAi } from './aiart.js';
@@ -758,9 +758,9 @@ function applyClassicEnvGround() {
   c.setTransform(sc, 0, 0, sc, 0, 0);
   // Subtle illustrated texture inside each fort field (behind units, keeping tile marks legible)
   for (let fi = 0; fi < TEAMN; fi++) {
-    const fy = GY - 2 + fi * FH, fw = CW * COLS + 4, fh = CH * 3 + 4;
+    const [ox, oy] = fieldAt(fi), fy = GY - 2 + oy, fw = CW * COLS + 4, fh = CH * 3 + 4;
     c.save();
-    rrp(c, GX - 2, fy, fw, fh, 10); c.clip();
+    rrp(c, GX - 2 + ox, fy, fw, fh, 10); c.clip();
     c.globalAlpha = 0.42;
     drawEnvImage(c, im, W, H);
     c.restore();
@@ -769,7 +769,7 @@ function applyClassicEnvGround() {
   c.save();
   c.beginPath();
   c.rect(0, 0, W, H);
-  c.rect(P0 - 21, P0 - 21, P1x - P0 + 42, (P1y - P0 + 42) + (TEAMN - 1) * FH);
+  c.rect(P0 - 21, P0 - 21, W - 2 * P0 + 42, H - 2 * P0 + 42);
   c.clip('evenodd');
   c.globalAlpha = 0.88;
   drawEnvImage(c, im, W, H);

@@ -1,7 +1,7 @@
 /* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_BOSS_HP, RAID_BOSS_TIME } from '../raid';
-import { BOSS, BURN, CFG, FOE_CLASS, SWARM, lateHp, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, modOf, pathPos, zoneCells } from '../data';
+import { QB, SQUARE, cornerD, BOSS, BURN, CFG, FOE_CLASS, SWARM, lateHp, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
 
@@ -100,6 +100,7 @@ export function createWaves(X: GameCtx) {
   }
   // team: count every raider that gets completely past a player's field (shown after the battle, no penalty)
   function countPass(a: number, b: number) {
+    if (SQUARE) { const q = Math.floor(a / QB), o = cornerD(q); if (Math.floor((b - o) / LOOP) > Math.floor((a - o) / LOOP)) g.leaks[q] = (g.leaks[q] || 0) + 1; return; }   // round its own field once more
     const base = Math.floor(a / LOOP) * LOOP;
     for (let f = 0; f < NP; f++) for (const lap of [base, base + LOOP]) { const at = lap + fieldPassAt(f); if (a < at && at <= b) g.leaks[f] = (g.leaks[f] || 0) + 1; }
   }

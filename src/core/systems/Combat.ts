@@ -1,7 +1,7 @@
 /* Combat: hits and damage types, stun/slow/burn/armour break, chains, specials, ultimates, casts, firing.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
-import { sigKey } from '../data';
+import { sigKey , prog } from '../data';
 import { BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
@@ -164,12 +164,12 @@ export function createCombat(X: GameCtx) {
         break;
       }
       case 'multi': {
-        const list = X.near(cx, cy, u.range).sort((a, b) => b.d - a.d).slice(0, s.cnt);
+        const list = X.near(cx, cy, u.range).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, s.cnt);
         for (const e of list) { hit(e, dmg * m, u); shot(u, cx, cy, e, true); }
         break;
       }
       case 'swords': {
-        const list = X.near(cx, cy, u.range + 70).sort((a, b) => b.d - a.d).slice(0, s.cnt), col = SWORDS[c.sword || 0].col;
+        const list = X.near(cx, cy, u.range + 70).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, s.cnt), col = SWORDS[c.sword || 0].col;
         const SW = SWORDS[c.sword || 0], SC = SW.crit || (u.swCrit as number[] | undefined);
         for (const e of list) { const cr = SC && rnd() < SC[0]; hit(e, dmg * m * (cr ? SC![1] : 1), u); const [x, y] = pathPos(e.d); if (cr) g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5, c: SW.col }); g.fx.push({ k: 'proj', p: 'flysword', col, x1: cx, y1: cy - 14, x2: x, y2: y, e, t: 0.42, d: 0.42, big: true }); }
         break;
@@ -211,7 +211,7 @@ export function createCombat(X: GameCtx) {
     g.events.push('ult:' + U.n);
     if (myth) { g.shake = 0.45; g.flash = 0.35; } else if (u.tier === 4) g.shake = Math.max(g.shake, 0.22);
     switch (U.k) {
-      case 'cuts': { const list = X.near(cx, cy, u.range + 30).sort((a, b) => b.d - a.d).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, t: 0.8, d: 0.8 }); break; }
+      case 'cuts': { const list = X.near(cx, cy, u.range + 30).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, t: 0.8, d: 0.8 }); break; }
       case 'thunder': g.casts.push({ k: 'thunder', t: 2.2, tick: 0, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, u }); g.fx.push({ k: 'ult_cloud', x: cx, y: cy, t: 2.4, d: 2.4 }); break;
       case 'roar': for (const e of X.near(cx, cy, u.range + 20)) slowE(e, 0.4, U.s); g.buffs.push({ v: U.buff, t: U.dur, d: U.dur }); g.fx.push({ k: 'ult_roar', x: cx, y: cy, r: u.range + 20, t: 1, d: 1 }); break;
       case 'barrage': g.casts.push({ k: 'barrage', t: 1.4, tick: 0, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, u }); break;
@@ -223,17 +223,17 @@ export function createCombat(X: GameCtx) {
       case 'volley': g.casts.push({ k: 'volley', t: 1.3, tick: 0, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, u }); break;
       case 'deadeye': { const L = X.near(cx, cy, u.range + 60); if (L.length) { const e = L.sort((p, q) => q.hp - p.hp)[0], [x, y] = pathPos(e.d); hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_beam', x: cx, y: cy - 10, ang: Math.atan2(y - cy + 10, x - cx), len: Math.hypot(x - cx, y - cy + 10), col: '255,120,90', t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: 40, c: '#ff8a5a', u: 'rifle', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.3); } break; }
       case 'beam': { const ang = Math.atan2(ty - cy, tx - cx), ex = cx + Math.cos(ang) * 600, ey = cy + Math.sin(ang) * 600; for (const e of X.live()) { const [x, y] = pathPos(e.d), L2 = (ex - cx) ** 2 + (ey - cy) ** 2, q = Math.max(0, Math.min(1, ((x - cx) * (ex - cx) + (y - cy) * (ey - cy)) / L2)), px = cx + q * (ex - cx), py = cy + q * (ey - cy); if ((x - px) ** 2 + (y - py) ** 2 < 24 * 24) hit(e, dmg * U.m, u); } g.fx.push({ k: 'ult_beam', x: cx, y: cy - 10, ang, t: 0.8, d: 0.8 }); break; }
-      case 'pounce': { const list = X.near(cx, cy, u.range + 40).sort((a, b) => b.d - a.d).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '255,190,120', claw: 1, t: 0.8, d: 0.8 }); break; }
+      case 'pounce': { const list = X.near(cx, cy, u.range + 40).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '255,190,120', claw: 1, t: 0.8, d: 0.8 }); break; }
       case 'bluescreen': { const L = X.near(cx, cy, u.range + 30); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_screen', x: cx, y: cy, r: u.range + 30, pts: L.map(e => pathPos(e.d)), t: 1.1, d: 1.1 }); break; }
       case 'flood': { const L = X.near(cx, cy, u.range + 40); for (const e of L) { hit(e, dmg * U.m, u); slowE(e, 0.5, 3); if (!e.boss) e.d = Math.max(0, e.d - U.push); } g.fx.push({ k: 'ult_flood', x: cx, y: cy, r: u.range + 40, pts: L.map(e => pathPos(e.d)), t: 1.3, d: 1.3 }); break; }
       case 'stomp': { const L = X.near(cx, cy, u.range + 30); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_stomp', x: cx, y: cy, r: u.range + 30, t: 1, d: 1 }); g.shake = 0.7; break; }
-      case 'virus': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => q.d - p.d).slice(0, U.cnt); const pts = [[cx, cy - 10]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_virus', pts, t: 1, d: 1 }); break; }
+      case 'virus': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy - 10]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_virus', pts, t: 1, d: 1 }); break; }
       case 'skyhunt': { const list = X.live().sort((a, b) => a.hp - b.hp).slice(0, U.cnt); for (const e of list) { hit(e, dmg * U.m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[x - 12, y - 200], [x, y]], col: '201,150,90', t: 0.8, d: 0.8 }); } g.flash = Math.max(g.flash, 0.2); break; }
-      case 'banquet': { const list = X.near(cx, cy, u.range + 30).sort((a, b) => b.d - a.d).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, t: 0.8, d: 0.8 });
+      case 'banquet': { const list = X.near(cx, cy, u.range + 30).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, t: 0.8, d: 0.8 });
         g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.flash = Math.max(g.flash, 0.25); break; }
       case 'allhit': { for (const e of g.enemies) if (e.hp > 0) hit(e, dmg * U.m, u); g.shake = 0.6; g.flash = Math.max(g.flash, 0.3); break; }
-      case 'bolts': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => q.d - p.d).slice(0, U.cnt); const pts = [[cx, cy - 14]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); g.flash = Math.max(g.flash, 0.2); break; }
-      case 'chop': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => q.d - p.d).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_chop', pts, t: 1, d: 1 }); break; }
+      case 'bolts': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy - 14]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); g.flash = Math.max(g.flash, 0.2); break; }
+      case 'chop': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_chop', pts, t: 1, d: 1 }); break; }
       case 'orbital': g.casts.push({ k: 'orbital', t: 1.4, tick: 0.1, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, s: U.s, u }); break;
       case 'salvo': g.casts.push({ k: 'salvo', t: 1.3, tick: 0, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, u }); break;
       case 'spikes': { const L = X.near(cx, cy, u.range + 40); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_spikes', pts: L.map(e => pathPos(e.d)), x: cx, y: cy, t: 0.9, d: 0.9 }); break; }
@@ -261,7 +261,7 @@ export function createCombat(X: GameCtx) {
       s.t -= dt; s.tick -= dt;
       if (s.k === 'thunder' && s.tick <= 0 && s.left > 0) { s.tick = 0.33; const L = X.near(s.cx, s.cy, s.r + 40); if (L.length) { const e = L[Math.floor(rnd() * L.length)], [x, y] = pathPos(e.d); area(x, y, 30, s.dmg, s.u, 0.3); s.left--; g.fx.push({ k: 'sky', x, y, t: 0.4, d: 0.4, big: 1 }); g.fx.push({ k: 'burst', x, y, r: 34, c: '#bfe9ff', u: 'storm', t: 0.4, d: 0.4 }); g.shake = Math.max(g.shake, 0.15); } }
       if (s.k === 'barrage' && s.tick <= 0 && s.left > 0) { s.tick = 0.22; const L = X.near(s.cx, s.cy, s.r); if (L.length) { const e = L[Math.floor(rnd() * L.length)], [x, y] = pathPos(e.d); area(x, y, 50, s.dmg, <Unit><unknown>{ id: 'catapult', pas: { k: 'burn', v: 0.3, t: 2 } }); s.left--; g.fx.push({ k: 'proj', p: 'meteor', x1: s.cx, y1: s.cy - 10, x2: x, y2: y, e, t: 0.45, d: 0.45, big: 1, fire: 1 }); g.fx.push({ k: 'burst', x, y, r: 50, c: '#ff8a1f', u: 'fire', t: 0.5, d: 0.5 }); } }
-      if (s.k === 'flame') { const L = X.near(s.cx, s.cy, s.r + 20); if (L.length) { const e = L.sort((a, b) => b.d - a.d)[0], [x, y] = pathPos(e.d); const want = Math.atan2(y - s.cy, x - s.cx); s.ang += Math.atan2(Math.sin(want - s.ang), Math.cos(want - s.ang)) * Math.min(1, dt * 4); }
+      if (s.k === 'flame') { const L = X.near(s.cx, s.cy, s.r + 20); if (L.length) { const e = L.sort((a, b) => prog(b.d) - prog(a.d))[0], [x, y] = pathPos(e.d); const want = Math.atan2(y - s.cy, x - s.cx); s.ang += Math.atan2(Math.sin(want - s.ang), Math.cos(want - s.ang)) * Math.min(1, dt * 4); }
         if (s.cell) s.cell.ang = s.ang, s.cell.atkT = 0.3;
         if (s.tick <= 0) { s.tick = 0.2; for (const e of X.near(s.cx, s.cy, s.r + 30)) { const [x, y] = pathPos(e.d), a = Math.atan2(y - s.cy, x - s.cx), da = Math.abs(Math.atan2(Math.sin(a - s.ang), Math.cos(a - s.ang))); if (da < 0.5) hit(e, s.dmg * 0.2, { id: 'dragon', pas: { k: 'burn', v: 0.4, t: 2 } }); } } }
       if (s.k === 'volley' && s.tick <= 0 && s.left > 0) { s.tick = 0.13; const L = X.near(s.cx, s.cy, s.r); if (L.length) { const e = L[Math.floor(rnd() * L.length)], [x, y] = pathPos(e.d); hit(e, s.dmg, s.u); s.left--; g.fx.push({ k: 'proj', p: 'bullet', x1: s.cx + 6, y1: s.cy - 12, x2: x, y2: y, e, t: 0.12, d: 0.12, big: 1 }); g.fx.push({ k: 'muzzle', x: s.cx + 10, y: s.cy - 12, ang: Math.atan2(y - s.cy, x - s.cx), t: 0.12, d: 0.12 }); } }
@@ -288,7 +288,7 @@ export function createCombat(X: GameCtx) {
     for (const e of g.enemies) {
       if (e.hp <= 0) continue;
       const [x, y] = pathPos(e.d);
-      if ((x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range && e.d > bd) { bd = e.d; best = e; }
+      if ((x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range && prog(e.d) > bd) { bd = prog(e.d); best = e; }
     }
     if (!best) return false;
     let dmg = (u.dmg + (c.absorb || 0)) * g.cellMult(c, u);   // absorb: Ink Titan's reabsorbed Inklings
@@ -314,7 +314,7 @@ export function createCombat(X: GameCtx) {
     }
     if (u.prism && g.t >= (c.prT || 0)) {   // Crystal Dragon Lv 9+: Crystal Barrage, ice-crystal shards at different raiders every few seconds
       const P = u.prism; c.prT = g.t + P.cd;
-      const list = g.enemies.filter(e => e.hp > 0 && (() => { const [x, y] = pathPos(e.d); return (x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range; })()).sort((a, b) => b.d - a.d).slice(0, P.cnt);
+      const list = g.enemies.filter(e => e.hp > 0 && (() => { const [x, y] = pathPos(e.d); return (x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range; })()).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, P.cnt);
       const cols = ['#bdf0ff', '#8fe3ff', '#d8f6ff', '#7fd0ff', '#aee9ff'];
       list.forEach((e, k) => { hit(e, dmg * P.m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'proj', p: 'zap', col: cols[k % 5], x1: cx, y1: cy - 10, x2: x, y2: y, e, t: 0.3, d: 0.3 }); });
       if (list.length) g.fx.push({ k: 'sptxt', n: 'Crystal Barrage', u: u.id, x: cx, y: cy - 42, t: 1, d: 1, c: '#d8f6ff' });
@@ -336,7 +336,7 @@ export function createCombat(X: GameCtx) {
       hit(best, dmg, u); chain(best, u.chain, dmg, 0.85, u, u.id === 'clock' || u.id === 'astro' ? '#f2b705' : '#bfe9ff');
     } else hit(best, dmg, u);
     if (u.heads) {   // Tri-Crown Dragon: the crystal and storm heads pick their own targets
-      const others = X.near(cx, cy, u.range).filter(e => e !== best).sort((a, b) => b.d - a.d), e2 = others[0] || best, e3 = others[1] || others[0] || best;
+      const others = X.near(cx, cy, u.range).filter(e => e !== best).sort((a, b) => prog(b.d) - prog(a.d)), e2 = others[0] || best, e3 = others[1] || others[0] || best;
       shot(HEAD_ICE, cx, cy, e2, false); hit(e2, dmg * 0.8, HEAD_ICE); slowE(e2, 0.6, 1.5);
       shot(HEAD_STORM, cx, cy, e3, false); hit(e3, dmg * 0.8, HEAD_STORM); chain(e3, 3, dmg * 0.6, 0.85, HEAD_STORM, '#ffe14d');
     }

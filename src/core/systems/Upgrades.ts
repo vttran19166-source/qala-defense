@@ -1,6 +1,6 @@
 /* Upgrades: in-battle upgrades (coins/gems), tap skills, Crystal Dragon gem levels, boost.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, EXT, FLOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, modOf, pathPos } from '../data';
+import { CFG, EXT, FLOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, modOf, pathPos , prog } from '../data';
 import type { GameCtx } from '../context';
 
 export function createUpgrades(X: GameCtx) {
@@ -154,7 +154,7 @@ export function createUpgrades(X: GameCtx) {
         g.fx.push({ k: 'ulttxt', n: 'Solar Arrow ' + c!.sarr + '/3', u: u.id, x: cx, y: cy - 34, t: 1.6, d: 1.6, c: '#ffd966' });
         g.events.push('drawarrow:ok:' + i + ':' + c!.sarr);
       } else {
-        const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0).sort((a, b) => b.d - a.d).slice(0, 4);
+        const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, 4);
         for (const e of live) { X.hit(e, dmg * 2, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'proj', p: 'sunarrow', x1: cx, y1: cy - 8, x2: x, y2: y, e, t: 0.3, d: 0.3, big: true }); }
         g.fx.push({ k: 'ulttxt', n: 'Sun Volley!', u: u.id, x: cx, y: cy - 34, t: 1.2, d: 1.2, c: '#ffb84d' });
         g.events.push('drawarrow:miss:' + i);
@@ -164,7 +164,7 @@ export function createUpgrades(X: GameCtx) {
     if (A!.free && A!.k !== 'spawn') {
       if (A!.k === 'mirage') { c!.mirT = A!.t; }
       if (A!.k === 'rally') g.buffs.push({ v: A!.v, t: A!.t });
-      if (A!.k === 'mark') { const live = g.enemies.filter(e => e.hp > 0); if (live.length) { const t = live.reduce((a, b) => b.d > a.d ? b : a); t.markT = A!.t; t.markV = A!.v; const [x, y] = pathPos(t.d); g.fx.push({ k: 'crit', x, y, t: 0.8, d: 0.8, c: '#ff8a3a' }); } }
+      if (A!.k === 'mark') { const live = g.enemies.filter(e => e.hp > 0); if (live.length) { const t = live.reduce((a, b) => prog(b.d) > prog(a.d) ? b : a); t.markT = A!.t; t.markV = A!.v; const [x, y] = pathPos(t.d); g.fx.push({ k: 'crit', x, y, t: 0.8, d: 0.8, c: '#ff8a3a' }); } }
       if (A!.k === 'serve') { g.gems -= A!.gems; g.cells.forEach((d, j) => { if (d && inZone(j)) d.mana = Math.min(100, d.mana + A!.v); }); }
       const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0);
       if (A!.k === 'dive') { const st = X.sig('roc'); for (const e of live) { if (!e.boss) e.d = Math.max(0, e.d - A!.push); X.slowE(e, A!.f, A!.t); if (st) X.stunE(e, 1); } }   // Storm Feather: Dive also stuns 1s
@@ -173,7 +173,7 @@ export function createUpgrades(X: GameCtx) {
       if (A!.k === 'detonate') for (const e of live) { const burning = (e.burnT || 0) > 0; X.hit(e, dmg * (burning ? A!.m : A!.m0), u); if (burning) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 50, c: '#ff7a1a', u: u.id, t: 0.5, d: 0.5 }); } }
       if (A!.k === 'steamvent') for (const e of live) { X.hit(e, dmg * A!.m, u); X.stunE(e, e.boss ? A!.s * 0.5 : A!.s); }
       if (A!.k === 'eclipse') { for (const e of live) X.hit(e, dmg * A!.m, u); g.buffs.push({ v: A!.v, t: A!.t }); }
-      if (A!.k === 'chainsurge') { const targets = live.slice().sort((a, b) => b.d - a.d).slice(0, A!.cnt); const pts = [[cx, cy - 14]]; for (const e of targets) { X.hit(e, dmg * A!.m, u, A!.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); }
+      if (A!.k === 'chainsurge') { const targets = live.slice().sort((a, b) => prog(b.d) - prog(a.d)).slice(0, A!.cnt); const pts = [[cx, cy - 14]]; for (const e of targets) { X.hit(e, dmg * A!.m, u, A!.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); }
       if (A!.k === 'faultline') for (const e of live) { if (e.sh) { const sh = e.sh; e.sh = ''; e.shN = 0; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: sh }); g.events.push('shbreak'); } X.stunE(e, e.boss ? A!.s * 0.5 : A!.s); }
       if (A!.k === 'ionbarrage') { const sorted = live.slice().sort((a, b) => b.hp - a.hp); for (let k = 0; k < A!.cnt && sorted.length; k++) { const e = sorted[k % sorted.length], [x, y] = pathPos(e.d); X.area(x, y, A!.r, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_orbit', x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: A!.r, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); } }
       if (A!.k === 'strike' && live.length) { for (const t of live.slice().sort((a, b) => b.hp - a.hp).slice(0, X.sig('storm') ? 2 : 1)) { const [x, y] = pathPos(t.d); X.hit(t, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_cuts', pts: [[x - 10, y - 260], [x, y]], col: '150,215,255', bolt: 1, t: 0.8, d: 0.8 }); } }   // Copper Rod: 2 raiders

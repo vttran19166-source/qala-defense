@@ -1,6 +1,6 @@
 /* makeGame: builds one battle. The rules live in systems (./systems), each created once per battle with a
    shared context X (./context.ts). Data tables and helpers are in ./data.ts and re-exported from here. */
-import { CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, swarmGap, cellCenter, isBoss, isStoneWave, isSwarm, modOf, pathPos, rowStart, zoneCells } from './data';
+import { cornerD, SQUARE, CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, swarmGap, cellCenter, isBoss, isStoneWave, isSwarm, modOf, pathPos, rowStart, zoneCells } from './data';
 import type { Enemy, Game, GameOptions, Meta, PlayerState, Rnd, Unit } from './types';
 import type { GameCtx } from './context';
 import { createTargeting } from './systems/Targeting';
@@ -15,8 +15,11 @@ import { RAID_LEVEL } from './raid';
 export * from './data';
 
 /** raider health by team size (index = players): one road for everybody, so more fields shoot at the same raiders.
-    4 to 6 players: set with tools/team-swarm-sim.test.ts so bots win about as often as three do (maps 1 and 3, Lv 6 and 10) */
-export const TEAM_HP = [1, 1, 1.9, 3.2, 3.5, 4.1, 4.5];
+    5 and 6 players: set with tools/team-swarm-sim.test.ts on their own boards, so bots win about as often as three do (maps 1 and 3,
+    Lv 6 and 10, 16 battles a setting). Index 4 is not used: four players play on the square (SQUARE_HP). */
+export const TEAM_HP = [1, 1, 1.9, 3.2, 3.5, 4.5, 5];
+/** the 4-player square (its own setting: every corner's raiders mostly meet one field and the two neighbours) */
+export const SQUARE_HP = 3.5;
 
 function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game {
 
@@ -35,7 +38,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const RAID = opts.raid as { trait?: string } | undefined;   // Monthly Raid battle (./raid.ts)
   const L = RAID ? { ...RAID_LEVEL, rt: RAID.trait } : RS ? RED_SANDS : LEVELS[li];
   const CANNON_NEED = 150, CANNON_TIME = 9, CANNON_HIT = 0.22, CANNON_BOSS = 0.25;   // 9 game seconds = 6 real seconds
-  const TH = TEAM ? (opts.teamHp || TEAM_HP[NP]) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
+  const TH = TEAM ? (opts.teamHp || (SQUARE ? SQUARE_HP : TEAM_HP[NP])) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
   const g = ({
     li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() }, () => null),
     fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: L.cap,
@@ -73,10 +76,11 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   } as GameCtx;
   // team: raiders enter at a different road row after every strategy break, so no field is always the front line
   X.busy = c => !!c && ((c.away || 0) > 0 || !!c.rf);   // lent to a teammate (away) or a lent copy (rf): no merging, selling or skills
-  g.spawnRow = () => TEAM ? g.nBrk % NP : 0;
-  X.spawnD = () => TEAM ? rowStart(g.spawnRow()) : 0;
+  g.spawnRow = () => TEAM && !SQUARE ? g.nBrk % NP : -1;
+  const corner = () => cornerD((g.cornerN = ((g.cornerN || 0) + 1) % 4));   // square: the corners take turns, so every player meets the same raiders
+  X.spawnD = () => SQUARE ? corner() : TEAM ? rowStart(g.spawnRow()) : 0;
   // a siege raider in team play: every gate, most at the middle one (SWARM.gates: weights per field, top to bottom)
-  const siegeD = () => { if (!TEAM) return 0; const w = SWARM.gates[NP - 1] || [1], tot = w.reduce((a, b) => a + b, 0); let k = (g.swN = (g.swN || 0) + 1) % tot, f = 0; while (k >= w[f]) { k -= w[f]; f++; } return rowStart(f); };
+  const siegeD = () => { if (SQUARE) return corner(); if (!TEAM) return 0; const w = SWARM.gates[NP - 1] || [1], tot = w.reduce((a, b) => a + b, 0); let k = (g.swN = (g.swN || 0) + 1) % tot, f = 0; while (k >= w[f]) { k -= w[f]; f++; } return rowStart(f); };
   Object.assign(X, createTargeting(X), createStats(X), createSummoning(X), createMerging(X), createUpgrades(X), createCombat(X), createWaves(X));
 
   // Qal'a Cannon (team): every defeated raider fills a shared bar. When it is full anyone can fire it: the battle freezes,

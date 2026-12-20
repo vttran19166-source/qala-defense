@@ -12,16 +12,32 @@ const CW = 66, CH = 64, ZONE = 18, FH = 256;   // FH: distance between road rows
 /** the most players in one team battle: one field each, stacked */
 const MAX_TEAM = 6;
 let TEAMN = 1, MH = 308, LOOP = 0, RL = 460;
+/* Four players play on a square instead: two fields side by side, two rows. Every player's raiders come out of that
+   player's outer corner and loop around that player's field; the cross in the middle is road shared by two neighbours.
+   A raider's road distance d also says which loop it is on: corner q uses q*QB .. (q+1)*QB, starting at q*QB + QB/2,
+   so every rule that only moves d along (and the network, which sends d) works unchanged. */
+let SQUARE = false;
+const QB = 1e6;
 let UIDX_MAP: Map<string, number> | null = null;
 function setLayout(n: number) {
-  TEAMN = Math.max(1, n || 1);
+  TEAMN = Math.max(1, n || 1); SQUARE = TEAMN === 4;
   COLS = 6; ROWS = 3 * TEAMN; GX = 58; GY = 58;
-  W = COLS * CW + 2 * GX; H = 308 + FH * (TEAMN - 1); MH = H; P0 = 26; P1x = W - 26; P1y = 282;
+  W = COLS * CW + 2 * GX; H = 308 + FH * (TEAMN - 1); P0 = 26; P1x = W - 26; P1y = 282;   // P1x, P1y: the ring of one field
   SIDES = [P1x - P0, P1y - P0, P1x - P0, P1y - P0]; PERIM = SIDES.reduce((a, b) => a + b, 0); RL = P1x - P0;
-  LOOP = TEAMN === 1 ? PERIM : (TEAMN + 1) * RL + TEAMN * FH;
+  LOOP = TEAMN === 1 ? PERIM : SQUARE ? 2 * (RL + FH) : (TEAMN + 1) * RL + TEAMN * FH;
+  if (SQUARE) { W = 2 * RL + 2 * P0; H = 2 * FH + 2 * P0; }
+  MH = H;
 }
 setLayout(1);
 const NCELLS = () => COLS * ROWS;
+/** where field f sits: its offset from the first field's place */
+const fieldAt = (f: number): [number, number] => SQUARE ? [(f % 2) * RL, Math.floor(f / 2) * FH] : [0, f * FH];
+/** how far a raider has come along its own loop (comparable between raiders of different corners) */
+const prog = (d: number) => SQUARE ? d - Math.floor(d / QB) * QB : d;
+/** square: where a raider from corner q starts */
+const cornerD = (q: number) => q * QB + QB / 2;
+/** the stretches of road distance that cover every road once (drawing the cobbles, showing a defender's reach) */
+const roadSpans = (): [number, number][] => SQUARE ? [0, 1, 2, 3].map(q => [cornerD(q), cornerD(q) + LOOP] as [number, number]) : [[0, TEAMN === 1 ? PERIM : LOOP]];
 const modOf = (i: number) => TEAMN === 1 ? 0 : Math.floor(i / ZONE);
 const zoneCells = (p: number) => Array.from({ length: COLS * ROWS }, (_, i) => i).filter(i => modOf(i) === p);
 const isMid = (i: number) => false;   // every team field is the same size now, so no centre bonus
@@ -32,6 +48,7 @@ const fieldPassAt = (f: number) => rowStart(f + 1) + RL;
 /** the road as polylines for drawing (solo: closed ring; team: the snake) */
 function roadLines(): number[][][] {
   if (TEAMN === 1) return [[[P0, P0], [P1x, P0], [P1x, P1y], [P0, P1y], [P0, P0]]];
+  if (SQUARE) return [[[P0, P0], [W - P0, P0], [W - P0, H - P0], [P0, H - P0], [P0, P0]], [[P0 + RL, P0], [P0 + RL, H - P0]], [[P0, P0 + FH], [W - P0, P0 + FH]]];
   const pts: number[][] = [];
   for (let k = 0; k <= TEAMN; k++) { const y = P0 + k * FH, l2r = k % 2 === 0; pts.push(l2r ? [P0, y] : [P1x, y], l2r ? [P1x, y] : [P0, y]); }
   return [pts];
@@ -417,7 +434,15 @@ const PERKS: Record<string, number> = {
   rich: 0.005, stand: 0.06, melee: 0.04, ranged: 0.04, stunx: 0.1, spdmg: 0.08, gauge: 0.06, crit: 0.02, slow: 0.03, bossdmg: 0.06
 };
 
-function pathPos(d: number) { return TEAMN === 1 ? ringPos(d) : snakePos(d); }
+function pathPos(d: number) { return TEAMN === 1 ? ringPos(d) : SQUARE ? squarePos(d) : snakePos(d); }
+/** square: corner q's loop. Corner 0 (top left) goes right along the outside, down the middle, left along the middle and
+    up the outside; the other corners are its mirror images, so every loop starts on its own outside edge */
+function squarePos(d: number) {
+  const q = Math.min(3, Math.max(0, Math.floor(d / QB))); let l = d - q * QB - QB / 2; l = ((l % LOOP) + LOOP) % LOOP;
+  let x: number, y: number;
+  if (l < RL) { x = P0 + l; y = P0; } else if (l < RL + FH) { x = P0 + RL; y = P0 + l - RL; } else if (l < 2 * RL + FH) { x = P0 + RL - (l - RL - FH); y = P0 + FH; } else { x = P0; y = P0 + FH - (l - 2 * RL - FH); }
+  return [q % 2 ? W - x : x, q >= 2 ? H - y : y];
+}
 function ringPos(d: number) {
   d = ((d % PERIM) + PERIM) % PERIM;
   if (d < SIDES[0]) return [P0 + d, P0];
@@ -434,10 +459,13 @@ function snakePos(d: number) {
   if (q < RL || k === TEAMN) return [l2r ? P0 + q : P1x - q, y];
   return [l2r ? P1x : P0, y + (q - RL)];
 }
-function cellCenter(i: number) { const r = Math.floor(i / COLS); return [GX + (i % COLS) * CW + CW / 2, GY + Math.floor(r / 3) * FH + (r % 3) * CH + CH / 2]; }
+function cellCenter(i: number) { const r = Math.floor(i / COLS), [ox, oy] = fieldAt(Math.floor(r / 3)); return [GX + ox + (i % COLS) * CW + CW / 2, GY + oy + (r % 3) * CH + CH / 2]; }
 function cellAt(x: number, y: number) {
-  const col = Math.floor((x - GX) / CW), f = Math.floor((y - GY) / FH), ly = y - GY - f * FH, row = Math.floor(ly / CH);
-  return col < 0 || col >= COLS || f < 0 || f >= TEAMN || row < 0 || row >= 3 ? -1 : (f * 3 + row) * COLS + col;
+  for (let f = 0; f < TEAMN; f++) {
+    const [ox, oy] = fieldAt(f), col = Math.floor((x - GX - ox) / CW), row = Math.floor((y - GY - oy) / CH);
+    if (col >= 0 && col < COLS && row >= 0 && row < 3) return (f * 3 + row) * COLS + col;
+  }
+  return -1;
 }
 /** Signature items: forge a Mythic 40 times (solo or team) and its item is always on when you field it.
    The effects are checked where each ability works (X.sig in the systems); this table is the text for the Armory. */
@@ -531,4 +559,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

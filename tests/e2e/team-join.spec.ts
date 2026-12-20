@@ -274,12 +274,17 @@ for (const n of [4, 5, 6]) test(n + ' players: a field each, all in the same bat
   for (const g of guests) { const me = (await Q(g)).me; await A.evaluate(k => { (window as any).__qala.G.pl[k].coins = 500; }, me); await expect.poll(() => g.evaluate(() => (window as any).__qala.G.coins), { timeout: 20_000 }).toBeGreaterThan(400);
     await g.evaluate(() => (document.getElementById('bRec') as HTMLButtonElement).click()); await expect.poll(() => A.evaluate(k => (window as any).__qala.G.unitCount(k), me), { timeout: 15_000 }).toBe(1); }
   // the board opens on your own field, finger-sized, and a name scrolls to that player's field
-  const view = () => last.evaluate(() => { const q = (window as any).__qala, cv = document.getElementById('cv') as any, st = document.getElementById('stage')!.getBoundingClientRect(), r = cv.getBoundingClientRect(); return [...Array(q.G.NP).keys()].filter((p: number) => { const z = q.G.zone(p), y = (i: number) => r.top + q.cellCenter(i)[1] * cv._s; return y(z[0]) > st.top && y(z[z.length - 1]) < st.bottom; }); });
-  const own = (await Q(last)).me, far = own >= n / 2 ? 0 : n - 1;   // seats follow the joining order
+  const view = () => last.evaluate(() => { const q = (window as any).__qala, cv = document.getElementById('cv') as any, st = document.getElementById('stage')!.getBoundingClientRect(), r = cv.getBoundingClientRect(); return [...Array(q.G.NP).keys()].filter((p: number) => { const z = q.G.zone(p), at = (i: number) => [r.left + q.cellCenter(i)[0] * cv._s, r.top + q.cellCenter(i)[1] * cv._s], [x0, y0] = at(z[0]), [x1, y1] = at(z[z.length - 1]); return y0 > st.top && y1 < st.bottom && x0 > st.left && x1 < st.right; }); });
+  const own = (await Q(last)).me, far = n === 4 ? 3 - own : own >= n / 2 ? 0 : n - 1;   // seats follow the joining order; on the square the far one is diagonally across
   expect(await view()).toContain(own); expect(await view()).not.toContain(far);
   await last.screenshot({ path: 'test-results/team' + n + '-own.png' });
   await last.evaluate(p => (document.querySelector('#teamBar [data-f="' + p + '"]') as HTMLElement).click(), far); expect(await view()).toContain(far);
   await last.screenshot({ path: 'test-results/team' + n + '-first.png' });
+  // the button on the board: the whole map shows every field, and tapping it again comes back to your own
+  await last.click('#bView'); await expect.poll(view).toEqual([...Array(n).keys()]); await expect(last.locator('#bView')).toHaveText('My field');
+  await last.screenshot({ path: 'test-results/team' + n + '-whole.png' });
+  await last.click('#bView'); await expect.poll(async () => (await view()).includes(own)).toBe(true); await expect(last.locator('#bView')).toHaveText('Whole map');
+  if (n === 4) expect(await last.evaluate(() => [...new Set((window as any).__qala.G.enemies.map((e: any) => Math.floor(e.d / 1e6)))].sort())).toEqual([0, 1, 2, 3]);   // raiders from every corner
   const before = await Q(last); await last.evaluate(() => (window as any).__qala.NET.room.drop(1500));
   await expect.poll(() => last.evaluate(() => (window as any).__qala.NET.connected), { timeout: 15_000 }).toBe(true);
   await expectTogether(A, guests); expect(await Q(last)).toMatchObject({ gid: before.gid, me: before.me, peer: before.peer });

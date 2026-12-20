@@ -647,7 +647,7 @@ function beginTeamGame(d, slot) {
   renderStarting();
   $('hLv').textContent = raid ? 'Monthly Raid' : (d.li + 1) + '. ' + Shared.G.L.name;   // the team bar below already shows it is a team battle
   document.body.classList.add('teamplay');
-  renderTeamBar(); fit(); requestAnimationFrame(() => fit()); lobbyPresence();
+  renderTeamBar(); window.dispatchEvent(new Event('qala:teambar')); fit(); requestAnimationFrame(() => fit()); lobbyPresence();
   if (back) toast('Back in your team battle!');
   keepTeamSession();
   return true;
@@ -657,7 +657,7 @@ function renderTeamBar() {
   if (!Shared.G || !Shared.G.team) { el.hidden = true; return; }
   el.hidden = false;
   // tap a name: the big board scrolls to that player's field (app.js)
-  el.innerHTML = '<div class="tms">' + Shared.G.names.map((n, p) => `<button class="tm ${p === Shared.G.me ? 'me' : ''}" data-f="${p}" style="--zc:${ZONECOL[p]}"><i></i>${esc(n)}${p === Shared.G.me ? ' (you)' : ''}</button>`).join('') + '</div>'
+  el.innerHTML = '<div class="tms">' + Shared.G.names.map((n, p) => `<button class="tm ${p === Shared.G.me ? 'me' : ''}" data-f="${p}" style="--zc:${ZONECOL[p]}"><i></i>${esc(n)}${p === Shared.G.me && Shared.G.NP < 4 ? ' (you)' : ''}</button>`).join('') + '</div>'
     + `<button id="cnBtn" class="cnb" aria-label="Qal'a Cannon"><i></i><span>Qal'a Cannon</span></button>`;
 }
 const ZONECOL = ['#f2b705', '#4fc3f7', '#ff8a65', '#8fdc6a', '#c9a2ff', '#ff9ecb'];

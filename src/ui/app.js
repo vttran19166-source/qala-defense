@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, pathPos, setLayout, unitLvMult } from '../core/game';
+import { SQUARE, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, pathPos, setLayout, unitLvMult } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -369,29 +369,44 @@ function placePanels() {
 }
 // Optional (Settings / pause): "Team board: Big". The stacked team fields fill the screen width instead of shrinking to
 // fit the height, so the tiles stay finger-sized on small phones; drag on empty ground (or use the mouse wheel) to scroll.
-let bigBoard = (() => { try { return localStorage.getItem('qala-bigboard') === '1'; } catch (e) { return false; } })();
-const PAN = { on: false, g: null, y: 0, max: 0, id: -1, y0: 0, p0: 0, moved: false, ev: null, told: false };
-function bbLabels() { for (const id of ['bbM', 'bbP']) { const b = $(id); if (b) b.textContent = 'Team board: ' + (bigBoard ? 'Big (drag to scroll)' : 'Fit to screen'); } }
-for (const id of ['bbM', 'bbP']) $(id).onclick = () => { bigBoard = !bigBoard; try { localStorage.setItem('qala-bigboard', bigBoard ? '1' : '0'); } catch (e) { console.warn('[board] could not save the setting', e); } bbLabels(); PAN.y = -1; fit(); };
+// null: not chosen yet, so zoomed from four players on and whole map below
+let bigBoard = (() => { try { const v = localStorage.getItem('qala-bigboard'); return v === '1' ? true : v === '0' ? false : null; } catch (e) { return null; } })();
+const zoomed = () => bigBoard == null ? TEAMN > 3 : bigBoard;
+const PAN = { on: false, g: null, x: 0, maxX: 0, x0: 0, px0: 0, y: 0, max: 0, id: -1, y0: 0, p0: 0, moved: false, ev: null, told: false };
+function bbLabels() {
+  for (const id of ['bbM', 'bbP']) { const b = $(id); if (b) b.textContent = 'Team board: ' + (zoomed() ? 'Big (drag to scroll)' : 'Fit to screen'); }
+  const v = $('bView'); if (v) { v.textContent = zoomed() ? 'Whole map' : 'My field'; v.setAttribute('aria-pressed', String(!zoomed())); }
+}
+// on the board itself, always in reach of a thumb: your field (zoomed) or the whole map. Team battles only (CSS).
+{ const vb = document.createElement('button'); vb.id = 'bView'; vb.className = 'tview'; vb.setAttribute('aria-label', 'Switch between your field and the whole map'); $('stage').appendChild(vb);
+  vb.onclick = () => { bigBoard = !zoomed(); try { localStorage.setItem('qala-bigboard', bigBoard ? '1' : '0'); } catch (er) { console.warn('[board] could not save the setting', er); } bbLabels(); PAN.y = -1; fit(); }; }
+window.addEventListener('qala:teambar', () => bbLabels());   // the team bar was drawn again: name its view button
+for (const id of ['bbM', 'bbP']) $(id).onclick = () => { bigBoard = !zoomed(); try { localStorage.setItem('qala-bigboard', bigBoard ? '1' : '0'); } catch (e) { console.warn('[board] could not save the setting', e); } bbLabels(); PAN.y = -1; fit(); };
 bbLabels();
 /** scroll the big board to one player's field */
 function panTo(p) {
   const G = Shared.G, z = G && G.team ? G.zone(p) : []; if (!PAN.on || !z.length) return;
-  PAN.y = (cellCenter(z[0])[1] + cellCenter(z[z.length - 1])[1]) / 2 * cv._s - $('stage').clientHeight / 2; applyPan();
+  PAN.y = (cellCenter(z[0])[1] + cellCenter(z[z.length - 1])[1]) / 2 * cv._s - $('stage').clientHeight / 2;
+  PAN.x = (cellCenter(z[0])[0] + cellCenter(z[z.length - 1])[0]) / 2 * cv._s - ($('stage').clientWidth - 16) / 2; applyPan();
 }
-$('teamBar').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) panTo(+b.dataset.f); });
+$('teamBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (b) panTo(+b.dataset.f);
+});
 /** a height on the board at this share of what is on screen (the big board shows only a part of it) */
 const viewY = q => PAN.on ? (PAN.y + ($('stage').clientHeight - 16) * q) / cv._s : H * q;
+const viewX = q => PAN.on && PAN.maxX > 0 ? (PAN.x + ($('stage').clientWidth - 16) * q) / cv._s : W * q;
 function panHome() {   // centre your own field on the screen
   const G = Shared.G, st = $('stage'), z = G && G.team ? G.zone(G.me || 0) : [];
-  PAN.g = G; PAN.y = z.length ? (cellCenter(z[0])[1] + cellCenter(z[z.length - 1])[1]) / 2 * cv._s - st.clientHeight / 2 : 0;
-  if (!PAN.told && G && G.team) { PAN.told = true; setTimeout(() => toast('Drag empty ground to scroll, or tap a name to see that field'), 600); }
+  PAN.g = G; PAN.x = z.length ? (cellCenter(z[0])[0] + cellCenter(z[z.length - 1])[0]) / 2 * cv._s - (st.clientWidth - 16) / 2 : 0;
+  PAN.y = z.length ? (cellCenter(z[0])[1] + cellCenter(z[z.length - 1])[1]) / 2 * cv._s - st.clientHeight / 2 : 0;
+  if (!PAN.told && G && G.team) { PAN.told = true; setTimeout(() => toast('Drag empty ground to look around, tap a name to see that field, or Whole map to see everything'), 600); }
   applyPan();
 }
 function applyPan() {
   const st = $('stage');
   if (!PAN.on) { cv.style.position = ''; cv.style.top = ''; cv.style.left = ''; }
-  else { PAN.y = Math.max(0, Math.min(PAN.max, PAN.y)); cv.style.position = 'absolute'; cv.style.top = (8 - PAN.y) + 'px'; cv.style.left = Math.round((st.clientWidth - cv.offsetWidth) / 2) + 'px'; }
+  else { PAN.y = Math.max(0, Math.min(PAN.max, PAN.y)); PAN.x = Math.max(0, Math.min(PAN.maxX, PAN.x)); cv.style.position = 'absolute'; cv.style.top = (8 - PAN.y) + 'px'; cv.style.left = (PAN.maxX > 0 ? 8 - PAN.x : Math.round((st.clientWidth - cv.offsetWidth) / 2)) + 'px'; }
+  st.classList.toggle('vzoom', PAN.on);   // zoomed, the board fills the top: the view button goes below it; whole map: above
   if (typeof HD !== 'undefined' && HD.ready) { HD.el.style.top = cv.offsetTop + 'px'; HD.el.style.left = cv.offsetLeft + 'px'; }
   placePanels();
 }
@@ -400,17 +415,18 @@ if (typeof MutationObserver !== 'undefined') { const mo = new MutationObserver(m
 function fit() {
   const st = $('stage'), aw = st.clientWidth - 16, ah = st.clientHeight - 16;
   // four and more fields would shrink to postage stamps on one screen: there the board is always big, and scrolls
-  const big = (bigBoard || TEAMN > 3) && TEAMN > 1 && aw / W > ah / H * 1.08;   // only when it really makes the tiles bigger
+  const fw = SQUARE ? W / 2 + P0 : W;   // the width to fill when zoomed: one field and its road (the square is two wide)
+  const big = zoomed() && TEAMN > 1 && aw / fw > Math.min(aw / W, ah / H) * 1.08;   // only when it really makes the tiles bigger than the whole board would
   // keep room above the board for the info sheets so the field always stays visible
   // team: the stacked fields are tall, so they fill the whole stage (the info sheets lie over the board)
-  const s = big ? aw / W : TEAMN > 1 ? Math.max(0.3, Math.min(aw / W, ah / H)) : Math.max(0.5, Math.max(Math.min(aw / W, (ah - 150) / H), Math.min(aw / W, ah / H) * 0.72));
+  const s = big ? aw / fw : TEAMN > 1 ? Math.max(0.3, Math.min(aw / W, ah / H)) : Math.max(0.5, Math.max(Math.min(aw / W, (ah - 150) / H), Math.min(aw / W, ah / H) * 0.72));
   const free = st.clientHeight - H * s - 18;
   st.style.setProperty('--shH', Math.max(120, free) + 'px'); st.style.setProperty('--toastY', Math.max(8, free - 44) + 'px');
   dpr = Math.min(window.devicePixelRatio || 1, 2);   // above 2× the extra pixels cost a lot of battery and look the same on a phone
   cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
   cv.width = Math.round(W * s * dpr); cv.height = Math.round(H * s * dpr);
   cv._s = s; st.style.setProperty('--boardH', H * s + 'px'); Shared.boardCv = null;
-  const wasOn = PAN.on; PAN.on = big; PAN.max = Math.max(0, H * s - (st.clientHeight - 16));
+  const wasOn = PAN.on; PAN.on = big; PAN.max = Math.max(0, H * s - (st.clientHeight - 16)); PAN.maxX = big ? Math.max(0, W * s - aw) : 0;
   if (big && (!wasOn || PAN.y < 0)) panHome(); else applyPan();
   if (typeof HD !== 'undefined') requestAnimationFrame(() => HD.fit());
 }
@@ -1589,13 +1605,13 @@ cv.addEventListener('pointerdown', e => {
   if (!PAN.on || !Shared.G || Shared.G.over || DRAG.i >= 0) return;
   const [x, y] = boardXY(e), i = cellAt(x, y), G = Shared.G, mine = j => !G.team || modOf(j) === G.me;
   if (i >= 0 && ((G.cells[i] && mine(i)) || (Shared.sel >= 0 && mine(i) && modOf(i) === modOf(Shared.sel)))) return;   // your defenders: tap / drag / move as usual
-  e.stopImmediatePropagation(); PAN.id = e.pointerId; PAN.y0 = e.clientY; PAN.p0 = PAN.y; PAN.moved = false; PAN.ev = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
+  e.stopImmediatePropagation(); PAN.id = e.pointerId; PAN.y0 = e.clientY; PAN.p0 = PAN.y; PAN.x0 = e.clientX; PAN.px0 = PAN.x; PAN.moved = false; PAN.ev = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
   try { cv.setPointerCapture(e.pointerId); } catch (err) { /* the touch already ended */ }
 }, true);
-cv.addEventListener('pointermove', e => { if (PAN.id !== e.pointerId) return; e.stopImmediatePropagation(); const dy = e.clientY - PAN.y0; if (!PAN.moved && Math.abs(dy) < 8) return; PAN.moved = true; PAN.y = PAN.p0 - dy; applyPan(); }, true);
+cv.addEventListener('pointermove', e => { if (PAN.id !== e.pointerId) return; e.stopImmediatePropagation(); const dy = e.clientY - PAN.y0, dx = e.clientX - PAN.x0; if (!PAN.moved && Math.hypot(dx, dy) < 8) return; PAN.moved = true; PAN.y = PAN.p0 - dy; PAN.x = PAN.px0 - dx; applyPan(); }, true);
 const panEnd = e => { if (PAN.id !== e.pointerId) return; e.stopImmediatePropagation(); PAN.id = -1; try { cv.releasePointerCapture(e.pointerId); } catch (err) { /* the touch already ended */ } if (!PAN.moved && e.type === 'pointerup' && PAN.ev) tapDown(PAN.ev); };   // no movement: it was a tap
 cv.addEventListener('pointerup', panEnd, true); cv.addEventListener('pointercancel', panEnd, true);
-$('stage').addEventListener('wheel', e => { if (!PAN.on) return; e.preventDefault(); PAN.y += e.deltaY; applyPan(); }, { passive: false });
+$('stage').addEventListener('wheel', e => { if (!PAN.on) return; e.preventDefault(); if (e.shiftKey) PAN.x += e.deltaY; else { PAN.y += e.deltaY; PAN.x += e.deltaX; } applyPan(); }, { passive: false });
 cv.addEventListener('pointerdown', e => tapDown(e));
 function tapDown(e) {
   if (!Shared.G || Shared.G.over) return;
@@ -1646,10 +1662,10 @@ function buildBoard() {
   c.strokeStyle = B.road[0]; c.lineWidth = 42; road(); c.stroke();
   c.strokeStyle = B.road[1]; c.lineWidth = 36; road(); c.stroke(); c.lineCap = 'butt';
   const cobbleCols = B.cob;
-  for (let d = 0; d < LOOP; d += 8.5) {
+  for (const [d0, d1] of roadSpans()) for (let d = d0; d < d1; d += 8.5) {
     const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 1), ang = Math.atan2(y2 - y, x2 - x);
     for (let lane = -1; lane <= 1; lane++) {
-      const off = lane * 11 + (Math.floor(d / 8.5) % 2 ? 2.5 : -2.5) * (lane === 0 ? 1 : 0);
+      const off = lane * 11 + (Math.floor(roadProg(d) / 8.5) % 2 ? 2.5 : -2.5) * (lane === 0 ? 1 : 0);
       const px = x - Math.sin(ang) * off, py = y + Math.cos(ang) * off;
       c.save(); c.translate(px, py); c.rotate(ang + RR(-0.15, 0.15));
       c.fillStyle = cobbleCols[Math.floor(R() * cobbleCols.length)]; rrc(-3.6, -4.4, 7.2, 8.8, 2.4); c.fill();
@@ -1658,12 +1674,12 @@ function buildBoard() {
       c.restore();
     }
   }
-  for (const off of [-20.5, 20.5]) for (let d = 0; d < LOOP; d += 6.5) {
+  for (const off of [-20.5, 20.5]) for (const [d0, d1] of roadSpans()) for (let d = d0; d < d1; d += 6.5) {
     const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 1), ang = Math.atan2(y2 - y, x2 - x);
     const px = x - Math.sin(ang) * off, py = y + Math.cos(ang) * off;
     c.save(); c.translate(px, py); c.rotate(ang); c.fillStyle = R() < 0.5 ? B.edge[0] : B.edge[1]; rrc(-3, -1.6, 6, 3.2, 1.2); c.fill(); c.restore();
   }
-  for (let fi = 0; fi < TEAMN; fi++) { c.save(); c.translate(0, fi * FH);
+  for (let fi = 0; fi < TEAMN; fi++) { c.save(); c.translate(...fieldAt(fi));
   const tuft = (x, y, s) => { c.strokeStyle = B.tuft; c.lineWidth = 1.1; c.lineCap = 'round'; for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + k * 1.2 * s, y - 3 * s, x + k * 2 * s, y - 5 * s); c.stroke(); } };
   const pebble = (x, y, s) => { c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(x, y, 2.2 * s, 1.5 * s, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(x - s, y - s * 0.8, s, 0.6); };
   for (let k = 0; k < 18; k++) { const side = k % 4, t = RR(0.08, 0.92); let x, y;
@@ -1718,6 +1734,7 @@ function buildBoard() {
   c.restore(); };
   // gatehouse where raiders enter (team: one at every row they can enter by; the Qal'a gate at the end of the road)
   if (TEAMN === 1) gatehouse(P0, P0);
+  else if (SQUARE) for (const [x, y] of [[P0, P0], [W - P0, P0], [P0, H - P0], [W - P0, H - P0]]) gatehouse(x, y);   // a gate in every corner
   else { for (let k = 0; k < TEAMN; k++) gatehouse(k % 2 ? P1x : P0, P0 + k * FH); qalaGate(c, TEAMN % 2 ? P0 : P1x, P0 + TEAMN * FH); }
   }
   if (TEAMN > 1) teamOverlay(c);
@@ -1738,9 +1755,10 @@ const CN_RATE = a => a == null ? 'Miss' : a >= 0.95 ? 'PERFECT!' : a >= 0.8 ? 'G
 function teamFrame(t) {
   const G = Shared.G, c = ctx;
   // the gate raiders come in by now: a pulsing ring and arrow
-  const row = G.spawnRow(), gx = row % 2 ? P1x : P0, gy = P0 + row * FH, q = 0.5 + 0.5 * Math.sin(t * 5);
-  c.save(); c.strokeStyle = 'rgba(255,80,60,' + (0.5 + 0.4 * q) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(gx, gy, 22 + 4 * q, 0, 7); c.stroke();
-  c.fillStyle = '#ff5a3c'; c.beginPath(); const dir = row % 2 ? -1 : 1; c.moveTo(gx + dir * 30, gy - 7); c.lineTo(gx + dir * 42, gy); c.lineTo(gx + dir * 30, gy + 7); c.closePath(); c.fill(); c.restore();
+  const row = G.spawnRow(), q = 0.5 + 0.5 * Math.sin(t * 5);
+  const gates = SQUARE ? [[P0, P0, 1], [W - P0, P0, -1], [P0, H - P0, 1], [W - P0, H - P0, -1]] : [[row % 2 ? P1x : P0, P0 + row * FH, row % 2 ? -1 : 1]];   // square: every corner sends raiders
+  for (const [gx, gy, dir] of gates) { c.save(); c.strokeStyle = 'rgba(255,80,60,' + (0.5 + 0.4 * q) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(gx, gy, 22 + 4 * q, 0, 7); c.stroke();
+  c.fillStyle = '#ff5a3c'; c.beginPath(); c.moveTo(gx + dir * 30, gy - 7); c.lineTo(gx + dir * 42, gy); c.lineTo(gx + dir * 30, gy + 7); c.closePath(); c.fill(); c.restore(); }
   // lent defenders: the empty home tile shows where they went, the visitor shows its owner's colour and time left
   G.cells.forEach((cl, i) => {
     if (!cl || !(cl.away > 0 || cl.rf)) return;
@@ -1753,8 +1771,8 @@ function teamFrame(t) {
   });
   // team bar: raiders past each field, cannon fill
   if (!teamFrame.next || t > teamFrame.next) { teamFrame.next = t + 0.5;
-    const b = $('cnBtn'); if (b) { const f = Math.min(1, G.cbar / G.cannonNeed), full = f >= 1 && !G.cannon && !(G.breakT > 0); b.style.setProperty('--f', Math.round(f * 100) + '%'); b.classList.toggle('full', full); b.querySelector('span').textContent = full ? 'FIRE the Qal\'a Cannon!' : "Qal'a Cannon " + Math.floor(f * 100) + '%'; }
-    if (teamFrame.row !== row) { if (teamFrame.row != null) toast('Raiders now come in at ' + (G.names[row] || 'the top') + "'s field"); teamFrame.row = row; }
+    const b = $('cnBtn'); if (b) { const f = Math.min(1, G.cbar / G.cannonNeed), full = f >= 1 && !G.cannon && !(G.breakT > 0); b.style.setProperty('--f', Math.round(f * 100) + '%'); b.classList.toggle('full', full); b.querySelector('span').textContent = full ? (G.NP > 3 ? 'FIRE!' : 'FIRE the Qal\'a Cannon!') : (G.NP > 3 ? 'Cannon ' : "Qal'a Cannon ") + Math.floor(f * 100) + '%'; }   // a big team needs the room for its names
+    if (teamFrame.row !== row) { if (teamFrame.row != null && row >= 0) toast('Raiders now come in at ' + (G.names[row] || 'the top') + "'s field"); teamFrame.row = row; }
   }
   // Triple Bond: bonded dragons glow gold; everyone hears when the Tri-Crown Dragon rises
   G.cells.forEach((cl, i) => { if (!cl || !cl.bond) return; const [x, y] = cellCenter(i); c.save(); c.strokeStyle = 'rgba(255,215,90,' + (0.6 + 0.35 * Math.sin(t * 6)) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(x, y - 6, 27, 0, 7); c.stroke(); c.restore(); });
@@ -1787,7 +1805,7 @@ document.addEventListener('click', e => { if (!e.target.closest || !e.target.clo
   doAct('cf'); });
 function teamOverlay(c) {
   for (let m = 0; m < TEAMN; m++) {
-    const x0 = GX, y0 = GY + m * FH, col = ZONECOL[m], mine = Shared.G && m === Shared.G.me, name = Shared.G && Shared.G.names ? Shared.G.names[m] : 'Player ' + (m + 1);
+    const x0 = GX + fieldAt(m)[0], y0 = GY + fieldAt(m)[1], col = ZONECOL[m], mine = Shared.G && m === Shared.G.me, name = Shared.G && Shared.G.names ? Shared.G.names[m] : 'Player ' + (m + 1);
     c.save();
     c.fillStyle = col; c.globalAlpha = mine ? 0.12 : 0.06; c.fillRect(x0, y0, COLS * CW, 3 * CH); c.globalAlpha = 1;
     c.strokeStyle = col; c.globalAlpha = mine ? 0.95 : 0.6; c.lineWidth = mine ? 3.5 : 2; c.setLineDash(mine ? [] : [7, 5]);
@@ -1832,7 +1850,7 @@ function dangerFx(t) {
   g.addColorStop(0, 'rgba(220,30,30,0)'); g.addColorStop(1, 'rgba(220,30,30,' + (0.35 + 0.3 * p) + ')');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'rgba(255,60,60,' + (0.6 + 0.4 * p) + ')'; ctx.lineWidth = 5; rr(3, 3, W - 6, H - 6, 14); ctx.stroke();
-  const sx = W / 2, sy = TEAMN > 1 ? viewY(0.5) : GY + CH * 1.5, k = 1 + 0.06 * p;
+  const sx = viewX(0.5), sy = TEAMN > 1 ? viewY(0.5) : GY + CH * 1.5, k = 1 + 0.06 * p;
   ctx.translate(sx, sy); ctx.scale(k, k);
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(27, 22); ctx.lineTo(-27, 22); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.moveTo(0, -27); ctx.lineTo(26, 18); ctx.lineTo(-26, 18); ctx.closePath(); ctx.fill();
@@ -1982,8 +2000,7 @@ function rarityGlow(tier, x, y, t, i) {
 function coverage(u, cx, cy) {
   ctx.save(); ctx.strokeStyle = 'rgba(' + RGB[u.tier] + ',.75)'; ctx.lineWidth = 10; ctx.lineCap = 'round';
   let on = false; ctx.beginPath();
-  const d0 = 0;
-  for (let d = d0; d <= d0 + PERIM; d += 5) { const [x, y] = pathPos(d), inR = (x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range; if (inR) { on ? ctx.lineTo(x, y) : ctx.moveTo(x, y); on = true; } else on = false; }
+  for (const [d0, d1] of roadSpans()) { on = false; for (let d = d0; d <= d1; d += 5) { const [x, y] = pathPos(d), inR = (x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range; if (inR) { on ? ctx.lineTo(x, y) : ctx.moveTo(x, y); on = true; } else on = false; } }
   ctx.stroke(); ctx.restore();
 }
 function boostGlow(t) {

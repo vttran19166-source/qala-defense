@@ -1,4 +1,4 @@
-import { CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, pathPos, roadLines } from '../../core/game';
+import { SQUARE, fieldAt, roadSpans, CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, pathPos, roadLines } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { CD_STAGE } from '../classic/creatures.js';
 import { defShield, drawEnvImage, drawGroup, groupScale, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
@@ -48,6 +48,8 @@ const HDA = {
   get(key, make) { let t = this.tex.get(key); if (!t) { t = make(); this.tex.set(key, t); } return t; },
   // useAtlas: unit and raider frames (rebaked on resize / level) go on atlas pages; the rest stays separate
   bake(w, h, draw, res, useAtlas) { if (useAtlas && this.atlas) return this.atlas.bake(w, h, res || BK, draw); const r = res || BK, cnv = document.createElement('canvas'); cnv.width = Math.ceil(w * r); cnv.height = Math.ceil(h * r); const c = cnv.getContext('2d'); c.scale(r, r); draw(c); const t = PIXI.Texture.from(cnv); t._r = r; return t; },
+  /** take textures out of the cache without destroying them (see HD.retire) */
+  take(prefix) { const out = []; for (const [k, t] of this.tex) if (k.startsWith(prefix)) { out.push(t); this.tex.delete(k); } return out; },
   clear(prefix) { for (const [k, t] of this.tex) if (!prefix || k.startsWith(prefix)) { try { t.destroy(!t._atlas); } catch (e) { console.error('[HD] texture cleanup', e); } this.tex.delete(k); } }
 };
 
@@ -180,7 +182,7 @@ function paintGround(g) {
   const fx0 = P0 + 21, fw = P1x - P0 - 42, fh = P1y - P0 - 42;
   const ao = (x, y, w, h, dir) => { const a = dir === 'v' ? g.createLinearGradient(x, 0, x + w, 0) : g.createLinearGradient(0, y, 0, y + h); a.addColorStop(0, 'rgba(20,10,0,.30)'); a.addColorStop(1, 'rgba(20,10,0,0)'); g.fillStyle = a; g.fillRect(x, y, w, h); };
   for (let f = 0; f < TEAMN; f++) {
-    const fy0 = P0 + 21 + f * FH;
+    const [ox, oy] = fieldAt(f), fy0 = P0 + 21 + oy; g.save(); g.translate(ox, 0);
     if (envImg) {
       // Let the illustrated ground shine through behind the raised stone platforms while tinting the inner court subtly
       g.save(); g.globalAlpha = 0.28;
@@ -210,6 +212,7 @@ function paintGround(g) {
       }
     }
     ao(fx0, fy0, fw, 10, 'h'); ao(fx0, fy0, 8, fh, 'v');
+    g.restore();
   }
   // road: cobbles with a lit top edge and a dark lower lip (three-quarter look), curbs with a visible front face
   g.lineJoin = 'round'; g.lineCap = TEAMN > 1 ? 'square' : 'butt';
@@ -217,7 +220,7 @@ function paintGround(g) {
   g.strokeStyle = 'rgba(30,18,6,.35)'; g.lineWidth = 46; road(3); g.stroke();
   g.strokeStyle = B.road[0]; g.lineWidth = 42; road(0); g.stroke();
   g.strokeStyle = B.road[1]; g.lineWidth = 34; road(0); g.stroke(); g.lineCap = 'butt';
-  for (let d = 0; d < LOOP; d += 7) {
+  for (const [d0, d1] of roadSpans()) for (let d = d0; d < d1; d += 7) {
     const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 1), horiz = Math.abs(x2 - x) >= Math.abs(y2 - y);
     for (const off of [-10, 0, 10]) {
       const cx = x + (horiz ? RR(-1.5, 1.5) : off + RR(-1, 1)), cy = y + (horiz ? off + RR(-1, 1) : RR(-1.5, 1.5)), w = RR(5.2, 7.2), h = RR(4.2, 6);
@@ -227,10 +230,10 @@ function paintGround(g) {
     }
   }
   const curb = (x, y, w, h) => { g.fillStyle = shade(B.edge[0], 1.1); g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x, y, w, 0.8); };
-  const yEnd = P1y + (TEAMN - 1) * FH;
-  curb(P0 - 21, P0 - 21, P1x - P0 + 42, 2.4);
-  g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(P0 - 21, yEnd + 21, P1x - P0 + 42, 3.2);
-  for (let f = 0; f < TEAMN; f++) { const fy0 = P0 + 21 + f * FH; curb(fx0, fy0 - 2.4, fw, 2.4); g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(fx0, fy0 + fh, fw, 3); }   // front faces facing the camera
+  const yEnd = H - P0, xEnd = W - P0;
+  curb(P0 - 21, P0 - 21, xEnd - P0 + 42, 2.4);
+  g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(P0 - 21, yEnd + 21, xEnd - P0 + 42, 3.2);
+  for (let f = 0; f < TEAMN; f++) { const [ox, oy] = fieldAt(f), fy0 = P0 + 21 + oy; curb(fx0 + ox, fy0 - 2.4, fw, 2.4); g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(fx0 + ox, fy0 + fh, fw, 3); }   // front faces facing the camera
   // raised stone platforms for every tile: lit top, darker front face, soft shadow on the ground
   const mix = (a, b, k) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = sh => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k); return 'rgb(' + ch(16) + ',' + ch(8) + ',' + ch(0) + ')'; };
   const top0 = mix(B.edge[0], '#efe4cc', 0.62), top1 = mix(B.edge[0], '#cdbb98', 0.55), face = mix(B.edge[1], '#7c6a55', 0.45), rim = mix(B.edge[1], '#5a4a3a', 0.5);
@@ -255,6 +258,7 @@ function paintGround(g) {
     g.strokeStyle = shade(B.wall, 1.2); g.lineWidth = 1.4; g.beginPath(); g.roundRect(x - 13, y - 20, 26, 26, [12, 12, 2, 2]); g.stroke();
   };
   if (TEAMN === 1) gate(P0, P0);
+  else if (SQUARE) for (const [x, y] of [[P0, P0], [W - P0, P0], [P0, H - P0], [W - P0, H - P0]]) gate(x, y);   // a gate in every corner
   else { for (let k = 0; k < TEAMN; k++) gate(k % 2 ? P1x : P0, P0 + k * FH); qalaGate(g, TEAMN % 2 ? P0 : P1x, P0 + TEAMN * FH); }
   if (TEAMN > 1) teamOverlay(g);
   // ambient light & vignette tuned per map theme so every map has its own mood while keeping tiles crisp
@@ -294,11 +298,23 @@ HD.fit = function () {
   HD.envKey = '';
   const bk = Math.max(1.25, Math.min(3, Math.round(s * Math.min(window.devicePixelRatio || 1, 2) * 1.15 * 4) / 4));
   if (bk !== BK) {   // screen size changed: rebake stand-ins at the new size
-    BK = bk; HDA.clear('unit.'); HDA.clear('enemy.');
-    if (HDA.atlas) { HDA.atlas.destroy(); HDA.atlas = new TextureAtlas(PIXI); }
+    // the old pictures are still on screen until the next frame gives every view a new one: destroying them now made the
+    // renderer draw a destroyed texture (TypeError ... addressModeU) whenever the board changed size. Destroy them a little later.
+    BK = bk; retire(HDA.take('unit.').concat(HDA.take('enemy.')), HDA.atlas);
+    if (HDA.atlas) HDA.atlas = new TextureAtlas(PIXI);
   }
   HD.el.style.display = HD.on ? '' : 'none';
 };
+/** textures and an atlas that left the cache: destroyed once nothing can still be showing them */
+const RETIRED = [];
+function retire(tex, atlas) { RETIRED.push({ at: performance.now(), tex, atlas }); }
+function sweepRetired() {
+  while (RETIRED.length && performance.now() - RETIRED[0].at > 3000) {
+    const r = RETIRED.shift();
+    for (const t of r.tex) { try { t.destroy(!t._atlas); } catch (e) { console.error('[HD] texture cleanup', e); } }
+    if (r.atlas) { try { r.atlas.destroy(); } catch (e) { console.error('[HD] atlas cleanup', e); } }
+  }
+}
 HD.setOn = function (v) { HD.want = v; try { localStorage.setItem('qala.gfx', v ? 'hd' : 'classic'); } catch (e) { console.warn('[storage] could not save on this device', e); } HD.on = v && HD.ready; if (HD.el) HD.el.style.display = HD.on ? '' : 'none'; Shared.boardCv = null; gfxLabels(); };
 HD.level = function () {
   HDA.clear('env.'); HD.envKey = '';
@@ -425,6 +441,7 @@ function spawnSparks(x, y, col, n) {
 // ---------- per-frame sync from the game state ----------
 HD.render = function (t, dt, sx, sy) {
   if (!HD.on || !Shared.G) return;
+  sweepRetired();
   const L = HD.L;
   // environment
   const ek = Shared.THEME + '|' + W + '|' + H + '|' + TEAMN + '|' + cv._s;
