@@ -51,12 +51,15 @@ test('the admin account, its panel, and that nobody else gets either', async ({ 
   // progress
   await A.click('#openAdm'); await expect(A.locator('#adm')).toHaveClass(/on/);
   const stars0 = await A.evaluate(() => (window as any).__qala && JSON.parse(localStorage.getItem('qala.prog@qalaadmin') || localStorage.getItem('qala.prog') || '{}').stars || 0);
-  for (const a of ['stars', 'orbs', 'maps', 'mythics', 'levels', 'perks', 'red', 'lb', 'refillme']) { await A.click(`#adm [data-a="${a}"]`); await A.waitForTimeout(250); }
+  await A.fill('#admStars', String(stars0 + 10000)); await A.click('#adm [data-a="stars"]');
+  await A.fill('#admOrbs', '777'); await A.click('#adm [data-a="orbs"]');
+  await A.fill('#admRed', '150'); await A.click('#adm [data-a="red"]'); await A.waitForTimeout(400);
+  for (const a of ['maps', 'mythics', 'levels', 'perks', 'lb', 'refillme']) { await A.click(`#adm [data-a="${a}"]`); await A.waitForTimeout(250); }
   const me = (await api(A, 'me', undefined, 'GET')).data;
-  expect(me.admin).toBe(true); expect(me.red).toBeGreaterThanOrEqual(100); expect(me.lbu.length).toBeGreaterThan(5); expect(me.plays.left).toBe(5);
+  expect(me.admin).toBe(true); expect(me.red).toBe(150); expect(me.lbu.length).toBeGreaterThan(5); expect(me.plays.left).toBe(5);
   await expect.poll(async () => JSON.parse((await api(A, 'me', undefined, 'GET')).data.save.p).stars).toBeGreaterThanOrEqual(stars0 + 10000);
   // players overview: the friend is listed; a new password for them works, their old sign-in is gone
-  await A.click('#adm [data-a="players"]'); await expect(A.locator('#admPlayers')).toContainText(friend);
+  await A.click('#adm [data-tab="players"]'); await A.click('#adm [data-a="players"]'); await expect(A.locator('#admPlayers')).toContainText(friend);
   A.once('dialog', d => d.accept('newpass99')); await A.click(`#admPlayers [data-a="pass"][data-p="${friend}"]`); await A.waitForTimeout(800);
   expect((await api(F, 'me', undefined, 'GET')).status).toBe(401);
   expect((await A.evaluate(n => fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: n, pass: 'newpass99' }) }).then(r => r.status), friend))).toBe(200);
@@ -68,7 +71,8 @@ test('the admin account, its panel, and that nobody else gets either', async ({ 
   await A.selectOption('#admUnit', String(myth)); await A.click('#adm [data-a="place"]');
   expect(await A.evaluate(m => (window as any).__qala.G.cells.some((c: any) => c && c.u === m), myth)).toBe(true);
   await A.fill('#admWave', '12'); await A.click('#adm [data-a="wave"]'); await expect.poll(() => A.evaluate(() => (window as any).__qala.G.wave)).toBe(12);
-  await A.click('#adm [data-a="coins"]'); expect(await A.evaluate(() => (window as any).__qala.G.coins)).toBeGreaterThan(4000);
+  await A.fill('#admCoins', '12345'); await A.click('#adm [data-a="coins"]'); expect(await A.evaluate(() => (window as any).__qala.G.coins)).toBe(12345);
+  await A.fill('#admGems', '321'); await A.press('#admGems', 'Enter'); expect(await A.evaluate(() => (window as any).__qala.G.gems)).toBe(321);
   await A.click('#adm [data-a="win"]'); await expect(A.locator('#end')).toHaveClass(/on/, { timeout: 10_000 });
   await A.click('#eMenu');
   // bots: the admin hosts a team with two bots and no friends; the bots play their own fields

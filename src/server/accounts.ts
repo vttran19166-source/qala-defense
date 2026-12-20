@@ -458,6 +458,7 @@ export class Account extends DurableObject {
     }
     if (op === 'grant') {   // the admin's own account: red orbs and Limit Breaks (both kept on the server)
       if (!isAdminName(auth.name)) return err('Only for the admin account', 403);
+      if (body.setRed != null) await this.put('red', Math.max(0, Math.min(1_000_000, Math.floor(Number(body.setRed) || 0))));   // the admin types the amount it wants
       const red = Math.max(0, Math.min(10_000, Math.floor(Number(body.red) || 0)));
       if (red) await this.put('red', ((await this.get<number>('red')) || 0) + red);
       if (body.lbu === 'all') await this.put('lbu', LB_IDS.slice());
@@ -498,7 +499,7 @@ export async function handleAdmin(req: Request, env: AcctEnv, op: string): Promi
   if (op === 'players' && req.method === 'GET') return env.DIRECTORY ? dirStub(env).fetch(new Request('https://dir/list')) : json({ ok: true, players: [] });
   if (op === 'refill' && req.method === 'POST') return to(body.player, 'refill');
   if (op === 'set-pass' && req.method === 'POST') return to(body.player, 'set-pass', { pass: body.pass });
-  if (op === 'grant' && req.method === 'POST') return to(name, 'grant', { red: body.red, lbu: body.lbu });
+  if (op === 'grant' && req.method === 'POST') return to(name, 'grant', { red: body.red, setRed: body.setRed, lbu: body.lbu });
   return err('Not found', 404);
 }
 
