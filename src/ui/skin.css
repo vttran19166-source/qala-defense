@@ -815,3 +815,5 @@ html body #stage>.tview:active{transform:scale(.95)}
 html body #app #teamBar .tm{max-width:84px}
 html body #stage:not(.vzoom)>.tview{bottom:auto;top:10px}
 html body #app #teamBar .tm{max-width:78px}
+/* team battles: the pause panel is the settings, the battle keeps going (no quitting from here) */
+html body #pause.tset #pQuit{display:none}

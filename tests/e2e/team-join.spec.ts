@@ -264,6 +264,19 @@ test('a server that is slow to answer at first does not lock a player out of tea
   await create(p); await ctx.close();
 });
 
+test('in a team battle the battle button opens the settings, and the battle keeps going for everyone', async ({ browser }) => {
+  const all = await team(browser, ['Anna', 'Bea']), [A, B] = all; await A.click('#tmGo'); await expectTogether(A, [B]);
+  for (const P of [A, B]) {
+    await P.bringToFront(); await expect(P.locator('#bPause')).toHaveAttribute('aria-label', 'Settings');
+    const t0 = await A.evaluate(() => (window as any).__qala.G.t);
+    await P.click('#bPause'); await expect(P.locator('#pause')).toHaveClass(/on/); await expect(P.locator('#pause h2')).toHaveText('Settings'); await expect(P.locator('#pQuit')).toBeHidden();
+    const before = await P.locator('#vfxP').innerText(); await P.click('#vfxP'); await expect(P.locator('#vfxP')).not.toHaveText(before); await P.click('#vfxP');
+    await expect.poll(() => A.evaluate(() => (window as any).__qala.G.t), { timeout: 10_000 }).toBeGreaterThan(t0 + 1);   // nobody paused
+    await P.click('#pGo'); await expect(P.locator('#pause')).not.toHaveClass(/on/);
+  }
+  await expectSynced(all); noErrors(all); await close(all);
+});
+
 for (const n of [4, 5, 6]) test(n + ' players: a field each, all in the same battle, and back after a lost connection', async ({ browser }) => {
   const all = await team(browser, ['Anna', 'Bea', 'Cleo', 'Dina', 'Emre', 'Faris'].slice(0, n), false), [A, ...guests] = all, last = guests[guests.length - 1];   // not gated: passing every message through the test makes a queue of seconds with six
   // the largest update the host makes: every roster rides along with it

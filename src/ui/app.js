@@ -1169,8 +1169,19 @@ function finish() {
 $('eNext').onclick = () => start(Shared.G.li + 1);
 $('eRetry').onclick = () => start(Shared.G.li);
 $('eMenu').onclick = menu;
-$('bPause').onclick = () => { if (!Shared.G || Shared.G.over) return; if (Shared.G.team) return toast('Team battles cannot be paused'); Shared.paused = true; show('pause'); };
-$('pGo').onclick = () => { Shared.paused = false; show(null); last = performance.now(); };
+/* The same panel holds the settings. A team battle can't be paused (it runs for everyone), so there the button shows a
+   gear and opens the panel as Settings while the battle goes on; closing it never touches the battle's pause state. */
+const PZ = { h: $('pause').querySelector('h2'), p: $('pause').querySelector('p') };
+PZ.h0 = PZ.h.textContent; PZ.p0 = PZ.p.textContent; PZ.g0 = $('pGo').textContent;
+function pausePanel(team) {
+  $('pause').classList.toggle('tset', team);
+  PZ.h.textContent = team ? 'Settings' : PZ.h0; PZ.p.textContent = team ? 'The battle keeps going while this is open.' : PZ.p0; $('pGo').textContent = team ? 'Back to battle' : PZ.g0;
+  show('pause');
+}
+$('bPause').onclick = () => { if (!Shared.G || Shared.G.over) return; if (Shared.G.team) return pausePanel(true); Shared.paused = true; pausePanel(false); };
+$('pGo').onclick = () => { if ($('pause').classList.contains('tset')) { $('pause').classList.remove('tset'); show(null); return; } Shared.paused = false; show(null); last = performance.now(); };
+/** the battle button: pause in a solo battle, settings (gear) in a team battle */
+function pauseIcon() { const b = $('bPause'), team = !!(Shared.G && Shared.G.team); if (b._team === team) return; b._team = team; b.textContent = team ? '⚙' : 'II'; b.setAttribute('aria-label', team ? 'Settings' : 'Pause'); }
 // quitting Red Sands or a raid battle ends it with what was done so far (both were already counted when they started)
 $('pQuit').onclick = () => { if (Shared.G && (Shared.G.rs || (Shared.G.L && Shared.G.L.raid)) && !Shared.G.over) { Shared.G.over = true; Shared.G.reason = Shared.G.rs ? 'You ended the run' : 'You left the raid'; finish(); return; } clearBattle(); menu(); };
 $('sfxP').onclick = () => SFX.set(!SFX.on); $('sfxM').onclick = () => SFX.set(!SFX.on);
@@ -2114,7 +2125,7 @@ function loop(now) {
     boostGlow(t);
     if (Shared.G.team) teamFrame(t);
     if (PAN.on && PAN.g !== Shared.G && Shared.G.team) panHome();   // a new team battle on the big board: start on your own field
-    bossFx(t);
+    bossFx(t); pauseIcon();
     const danger = dangerFx(t);
     $('bar').classList.toggle('danger', danger);
     if (danger && !Shared.G._warned) { Shared.G._warned = true; toast('Warning! The road is almost full'); } else if (!danger && Shared.G.enemies.length < (Shared.G.team ? Shared.G.cap * 0.75 : Math.min(75, Shared.G.L.cap - 10)) - 8) Shared.G._warned = false;
