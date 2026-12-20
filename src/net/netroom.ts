@@ -121,8 +121,9 @@ export const NETSRV = (() => {
         }
       };
       const mine = ws;
-      // a connection that never gets its greeting is no connection (a phone can hang in 'connecting' for minutes)
-      const helloT = setTimeout(() => { if (ws !== mine) return; ws = null; try { mine.close(); } catch (e) { /* already closed */ } setConn(false); retry(); }, 10000);
+      // a phone can hang in 'connecting' for minutes: try again. One that did open is left to the heartbeat, because after a
+      // frozen moment this timer can run before the greeting that is already waiting to be read
+      const helloT = setTimeout(() => { if (ws !== mine || mine.readyState !== 0) return; ws = null; try { mine.close(); } catch (e) { /* already closed */ } setConn(false); retry(); }, 15000);
       ws.onclose = ev => {
         clearTimeout(helloT);
         if (ws !== mine) return;   // an older connection closing after a newer one opened
@@ -158,7 +159,7 @@ export const NETSRV = (() => {
       else if (ws.readyState === 1) ping(4000);   // looks open: check it really is
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
-    const pingT = setInterval(() => { if (open) ping(10000); }, 25000);
+    const pingT = setInterval(() => { ping(10000); }, 25000);   // also one that opened but never got its greeting
     void owner.then(() => { if (!ws && !retryT) connect(); });
     const send = (o: object) => { if (!(ws && ws.readyState === 1)) return Promise.reject({ code: 'unavailable', message: 'not connected' }); ws!.send(JSON.stringify(o)); return Promise.resolve(); };
     return Object.freeze<Room>({

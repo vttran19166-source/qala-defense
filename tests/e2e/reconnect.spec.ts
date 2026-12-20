@@ -76,6 +76,7 @@ test('a guest and the host who drop their connection come back to the same team 
   expect(await B.evaluate(() => (window as any).__qala.G.over)).toBe(false);
   console.log('host toasts:', toasts.Vuong.join(' | '));
   console.log('guest toasts:', toasts.Ali.join(' | '));
+  for (const P of [A, B]) await P.context().close();   // or their battles keep running behind the next test
 });
 
 /* A phone that reloads the page in a team battle (iPhones often do after a while in the background) rejoins it by
@@ -137,4 +138,5 @@ test('a guest and the host who reload the page rejoin the same team battle', asy
   await expect.poll(() => B.evaluate(() => !(window as any).__qala.NET.hostAwayT && !(window as any).__qala.G.over), { timeout: 20_000 }).toBe(true);
   console.log('host toasts:', toasts.Vuong.join(' | '));
   console.log('guest toasts:', toasts.Ali.join(' | '));
+  for (const P of [A, B]) await P.context().close();   // or their battles keep running behind the next test
 });
