@@ -27,6 +27,7 @@ export const ACCT = {
   rs: null as RedSandsState | null,
   raid: null as any,
   weekly: null as { n: number; cl: number[]; endsIn: number } | null,   // Weekly Challenges: this week's claims (server: accounts.ts weeklyInfo)
+  admin: false,   // the admin account (the server says so in every answer about this account; admin requests are checked there)
   hasRecovery: true,   // false: a signed-in account without a recovery code (the Account panel asks to make one)   // Monthly Raid: this account's raid battles and reward (server: accounts.ts raidInfo)
   rsAt: 0,
   playsAt: 0,
@@ -46,6 +47,7 @@ export const ACCT = {
     if (data && data.raid) this.raid = data.raid;
     if (data && data.weekly) this.weekly = data.weekly;
     if (data && typeof data.hasRecovery === 'boolean') this.hasRecovery = data.hasRecovery;
+    if (data && typeof data.admin === 'boolean') this.admin = data.admin;
     if (data && data.recovery) this.hasRecovery = true;
     return { status: r.status, data };
   },
@@ -57,11 +59,11 @@ export const ACCT = {
     return this.resetIn() <= 0 ? this.plays.max : this.plays.left;
   },
   remember(name: string, token: string) { this.cur = { name, token }; try { localStorage.setItem(KEY, JSON.stringify(this.cur)); } catch (e) { console.warn('[storage] could not remember the sign-in on this device', e); } },
-  forget() { this.cur = null; this.plays = null; this.rs = null; this.red = 0; this.lbu = []; this.weekly = null; try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked: nothing to clear */ } },
+  forget() { this.admin = false; this.cur = null; this.plays = null; this.rs = null; this.red = 0; this.lbu = []; this.weekly = null; try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked: nothing to clear */ } },
 
-  async register(name: string, pass: string, p: string, upd: number, plays: { day: string; n: number } | null): Promise<MeResult> {
+  async register(name: string, pass: string, p: string, upd: number, plays: { day: string; n: number } | null, setup?: string): Promise<MeResult & { code?: string }> {
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return 'UTC'; } })();
-    const { data } = await this.call('POST', 'register', { name, pass, tz, p, upd, plays });
+    const { data } = await this.call('POST', 'register', { name, pass, tz, p, upd, plays, ...(setup ? { setup } : {}) });
     if (data.ok && data.token) this.remember(data.name, data.token);
     return data;
   },
@@ -76,6 +78,8 @@ export const ACCT = {
     if (data.ok && data.token) this.remember(data.name, data.token);
     return data;
   },
+  /** admin panel requests (the server checks the admin sign-in on every one) */
+  async adminCall(method: 'GET' | 'POST', op: string, body?: unknown): Promise<any> { const { data } = await this.call(method, 'admin/' + op, body); return data; },
   /** signed in: a new recovery code (the old one stops working) */
   async newRecovery(): Promise<any> { const { data } = await this.call('POST', 'recovery-new', { name: this.name() }); return data; },
   async me(): Promise<MeResult | null> {

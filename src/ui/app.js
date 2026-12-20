@@ -242,7 +242,11 @@ $('acNew').onclick = async () => {
   acBusy(true); acMsg('Creating your account…');
   try {
     if (!prog.upd) prog.upd = Date.now();
-    const r = await ACCT.register(name, pass, JSON.stringify(prog), prog.upd, localPlays());
+    let r = await ACCT.register(name, pass, JSON.stringify(prog), prog.upd, localPlays());
+    if (!r.ok && r.code === 'setup') {   // the reserved admin name: only with the one-time setup code
+      const code = prompt('This name is reserved for the admin. Enter the admin setup code:');
+      if (code) r = await ACCT.register(name, pass, JSON.stringify(prog), prog.upd, localPlays(), code);
+    }
     if (!r.ok) return acMsg(r.error || 'Could not create the account.', 1);
     $('acPass').value = ''; progKey = pkey(); try { localStorage.setItem(progKey, JSON.stringify(prog)); localStorage.removeItem(KEY); } catch (e) { console.warn('[storage] could not save on this device', e); } CLOUD.fromServer(r, false); ACCT.lastSaved = Date.now();
     if (r.recovery) showRecoveryCode(r.recovery, 'Account created. Your progress is now saved online.'); else { acMsg('Account created. Your progress is now saved online.'); acctUI(); }
@@ -2142,4 +2146,4 @@ Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
 window.__qala = { get G() { return Shared.G; }, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
-export { BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };
+export { renderLevelBar, BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };

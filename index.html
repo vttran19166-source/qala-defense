@@ -81,7 +81,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 <div id="hud">
   <div class="hl"><div class="lv" id="hLv">Qal'a Defense</div></div>
   <div class="plq"><div class="wv" id="hWv">Wave 0/20</div><div class="tm" id="hTm">Next wave 20s</div><div class="nx" id="hNx"></div></div>
-  <div class="hr"><button class="rb" id="bSpd" aria-label="Game speed">1×<small>tap for 2×</small></button><button class="rb" id="bPause" aria-label="Pause">II</button></div>
+  <div class="hr"><button class="rb" id="bSpd" aria-label="Game speed">1×<small>tap for 2×</small></button><button class="rb" id="bPause" aria-label="Pause">II</button><button class="rb admr" id="bAdm" aria-label="Admin panel" hidden>Admin</button></div>
   <div id="raid" title="Raiders on the road"><span class="ri" aria-hidden="true"></span><div id="bar"><i id="barI"></i></div><span id="hEn">0 / 100</span></div>
   <div id="teamBar" hidden></div>
 </div>
@@ -325,6 +325,7 @@ details li{margin:4px 0}
 <div class="ov on" id="menu"><div class="card">
   <h1>Qal'a Defense</h1>
   <button class="setb" id="openSet" aria-label="Settings">⚙</button>
+  <button class="admb" id="openAdm" hidden>Admin</button>
   <button class="big arm" id="openArm">Armory · upgrades <span class="star" id="mStars">0</span></button>
   <button class="big" id="resumeB" hidden>Continue battle</button>
   <button class="big" id="openMaps">Battle <small id="mPlays"></small></button>

@@ -17,6 +17,13 @@ import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands'
 export const LB_IDS = ['keeper', 'ink3', 'wanderer', 'jewel', 'chef', 'blaze', 'colossus', 'sundragon', 'stormdrg', 'breaker', 'falcon', 'sat', 'sunarch'];
 export const LB_COST = 50;
 
+/* The admin account (owner, 20 Dec 2026): only this name gets the admin panel. The name is reserved: creating it needs a
+   one-time setup code. Only the code's SHA-256 is kept here (the code itself is never stored), and local tests use their own
+   code through the ADMIN_SETUP_SHA variable in wrangler.local.jsonc. Every admin request is checked on the server. */
+export const ADMIN_NAME = 'qalaadmin';
+const ADMIN_SETUP_SHA = '96ed8af62fab9579ec4b4cafd50457f49191f280dda51f3cd60783a2bdfe3ad4';
+export const isAdminName = (n: string) => nameKey(n) === ADMIN_NAME;
+
 export const PLAYS_PER_DAY = 5;
 const ITER = 100_000;            // PBKDF2 rounds (the most Workers allow)
 const MAX_TOKENS = 8;            // devices signed in at once
@@ -54,7 +61,7 @@ const isPlainObj = (v: unknown): v is Record<string, unknown> =>
  * - Rejects absurd single-save currency/XP jumps on subsequent saves for an existing account.
  * - Strips server-authoritative fields (`red`, `lbu`) so `/api/save` can never inject or overwrite them.
  */
-export function validateSaveUpdate(prevJson: string | null, nextJson: string): SaveValidationResult {
+export function validateSaveUpdate(prevJson: string | null, nextJson: string, admin = false): SaveValidationResult {
   if (typeof nextJson !== 'string' || !nextJson || nextJson.length > MAX_SAVE) {
     return { ok: false, error: 'Bad save' };
   }
@@ -103,7 +110,7 @@ export function validateSaveUpdate(prevJson: string | null, nextJson: string): S
     }
   }
 
-  if (prevJson !== null) {
+  if (prevJson !== null && !admin) {   // the admin gives itself progress from the admin panel
     let prevRaw: unknown = null;
     try { prevRaw = JSON.parse(prevJson); } catch { prevRaw = null; }
     if (isPlainObj(prevRaw)) {
@@ -147,7 +154,7 @@ interface Plays { day: string; n: number }
 interface Fails { n: number; until: number }
 interface RedSands { day: string; started: number; done: boolean; wave: number; gained: number }
 
-export interface AcctEnv { ACCOUNTS: DurableObjectNamespace<Account>; RAIDS?: DurableObjectNamespace<RaidStore> }
+export interface AcctEnv { ACCOUNTS: DurableObjectNamespace<Account>; RAIDS?: DurableObjectNamespace<RaidStore>; DIRECTORY?: DurableObjectNamespace<Directory>; ADMIN_SETUP_SHA?: string }
 interface RaidRec { n: number; battles: number; day: string; today: number; started: number; active: boolean; ms?: number[] }
 /** Weekly Challenges: the week and the rewards claimed in it (0 easy, 1 medium, 2 hard, 3 the bonus for all three) */
 interface WeeklyRec { n: number; cl: number[] }
@@ -248,9 +255,18 @@ export class Account extends DurableObject {
     const now = raidNow(this.env as any), n = weekOf(now), rec = await this.get<WeeklyRec>('weekly');
     return { n, cl: rec && rec.n === n ? rec.cl : [], endsIn: weekEnd(n) - now };
   }
+  /** the player list for the admin panel: name, level and when last seen (at most every 10 minutes per account) */
+  private async listMe(auth: Auth, force = false) {
+    const env = this.env as AcctEnv; if (!env.DIRECTORY) return;
+    const at = (await this.get<number>('dirAt')) || 0; if (!force && Date.now() - at < 600_000) return;
+    await this.put('dirAt', Date.now());
+    let lv = 1; try { const s = await this.get<Save>('save'); const p = s ? JSON.parse(s.p) : null; if (p) lv = levelInfo(p.xp || 0).lv; } catch { /* no save yet */ }
+    try { await dirStub(env).fetch(new Request('https://dir/put', { method: 'POST', body: JSON.stringify({ name: auth.name, lv, created: auth.created, last: Date.now() }) })); } catch (e) { console.error('[admin] player list not updated', e); }
+  }
   private async me(auth: Auth) {
     const save = (await this.get<Save>('save')) || null;
-    return { ok: true, name: auth.name, tz: auth.tz, save, hasRecovery: !!(await this.get<Recovery>('recovery')), plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth), raid: await this.raidInfo(), weekly: await this.weeklyInfo() };
+    void this.listMe(auth);
+    return { ok: true, admin: isAdminName(auth.name), name: auth.name, tz: auth.tz, save, hasRecovery: !!(await this.get<Recovery>('recovery')), plays: await this.plays(auth), red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], rs: await this.redSands(auth), raid: await this.raidInfo(), weekly: await this.weeklyInfo() };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -259,10 +275,19 @@ export class Account extends DurableObject {
     if (req.method !== 'GET') { try { const t = await req.text(); if (t.length > MAX_SAVE + 4096) return err('Too much data', 413); body = t ? JSON.parse(t) : {}; } catch { return err('Bad request', 400); } }
     const auth = await this.get<Auth>('auth');
 
+    // the server's own requests (admin panel, worker.ts handleAdmin). Players can't reach these: the game sends every
+    // player request to /api/<op>, never to /int/
+    if (url.pathname.startsWith('/int/')) return this.internal(url.pathname.slice(5), body, auth || null);
+
     if (op === 'register') {
       if (auth) return err('That name is already taken', 409);
       const name = cleanName(body.name), pass = body.pass;
       if (!name) return err('Pick a name of 3 to 16 letters or digits', 400);
+      if (isAdminName(name)) {   // the reserved admin name: only with the setup code
+        const want = (this.env as AcctEnv).ADMIN_SETUP_SHA || ADMIN_SETUP_SHA, code = typeof body.setup === 'string' ? body.setup.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+        if (!code) return json({ ok: false, code: 'setup', error: 'This name is reserved. Enter the admin setup code.' }, 403);
+        if (!same(await sha('qala-admin:' + code), want)) return json({ ok: false, code: 'setup', error: 'Wrong setup code' }, 403);
+      }
       if (typeof pass !== 'string' || pass.length < 6 || pass.length > 128) return err('The password needs at least 6 characters', 400);
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const a: Auth = { salt: hex(salt), hash: await pbkdf2(pass, salt, ITER), iter: ITER, tz: validTz(body.tz), name, created: Date.now() };
@@ -276,6 +301,7 @@ export class Account extends DurableObject {
       if (initSave !== null) await this.put('save', { p: initSave, upd: Number(body.upd) || Date.now() } satisfies Save);
       if (body.plays && typeof body.plays.n === 'number' && body.plays.day === dayInfo(a.tz).day) await this.put('plays', { day: body.plays.day, n: Math.min(PLAYS_PER_DAY, Math.max(0, body.plays.n | 0)) } satisfies Plays);
       const recovery = await this.newRecovery();
+      await this.listMe(a, true);
       return json({ ...(await this.me(a)), token: await this.newToken(), recovery });
     }
     if (!auth) return err('No account with that name', 404);
@@ -319,9 +345,10 @@ export class Account extends DurableObject {
       const upd = Number(body.upd) || 0, cur = await this.get<Save>('save');
       // an older copy (a second device that was offline) never overwrites newer progress
       if (cur && cur.upd > upd && !body.force) return json({ ok: false, stale: true, save: cur }, 409);
-      const v = validateSaveUpdate(cur ? cur.p : null, body.p);
+      const v = validateSaveUpdate(cur ? cur.p : null, body.p, isAdminName(auth.name));
       if (!v.ok) return err(v.error || 'Bad save', 400);
       await this.put('save', { p: v.sanitized!, upd } satisfies Save);
+      void this.listMe(auth);
       return json({ ok: true, upd });
     }
     if (op === 'play' && req.method === 'POST') {
@@ -417,11 +444,68 @@ export class Account extends DurableObject {
     }
     return err('Not found', 404);
   }
+
+  /** what the admin panel may do to an account (called by handleAdmin after it checked the admin's sign-in) */
+  private async internal(op: string, body: any, auth: Auth | null): Promise<Response> {
+    if (!auth) return err('No account with that name', 404);
+    if (op === 'refill') { await this.put('plays', { day: dayInfo(auth.tz).day, n: 0 } satisfies Plays); return json({ ok: true, plays: await this.plays(auth) }); }
+    if (op === 'set-pass') {   // a friend lost the password: a new one, every device signed out, wrong-password pauses cleared
+      if (typeof body.pass !== 'string' || body.pass.length < 6 || body.pass.length > 128) return err('The new password needs at least 6 characters', 400);
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      await this.put('auth', { ...auth, salt: hex(salt), hash: await pbkdf2(body.pass, salt, ITER), iter: ITER } satisfies Auth);
+      await this.put('tokens', []); await this.put('fails', { n: 0, until: 0 }); await this.put('rfails', { n: 0, until: 0 });
+      return json({ ok: true });
+    }
+    if (op === 'grant') {   // the admin's own account: red orbs and Limit Breaks (both kept on the server)
+      if (!isAdminName(auth.name)) return err('Only for the admin account', 403);
+      const red = Math.max(0, Math.min(10_000, Math.floor(Number(body.red) || 0)));
+      if (red) await this.put('red', ((await this.get<number>('red')) || 0) + red);
+      if (body.lbu === 'all') await this.put('lbu', LB_IDS.slice());
+      return json({ ok: true, red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [] });
+    }
+    if (op === 'info') { await this.listMe(auth, true); return json({ ok: true, name: auth.name, plays: await this.plays(auth) }); }
+    return err('Not found', 404);
+  }
+}
+
+/* The player list (admin panel). One object holds name, level, created and last seen per account; accounts add
+   themselves when they sign up, sign in, open the game or save (at most every 10 minutes). */
+interface DirEntry { name: string; lv: number; created: number; last: number }
+export class Directory extends DurableObject {
+  async fetch(req: Request): Promise<Response> {
+    const op = new URL(req.url).pathname;
+    if (op === '/put' && req.method === 'POST') {
+      const d: any = await req.json().catch(() => null), name = d && cleanName(d.name); if (!name) return err('Bad name', 400);
+      const e: DirEntry = { name, lv: Math.max(1, Math.floor(Number(d.lv) || 1)), created: Number(d.created) || 0, last: Number(d.last) || Date.now() };
+      await this.ctx.storage.put('p:' + nameKey(name), e); return json({ ok: true });
+    }
+    if (op === '/list') { const all = await this.ctx.storage.list<DirEntry>({ prefix: 'p:' }); return json({ ok: true, players: [...all.values()].sort((a, b) => b.last - a.last) }); }
+    return err('Not found', 404);
+  }
+}
+export const dirStub = (env: AcctEnv) => env.DIRECTORY!.get(env.DIRECTORY!.idFromName('players'));
+const acctStub = (env: AcctEnv, name: string) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('acct:' + nameKey(name)));
+
+/** /api/admin/<op>: only for the admin account, checked here with its own sign-in on every request */
+export async function handleAdmin(req: Request, env: AcctEnv, op: string): Promise<Response> {
+  let raw = req.headers.get('x-qala-acct'); try { raw = raw && decodeURIComponent(raw); } catch { raw = null; }
+  const name = cleanName(raw); if (!name || !isAdminName(name)) return err('Not found', 404);
+  const who = await acctStub(env, name).fetch(new Request('https://acct/api/me', { method: 'GET', headers: { authorization: req.headers.get('authorization') || '', 'x-qala-acct': name } }));
+  const me: any = who.status === 200 ? await who.json().catch(() => null) : null;
+  if (!me || !me.ok || !me.admin) return err('Not found', 404);
+  const body: any = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+  const to = (n: unknown, path: string, b: unknown = {}) => { const t = cleanName(n); return t ? acctStub(env, t).fetch(new Request('https://acct/int/' + path, { method: 'POST', body: JSON.stringify(b) })) : Promise.resolve(err('Pick a player', 400)); };
+  if (op === 'players' && req.method === 'GET') return env.DIRECTORY ? dirStub(env).fetch(new Request('https://dir/list')) : json({ ok: true, players: [] });
+  if (op === 'refill' && req.method === 'POST') return to(body.player, 'refill');
+  if (op === 'set-pass' && req.method === 'POST') return to(body.player, 'set-pass', { pass: body.pass });
+  if (op === 'grant' && req.method === 'POST') return to(name, 'grant', { red: body.red, lbu: body.lbu });
+  return err('Not found', 404);
 }
 
 /** Routes /api/* to the right account. The account name travels in the body (sign-up, sign-in) or the x-qala-acct header. */
 export async function handleApi(req: Request, env: AcctEnv): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (new URL(req.url).pathname.startsWith('/api/int')) return err('Not found', 404);   // the server's own requests only
   let raw: string | null = req.headers.get('x-qala-acct');
   let fwd = req;
   if (!raw && req.method === 'POST') {

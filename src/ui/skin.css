@@ -817,3 +817,30 @@ html body #stage:not(.vzoom)>.tview{bottom:auto;top:10px}
 html body #app #teamBar .tm{max-width:78px}
 /* team battles: the pause panel is the settings, the battle keeps going (no quitting from here) */
 html body #pause.tset #pQuit{display:none}
+/* ---------- admin panel (admin account only) ---------- */
+html body .admb{position:absolute;right:62px;top:14px;height:40px;padding:0 14px;border-radius:999px;border:1.5px solid rgba(255,170,80,.6);background:#5a2d12;color:#ffd9a8;font:700 13px/1 Rubik,sans-serif}
+html body #hud .admr{font:800 10.5px/1 Rubik,sans-serif;letter-spacing:.2px;border-color:#a8551c;background:linear-gradient(180deg,#7a3a16,#5a2a10);color:#ffd9a8}
+html body #adm{z-index:40}
+html body #adm .card{position:relative}
+html body #adm .card>.xb{position:absolute;top:14px;right:14px;width:40px;height:40px}
+html body #adm h2{margin:0 48px 2px 0}
+html body #adm h3{margin:16px 0 8px;font:19px/1 Lalezar,serif;color:var(--k-sand)}
+html body #adm section{border-top:1px solid var(--k-line);padding-top:2px}
+html body #adm .admnote{margin:2px 0 8px;font:500 12.5px/1.4 Rubik,sans-serif;color:var(--k-mut)}
+html body #adm .admnote:empty{display:none}
+html body #adm .admg{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 8px}
+html body #adm .admrow{display:flex;gap:8px;align-items:center;margin:0 0 8px}
+html body #adm button[data-a]{min-height:42px;padding:6px 10px;border-radius:11px;border:1.5px solid rgba(245,231,200,.25);background:#1d626c;color:var(--k-sand);font:700 13px/1.2 Rubik,sans-serif}
+html body #adm button[data-a]:disabled{opacity:.45}
+html body #adm button[data-a]:active{transform:scale(.97)}
+html body #adm button.good{background:#2f7a43}html body #adm button.bad{background:#8a2f22}
+html body #adm .admrow label{display:flex;align-items:center;gap:8px;font:700 13px Rubik,sans-serif;color:var(--k-sand)}
+html body #adm input,html body #adm select{min-height:42px;border-radius:10px;border:1.5px solid rgba(245,231,200,.25);background:var(--k-well);color:var(--k-cream);font:600 14px Rubik,sans-serif;padding:0 10px}
+html body #adm input{width:84px}html body #adm select{flex:1;min-width:0}
+html body #adm .admrow b{flex:1;text-align:center;font:700 14px Rubik,sans-serif;color:var(--k-cream)}
+html body #admPlayers{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+html body #admPlayers li{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:7px 8px;border-radius:11px;background:rgba(245,231,200,.07);font:600 13px Rubik,sans-serif;color:var(--k-cream)}
+html body #admPlayers li small{display:block;padding:0;background:none;color:var(--k-mut);font-weight:500}
+html body #admPlayers li button{min-height:36px!important;font-size:11.5px!important;padding:4px 8px!important}
+html body #tmPeers li.bot i{background:#9aa7b8}
+html body #tmPeers li.bot em{background:#9aa7b8!important}

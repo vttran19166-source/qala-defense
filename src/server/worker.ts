@@ -6,13 +6,13 @@
 // themselves (presence), and passes game events between them. The host's browser
 // still runs the battle, exactly like before.
 import { DurableObject } from 'cloudflare:workers';
-import { Account, handleApi } from './accounts';
+import { Account, Directory, handleAdmin, handleApi } from './accounts';
 import { ArtStore, handleArt } from './art';
 import { RaidStore, handleRaid } from './raid';
 import { mergePresenceState } from '../net/team-sync';
-export { Account, ArtStore, RaidStore };
+export { Account, ArtStore, RaidStore, Directory };
 
-export interface Env { ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ARTS: DurableObjectNamespace<ArtStore>; RAIDS: DurableObjectNamespace<RaidStore>; AI?: any; ASSETS: Fetcher }
+export interface Env { DIRECTORY: DurableObjectNamespace<Directory>; ADMIN_SETUP_SHA?: string; ROOMS: DurableObjectNamespace<Room>; ACCOUNTS: DurableObjectNamespace<Account>; ARTS: DurableObjectNamespace<ArtStore>; RAIDS: DurableObjectNamespace<RaidStore>; AI?: any; ASSETS: Fetcher }
 interface PeerInfo { peer: string; p: Record<string, unknown>; t: number }
 
 const MAX_MSG = 48 * 1024;        // bytes per incoming message (a six-player update with every roster is the largest)
@@ -36,6 +36,7 @@ export default {
     if (url.pathname === '/health') return new Response('ok');
     if (url.pathname.startsWith('/api/art/')) return handleArt(req, env as any, url.pathname.slice(9));
     if (url.pathname === '/api/raid') return handleRaid(req, env);   // Monthly Raid: countdown and shared health
+    if (url.pathname.startsWith('/api/admin/')) return handleAdmin(req, env, url.pathname.slice(11));   // admin panel (checked inside)
     if (url.pathname.startsWith('/api/')) return handleApi(req, env);
     return env.ASSETS.fetch(req);
   }

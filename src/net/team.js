@@ -9,7 +9,8 @@ import { $, srand, toast } from '../ui/dom.js';
 import { animDiff } from '../ui/effects.js';
 import { allTeamMetasReady, decodeTeamMeta, guestActionsEnabled, inspectTeamMeta, packTeamMeta, publishTeamMeta, slotForPeer } from './team-sync';
 import { applyRecruitAcknowledgement, canQueueRecruit } from './recruit-request';
-import { MAX_SEATS, chooseGuests, distinctNames, missingStartAcknowledgements, resolveGuestStart, resolveSnapshotStart, unconfirmedSlots } from './team-start';
+import { botStep } from '../core/bot';
+import { isBot, MAX_SEATS, chooseGuests, distinctNames, missingStartAcknowledgements, resolveGuestStart, resolveSnapshotStart, unconfirmedSlots } from './team-start';
 
 /* ==TEAM== daily plays, team lobby and networked play (host runs the game, guests follow its snapshots) */
 
@@ -210,6 +211,7 @@ const NET = {
   tileLock: {}, pend: [], qT: null,   // guest: tiles with an action on its way, and sells shown before the host confirms them
   connected: false, everConnected: false, recoveryRequired: false, lastMeta: '',
   // a battle being started: prepared on the screen but paused and not counted until every player confirmed it (startTick)
+  bots: 0, botT: 0,   // admin: bot players the host adds in the lobby (core/bot.ts)
   starting: null, counted: false, cancelled: '', joinOrder: new Map(), silent: new Set(), skip: new Set(),
   lostT: null, autoPaused: false, hostAwayT: null, away: {}, quit: {}, lastSnapAt: 0, rejoinGid: '',   // reconnecting (see lostConnection, rejoinTeam)
   async api() { if (ROOM.R) return ROOM.R; if (ROOM.state === 'none') return null; return Promise.race([ROOM.wait, new Promise(r => setTimeout(() => r(null), 12000))]); },
@@ -279,7 +281,7 @@ const NET = {
     if (!R) { teamStatus(); tmMsg(ROOM.state === 'none' ? 'Team play is not available in this view (see above).' : 'Team play did not answer yet. Wait a moment and try again.'); return false; }
     try { this.room = await R.join('qala-' + code); } catch (e) { const c = e && e.code; tmMsg(c === 'not_permitted' ? 'Your access to this game does not allow team rooms. Ask the owner to invite you by name in Share.' : 'Could not open the team room (' + (c || 'error') + '). Try again in a moment.'); return false; }
     this.hostPeer = null; this.gid = ''; this.startMsg = null; this.slots = [];   // nothing from an earlier team: its host is not this team's host
-    this.starting = null; this.counted = false; this.joinOrder = new Map(); this.silent = new Set(); this.skip = new Set();
+    this.bots = 0; this.starting = null; this.counted = false; this.joinOrder = new Map(); this.silent = new Set(); this.skip = new Set();
     this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.tileLock = {}; this.pend = []; this.pendingRoul = null; this.lastSeq = {}; this.res = {}; this.chunks = {}; this.pendingRecruit = null;
     this.connected = this.room.connected(); this.everConnected = false; this.recoveryRequired = false; this.lastMeta = JSON.stringify(initialMeta);
     try { localStorage.setItem('qala.name', this.name()); } catch (e) { console.warn('[storage] could not save on this device', e); }
@@ -343,7 +345,7 @@ const NET = {
   },
   others() { return this.peers.filter(p => !p.sameTab && p.kind === 'viewer' && p.presence && p.presence.nm); },
   /** who gets the two guest seats (see chooseGuests): by player id, so two friends with the same name both play */
-  pickGuests() { return chooseGuests(this.others().filter(p => !this.skip.has(p.peer)), p => metaReady(p.presence.mt), this.joinOrder, this.silent); },
+  pickGuests() { return chooseGuests(this.others().filter(p => !this.skip.has(p.peer)), p => metaReady(p.presence.mt), this.joinOrder, this.silent, MAX_SEATS - 1 - this.bots); },
   me() { return this.peers.find(p => p.sameTab); },
   onPeers(ch) {
     for (const p of this.others()) if (!this.joinOrder.has(p.peer)) this.joinOrder.set(p.peer, this.joinOrder.size);
@@ -375,7 +377,8 @@ const NET = {
     if (!this.connected || !this.me()) return tmMsg('Reconnecting to the team server. Try again in a moment.');
     const raid = li === 'raid';   // team Monthly Raid: uses everyone's raid battles, not the 5 normal battles
     const guests = this.pickGuests();
-    if (!guests.length) return tmMsg('Wait for at least one friend to join with your code.');
+    if (!guests.length && !this.bots) return tmMsg('Wait for at least one friend to join with your code.');
+    if (raid && this.bots) return tmMsg('Bots can\'t play the Monthly Raid. Remove them or pick a normal map.');
     const syncing = guests.find(p => !metaReady(p.presence.mt));
     if (syncing) return tmMsg('Waiting for ' + String(syncing.presence.nm || 'a player').slice(0, 12) + ' to sync account progress.');
     if (raid) {
@@ -390,9 +393,10 @@ const NET = {
       if (PLAYS.left() <= 0) return tmMsg('You have no battles left today.');
     }
     const me = this.me();
-    const slots = [me.peer].concat(guests.map(p => p.peer));
-    const names = distinctNames([this.name()].concat(guests.map(p => String(p.presence.nm || 'Friend'))));
-    const metas = [packMeta()].concat(guests.map(p => p.presence.mt || {}));
+    const bots = Array.from({ length: this.bots }, (_, k) => k + 1);   // bots play with the host's roster
+    const slots = [me.peer].concat(guests.map(p => p.peer), bots.map(k => 'bot:' + k));
+    const names = distinctNames([this.name()].concat(guests.map(p => String(p.presence.nm || 'Friend')), bots.map(k => 'Bot ' + k)));
+    const metas = [packMeta()].concat(guests.map(p => p.presence.mt || {}), bots.map(() => packMeta()));
     if (!allTeamMetasReady(metas, TEAM_UNIT_IDS.length, teamPerkKeys().length)) return tmMsg('Team roster synchronization is incomplete. Wait for every player to finish syncing.');
     let raidOpt = null;
     if (raid) {   // everyone's raid battle only counts once the whole team is in (commitStart)
@@ -479,6 +483,8 @@ const NET = {
   hostTick(now) {
     if (this.role !== 'host' || this.starting || !this.connected || !Shared.G || !Shared.G.team || (Shared.G.over && !this.finalSnap)) return;   // finalSnap: the result after the end
     if (Shared.G.over && performance.now() - this.lastSnap < 300 && this.lastSnap) return;
+    // bots play their fields (twice a second); the host's game is the battle, so everyone sees them in the updates
+    if (!Shared.G.over && now - this.botT > 500) { this.botT = now; this.slots.forEach((peer, s) => { if (isBot(peer)) botStep(Shared.G, s); }); }
     // read guests' queued actions from their presence
     for (const peer of this.peers) {
       if (peer.sameTab) continue;
@@ -693,12 +699,13 @@ function renderLobby() {
   // the host decides the seats, so a guest only knows the host's: the top field
   const seatsKnown = NET.role === 'host'; if (!seatsKnown) list.sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
   $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${(seatsKnown || p.host) && ZONECOL[k] || '#8fb8bc'}"><i></i><div class="tmwho"><span class="${p.lv >= 60 ? 'gname' : ''}">${esc(p.nm.slice(0, 20))}</span>${p.lv >= 10 ? '<b class="lvb10">Lv ' + p.lv + '</b>' : ''}${p.host ? '<em>Host</em>' : ''}</div><small>${p.skip ? 'Left out' : p.silent ? 'Did not connect' : seatsKnown || p.host ? (k < MAX_SEATS ? ZONENAME(k, Math.min(MAX_SEATS, list.length)) : 'Waiting: a team has ' + MAX_SEATS + ' seats') : 'Ready to play'} · ${raidSel ? (!p.si ? 'not signed in' : p.rl > 0 ? p.rl + ' raid battles left' : 'no raid battles left today') : p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small>${NET.role === 'host' && (p.silent || p.skip) ? `<button class="tmskip" data-peer="${esc(p.peer)}">${p.skip ? 'Include again' : 'Leave out'}</button>` : ''}</li>`).join('')
-    + (list.length < MAX_SEATS ? `<li class="empty"><i></i><small>${MAX_SEATS - list.length} more ${MAX_SEATS - list.length === 1 ? 'friend' : 'friends'} can join</small></li>` : '');
+    + Array.from({ length: NET.bots }, (_, k) => `<li class="bot"><i></i><div class="tmwho"><span>Bot ${k + 1}</span><em>Bot</em></div><small>Played by the host's game</small></li>`).join('')
+    + (list.length + NET.bots < MAX_SEATS ? `<li class="empty"><i></i><small>${MAX_SEATS - list.length - NET.bots} more ${MAX_SEATS - list.length - NET.bots === 1 ? 'friend' : 'friends'} can join</small></li>` : '');
   $('tmHostCtl').hidden = NET.role !== 'host'; $('tmWait').hidden = NET.role === 'host';
   if (NET.role === 'host') {
-    const seats = seated, syncing = seats.find(p => !metaReady(p.presence.mt));
-    $('tmGo').disabled = !seats.length || !!syncing;
-    $('tmGo').textContent = syncing ? 'Syncing ' + String(syncing.presence.nm || 'player').slice(0, 12) + '…' : seats.length ? 'Start with ' + (seats.length + 1) + ' players' : 'Waiting for friends…';
+    const seats = seated, syncing = seats.find(p => !metaReady(p.presence.mt)), n = seats.length + NET.bots;
+    $('tmGo').disabled = !n || !!syncing;
+    $('tmGo').textContent = syncing ? 'Syncing ' + String(syncing.presence.nm || 'player').slice(0, 12) + '…' : n ? 'Start with ' + (n + 1) + ' players' + (NET.bots ? ' (' + NET.bots + (NET.bots === 1 ? ' bot)' : ' bots)') : '') : 'Waiting for friends…';
   }
 }
 $('openTeam').onclick = () => {
@@ -725,6 +732,7 @@ $('tmJoin').onclick = async () => {
   tmMsg('Joining…'); try { if (await NET.open(code, false)) { tmMsg('Joined! Waiting for the host to start.'); setTimeout(() => { if (NET.room && NET.role === 'guest' && !NET.others().some(p => p.presence.host)) tmMsg('No host in this team yet. Check the code with your friend.'); }, 6000); } } finally { NET.busy = false; $('tmJoin').disabled = false; }
 };
 $('tmLvl').addEventListener('change', () => renderLobby());
+window.addEventListener('qala:lobby', () => renderLobby());   // the admin panel added or removed a bot
 $('tmCopy').onclick = () => { const c = $('tmCodeShow').textContent; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject(new Error('no clipboard'))).then(() => toast('Team code copied')).catch(e => { console.warn('[team] copy failed', e); toast('Copy did not work: the code is ' + c); }); };
 /* ---------- back after a reload ----------
    A phone can reload the page while the game is in the background (iPhones often do; also a crash or an accidental

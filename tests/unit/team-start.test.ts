@@ -131,3 +131,12 @@ describe('guest seats', () => {
     expect(distinctNames(['Sam', 'Sam 2', 'Sam'])).toEqual(['Sam', 'Sam 2', 'Sam 3']);
   });
 });
+
+describe('bot seats (admin)', () => {
+  it('never wait for a bot to confirm, but still for every real guest', async () => {
+    const { isBot } = await import('../../src/net/team-start');
+    expect(isBot('bot:1')).toBe(true); expect(isBot('guest-b')).toBe(false);
+    expect(unconfirmedSlots(['h', 'b', 'bot:1', 'bot:2'], [{ peer: 'b', presence: { gid: 'g', slot: 1 } }], 'g')).toEqual([]);
+    expect(unconfirmedSlots(['h', 'bot:1', 'c'], [], 'g')).toEqual([2]);
+  });
+});

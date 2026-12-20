@@ -6,7 +6,9 @@
   "main": "src/server/worker.ts",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./dist", "binding": "ASSETS" },
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "ACCOUNTS", "class_name": "Account" }, { "name": "ARTS", "class_name": "ArtStore" }, { "name": "RAIDS", "class_name": "RaidStore" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }, { "tag": "v3", "new_sqlite_classes": ["ArtStore"] }, { "tag": "v4", "new_sqlite_classes": ["RaidStore"] }]
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "ACCOUNTS", "class_name": "Account" }, { "name": "ARTS", "class_name": "ArtStore" }, { "name": "RAIDS", "class_name": "RaidStore" }, { "name": "DIRECTORY", "class_name": "Directory" }] },
+  // local tests only: the admin setup code for tests ("LOCALTESTSETUPCODE"); the live server never has this variable
+  "vars": { "ADMIN_SETUP_SHA": "d40276a565b03f112527a2e43b83ab398b8bb807cb329413d504bd0c581af81c" },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }, { "tag": "v3", "new_sqlite_classes": ["ArtStore"] }, { "tag": "v4", "new_sqlite_classes": ["RaidStore"] }, { "tag": "v5", "new_sqlite_classes": ["Directory"] }]
   // Accounts and saves live in the Account Durable Object (SQLite storage, free plan). Later: "r2_buckets" (art files).
 }

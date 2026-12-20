@@ -1,5 +1,7 @@
 /** the most players in one team battle (the same as MAX_TEAM in core/data.ts; this file stays free of game code) */
 export const MAX_SEATS = 6;
+/** a bot's seat (admin panel): played by the host, never connected, so it never has to confirm a start */
+export const isBot = (peer: string | null | undefined) => !!peer && peer.startsWith('bot:');
 
 export interface TeamStartEnvelope {
   gid: string;
@@ -70,6 +72,7 @@ type AckPeer = { peer: string; presence?: Record<string, unknown> };
 export function unconfirmedSlots(slots: readonly string[], peers: readonly AckPeer[], gid: string): number[] {
   const out: number[] = [];
   for (let slot = 1; slot < slots.length; slot++) {
+    if (isBot(slots[slot])) continue;
     const p = peers.find(candidate => candidate.peer === slots[slot])?.presence;
     if (!p || !gid || p.gid !== gid || (p.slot != null && p.slot !== slot)) out.push(slot);
   }
