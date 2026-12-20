@@ -324,13 +324,13 @@ details li{margin:4px 0}
 </style>
 <div class="ov on" id="menu"><div class="card">
   <h1>Qal'a Defense</h1>
-  <canvas id="hero" width="400" height="164" aria-hidden="true"></canvas>
-  <div class="albar" id="aLvl"></div>
   <button class="setb" id="openSet" aria-label="Settings">⚙</button>
-  <button id="openMaps" hidden>Battle</button>
   <button class="big arm" id="openArm">Armory · upgrades <span class="star" id="mStars">0</span></button>
   <button class="big" id="resumeB" hidden>Continue battle</button>
+  <button class="big" id="openMaps">Battle <small id="mPlays"></small></button>
   <button class="big team" id="openTeam">Team play · up to 3</button>
+  <div class="albar" id="aLvl"></div>
+  <canvas id="hero" width="400" height="164" aria-hidden="true"></canvas>
   <div class="rscard raidcard" id="raidCard" hidden></div>   <!-- Monthly Raid: countdown and shared health on the start screen -->
   <div class="rscard raidcard weeklycard" id="weeklyCard" hidden></div>   <!-- Weekly Challenges (ui/weekly.js) -->
 </div></div>
@@ -455,20 +455,28 @@ details li{margin:4px 0}
   <label class="tml">Your name <input id="tmName" maxlength="12" autocomplete="off" placeholder="Name"></label>
   <p class="tmstat" id="tmStat">Connecting to team play…</p>
   <div id="tmOpen" class="tmopen" hidden></div>
+  <p class="tmmsg" id="tmMsg" role="status"></p>
   <div id="tmStartBox">
     <button class="big" id="tmCreate">Create a team</button>
-    <div class="tmj"><input id="tmCode" maxlength="6" autocomplete="off" placeholder="Code"><button class="big alt" id="tmJoin">Join</button></div>
+    <p class="tmor">or join a friend's team</p>
+    <div class="tmj"><input id="tmCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Team code"><button class="big alt" id="tmJoin">Join</button></div>
   </div>
   <div id="tmLobby" hidden>
-    <p class="tmcode">Team code <b id="tmCodeShow"></b></p>
+    <div class="tmcode"><span>Team code</span><b id="tmCodeShow"></b><button id="tmCopy">Copy</button></div>
     <ul id="tmPeers"></ul>
     <div id="tmHostCtl"><label class="tml">Level <select id="tmLvl"></select></label><button class="big" id="tmGo">Start</button></div>
     <p id="tmWait">Waiting for the host to start the battle…</p>
     <button class="big alt" id="tmLeave">Leave team</button>
   </div>
-  <p class="tmmsg" id="tmMsg"></p>
   <div class="trec" id="tmRec"></div>
-  <p class="tmnote">Team play works on claude.ai for signed-in players. Invite each friend to this game by name from the Share menu: the public link lets them play alone, but not join a team. Everyone needs the game open at the same time. The host's screen runs the battle, so the host should keep the game open.</p>
+  <p class="tmnote" id="tmNote">Team play works on claude.ai for signed-in players. Invite each friend to this game by name from the Share menu: the public link lets them play alone, but not join a team. Everyone needs the game open at the same time. The host's screen runs the battle, so the host should keep the game open.</p>
+</div></div>
+
+<div class="ov" id="tmSync" role="status"><div class="card tmc tmsync">
+  <h2 id="tmSyncT">Connecting your team</h2>
+  <ul id="tmSyncL"></ul>
+  <p id="tmSyncN"></p>
+  <button class="big alt" id="tmSyncX">Cancel</button>
 </div></div>
 
 <div class="ov" id="acct"><div class="card tmc">

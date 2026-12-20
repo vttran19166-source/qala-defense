@@ -109,8 +109,9 @@ export class Room extends DurableObject<Env> {
   }
   async webSocketError(ws: WebSocket) { this.gone(ws); }
   gone(ws: WebSocket) {
-    const me = ws.deserializeAttachment() as PeerInfo | null; if (!me) return;
-    ws.serializeAttachment(null);
-    this.broadcastPeers({ left: [me.peer] });
+    // a closed connection can lose its attachment: send the new list anyway, the players see from it who is missing
+    const me = ws.deserializeAttachment() as PeerInfo | null;
+    if (me) ws.serializeAttachment(null);
+    this.broadcastPeers(me ? { left: [me.peer] } : {});
   }
 }

@@ -442,7 +442,7 @@ function menu() {
   $('lvls').innerHTML = LEVELS.map((L, i) => {
     const lock = i + 1 > prog.unlocked, b = prog.best[i];
     const st = b === 'W' ? 'Cleared' : b ? 'Best wave ' + b : lock ? 'Locked' : 'New';
-    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><span class="lvl-pills"><span class="lpill lp-w">${L.waves} Waves</span><span class="lpill lp-u">${L.units || 54} Units</span>${foePill(i)}${L.doom ? '<span class="lpill lp-doom">DOOM</span>' : ''}</span><small>Road cap ${L.cap} · ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br><span class="hint">Hint: ${esc(L.hint || '')}</span><br>Needs: ${REC[i]}<br>◆ ${msLine(i)}</small></span><span class="st">${st}</span></button>`;
+    return `<button class="lvl ${L.doom ? 'doom' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}><span class="n">${i + 1}</span><span><b>${L.name}</b><span class="lvl-pills"><span class="lpill lp-w">${L.waves} Waves</span><span class="lpill lp-u">${L.units || 54} Units</span>${foePill(i)}${L.doom ? '<span class="lpill lp-doom">DOOM</span>' : ''}</span><small>Road cap ${L.cap} · ${foeMix(i)}${L.doom ? '<br><span class="foe d">Doom bosses: red tiles destroy defenders after 3s</span>' : ''}<br><span class="hint">Hint: ${esc(L.hint || '')}</span><span class="lneed">Needs: ${REC[i]}<br>◆ ${msLine(i)}</span></small></span><span class="st">${st}</span></button>`;
   }).join('');
   $('mStars').textContent = prog.stars; renderPlays(); acctUI(); renderLevelBar();
   const sb = savedBattle(), rb = $('resumeB');
@@ -1100,8 +1100,7 @@ function finish() {
   if (Shared.G.rs) return finishRS();
   if (Shared.G.L && Shared.G.L.raid) {
     if (Shared.G.team) {   // team raid: send the final result to the guests (as for any team battle), then leave the room
-      if (NET.role === 'host') { const fin = () => { if (NET.room) { NET.finalSnap = true; NET.lastSnap = 0; NET.hostTick(performance.now()); NET.finalSnap = false; } }; fin(); setTimeout(fin, 500); setTimeout(fin, 1000); }
-      setTimeout(() => NET.leave(), 1500);
+      NET.finishBattle();
     }
     return finishRaid();
   }
@@ -1110,8 +1109,7 @@ function finish() {
   $('brk').classList.remove('on');
   if (Shared.G.team) {
     // the host's loop stops here, so send the final result to the guests now (and again), or they never see the end or get the clear
-    if (NET.role === 'host') { const fin = () => { if (NET.room) { NET.finalSnap = true; NET.lastSnap = 0; NET.hostTick(performance.now()); NET.finalSnap = false; } }; fin(); setTimeout(fin, 500); setTimeout(fin, 1000); }
-    setTimeout(() => NET.leave(), 1500);
+    NET.finishBattle();
   }
   const i = Shared.G.li;
   const stars = Shared.G.wave * (i + 1) * 3 + (Shared.G.won ? 100 * (i + 1) : 0);
@@ -2098,7 +2096,7 @@ fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Tutorial.init();
 requestAnimationFrame(() => Tutorial.sync(Shared.G));
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, ACCT, cellCenter };
+window.__qala = { get G() { return Shared.G; }, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
 export { BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };

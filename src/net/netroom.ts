@@ -68,11 +68,28 @@ export const NETSRV = (() => {
     const a = new Uint8Array(18); crypto.getRandomValues(a);
     const k = Array.from(a, x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
     try { sessionStorage.setItem('qala.peerKey', k); } catch (e) { /* storage blocked: a key for this page only */ }
+    void hold(k);
     return k;
   };
+  /** hold the key for as long as this page lives (the browser frees it on close or reload); false: another tab holds it */
+  function hold(k: string): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !navigator.locks) return Promise.resolve(true);   // old browser: the server's 'replaced' close sorts it out
+    return new Promise(resolve => {
+      navigator.locks.request('qala-peer-' + k, { ifAvailable: true }, lock => { resolve(!!lock); return lock ? new Promise<void>(() => { /* until the page goes */ }) : undefined; })
+        .catch(e => { console.warn('[room] could not check for a duplicate tab', e); resolve(true); });
+    });
+  }
   let peerKey = (() => {
     let k = ''; try { k = sessionStorage.getItem('qala.peerKey') || ''; } catch (e) { /* storage blocked: a key for this page only */ }
-    return /^[A-Za-z0-9_-]{16,64}$/.test(k) ? k : newKey();
+    return /^[A-Za-z0-9_-]{16,64}$/.test(k) ? k : '';
+  })();
+  /** Settled before the first connection: true when this tab is the player its key belongs to. "Duplicate tab" copies the
+      key, and connecting with it would take the player id (and the battle) away from the first tab, so a copy gets a key
+      of its own. On a reload the old page can hold the key a moment longer: look again before calling it a copy. */
+  const owner: Promise<boolean> = (async () => {
+    if (!peerKey) { peerKey = newKey(); return true; }
+    for (let i = 0; i < 6; i++) { if (await hold(peerKey)) return true; await new Promise(r => setTimeout(r, 150)); }
+    peerKey = newKey(); return false;
   })();
   function makeRoom(name: string): Room {
     const b = base(), wsUrl = () => b.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(name) + '&k=' + peerKey;
@@ -88,12 +105,15 @@ export const NETSRV = (() => {
         let m: any; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.t === 'pong') { pongOk = true; if (pongT) { clearTimeout(pongT); pongT = null; } return; }
         if (m.t === 'hi') {
+          clearTimeout(helloT);
           me = m.me; tries = 0; setConn(true);
           if (Object.keys(pres).length) ws!.send(JSON.stringify({ t: 'pres', p: pres, partial: false }));
         } else if (m.t === 'peers') {
-          snap = Object.freeze(m.peers.map(mk));
+          const before = snap; snap = Object.freeze(m.peers.map(mk));
           const byId = (id: string) => snap.find(p => p.peer === id) || { peer: id };
-          const c = { peers: snap, joined: (m.joined || []).map(byId), left: (m.left || []).map((id: string) => ({ peer: id })), updated: (m.updated || []).map(byId) };
+          // who left: what the server says, plus anyone missing from its new list (that message may have been missed)
+          const left = new Set<string>(m.left || []); for (const p of before) if (!p.isMe && !snap.some(x => x.peer === p.peer)) left.add(p.peer);
+          const c = { peers: snap, joined: (m.joined || []).map(byId), left: [...left].map(id => ({ peer: id })), updated: (m.updated || []).map(byId) };
           peerL.forEach(f => { try { f(c); } catch (e) { console.error('[room] a players listener failed', e); } });
         } else if (m.t === 'ev') {
           const e: RoomEvent = { topic: m.topic, data: m.data, peer: m.peer, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false };
@@ -101,7 +121,10 @@ export const NETSRV = (() => {
         }
       };
       const mine = ws;
+      // a connection that never gets its greeting is no connection (a phone can hang in 'connecting' for minutes)
+      const helloT = setTimeout(() => { if (ws !== mine) return; ws = null; try { mine.close(); } catch (e) { /* already closed */ } setConn(false); retry(); }, 10000);
       ws.onclose = ev => {
+        clearTimeout(helloT);
         if (ws !== mine) return;   // an older connection closing after a newer one opened
         // another tab took this tab's player id (a duplicated tab copies its key): carry on as a new player with a key of its own
         if (ev.code === 4001) { peerKey = newKey(); setConn(false); tries = 0; connect(); return; }
@@ -136,7 +159,7 @@ export const NETSRV = (() => {
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
     const pingT = setInterval(() => { if (open) ping(10000); }, 25000);
-    connect();
+    void owner.then(() => { if (!ws && !retryT) connect(); });
     const send = (o: object) => { if (!(ws && ws.readyState === 1)) return Promise.reject({ code: 'unavailable', message: 'not connected' }); ws!.send(JSON.stringify(o)); return Promise.resolve(); };
     return Object.freeze<Room>({
       name,
@@ -166,5 +189,5 @@ export const NETSRV = (() => {
     });
   }
   let lobby: Room | null = null;
-  return { base, available, lobby: (): Room => lobby || (lobby = makeRoom('lobby')) };
+  return { base, available, owner, lobby: (): Room => lobby || (lobby = makeRoom('lobby')) };
 })();

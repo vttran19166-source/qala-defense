@@ -181,7 +181,8 @@ export const Tutorial = {
     const inBattle = !ov && !!(G && !G.over && !G.team);
 
     // Hide while blocking modals (pause, end, settings, armory, team, acct) are open
-    if (ov && ov !== 'menu' && ov !== 'maps') {
+    // ...and in team battles: the tips are about the first solo battle, and the card would cover the Recruit button
+    if ((ov && ov !== 'menu' && ov !== 'maps') || (!ov && G && G.team && !G.over)) {
       if (!layer.hidden) {
         layer.hidden = true;
         clearHighlights();

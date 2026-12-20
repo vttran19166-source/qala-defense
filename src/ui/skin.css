@@ -714,3 +714,86 @@ html body .weeklycard .wbonus{display:flex;align-items:center;justify-content:sp
 html body .weeklycard .wbonus b{color:#ffe7a8}
 html body .weeklycard .wbonus small{color:#ffe7a8;opacity:.8}
 html body .weeklycard .wsign{display:block;margin-top:6px;color:#ffe7a8}
+
+/* ---------- Dec 2026 GUI pass: one gold action per screen, aligned rows, a shorter battle bar ---------- */
+/* keyboard focus, the same everywhere */
+html body button:focus-visible,html body select:focus-visible,html body input:focus-visible{outline:3px solid var(--k-gold);outline-offset:2px}
+
+/* start screen: the courtyard, then Battle, your level, and the events */
+html body #menu #openMaps,html body #menu #resumeB{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;margin:0 0 10px;font-size:25px}
+html body #menu #openMaps[hidden],html body #menu #resumeB[hidden]{display:none}
+html body #menu #openMaps small,html body #menu #resumeB small{font:600 13px/1 Rubik,sans-serif;color:inherit;opacity:.85}
+html body #menu #resumeB:not([hidden])+#openMaps{min-height:48px;font-size:20px;background:linear-gradient(180deg,#22707a,#195a64);border-color:var(--k-rim);color:var(--k-sand);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.2),inset 0 -3px 0 rgba(0,0,0,.2),0 2px 0 var(--k-rim)}
+html body #menu .albar{margin:0 0 10px;padding:10px 12px}
+html body #menu #hero{margin:0 0 2px}
+html body #menu .raidcard{margin-top:10px;padding:13px 14px;border:0;background:linear-gradient(180deg,#14505b,#0d3a43);box-shadow:0 0 0 2px var(--k-rim),inset 0 0 0 1.5px rgba(246,181,37,.38),0 6px 14px rgba(0,0,0,.22)}
+html body .raidcard .rms span,html body .weeklycard .wch{background:var(--k-well);border-color:var(--k-line)}
+
+/* map list: the text uses the whole card, the boss stands beside the last lines */
+html body .lvl{padding:12px 14px;gap:12px}
+html body .lvl::before{content:none}
+html body .lvl b{padding-right:74px}
+html body .lvl-pills{margin:5px 0 6px}
+html body .lvl small{line-height:1.4}
+html body .lvl::after{width:80px;height:80px;right:6px;bottom:0}
+
+/* team play */
+html body #team .card,html body #acct .card{position:relative}
+html body #team .card>.xb,html body #acct .card>.xb{top:14px;right:14px;width:40px;height:40px}
+html body #team .card h2{margin:0 48px 12px 0}
+html body #team .card>.tmstat{display:flex;align-items:center;gap:8px;margin:10px 0 14px;padding:9px 12px;border-radius:12px;background:var(--k-well);color:var(--k-mut);font:600 13px/1.35 Rubik,sans-serif}
+html body #team .tmstat::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--k-mut)}
+html body #team .card>.tmstat.ok{color:#c4f2d4}html body #team .tmstat.ok::before{background:var(--k-leaf)}
+html body #team .card>.tmstat.warn{color:#ffe9a8}html body #team .tmstat.warn::before{background:var(--k-gold2)}
+html body #team .card>.tmstat.bad{color:#ffd0c2}html body #team .tmstat.bad::before{background:var(--k-coral)}
+html body #team .tmor{margin:16px 0 8px;text-align:center;font:600 13px/1 Rubik,sans-serif;color:var(--k-mut)}
+html body #team .tmj{align-items:stretch;gap:10px;margin:0}
+html body #team .tmj input{min-width:0;min-height:52px;height:52px;margin:0;font:800 19px/1 Rubik,sans-serif;color:var(--k-cream)}
+html body #team .tmj input::placeholder{color:var(--k-mut);opacity:1;font-weight:600}
+html body #team .tmj .big{height:52px;min-height:52px;margin:0}
+html body #team .tmcode{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;margin:0 0 12px;padding:11px 12px 9px 14px;border-radius:14px;background:var(--k-well);text-align:left}
+html body #team .tmcode span{font:600 12.5px/1 Rubik,sans-serif;color:var(--k-mut)}
+html body #team .tmcode b{grid-row:2;font-size:38px;line-height:1;letter-spacing:7px;color:var(--k-sand)}
+html body #team .tmcode button{grid-column:2;grid-row:1/3}
+html body #tmCopy,html body .tmskip{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid rgba(245,231,200,.28);background:#1d626c;color:var(--k-sand);font:700 13.5px/1 Rubik,sans-serif}
+html body #tmCopy:active,html body .tmskip:active{transform:scale(.96)}
+html body #tmPeers,html body #tmSyncL{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:7px}
+html body #tmPeers li,html body #tmSyncL li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:4px 11px;align-items:center;min-height:56px;margin:0;padding:8px 12px;border-radius:13px;background:rgba(245,231,200,.09);color:var(--k-cream);font:700 15px/1.2 Rubik,sans-serif}
+html body #tmPeers li i,html body #tmSyncL li i{grid-column:1;grid-row:1/3;width:14px;height:14px;border-radius:50%;background:var(--zc)}
+html body #tmPeers .tmwho{grid-column:2;display:flex;align-items:center;gap:7px;min-width:0}
+html body #tmPeers .tmwho span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body #tmPeers .tmwho em{flex:none;padding:3px 7px;border-radius:7px;background:var(--k-sand);color:var(--k-ink);font:700 11px/1 Rubik,sans-serif}
+html body #tmPeers li small{grid-column:2;padding:0;background:none;font:500 12.5px/1.3 Rubik,sans-serif;color:var(--k-mut)}
+html body #tmPeers li .tmskip{grid-column:3;grid-row:1/3}
+html body #tmPeers li.empty{background:none;box-shadow:inset 0 0 0 1.5px var(--k-line)}
+html body #tmPeers li.empty i{background:none;box-shadow:inset 0 0 0 2px var(--k-line);grid-row:1}html body #tmPeers li.empty small{grid-row:1}
+html body #team .tmmsg{margin:12px 0;color:#ffd98f;font:600 14px/1.4 Rubik,sans-serif}html body #team .tmmsg:empty{display:none}
+html body #team .trec{margin:18px 0 10px}
+html body #team .tmnote{margin:0}
+
+/* waiting for every player before a battle */
+html body #tmSync{z-index:30;align-items:center}
+html body #tmSync .card{margin:auto}
+html body #tmSyncL li{grid-template-columns:14px minmax(0,1fr) auto;min-height:50px}html body #tmSyncL li i{grid-row:1}
+html body #tmSyncL small{padding:0;background:none;font:600 13px/1 Rubik,sans-serif;color:#9fe6b4}
+html body #tmSyncL li.wait small{color:#ffd98f}
+html body #tmSyncL li.wait i{animation:tmwait 1s ease-in-out infinite alternate}
+@keyframes tmwait{from{opacity:1}to{opacity:.3}}
+@media (prefers-reduced-motion:reduce){html body #tmSyncL li.wait i{animation:none}}
+
+/* battle bar: time on the left of the plaque, wave and what comes next beside it, so the bar is one row lower */
+html body #app #hud .hl{min-width:0}
+html body #app #hud .lv{font:400 17px/1.05 Lalezar,serif;color:var(--k-sand);text-wrap:balance}
+html body #app #hud .plq{display:grid;grid-template-columns:auto auto;align-items:center;gap:3px 12px;min-width:0;padding:6px 14px;text-align:left}
+html body #app #hud .plq .tm{grid-column:1;grid-row:1/3;text-align:center}
+html body #app #hud .plq .tm small{display:block}
+html body #app #hud .plq .wv{grid-column:2;grid-row:1;align-self:end;margin:0;font:700 13px/1.1 Rubik,sans-serif;color:var(--k-sand);font-variant-numeric:tabular-nums}
+html body #app #hud .plq .wv:nth-last-child(1){grid-row:1/3}
+html body #app #hud .plq .nx{grid-column:2;grid-row:2;align-self:start;margin:0;font-size:11.5px;white-space:nowrap}
+html body #app #teamBar{gap:6px;align-items:center}
+html body #app #teamBar .tm{height:28px;padding:0 10px;border-radius:999px;background:var(--k-well);color:var(--k-cream);font:700 12.5px/1 Rubik,sans-serif;min-width:0}
+html body #app #teamBar .tm.me{outline:0;box-shadow:inset 0 0 0 2px var(--zc)}
+html body #app #teamBar .cnb{margin-left:auto}
+html body #app #tray{align-items:center}
+html body #app #tray>span{box-sizing:border-box;height:30px;margin:0}
+html body .lvl small .lneed{display:block;margin-top:6px;padding-right:84px}

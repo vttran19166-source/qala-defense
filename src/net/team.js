@@ -9,7 +9,7 @@ import { $, srand, toast } from '../ui/dom.js';
 import { animDiff } from '../ui/effects.js';
 import { allTeamMetasReady, decodeTeamMeta, guestActionsEnabled, inspectTeamMeta, packTeamMeta, publishTeamMeta, slotForPeer } from './team-sync';
 import { applyRecruitAcknowledgement, canQueueRecruit } from './recruit-request';
-import { missingStartAcknowledgements, resolveGuestStart, resolveSnapshotStart } from './team-start';
+import { chooseGuests, distinctNames, missingStartAcknowledgements, resolveGuestStart, resolveSnapshotStart, unconfirmedSlots } from './team-start';
 
 /* ==TEAM== daily plays, team lobby and networked play (host runs the game, guests follow its snapshots) */
 
@@ -61,6 +61,7 @@ function renderPlays() {
   const n = PLAYS.left();
   el.innerHTML = `<b>${n}/${PLAYS.max}</b> battles left today` + (n ? '' : ` · new battles in ${untilReset()}`);
   el.classList.toggle('none', !n);
+  const m = $('mPlays'); if (m) m.textContent = n ? n + ' of ' + PLAYS.max + ' left today' : 'New battles in ' + untilReset();
 }
 
 // ---------- actions: solo and host apply them, guests send them to the host ----------
@@ -134,6 +135,8 @@ const TILE_ACTS = new Set(['s', 'm', 'k', 'lb', 'tb', 'g', 'rf']);
 /** the longest a guest waits for the host to handle an action before it may tap again (an answer can get lost) */
 const ACT_WAIT = 4000;
 const RECONNECT_WAIT = 120000;
+/** how long the host waits for every player to confirm a new battle, and a guest for the battle to begin */
+const START_WAIT = 20000, BEGIN_WAIT = 30000;
 const ROOM = { R: null, state: 'checking', conn: false, peers: [], err: '', wait: null, tries: 0 };
 ROOM.wait = new Promise(done => {
   const hook = R => {
@@ -179,6 +182,7 @@ function lobbyPresence() {
 const lobbyOthers = () => ROOM.peers.filter(p => !p.sameTab && p.kind === 'viewer');
 function teamStatus() {
   const el = $('tmStat'); if (!el) return;
+  if (ROOM.srv) $('tmNote').textContent = 'Everyone opens this same website at the same time. The host\'s screen runs the battle, so the host should keep the game open.';
   const others = lobbyOthers();
   let cls = '', txt = '';
   if (ROOM.state === 'checking') txt = 'Connecting to team play…';
@@ -202,6 +206,8 @@ const NET = {
   q: [], qseq: 0, lastSeq: {}, res: {}, hostPeer: null, chunks: {}, pendingRoul: null, pendingRoulAt: 0, pendingRecruit: null, unsub: [],
   tileLock: {}, pend: [], qT: null,   // guest: tiles with an action on its way, and sells shown before the host confirms them
   connected: false, everConnected: false, recoveryRequired: false, lastMeta: '',
+  // a battle being started: prepared on the screen but paused and not counted until every player confirmed it (startTick)
+  starting: null, counted: false, cancelled: '', joinOrder: new Map(), silent: new Set(), skip: new Set(),
   lostT: null, autoPaused: false, hostAwayT: null, away: {}, quit: {}, lastSnapAt: 0, rejoinGid: '',   // reconnecting (see lostConnection, rejoinTeam)
   async api() { if (ROOM.R) return ROOM.R; if (ROOM.state === 'none') return null; return Promise.race([ROOM.wait, new Promise(r => setTimeout(() => r(null), 12000))]); },
   name() { if (ACCT.signedIn() && ACCT.name()) return ACCT.name().slice(0, 12); return ($('tmName').value || '').trim().slice(0, 12) || 'Player'; },   // signed in: always your account name
@@ -211,7 +217,7 @@ const NET = {
      RECONNECT_WAIT instead of ending the battle: the host's battle pauses while the host is away, guests keep playing
      while another guest is away. Only after the wait does the battle end (host or own connection) or go on without them. */
   lostConnection() {
-    if (this.lostT || !Shared.G || !Shared.G.team || Shared.G.over) return;
+    if (this.starting || this.lostT || !Shared.G || !Shared.G.team || Shared.G.over) return;
     if (this.role === 'host' && !Shared.paused) { Shared.paused = true; this.autoPaused = true; }   // nobody can see it: wait for the team
     toast('Connection lost: reconnecting… The battle waits up to 2 minutes.');
     this.lostT = setTimeout(() => {
@@ -225,11 +231,11 @@ const NET = {
     if (this.lostT) { clearTimeout(this.lostT); this.lostT = null; }
     if (this.autoPaused) { this.autoPaused = false; Shared.paused = false; }
     this.lastSnap = 0;   // host: send the team the current state at once
-    if (Shared.G && Shared.G.team && !Shared.G.over) toast('Reconnected: the battle goes on');
+    if (!this.starting && Shared.G && Shared.G.team && !Shared.G.over) toast('Reconnected: the battle goes on');
   },
   /** guest: the host's connection dropped; wait for them, with the battle paused (it runs on the host's phone) */
   hostAway(quiet) {
-    if (this.hostAwayT || !Shared.G || !Shared.G.team || Shared.G.over) return;
+    if (this.starting || this.hostAwayT || !Shared.G || !Shared.G.team || Shared.G.over) return;
     if (!Shared.paused) { Shared.paused = true; this.autoPaused = true; }
     toast(quiet ? 'Waiting for the host: their game stopped (another app open?). Up to 2 minutes' : 'The host lost connection: waiting for them (up to 2 minutes)');
     this.hostAwayT = setTimeout(() => {
@@ -269,6 +275,8 @@ const NET = {
     const R = await this.api();
     if (!R) { teamStatus(); tmMsg(ROOM.state === 'none' ? 'Team play is not available in this view (see above).' : 'Team play did not answer yet. Wait a moment and try again.'); return false; }
     try { this.room = await R.join('qala-' + code); } catch (e) { const c = e && e.code; tmMsg(c === 'not_permitted' ? 'Your access to this game does not allow team rooms. Ask the owner to invite you by name in Share.' : 'Could not open the team room (' + (c || 'error') + '). Try again in a moment.'); return false; }
+    this.hostPeer = null; this.gid = ''; this.startMsg = null; this.slots = [];   // nothing from an earlier team: its host is not this team's host
+    this.starting = null; this.counted = false; this.joinOrder = new Map(); this.silent = new Set(); this.skip = new Set();
     this.code = code; this.role = host ? 'host' : 'guest'; this.q = []; this.qseq = 0; this.tileLock = {}; this.pend = []; this.pendingRoul = null; this.lastSeq = {}; this.res = {}; this.chunks = {}; this.pendingRecruit = null;
     this.connected = this.room.connected(); this.everConnected = false; this.recoveryRequired = false; this.lastMeta = JSON.stringify(initialMeta);
     try { localStorage.setItem('qala.name', this.name()); } catch (e) { console.warn('[storage] could not save on this device', e); }
@@ -287,8 +295,15 @@ const NET = {
       const slot = slotForPeer(this.slots, m.peer); if (slot <= 0) return;
       if (this.takeGuestAction(m.peer, slot, m.data.it)) this.answerNow();
     }));
-    this.unsub.push(this.room.on('quit', m => { if (this.role === 'host' && m.data && m.data.gid === this.gid) { const s = slotForPeer(this.slots, m.peer); if (s > 0) this.quit[s] = true; } }));
-    this.unsub.push(this.room.on('bye', m => { if (this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over && m.data && m.data.gid === this.gid) { Shared.G.over = true; Shared.G.won = !!m.data.wn; Shared.G.reason = m.data.o ? m.data.rs : 'The host ended the battle'; } }));   // the bye carries the result, so a guest who missed the last snapshot still gets the win
+    this.unsub.push(this.room.on('quit', m => { if (this.role === 'host' && m.data && m.data.gid === this.gid) { const s = slotForPeer(this.slots, m.peer); if (s > 0) { if (this.starting) this.abortStart(this.startMsg.names[s] + ' left the team.'); else this.quit[s] = true; } } }));
+    // a guest that cannot take part says why, so the host does not wait for nothing
+    this.unsub.push(this.room.on('no', m => { if (this.role === 'host' && this.starting && m.data && m.data.gid === this.gid) { const s = slotForPeer(this.slots, m.peer); if (s > 0) this.abortStart(this.startMsg.names[s] + ' ' + String(m.data.why || 'cannot join this battle').slice(0, 80) + '.'); } }));
+    this.unsub.push(this.room.on('cancel', m => {
+      if (this.role !== 'guest' || !m.data || !m.data.gid || (this.hostPeer && m.peer !== this.hostPeer)) return;
+      this.cancelled = m.data.gid;
+      if (this.starting && m.data.gid === this.gid) this.abortStart(String(m.data.why || 'The host cancelled the start.').slice(0, 120));
+    }));
+    this.unsub.push(this.room.on('bye', m => { if (this.starting && this.role === 'guest' && m.data && m.data.gid === this.gid) { this.abortStart('The host left the team.'); return; } if (this.role === 'guest' && Shared.G && Shared.G.team && !Shared.G.over && m.data && m.data.gid === this.gid) { Shared.G.over = true; Shared.G.won = !!m.data.wn; Shared.G.reason = m.data.o ? m.data.rs : 'The host ended the battle'; } }));   // the bye carries the result, so a guest who missed the last snapshot still gets the win
     try { await this.room.presence({ nm: this.name(), lv: levelInfo(prog.xp).lv, host: host ? 1 : 0, mt: initialMeta, pl: PLAYS.left(), rl: raidLeft(), si: ACCT.signedIn() ? 1 : 0, st: 'lobby', q: [] }); }
     catch (e) {
       tmMsg('Could not join the team room (' + (e && e.code || 'error') + ').');
@@ -301,30 +316,37 @@ const NET = {
     return true;
   },
   async leave() {
-    if (this.room && this.role === 'guest' && this.gid && Shared.G && Shared.G.team && !Shared.G.over) { try { await this.room.emit('quit', { gid: this.gid }); } catch (e) { /* not connected: the host waits, then goes on */ } }
-    this.clearWaits(); forgetTeamSession(); this.rejoinGid = '';
-    for (const u of this.unsub) try { u(); } catch (e) { /* the room is already closed */ }
-    this.unsub = [];
-    if (this.room) { try { if (this.role === 'host' && this.gid) await this.room.emit('bye', { gid: this.gid, o: Shared.G && Shared.G.over ? 1 : 0, wn: Shared.G && Shared.G.won ? 1 : 0, rs: Shared.G && Shared.G.reason || '' }); } catch (e) { /* the room is already closed */ } try { await this.room.leave(); } catch (e) { /* the room is already closed */ } }
-    this.room = null; this.role = null; this.gid = ''; this.peers = [];
+    const room = this.room, role = this.role, gid = this.gid, G = Shared.G, unsub = this.unsub;
+    // let go of the team first, then say goodbye: a new team opened meanwhile must not be touched by this one's end
+    this.clearWaits(); forgetTeamSession(); this.rejoinGid = ''; this.starting = null; this.unsub = [];
+    this.room = null; this.role = null; this.gid = ''; this.hostPeer = null; this.peers = [];
     this.connected = false; this.everConnected = false; this.recoveryRequired = false; this.lastMeta = '';
-    lobbyPresence(); teamStatus();
+    renderStarting(); renderLobby(); lobbyPresence(); teamStatus();
+    for (const u of unsub) try { u(); } catch (e) { /* the room is already closed */ }
+    if (!room) return;
+    try {
+      if (role === 'guest' && gid && G && G.team && !G.over) await room.emit('quit', { gid });
+      if (role === 'host' && gid) await room.emit('bye', { gid, o: G && G.over ? 1 : 0, wn: G && G.won ? 1 : 0, rs: G && G.reason || '' });
+    } catch (e) { /* not connected: the others wait, then go on */ }
+    try { await room.leave(); } catch (e) { /* the room is already closed */ }
+  },
+  /** the battle is over: the host sends the result (and again, or a guest may never see the end), then everyone leaves.
+      Only this battle's room: the player may already be in the next team when the timers run. */
+  finishBattle() {
+    const room = this.room; if (!room) return;
+    const mine = f => () => { if (this.room === room) f(); };
+    if (this.role === 'host') { const fin = mine(() => { this.finalSnap = true; this.lastSnap = 0; this.hostTick(performance.now()); this.finalSnap = false; }); fin(); setTimeout(fin, 500); setTimeout(fin, 1000); }
+    setTimeout(mine(() => this.leave()), 1500);
   },
   others() { return this.peers.filter(p => !p.sameTab && p.kind === 'viewer' && p.presence && p.presence.nm); },
-  /** who gets the two guest seats: one seat per player name (a phone that reconnected leaves its old connection behind for
-     a while; the newest one wins), never another host, players whose account has synced first, then the most recently active */
-  pickGuests() {
-    const byName = new Map();
-    for (const p of this.others()) {
-      if (p.presence.host) continue;
-      const k = String(p.presence.nm).trim().toLowerCase(), o = byName.get(k);
-      if (!o || (p.updatedAt || 0) > (o.updatedAt || 0)) byName.set(k, p);
-    }
-    return [...byName.values()].sort((a, b) => (metaReady(b.presence.mt) ? 1 : 0) - (metaReady(a.presence.mt) ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 2);
-  },
+  /** who gets the two guest seats (see chooseGuests): by player id, so two friends with the same name both play */
+  pickGuests() { return chooseGuests(this.others().filter(p => !this.skip.has(p.peer)), p => metaReady(p.presence.mt), this.joinOrder, this.silent); },
   me() { return this.peers.find(p => p.sameTab); },
   onPeers(ch) {
+    for (const p of this.others()) if (!this.joinOrder.has(p.peer)) this.joinOrder.set(p.peer, this.joinOrder.size);
+    for (const p of [...(ch.joined || []), ...(ch.updated || [])]) { this.silent.delete(p.peer); this.skip.delete(p.peer); }   // a sign of life
     renderLobby();
+    if (this.starting) { this.startTick(); return; }   // startTick sees who is missing
     if (!Shared.G || !Shared.G.team || Shared.G.over) return;
     if (this.role === 'guest') {
       if (ch.left.some(p => p.peer === this.hostPeer)) this.hostAway();
@@ -346,6 +368,8 @@ const NET = {
   },
   // ----- host side -----
   async start(li) {
+    if (this.starting || this.role !== 'host' || !this.room) return;
+    if (!this.connected || !this.me()) return tmMsg('Reconnecting to the team server. Try again in a moment.');
     const raid = li === 'raid';   // team Monthly Raid: uses everyone's raid battles, not the 5 normal battles
     const guests = this.pickGuests();
     if (!guests.length) return tmMsg('Wait for at least one friend to join with your code.');
@@ -362,24 +386,76 @@ const NET = {
       if (PLAYS.left() <= 0) return tmMsg('You have no battles left today.');
     }
     const me = this.me();
-    this.slots = [me ? me.peer : 'host'].concat(guests.map(p => p.peer));
-    const names = [this.name()].concat(guests.map(p => String(p.presence.nm || 'Friend').slice(0, 12)));
+    const slots = [me.peer].concat(guests.map(p => p.peer));
+    const names = distinctNames([this.name()].concat(guests.map(p => String(p.presence.nm || 'Friend'))));
     const metas = [packMeta()].concat(guests.map(p => p.presence.mt || {}));
     if (!allTeamMetasReady(metas, TEAM_UNIT_IDS.length, teamPerkKeys().length)) return tmMsg('Team roster synchronization is incomplete. Wait for every player to finish syncing.');
     let raidOpt = null;
-    if (raid) {   // the host's own raid battle counts from here; each guest reports theirs when the battle reaches them
-      const r = await ACCT.raidStart().catch(() => null);
-      if (!r || !r.ok) return tmMsg((r && r.error) || 'Could not start the raid (no connection).');
-      raidOpt = { trait: r.trait }; li = RAID_BASE;
+    if (raid) {   // everyone's raid battle only counts once the whole team is in (commitStart)
+      if (!RAID_TRAITS.includes(ACCT.raid.trait)) return tmMsg('Could not read this week\'s Raid Boss. Try again in a moment.');
+      raidOpt = { trait: ACCT.raid.trait }; li = RAID_BASE;
     }
+    this.slots = slots;
     this.gid = Math.random().toString(36).slice(2, 8);
     const seed = (Math.random() * 1e9) | 0;
     this.startMsg = { gid: this.gid, li, seed, slots: this.slots, names, metas, ...(raidOpt ? { raid: raidOpt } : {}) };
-    if (raidOpt) { Shared.raidGid = this.gid; Shared.raidCounted = true; }
-    this.lastSeq = {}; this.res = {};
+    this.lastSeq = {}; this.res = {}; this.seq = 0;
     if (!beginTeamGame(this.startMsg, 0)) { this.gid = ''; this.startMsg = null; return tmMsg('The team roster could not be initialized. Please sync and try again.'); }
-    this.room.emit('start', this.startMsg).catch(e => tmMsg('Could not start (' + (e && e.code) + '). The host needs Contributor access or higher.'));
+    this.room.emit('start', this.startMsg).catch(e => console.warn('[team] start not sent yet, trying again', e));
     this.lastStart = performance.now();
+  },
+  /* ---- starting a battle together ----
+     1. The host fixes the roster (battle id, player id per slot) and sends 'start', again every second to whoever has
+        not answered. Everyone prepares the battle, paused; it is not counted yet.
+     2. Each guest confirms the battle id and its slot in its profile (presence), or says why it cannot play ('no').
+     3. Only when every guest has confirmed does the host's battle run and count. Its first update tells the guests to
+        run and count theirs. If someone does not confirm in time, the start is cancelled for all, naming who is missing.
+     A message over a WebSocket says nothing about whether the other game really started, so only step 2 counts. */
+  startTick() {
+    const S = this.starting; if (!S) return;
+    const now = performance.now();
+    if (this.role === 'guest') { if (now - S.at > BEGIN_WAIT) this.abortStart('The battle did not begin. Wait for the host to start again.'); return; }
+    if (S.busy) return;
+    const open = unconfirmedSlots(this.slots, this.peers, this.gid), key = open.join() + this.connected;
+    if (S.key !== key) { S.key = key; S.open = open; renderStarting(); }
+    if (!open.length && this.connected) { this.commitStart(); return; }
+    if (now - S.at > START_WAIT) {
+      if (!this.connected) { this.abortStart('Your connection dropped during the start. Try again.'); return; }
+      for (const s of open) this.silent.add(this.slots[s]);
+      this.abortStart(open.map(s => this.startMsg.names[s]).join(' and ') + ' did not connect. Try again, or leave them out. If it keeps happening, ask them to reload the game.');
+    } else if (now - this.lastStart > 1000) { this.lastStart = now; this.room.emit('start', this.startMsg).catch(() => { /* not connected: the next try sends it */ }); }
+  },
+  /** the battle runs and counts from here (host: everyone confirmed; guest: the host's first update arrived) */
+  async commitStart() {
+    const S = this.starting, G = Shared.G; if (!S || S.busy) return;
+    const raid = !!(G.L && G.L.raid), gid = this.gid;
+    if (raid && this.role === 'host') {
+      S.busy = true;
+      const r = await ACCT.raidStart().catch(e => { console.warn('[raid] team raid start failed', e); return null; });
+      if (this.starting !== S) return;   // cancelled meanwhile
+      if (!r || !r.ok) { this.abortStart((r && r.error) || 'Could not start the raid (no connection).'); return; }
+      Shared.raidGid = gid; Shared.raidCounted = true;
+    } else if (raid) {   // a guest: this battle is one of my raid battles today
+      if (Shared.raidGid !== gid) {
+        Shared.raidGid = gid; Shared.raidCounted = null;
+        ACCT.raidStart().then(r => { Shared.raidCounted = !!(r && r.ok); if (!Shared.raidCounted) toast('Your raid damage will not count: ' + ((r && r.error) || 'no connection')); })
+          .catch(e => { Shared.raidCounted = false; console.warn('[raid] team raid start failed', e); toast('Your raid damage will not count: no connection'); });
+      }
+    } else PLAYS.use();
+    this.starting = null; this.counted = true; this.lastSnap = 0; this.lastSnapAt = performance.now();
+    Shared.paused = false; renderStarting(); keepTeamSession();
+    toast((raid ? 'Team raid! +20% damage together. You hold the ' : 'Team battle! You hold the ') + ZONENAME(G.me, G.NP).toLowerCase());
+  },
+  /** the start did not work out: back to the lobby with the reason, nothing counted, ready to try again */
+  abortStart(why) {
+    if (!this.starting) return;
+    const gid = this.gid;
+    if (this.role === 'host' && this.room) this.room.emit('cancel', { gid, why }).catch(() => { /* not connected: the guests stop waiting by themselves */ });
+    this.starting = null; this.gid = ''; this.startMsg = null; this.slots = []; this.hostPeer = null;
+    this.clearWaits(); forgetTeamSession();
+    if (this.role === 'guest' && this.room) this.room.presence({ gid: null, slot: null, st: 'lobby' }).catch(() => { /* sent again on reconnect */ });
+    Shared.G.over = true; Shared.paused = true;   // as on the start screen: nothing runs
+    renderStarting(); menu(); renderLobby(); lobbyPresence(); show('team'); tmMsg(why);
   },
   /** host: carry out one action of the guest in `slot`, once (actions are numbered; anything already seen is skipped) */
   takeGuestAction(peer, slot, it) {
@@ -397,7 +473,7 @@ const NET = {
     if (now - this.lastSnap >= 40) { this.lastSnap = 0; this.hostTick(now); } else this.lastSnap = Math.min(this.lastSnap, now - 260);
   },
   hostTick(now) {
-    if (this.role !== 'host' || !this.connected || !Shared.G || !Shared.G.team || (Shared.G.over && !this.finalSnap)) return;   // finalSnap: the result after the end
+    if (this.role !== 'host' || this.starting || !this.connected || !Shared.G || !Shared.G.team || (Shared.G.over && !this.finalSnap)) return;   // finalSnap: the result after the end
     if (Shared.G.over && performance.now() - this.lastSnap < 300 && this.lastSnap) return;
     // read guests' queued actions from their presence
     for (const peer of this.peers) {
@@ -447,6 +523,8 @@ const NET = {
     if (!this.qT) this.qT = setTimeout(() => { this.qT = null; this.room && this.room.presence({ q: this.q }).catch(() => {}); }, 800);
     return true;
   },
+  /** in a team battle that is still going on (a finished one stays on the screen, but must not block the next) */
+  inBattle() { return !!(this.gid && Shared.G && Shared.G.team && !Shared.G.over); },
   onStart(m) {
     if (this.role !== 'guest' || !m) return;
     this.acceptStart(m.data, m.peer);
@@ -456,16 +534,22 @@ const NET = {
     const peers = this.room ? this.room.peers() : this.peers;
     this.peers = peers;
     const me = peers.find(p => p.sameTab);
-    const decision = resolveGuestStart(
-      d, senderPeer, me && me.peer, this.hostPeer, this.gid, !!(Shared.G && Shared.G.team),
-      metas => allTeamMetasReady(metas, TEAM_UNIT_IDS.length, teamPerkKeys().length)
-    );
-    if (decision.kind === 'duplicate') return true;
-    if (decision.kind !== 'initialize') return false;
-    if (this.rejoinGid !== d.gid && (d.raid ? raidLeft() <= 0 : PLAYS.left() <= 0)) { tmMsg(d.raid ? 'You have no raid battles left today.' : 'You have no battles left today.'); return false; }
+    if (d && d.gid && d.gid === this.cancelled) return false;   // a late copy of a start the host called off
+    const decide = ready => resolveGuestStart(d, senderPeer, me && me.peer, this.hostPeer, this.gid, this.inBattle(), ready);
+    const decision = decide(metas => allTeamMetasReady(metas, TEAM_UNIT_IDS.length, teamPerkKeys().length));
+    const confirm = slot => this.room.presence({ gid: d.gid, slot, st: 'play' }).catch(() => { /* sent again on reconnect */ });
+    const refuse = why => { const no = { gid: d.gid, why }; (this.room.emitTo ? this.room.emitTo(senderPeer, 'no', no) : this.room.emit('no', no)).catch(() => { /* the host asks again */ }); };
+    if (decision.kind === 'duplicate') { if (this.starting) confirm(Shared.G.me); return true; }   // asked again: the answer may have been lost
+    if (decision.kind !== 'initialize') {
+      // everything fits but the rosters: the two games are different versions
+      if (decide(() => true).kind === 'initialize') { console.warn('[team] start refused: rosters do not match this version'); refuse('has a different version of the game: everyone should reload it'); tmMsg('This game and the host\'s are different versions. Reload the game, then join again.'); }
+      return false;
+    }
+    if (this.rejoinGid !== d.gid && (d.raid ? raidLeft() <= 0 : PLAYS.left() <= 0)) { refuse(d.raid ? 'has no raid battles left today' : 'has no battles left today'); tmMsg(d.raid ? 'You have no raid battles left today.' : 'You have no battles left today.'); return false; }
     if (!beginTeamGame(d, decision.slot)) { this.refreshMeta(); tmMsg('Waiting for the host to send a complete team roster.'); return false; }
     this.hostPeer = senderPeer; this.gid = d.gid; this.recoveryRequired = false; this.lastSnapAt = performance.now();
-    this.room.presence({ gid: d.gid, st: 'play' }).catch(() => {});
+    keepTeamSession();   // a reload from here on comes back to this battle
+    confirm(decision.slot);
     return true;
   },
   onSnap(m) {
@@ -474,12 +558,13 @@ const NET = {
       const peers = this.room ? this.room.peers() : this.peers;
       const me = peers.find(p => p.sameTab);
       const decision = resolveSnapshotStart(
-        d.gid, d.st, m.peer, me && me.peer, this.hostPeer, this.gid, !!(Shared.G && Shared.G.team),
+        d.gid, d.st, m.peer, me && me.peer, this.hostPeer, this.gid, this.inBattle(),
         metas => allTeamMetasReady(metas, TEAM_UNIT_IDS.length, teamPerkKeys().length)
       );
       if (decision.kind === 'initialize') this.acceptStart(d.st, m.peer);
     }
     if (this.recoveryRequired || d.gid !== this.gid || !Shared.G || !Shared.G.team) return;
+    if (this.starting) this.commitStart();   // the host's battle runs: everyone is in
     this.lastSnapAt = performance.now(); if (this.hostAwayT) this.hostBack();   // the host's game is running again
     const box = this.chunks[d.s] || (this.chunks[d.s] = { parts: {}, head: null });
     if (d.k) box.parts[d.k] = d.e; else box.head = d;
@@ -488,10 +573,11 @@ const NET = {
     applySnap(box.head, [box.head.e].concat(Array.from({ length: box.head.n - 1 }, (_, k) => box.parts[k + 1] || [])).flat());
   }
 };
+setInterval(() => NET.startTick(), 250);
 // guest: the host sends the battle several times a second while their game runs. A phone that switches to another app
 // freezes the game before its connection drops, so silence from the host also means 'wait for the host'.
 setInterval(() => {
-  if (NET.role !== 'guest' || !NET.connected || NET.hostAwayT || !NET.lastSnapAt || !Shared.G || !Shared.G.team || Shared.G.over) return;
+  if (NET.role !== 'guest' || NET.starting || !NET.connected || NET.hostAwayT || !NET.lastSnapAt || !Shared.G || !Shared.G.team || Shared.G.over) return;
   if (performance.now() - NET.lastSnapAt > 5000) NET.hostAway(true);
 }, 1000);
 function applySnap(h, E) {
@@ -550,19 +636,15 @@ function beginTeamGame(d, slot) {
   setTheme(raid ? RAID_BASE : d.li);
   Shared.G = makeGame(raid ? RAID_BASE : d.li, srand(d.seed), null, { metas, ...(raid ? { raid } : {}) });
   Shared.G.setMe(slot); Shared.G.mirror = NET.role === 'guest';
-  Shared.speed = 1; spdLabel(); Shared.sel = -1; Shared.paused = false; show(null); closeSheets();
   const back = NET.rejoinGid === d.gid; NET.rejoinGid = '';   // back after a reload: the same battle, already counted
+  Shared.speed = 1; spdLabel(); Shared.sel = -1; Shared.paused = !back; show(null); closeSheets();
   if (back) { if (raid) { Shared.raidGid = d.gid; Shared.raidCounted = true; } }
-  else if (!raid) PLAYS.use();
-  else if (slot > 0 && Shared.raidGid !== d.gid) {   // a guest: this battle is one of my raid battles today
-    Shared.raidGid = d.gid; Shared.raidCounted = null;
-    ACCT.raidStart().then(r => { Shared.raidCounted = !!(r && r.ok); if (!Shared.raidCounted) toast('Your raid damage will not count: ' + ((r && r.error) || 'no connection')); })
-      .catch(e => { Shared.raidCounted = false; console.warn('[raid] team raid start failed', e); toast('Your raid damage will not count: no connection'); });
-  }
+  NET.counted = back; NET.starting = back ? null : { at: performance.now(), names: d.names, open: d.slots.map((_, k) => k).slice(1), key: '', busy: false };
+  renderStarting();
   $('hLv').textContent = raid ? 'Monthly Raid' : (d.li + 1) + '. ' + Shared.G.L.name;   // the team bar below already shows it is a team battle
   document.body.classList.add('teamplay');
   renderTeamBar(); fit(); requestAnimationFrame(() => fit()); lobbyPresence();
-  toast(back ? 'Back in your team battle!' : (raid ? 'Team raid! +20% damage together. You hold the ' : 'Team battle! You hold the ') + ZONENAME(slot, d.slots.length).toLowerCase());
+  if (back) toast('Back in your team battle!');
   keepTeamSession();
   return true;
 }
@@ -577,6 +659,20 @@ const ZONECOL = ['#f2b705', '#4fc3f7', '#ff8a65'];
 const ZONENAME = (k, n) => n === 2 ? ['Top field', 'Bottom field'][k] : n >= 3 ? ['Top field', 'Middle field', 'Bottom field'][k] : 'Field ' + (k + 1);
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
+/** the panel over the battlefield while a start waits for every player */
+function renderStarting() {
+  const el = $('tmSync'), S = NET.starting; if (!el) return;
+  el.classList.toggle('on', !!S); if (!S) return;
+  const host = NET.role === 'host';
+  $('tmSyncT').textContent = host ? 'Connecting your team' : 'Getting ready';
+  $('tmSyncL').innerHTML = S.names.map((n, k) => { const wait = host && S.open.includes(k); return `<li class="${wait ? 'wait' : 'ok'}" style="--zc:${ZONECOL[k]}"><i></i><span>${esc(n)}</span>${host ? `<small>${wait ? 'Connecting…' : 'Ready'}</small>` : ''}</li>`; }).join('');
+  $('tmSyncN').textContent = host ? 'The battle begins when everyone is ready.' : 'The battle begins as soon as everyone is connected.';
+}
+$('tmSyncX').onclick = async () => {
+  if (NET.role === 'host') NET.abortStart('You cancelled the start.');
+  else { await NET.leave(); Shared.G.over = true; Shared.paused = true; menu(); renderLobby(); show('team'); tmMsg('You left the team.'); }
+};
+
 // ---------- lobby ----------
 function tmMsg(t) { $('tmMsg').textContent = t; }
 function renderLobby() {
@@ -584,21 +680,29 @@ function renderLobby() {
   $('tmStartBox').hidden = inRoom; $('tmLobby').hidden = !inRoom;
   if (!inRoom) return;
   $('tmCodeShow').textContent = NET.code.toUpperCase();
-  const others = NET.others(), raidSel = $('tmLvl') && $('tmLvl').value === 'raid';
-  const list = [{ nm: NET.name() + ' (you)', pl: PLAYS.left(), rl: raidLeft(), si: ACCT.signedIn(), host: NET.role === 'host', lv: levelInfo(prog.xp).lv }].concat(others.map(p => ({ nm: String(p.presence.nm || 'Friend'), pl: p.presence.pl, rl: +p.presence.rl || 0, si: !!p.presence.si, host: !!p.presence.host, lv: +p.presence.lv || 0 })));
-  $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${ZONECOL[k] || '#888'}"><i></i><span class="${p.lv >= 60 ? 'gname' : ''}">${esc(p.nm.slice(0, 20))}</span>${p.lv >= 10 ? ' <b class="lvb10">Lv ' + p.lv + '</b>' : ''}${p.host ? ' · host' : ''}<small>${k < 3 ? ZONENAME(k, Math.min(3, list.length)) : 'too many players'} · ${raidSel ? (!p.si ? 'not signed in' : p.rl > 0 ? p.rl + ' raid battles left' : 'no raid battles left today') : p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small></li>`).join('');
+  const seated = NET.role === 'host' ? NET.pickGuests() : [], hostP = p => p.presence.host ? 0 : 1;
+  const others = seated.concat(NET.others().filter(p => !seated.includes(p)).sort((a, b) => hostP(a) - hostP(b) || NET.joinOrder.get(a.peer) - NET.joinOrder.get(b.peer))), raidSel = $('tmLvl') && $('tmLvl').value === 'raid';
+  const list = [{ nm: NET.name() + ' (you)', pl: PLAYS.left(), rl: raidLeft(), si: ACCT.signedIn(), host: NET.role === 'host', lv: levelInfo(prog.xp).lv }].concat(others.map(p => ({ nm: String(p.presence.nm || 'Friend'), pl: p.presence.pl, rl: +p.presence.rl || 0, si: !!p.presence.si, host: !!p.presence.host, lv: +p.presence.lv || 0, peer: p.peer, silent: NET.silent.has(p.peer), skip: NET.skip.has(p.peer) })));
+  const labels = distinctNames([NET.name()].concat(others.map(p => String(p.presence.nm || 'Friend'))));
+  list.forEach((p, k) => { p.nm = labels[k] + (k ? '' : ' (you)'); });
+  // the host decides the seats, so a guest only knows the host's: the top field
+  const seatsKnown = NET.role === 'host'; if (!seatsKnown) list.sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
+  $('tmPeers').innerHTML = list.map((p, k) => `<li style="--zc:${(seatsKnown || p.host) && ZONECOL[k] || '#8fb8bc'}"><i></i><div class="tmwho"><span class="${p.lv >= 60 ? 'gname' : ''}">${esc(p.nm.slice(0, 20))}</span>${p.lv >= 10 ? '<b class="lvb10">Lv ' + p.lv + '</b>' : ''}${p.host ? '<em>Host</em>' : ''}</div><small>${p.skip ? 'Left out' : p.silent ? 'Did not connect' : seatsKnown || p.host ? (k < 3 ? ZONENAME(k, Math.min(3, list.length)) : 'Waiting: a team has 3 seats') : 'Ready to play'} · ${raidSel ? (!p.si ? 'not signed in' : p.rl > 0 ? p.rl + ' raid battles left' : 'no raid battles left today') : p.pl > 0 ? p.pl + ' battles left' : 'no battles left today'}</small>${NET.role === 'host' && (p.silent || p.skip) ? `<button class="tmskip" data-peer="${esc(p.peer)}">${p.skip ? 'Include again' : 'Leave out'}</button>` : ''}</li>`).join('')
+    + Array.from({ length: Math.max(0, 3 - list.length) }, () => '<li class="empty"><i></i><small>Open seat</small></li>').join('');
   $('tmHostCtl').hidden = NET.role !== 'host'; $('tmWait').hidden = NET.role === 'host';
   if (NET.role === 'host') {
-    const seats = NET.pickGuests(), syncing = seats.find(p => !metaReady(p.presence.mt));
+    const seats = seated, syncing = seats.find(p => !metaReady(p.presence.mt));
     $('tmGo').disabled = !seats.length || !!syncing;
     $('tmGo').textContent = syncing ? 'Syncing ' + String(syncing.presence.nm || 'player').slice(0, 12) + '…' : seats.length ? 'Start with ' + (seats.length + 1) + ' players' : 'Waiting for friends…';
   }
 }
 $('openTeam').onclick = () => {
+  if (NET.room && NET.gid && Shared.G && Shared.G.over) NET.leave();   // straight from a finished battle: that team is done
   $('tmName').value = localStorage.getItem('qala.name') || '';
   $('tmLvl').innerHTML = (ACCT.signedIn() && ACCT.raid && ACCT.raid.open ? '<option value="raid">⚔ Monthly Raid (team, +20% damage)</option>' : '') + LEVELS.map((L, i) => `<option value="${i}" ${i < prog.unlocked ? '' : 'disabled'}>${i + 1}. ${L.name}</option>`).join('');
   tmMsg(''); renderLobby(); show('team'); teamStatus(); lobbyPresence();
 };
+$('tmPeers').addEventListener('click', e => { const b = e.target.closest('[data-peer]'); if (!b) return; const id = b.dataset.peer; if (NET.skip.has(id)) NET.skip.delete(id); else NET.skip.add(id); renderLobby(); });
 $('tmName').addEventListener('change', () => { try { localStorage.setItem('qala.name', NET.name()); } catch (e) { console.warn('[storage] could not save on this device', e); } lobbyPresence(); });
 $('tmOpen').addEventListener('click', e => { const b = e.target.closest('[data-join]'); if (!b) return; $('tmCode').value = b.dataset.join.toUpperCase(); $('tmJoin').click(); });
 $('tmX').onclick = async () => { if (NET.room && (!(Shared.G && Shared.G.team && !Shared.G.over) || NET.recoveryRequired)) await NET.leave(); menu(); };
@@ -616,6 +720,7 @@ $('tmJoin').onclick = async () => {
   tmMsg('Joining…'); try { if (await NET.open(code, false)) { tmMsg('Joined! Waiting for the host to start.'); setTimeout(() => { if (NET.room && NET.role === 'guest' && !NET.others().some(p => p.presence.host)) tmMsg('No host in this team yet. Check the code with your friend.'); }, 6000); } } finally { NET.busy = false; $('tmJoin').disabled = false; }
 };
 $('tmLvl').addEventListener('change', () => renderLobby());
+$('tmCopy').onclick = () => { const c = $('tmCodeShow').textContent; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject(new Error('no clipboard'))).then(() => toast('Team code copied')).catch(e => { console.warn('[team] copy failed', e); toast('Copy did not work: the code is ' + c); }); };
 /* ---------- back after a reload ----------
    A phone can reload the page while the game is in the background (iPhones often do; also a crash or an accidental
    refresh). The team battle is kept for this tab: who you are in it (sessionStorage, with the reconnect key that keeps
@@ -628,7 +733,7 @@ function keepTeamSession() {
   const G = Shared.G; if (!NET.room || !NET.gid || !G || !G.team) return;
   if (G.over) { forgetTeamSession(); return; }
   try {
-    sessionStorage.setItem(TSKEY, JSON.stringify({ code: NET.code, role: NET.role, gid: NET.gid, name: NET.name(), qseq: NET.qseq, at: Date.now() }));
+    sessionStorage.setItem(TSKEY, JSON.stringify({ code: NET.code, role: NET.role, gid: NET.gid, counted: NET.counted, name: NET.name(), qseq: NET.qseq, at: Date.now() }));
     if (NET.role === 'host') {
       const o = {}; for (const k of Object.keys(G)) { const v = G[k]; if (typeof v !== 'function' && !HSKIP.has(k)) o[k] = v; }
       sessionStorage.setItem(THKEY, JSON.stringify({ gid: NET.gid, startMsg: NET.startMsg, slots: NET.slots, lastSeq: NET.lastSeq, res: NET.res, seq: NET.seq, s: o }));
@@ -642,10 +747,11 @@ window.addEventListener('pagehide', keepTeamSession);
 async function rejoinTeam() {
   let s = null, h = null;
   try { s = JSON.parse(sessionStorage.getItem(TSKEY) || 'null'); h = JSON.parse(sessionStorage.getItem(THKEY) || 'null'); } catch (e) { /* unreadable: nothing to rejoin */ }
-  if (!s || !s.code || !s.gid || Date.now() - s.at > RECONNECT_WAIT || (s.role === 'host' && !(h && h.gid === s.gid && h.startMsg))) { forgetTeamSession(); return; }
+  if (s && !await NETSRV.owner) { forgetTeamSession(); return; }   // a duplicated tab: the battle belongs to the first one
+  if (!s || !s.code || !s.gid || (s.role === 'host' && s.counted === false) || Date.now() - s.at > RECONNECT_WAIT || (s.role === 'host' && !(h && h.gid === s.gid && h.startMsg))) { forgetTeamSession(); return; }
   toast('Rejoining your team battle…');
   if ($('tmName') && s.name) $('tmName').value = s.name;
-  NET.rejoinGid = s.gid;
+  NET.rejoinGid = s.counted === false ? '' : s.gid;   // reloaded while the battle was starting: it still has to be counted
   if (!await NET.open(s.code, s.role === 'host')) { NET.rejoinGid = ''; forgetTeamSession(); toast('Could not rejoin the team battle'); return; }
   // the host only takes actions numbered above the last one it saw from this player: count on well past the kept number
   NET.qseq = (Number(s.qseq) || 0) + 1000;
@@ -658,7 +764,7 @@ async function rejoinTeam() {
     return;
   }
   // guest: the host's next update rebuilds the battle; if none comes, it ended meanwhile
-  setTimeout(() => { if (NET.rejoinGid === s.gid && !(Shared.G && Shared.G.team)) { NET.rejoinGid = ''; forgetTeamSession(); NET.leave(); toast('That team battle has ended'); } }, 20000);
+  setTimeout(() => { if (NET.role === 'guest' && NET.code === s.code && !NET.gid && NET.cancelled !== s.gid) { NET.rejoinGid = ''; forgetTeamSession(); NET.leave(); toast('That team battle has ended'); } }, 20000);
 }
 setTimeout(() => { rejoinTeam().catch(e => console.warn('[team] rejoin failed', e)); }, 300);
 
