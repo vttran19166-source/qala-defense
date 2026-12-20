@@ -388,7 +388,7 @@ const FXS = [];
 /** one effect sprite: grows from d0 to d1 (diameters) over `life` seconds, then is reused.
     o.pop: overshoot and settle · o.rot, o.spin · o.flip: mirrored · o.vx, o.vy: drift · o.hold: share of its life at full strength */
 function spawnFx(tex, x, y, d0, d1, life, o) {
-  if (FXS.length > 120) return;
+  if (FXS.length > 120 || Shared.fxOff) return;   // Effects off (Settings)
   o = o || {};
   const pool = HD.pool[tex] || (HD.pool[tex] = []);
   const sp = pool.pop() || mkSprite(HD.L.fx, texSimple(tex));
@@ -430,7 +430,7 @@ function impactFx(x, y, r, boss, c) {
 }
 // small flat chips that fly out and fall
 function spawnSparks(x, y, col, n) {
-  if (PARTS.length > 220) return;
+  if (PARTS.length > 220 || Shared.fxOff) return;
   for (let k = 0; k < n; k++) {
     const p = HD.pool.p.pop() || mkSprite(HD.L.fx, texSimple('fx.chip'));
     p.visible = true; p.tint = col; p.x = x; p.y = y; const a = Math.random() * Math.PI * 2, sp = 45 + Math.random() * 95;

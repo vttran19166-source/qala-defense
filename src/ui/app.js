@@ -1178,6 +1178,10 @@ $('sfxP').onclick = () => SFX.set(!SFX.on); $('sfxM').onclick = () => SFX.set(!S
 try { Shared.aiArtOff = localStorage.getItem('qala.aiart') === 'off'; } catch (e) { console.error(e); }
 const aiLbl = () => { $('aiM').textContent = 'AI character art: ' + (Shared.aiArtOff ? 'Off' : 'On'); };
 aiLbl(); loadAiArt();
+// Effects: on, or off for slow phones (fewer things drawn every frame; the battle itself is the same)
+const vfxLbl = () => { for (const id of ['vfxM', 'vfxP']) $(id).textContent = 'Effects: ' + (Shared.fxOff ? 'Off (faster)' : 'On'); };
+$('vfxM').onclick = $('vfxP').onclick = () => { Shared.fxOff = !Shared.fxOff; try { localStorage.setItem('qala.vfx', Shared.fxOff ? 'off' : 'on'); } catch (e) { console.warn('[storage] could not save on this device', e); } vfxLbl(); toast(Shared.fxOff ? 'Effects off: smoother on slow phones' : 'Effects on'); };
+vfxLbl();
 $('aiM').onclick = () => { Shared.aiArtOff = !Shared.aiArtOff; try { localStorage.setItem('qala.aiart', Shared.aiArtOff ? 'off' : 'on'); } catch (e) { console.error(e); } aiLbl(); if (!Shared.aiArtOff) loadAiArt(); window.dispatchEvent(new Event('qala:art')); toast(Shared.aiArtOff ? 'Drawn characters' : 'AI pictures for the characters that have one'); };
 $('gfxP').onclick = $('gfxM').onclick = () => { if (HD.failed) return toast('HD graphics are not supported on this device'); HD.setOn(!HD.want); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && Shared.G && !Shared.G.team && !Shared.G.over && !Shared.paused) { Shared.paused = true; show('pause'); } });
@@ -1233,7 +1237,9 @@ function bossBanner() {
   el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
 }
 // a red full-screen flash for a Limit Break transformation
-function flashLB() { const el = document.createElement('div'); el.className = 'lbflash'; el.innerHTML = '<b>LIMIT BREAK</b>'; document.body.appendChild(el); setTimeout(() => el.remove(), 1500); }
+function flashLB() {
+  if (Shared.fxOff) return;   // the toast still says it
+  const el = document.createElement('div'); el.className = 'lbflash'; el.innerHTML = '<b>LIMIT BREAK</b>'; document.body.appendChild(el); setTimeout(() => el.remove(), 1500); }
 function onEvent(ev) {
   if (ev.startsWith('limitbreak:')) { const [, i] = ev.split(':'); const c = Shared.G.cells[+i]; if (c) toast('LIMIT BREAK: ' + UNITS[c.u].name + '!'); flashLB(); return; }
   if (ev.startsWith('bond:')) { const p = +ev.split(':')[1]; toast(Shared.G.names[p] + "'s dragon is bonded! Triple Bond " + ((Shared.G.triCells() || []).filter(j => Shared.G.cells[j] && Shared.G.cells[j].bond).length) + '/3'); return; }
@@ -2091,7 +2097,7 @@ function loop(now) {
   if (Shared.G) {
     const s = cv._s * dpr; ctx.setTransform(s, 0, 0, s, 0, 0);
     Shared.uiShake = Math.max(0, Shared.uiShake - dt);
-    const sh = (Shared.G.shake > 0 && !Shared.paused ? Shared.G.shake * 7 : 0) + (RM ? 0 : Shared.uiShake * 9);
+    const sh = Shared.fxOff ? 0 : (Shared.G.shake > 0 && !Shared.paused ? Shared.G.shake * 7 : 0) + (RM ? 0 : Shared.uiShake * 9);   // Effects off: no shaking
     const shx = sh ? (Math.random() - 0.5) * sh : 0, shy = sh ? (Math.random() - 0.5) * sh : 0;
     if (sh) ctx.translate(shx, shy);
     const es = Shared.G.enemies.filter(e => !e.dead).sort((a, b) => pathPos(drawD(a))[1] - pathPos(drawD(b))[1]);
@@ -2100,11 +2106,11 @@ function loop(now) {
     else { board(); for (const e of es) drawEnemy(ctx, e, t); }
     units(t);
     if (Shared.G.marks && Shared.G.marks.length) drawMarks(t);
-    for (const f of Shared.G.fx) drawFx(ctx, f, t, HD.on && f.k === 'proj' && HD_PROJ.has(f.p) ? NO_HEAD : undefined);   // HD draws those projectiles itself; impact bursts stay here
-    drawCasts(ctx, Shared.G, t);
+    for (const f of Shared.G.fx) if (!Shared.fxOff || f.k === 'proj') drawFx(ctx, f, t, HD.on && f.k === 'proj' && HD_PROJ.has(f.p) ? NO_HEAD : undefined);   // HD draws those projectiles itself; impact bursts stay here. Effects off: only the shots
+    if (!Shared.fxOff) drawCasts(ctx, Shared.G, t);
     drawVFX(dt);
     drawMergeTags();
-    if (Shared.G.flash > 0) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, Shared.G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
+    if (Shared.G.flash > 0 && !Shared.fxOff) { ctx.fillStyle = 'rgba(255,250,230,' + Math.min(0.6, Shared.G.flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
     boostGlow(t);
     if (Shared.G.team) teamFrame(t);
     if (PAN.on && PAN.g !== Shared.G && Shared.G.team) panHome();   // a new team battle on the big board: start on your own field

@@ -23,7 +23,7 @@ function elMid(el) { const r = el.getBoundingClientRect(); return { x: r.left + 
 // ---------- a page-wide layer for flights between buttons and the board ----------
 const FXL = document.createElement('div'); FXL.id = 'fxl'; FXL.setAttribute('aria-hidden', 'true'); document.body.appendChild(FXL);
 function spark(from, to, col, dur, done) {
-  if (RM || !FXL.animate) { done && done(); return; }
+  if (RM || Shared.fxOff || !FXL.animate) { done && done(); return; }   // Effects off: straight to the end
   const dx = to.x - from.x, dy = to.y - from.y, lift = Math.min(140, 40 + Math.hypot(dx, dy) * 0.28);
   const mid = { x: from.x + dx * 0.5, y: from.y + dy * 0.5 - lift };
   const frames = s => [
@@ -160,8 +160,8 @@ function trackDeaths() {
   for (const e of seenE) {
     if (cur.has(e) || (e.hp > 0 && !Shared.G.mirror)) continue;
     const [x, y] = pathPos(e.d), pal = JUICE[e.cls] || JUICE.f, col = pal[(e.kind + (e.v || 0)) % pal.length];
-    if (VFX.length < 160) VFX.push({ k: 'juice', x, y, col, big: e.boss ? 2.2 : e.mini ? 0.7 : 1, t: 0, d: e.boss ? 0.9 : 0.55, seed: Math.random() * 6 });
-    if (e.split && !e.mini && VFX.length < 170) VFX.push({ k: 'crack', x, y, col, t: 0, d: 0.45 });
+    if (!Shared.fxOff && VFX.length < 160) VFX.push({ k: 'juice', x, y, col, big: e.boss ? 2.2 : e.mini ? 0.7 : 1, t: 0, d: e.boss ? 0.9 : 0.55, seed: Math.random() * 6 });
+    if (e.split && !e.mini && !Shared.fxOff && VFX.length < 170) VFX.push({ k: 'crack', x, y, col, t: 0, d: 0.45 });
     if (performance.now() - jLast > 90) { jLast = performance.now(); SFX.play(e.boss ? 'thud' : 'splat'); }
   }
   seenE = cur;
@@ -186,6 +186,7 @@ function drawVFX(dt) {
     const f = VFX[n]; f.t += dt;
     if (f.t >= f.d) { VFX.splice(n, 1); if (f.done) f.done(); continue; }
     if (f.t < 0) continue;
+    if (Shared.fxOff && f.k !== 'banner' && f.k !== 'txt') continue;   // Effects off: only wave banners and the small texts (timers and done() above still run)
     const k = f.t / f.d;
     ctx.save();
     switch (f.k) {

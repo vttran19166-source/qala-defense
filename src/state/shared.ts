@@ -6,6 +6,8 @@ import type { Game } from '../core/types';
 export const Shared = {
   // battle session (owned by the UI, ui/app.js)
   G: null as Game | null | any,  // the running game; null before the first battle
+  /** Settings / pause: Effects off. Only looks change (hit sparks, bursts, splashes, flashes, shake), never the battle */
+  fxOff: (() => { try { return localStorage.getItem('qala.vfx') === 'off'; } catch (e) { return false; } })(),
   speed: 1,                       // 1 or 2 (x the base speed)
   paused: true,
   sel: -1,                        // selected board tile, -1 = none
