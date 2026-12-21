@@ -63,6 +63,17 @@ test('the admin account, its panel, and that nobody else gets either', async ({ 
   await expect.poll(async () => JSON.parse((await api(A, 'me', undefined, 'GET')).data.save.p).stars).toBeGreaterThanOrEqual(stars0 + 10000);
   // players overview: the friend is listed; a new password for them works, their old sign-in is gone
   await A.click('#adm [data-tab="players"]'); await A.click('#adm [data-a="players"]'); await expect(A.locator('#admPlayers')).toContainText(friend);
+  // edit the friend's progress: maps, stars, orbs, red orbs, level, a Mythic
+  await A.click(`#admPlayers [data-a="edit"][data-p="${friend}"]`); await expect(A.locator('#admEdit')).toBeVisible();
+  await A.fill('#admEStars', '1234'); await A.fill('#admEOrbs', '55'); await A.fill('#admERed', '7'); await A.fill('#admELevel', '5'); await A.selectOption('#admEMaps', '2');
+  await A.locator('#admEMyth input[value="falcon"]').check(); await A.click('#adm [data-a="esave"]'); await A.waitForTimeout(600);
+  const fme = (await api(F, 'me', undefined, 'GET')).data, fp = JSON.parse(fme.save.p);
+  expect([fp.stars, fp.gems, fp.unlocked, fme.red]).toEqual([1234, 55, 2, 7]); expect(fp.own).toContain('falcon'); expect(fp.xp).toBeGreaterThan(0);
+  // the friend's device has not loaded the edit yet: its older progress may not overwrite it
+  const old = await api(F, 'save', { p: JSON.stringify({ unlocked: 8, stars: 999999, gems: 0 }), upd: Date.now() + 60_000 }, 'PUT');
+  expect(old.status).toBe(409);
+  await F.reload(); await expect.poll(() => F.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('qala.progress.v2@'))!) || '{}').stars), { timeout: 15_000 }).toBe(1234);
+  await A.click('#adm [data-a="back"]');
   A.once('dialog', d => d.accept('newpass99')); await A.click(`#admPlayers [data-a="pass"][data-p="${friend}"]`); await A.waitForTimeout(800);
   expect((await api(F, 'me', undefined, 'GET')).status).toBe(401);
   expect((await A.evaluate(n => fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: n, pass: 'newpass99' }) }).then(r => r.status), friend))).toBe(200);

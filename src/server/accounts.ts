@@ -10,7 +10,7 @@ import { RAID_MAX_DMG, RAID_MILESTONES, RAID_MIN_MS, RAID_NEED, RAID_PER_DAY, RA
 import { type RaidStore, raidNow, raidStub } from './raid';
 import { newRecoveryCode, normRecovery } from './recovery';
 import { BONUS, WEEKLY_REWARDS, weekEnd, weekOf } from '../core/weekly';
-import { levelInfo, RED_SANDS_LEVEL } from '../core/levels';
+import { levelInfo, MAX_LEVEL, RED_SANDS_LEVEL, xpTotalFor } from '../core/levels';
 import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
 
 /** Limit Break: the Mythics that have a form, and its price in red orbs (needs Armory Level 10) */
@@ -345,6 +345,8 @@ export class Account extends DurableObject {
       const upd = Number(body.upd) || 0, cur = await this.get<Save>('save');
       // an older copy (a second device that was offline) never overwrites newer progress
       if (cur && cur.upd > upd && !body.force) return json({ ok: false, stale: true, save: cur }, 409);
+      // the admin changed this progress (stamp adm): a device that has not loaded that version yet gets it instead of overwriting it
+      try { const was = JSON.parse(cur ? cur.p : 'null'), now = JSON.parse(body.p); if (was && was.adm && !(now && now.adm >= was.adm)) return json({ ok: false, stale: true, save: cur }, 409); } catch { /* checked below */ }
       const v = validateSaveUpdate(cur ? cur.p : null, body.p, isAdminName(auth.name));
       if (!v.ok) return err(v.error || 'Bad save', 400);
       await this.put('save', { p: v.sanitized!, upd } satisfies Save);
@@ -469,6 +471,32 @@ export class Account extends DurableObject {
       if (body.lbu === 'all') await this.put('lbu', LB_IDS.slice());
       return json({ ok: true, red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [] });
     }
+    if (op === 'get') {   // a player's progress for the admin's editor
+      const s = await this.get<Save>('save'); let p: any = {}; try { p = s ? JSON.parse(s.p) : {}; } catch { p = {}; }
+      return json({ ok: true, name: auth.name, stars: p.stars || 0, gems: p.gems || 0, unlocked: p.unlocked || 1, level: levelInfo(p.xp || 0).lv, own: p.own || [],
+        red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], allLb: LB_IDS, hasSave: !!s });
+    }
+    if (op === 'edit') {   // the admin sets a player's progress; the player's devices load it (see the adm stamp in op save)
+      const s = await this.get<Save>('save'); let p: any; try { p = s ? JSON.parse(s.p) : null; } catch { p = null; }
+      if (!p || typeof p !== 'object') p = { unlocked: 1, best: {}, stars: 0, lv: {}, pk: {}, own: [] };
+      const int = (v: unknown, lo: number, hi: number) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
+      const stars = int(body.stars, 0, 1e9), gems = int(body.gems, 0, 1e7), unlocked = int(body.unlocked, 1, MAX_UNLOCKED), level = int(body.level, 1, MAX_LEVEL);
+      if (stars != null) p.stars = stars;
+      if (gems != null) p.gems = gems;
+      if (unlocked != null) {   // fewer maps: the maps above it lose their records too, so nothing unlocks them again at once
+        p.unlocked = unlocked; p.best = p.best || {}; p.fc = p.fc || {};
+        for (let i = unlocked; i < MAX_UNLOCKED; i++) { delete p.best[i]; delete p.fc[i]; }   // maps unlock only by winning a battle, so this keeps them locked
+      }
+      if (level != null && levelInfo(p.xp || 0).lv !== level) p.xp = xpTotalFor(level);
+      const ids = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9_]{1,24}$/.test(x)).slice(0, 200) : null;
+      const myth = ids(body.myth), own = ids(body.own);
+      if (myth && own) p.own = Array.from(new Set((p.own || []).filter((x: string) => !myth.includes(x)).concat(own.filter(x => myth.includes(x)))));
+      p.upd = Date.now(); p.adm = Date.now();
+      await this.put('save', { p: JSON.stringify(p), upd: p.upd } satisfies Save);
+      const red = int(body.red, 0, 1e6); if (red != null) await this.put('red', red);
+      const lbu = ids(body.lbu); if (lbu) await this.put('lbu', lbu.filter(x => LB_IDS.includes(x)));
+      return json({ ok: true });
+    }
     if (op === 'info') { await this.listMe(auth, true); return json({ ok: true, name: auth.name, plays: await this.plays(auth) }); }
     return err('Not found', 404);
   }
@@ -504,6 +532,8 @@ export async function handleAdmin(req: Request, env: AcctEnv, op: string): Promi
   if (op === 'players' && req.method === 'GET') return env.DIRECTORY ? dirStub(env).fetch(new Request('https://dir/list')) : json({ ok: true, players: [] });
   if (op === 'refill' && req.method === 'POST') return to(body.player, 'refill');
   if (op === 'refill-raid' && req.method === 'POST') return to(body.player, 'refill-raid');
+  if (op === 'player' && req.method === 'POST') return to(body.player, 'get');
+  if (op === 'edit' && req.method === 'POST') return to(body.player, 'edit', body);
   if (op === 'set-pass' && req.method === 'POST') return to(body.player, 'set-pass', { pass: body.pass });
   if (op === 'grant' && req.method === 'POST') return to(name, 'grant', { red: body.red, setRed: body.setRed, lbu: body.lbu });
   return err('Not found', 404);

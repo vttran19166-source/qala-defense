@@ -7,12 +7,16 @@ import { $, toast } from './dom.js';
 import { ACCT } from '../net/account';
 import { NET, esc, renderPlays } from '../net/team.js';
 import { Shared } from '../state/shared';
-import { CFG, MYTH, TIERS, UNITS, zoneCells } from '../core/game';
+import { CFG, LEVELS, MYTH, TIERS, UNITS, zoneCells } from '../core/game';
 import { MAX_SEATS } from '../net/team-start';
 import { TREE, menu, prog, renderLevelBar, save } from './app.js';
 import { renderRaid } from './raid.js';
 
 const num = (id, label, act, btn = 'Set') => `<div class="arow"><span>${label}</span><input id="${id}" type="number" inputmode="numeric" min="0" step="1"><button data-a="${act}">${btn}</button></div>`;
+/** an editor row: label and amount (the Save button below saves them all) */
+const field = (id, label) => `<div class="arow"><span>${label}</span><input id="${id}" type="number" inputmode="numeric" min="0" step="1"></div>`;
+const MYTH_IDS = UNITS.filter(u => u.tier === MYTH && !u.lbOf).map(u => u.id);
+const unitName = id => { const u = UNITS.find(x => x.id === id); return u ? u.name : id; };
 const el = document.createElement('div');
 el.className = 'ov'; el.id = 'adm';
 el.innerHTML = `<div class="card admc">
@@ -42,8 +46,19 @@ el.innerHTML = `<div class="card admc">
     <p class="anote">Each bot plays one field on your game. Not in the Monthly Raid.</p>
   </section>
   <section data-pane="players">
-    <div class="agrid one"><button data-a="players">Refresh list</button></div>
-    <ul id="admPlayers"></ul>
+    <div id="admList"><div class="agrid one"><button data-a="players">Refresh list</button></div><ul id="admPlayers"></ul></div>
+    <div id="admEdit" hidden>
+      <div class="ahead"><h3 id="admEName"></h3><button data-a="back" class="aback">Back</button></div>
+      ${field('admEStars', 'Stars')}
+      ${field('admEOrbs', 'Orbs')}
+      ${field('admERed', 'Red orbs')}
+      ${field('admELevel', 'Level')}
+      <div class="arow"><span>Maps</span><select id="admEMaps"></select></div>
+      <h4>Mythics owned</h4><div class="achips" id="admEMyth"></div>
+      <h4>Limit Breaks</h4><div class="achips" id="admELb"></div>
+      <div class="agrid one"><button data-a="esave" class="good">Save changes</button></div>
+      <p class="anote">Their game loads it at once if it is open, otherwise next time they start it.</p>
+    </div>
   </section>
 </div>`;
 document.body.appendChild(el);
@@ -59,6 +74,8 @@ const inBattle = () => { const g = G(); return !!(g && !g.over && !$('menu').cla
 const ownBattle = () => { const g = G(); return !!(g && !g.over && (!g.team || NET.role === 'host')); };
 const inLobbyAsHost = () => !!(NET.room && NET.role === 'host' && !(G() && G().team && !G().over));
 
+$('admEMaps').innerHTML = LEVELS.map((L, i) => `<option value="${i + 1}">${i + 1} unlocked (up to ${esc(L.name)})</option>`).join('');
+let editing = null;   // the player whose progress is open in the editor
 // the defenders to place: every unit, strongest first, Limit Break forms and team-only Mythics included
 const unitSel = $('admUnit');
 unitSel.innerHTML = [...TIERS.keys()].reverse().map(t => `<optgroup label="${esc(TIERS[t].name)}">${UNITS.map((u, i) => u.tier === t ? `<option value="${i}">${esc(u.name)}${u.lbOf ? ' (Limit Break)' : ''}</option>` : '').join('')}</optgroup>`).join('');
@@ -146,8 +163,24 @@ const ACTS = {
     const r = await ACCT.adminCall('GET', 'players'), list = $('admPlayers');
     if (!r.ok) { list.innerHTML = '<li class="aempty">' + esc(r.error || 'Not allowed') + '</li>'; return; }
     const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'online now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
-    list.innerHTML = r.players.length ? r.players.map(p => `<li><div class="awho"><b>${esc(p.name)}</b><small>Lv ${p.lv} · ${ago(p.last)}</small></div><button data-a="refill" data-p="${esc(p.name)}">Battles</button><button data-a="raid" data-p="${esc(p.name)}">Raid</button><button data-a="pass" data-p="${esc(p.name)}">Password</button></li>`).join('')
+    list.innerHTML = r.players.length ? r.players.map(p => `<li><div class="awho"><b>${esc(p.name)}</b><small>Lv ${p.lv} · ${ago(p.last)}</small></div><button data-a="edit" data-p="${esc(p.name)}" class="aedit">Edit</button><button data-a="refill" data-p="${esc(p.name)}">Battles</button><button data-a="raid" data-p="${esc(p.name)}">Raid</button><button data-a="pass" data-p="${esc(p.name)}">Password</button></li>`).join('')
       : '<li class="aempty">No players yet. Players appear when they next open the game while signed in.</li>';
+  },
+  async edit(_, name) {
+    const r = await ACCT.adminCall('POST', 'player', { player: name }); if (!r.ok) return toast(r.error || 'Could not load ' + name);
+    editing = r.name; $('admEName').textContent = r.name; $('admList').hidden = true; $('admEdit').hidden = false;
+    $('admEStars').value = r.stars; $('admEOrbs').value = r.gems; $('admERed').value = r.red; $('admELevel').value = r.level; $('admEMaps').value = String(r.unlocked);
+    const chips = (ids, have) => ids.map(id => '<label class="achip"><input type="checkbox" value="' + esc(id) + '"' + (have.includes(id) ? ' checked' : '') + '>' + esc(unitName(id)) + '</label>').join('');
+    $('admEMyth').innerHTML = chips(MYTH_IDS, r.own); $('admELb').innerHTML = chips(r.allLb, r.lbu);
+  },
+  back() { editing = null; $('admEdit').hidden = true; $('admList').hidden = false; ACTS.players(); },
+  async esave() {
+    if (!editing) return;
+    const ticked = id => [...$(id).querySelectorAll('input:checked')].map(i => i.value);
+    const n = id => { const v = $(id).value; return v === '' ? undefined : Number(v); };
+    const r = await ACCT.adminCall('POST', 'edit', { player: editing, stars: n('admEStars'), gems: n('admEOrbs'), red: n('admERed'), level: n('admELevel'), unlocked: Number($('admEMaps').value), myth: MYTH_IDS, own: ticked('admEMyth'), lbu: ticked('admELb') });
+    toast(r.ok ? editing + "'s progress saved" : r.error || 'Not allowed');
+    if (r.ok && editing.toLowerCase() === ACCT.name().toLowerCase()) setTimeout(() => location.reload(), 600);   // your own account: this device loads it now
   },
   async refill(_, name) { const r = await ACCT.adminCall('POST', 'refill', { player: name }); toast(r.ok ? name + ' has 5 battles again' : r.error || 'Not allowed'); },
   async pass(_, name) {
