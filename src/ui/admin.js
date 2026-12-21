@@ -9,7 +9,7 @@ import { NET, esc, renderPlays } from '../net/team.js';
 import { Shared } from '../state/shared';
 import { CFG, LEVELS, MYTH, TIERS, UNITS, zoneCells } from '../core/game';
 import { MAX_SEATS } from '../net/team-start';
-import { TREE, menu, prog, renderLevelBar, save } from './app.js';
+import { ACH, TREE, menu, prog, renderLevelBar, save } from './app.js';
 import { renderRaid } from './raid.js';
 
 const num = (id, label, act, btn = 'Set') => `<div class="arow"><span>${label}</span><input id="${id}" type="number" inputmode="numeric" min="0" step="1"><button data-a="${act}">${btn}</button></div>`;
@@ -56,6 +56,7 @@ el.innerHTML = `<div class="card admc">
       <div class="arow"><span>Maps</span><select id="admEMaps"></select></div>
       <h4>Mythics owned</h4><div class="achips" id="admEMyth"></div>
       <h4>Limit Breaks</h4><div class="achips" id="admELb"></div>
+      <h4>Achievements</h4><div class="achips" id="admEAch"></div>
       <div class="agrid one"><button data-a="esave" class="good">Save changes</button></div>
       <p class="anote">Their game loads it at once if it is open, otherwise next time they start it.</p>
     </div>
@@ -170,15 +171,16 @@ const ACTS = {
     const r = await ACCT.adminCall('POST', 'player', { player: name }); if (!r.ok) return toast(r.error || 'Could not load ' + name);
     editing = r.name; $('admEName').textContent = r.name; $('admList').hidden = true; $('admEdit').hidden = false;
     $('admEStars').value = r.stars; $('admEOrbs').value = r.gems; $('admERed').value = r.red; $('admELevel').value = r.level; $('admEMaps').value = String(r.unlocked);
-    const chips = (ids, have) => ids.map(id => '<label class="achip"><input type="checkbox" value="' + esc(id) + '"' + (have.includes(id) ? ' checked' : '') + '>' + esc(unitName(id)) + '</label>').join('');
+    const chips = (ids, have, name = unitName) => ids.map(id => '<label class="achip"><input type="checkbox" value="' + esc(id) + '"' + (have.includes(id) ? ' checked' : '') + '>' + esc(name(id)) + '</label>').join('');
     $('admEMyth').innerHTML = chips(MYTH_IDS, r.own); $('admELb').innerHTML = chips(r.allLb, r.lbu);
+    $('admEAch').innerHTML = chips(ACH.map(a => a.k), r.ach || [], k => ACH.find(a => a.k === k).n);
   },
   back() { editing = null; $('admEdit').hidden = true; $('admList').hidden = false; ACTS.players(); },
   async esave() {
     if (!editing) return;
     const ticked = id => [...$(id).querySelectorAll('input:checked')].map(i => i.value);
     const n = id => { const v = $(id).value; return v === '' ? undefined : Number(v); };
-    const r = await ACCT.adminCall('POST', 'edit', { player: editing, stars: n('admEStars'), gems: n('admEOrbs'), red: n('admERed'), level: n('admELevel'), unlocked: Number($('admEMaps').value), myth: MYTH_IDS, own: ticked('admEMyth'), lbu: ticked('admELb') });
+    const r = await ACCT.adminCall('POST', 'edit', { player: editing, stars: n('admEStars'), gems: n('admEOrbs'), red: n('admERed'), level: n('admELevel'), unlocked: Number($('admEMaps').value), myth: MYTH_IDS, own: ticked('admEMyth'), lbu: ticked('admELb'), achAll: ACH.map(a => a.k), ach: ticked('admEAch') });
     toast(r.ok ? editing + "'s progress saved" : r.error || 'Not allowed');
     if (r.ok && editing.toLowerCase() === ACCT.name().toLowerCase()) setTimeout(() => location.reload(), 600);   // your own account: this device loads it now
   },

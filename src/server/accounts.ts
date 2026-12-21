@@ -473,7 +473,7 @@ export class Account extends DurableObject {
     }
     if (op === 'get') {   // a player's progress for the admin's editor
       const s = await this.get<Save>('save'); let p: any = {}; try { p = s ? JSON.parse(s.p) : {}; } catch { p = {}; }
-      return json({ ok: true, name: auth.name, stars: p.stars || 0, gems: p.gems || 0, unlocked: p.unlocked || 1, level: levelInfo(p.xp || 0).lv, own: p.own || [],
+      return json({ ok: true, name: auth.name, stars: p.stars || 0, gems: p.gems || 0, unlocked: p.unlocked || 1, level: levelInfo(p.xp || 0).lv, own: p.own || [], ach: Object.keys(p.ach || {}).filter(k => p.ach[k]),
         red: (await this.get<number>('red')) || 0, lbu: (await this.get<string[]>('lbu')) || [], allLb: LB_IDS, hasSave: !!s });
     }
     if (op === 'edit') {   // the admin sets a player's progress; the player's devices load it (see the adm stamp in op save)
@@ -490,6 +490,8 @@ export class Account extends DurableObject {
       if (level != null && levelInfo(p.xp || 0).lv !== level) p.xp = xpTotalFor(level);
       const ids = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9_]{1,24}$/.test(x)).slice(0, 200) : null;
       const myth = ids(body.myth), own = ids(body.own);
+      const achAll = ids(body.achAll), ach = ids(body.ach);   // achievements: done or not (no orbs are paid for ticking one)
+      if (achAll && ach) { p.ach = { ...(p.ach || {}) }; for (const k of achAll) delete p.ach[k]; for (const k of ach) if (achAll.includes(k)) p.ach[k] = 1; }
       if (myth && own) p.own = Array.from(new Set((p.own || []).filter((x: string) => !myth.includes(x)).concat(own.filter(x => myth.includes(x)))));
       p.upd = Date.now(); p.adm = Date.now();
       await this.put('save', { p: JSON.stringify(p), upd: p.upd } satisfies Save);
