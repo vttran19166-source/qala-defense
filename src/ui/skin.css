@@ -845,7 +845,7 @@ html body #adm button.good{background:#2f7a43}html body #adm button.bad{backgrou
 html body #adm .astep{grid-column:2/4;display:grid;grid-template-columns:44px 1fr 44px;gap:8px;align-items:center}
 html body #adm .astep b{text-align:center;font:800 20px/1 Rubik,sans-serif;color:var(--k-cream)}
 html body #admPlayers{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:52vh;overflow:auto}
-html body #admPlayers li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:8px 10px;border-radius:12px;background:rgba(245,231,200,.07)}
+html body #admPlayers li{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px;align-items:center;padding:8px 10px;border-radius:12px;background:rgba(245,231,200,.07)}
 html body #admPlayers .awho b{display:block;font:700 14px/1.2 Rubik,sans-serif;color:var(--k-cream);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html body #admPlayers .awho small{display:block;padding:0;background:none;font:500 12px/1.3 Rubik,sans-serif;color:var(--k-mut)}
 html body #admPlayers li button[data-a]{height:38px;padding:0 10px;font-size:12.5px}

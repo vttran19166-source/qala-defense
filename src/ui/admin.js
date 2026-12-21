@@ -10,6 +10,7 @@ import { Shared } from '../state/shared';
 import { CFG, MYTH, TIERS, UNITS, zoneCells } from '../core/game';
 import { MAX_SEATS } from '../net/team-start';
 import { TREE, menu, prog, renderLevelBar, save } from './app.js';
+import { renderRaid } from './raid.js';
 
 const num = (id, label, act, btn = 'Set') => `<div class="arow"><span>${label}</span><input id="${id}" type="number" inputmode="numeric" min="0" step="1"><button data-a="${act}">${btn}</button></div>`;
 const el = document.createElement('div');
@@ -33,7 +34,7 @@ el.innerHTML = `<div class="card admc">
     ${num('admStars', 'Stars', 'stars')}
     ${num('admOrbs', 'Orbs', 'orbs')}
     ${num('admRed', 'Red orbs', 'red')}
-    <div class="agrid"><button data-a="maps">Unlock all maps</button><button data-a="mythics">Own every Mythic</button><button data-a="levels">All defenders Lv 10</button><button data-a="perks">All fort perks max</button><button data-a="lb">All Limit Breaks</button><button data-a="refillme">Refill my battles</button></div>
+    <div class="agrid"><button data-a="maps">Unlock all maps</button><button data-a="mythics">Own every Mythic</button><button data-a="levels">All defenders Lv 10</button><button data-a="perks">All fort perks max</button><button data-a="lb">All Limit Breaks</button><button data-a="refillme">Refill my battles</button><button data-a="raidme">Refill my raid battles</button></div>
   </section>
   <section data-pane="team">
     <p class="anote" id="admTeamNote"></p>
@@ -138,12 +139,14 @@ const ACTS = {
   perks() { prog.pk = prog.pk || {}; for (const b of TREE) for (const n of b.nodes) prog.pk[n.k] = n.max; saved('Every fort perk is maxed'); },
   async lb() { const r = await ACCT.adminCall('POST', 'grant', { lbu: 'all' }); if (r.ok) ACCT.lbu = r.lbu; toast(r.ok ? 'Every Limit Break unlocked' : r.error || 'Not allowed'); },
   async refillme() { const r = await ACCT.adminCall('POST', 'refill', { player: ACCT.name() }); if (r.ok && r.plays) ACCT.setPlays(r.plays); renderPlays(); toast(r.ok ? 'Your 5 battles are back' : r.error || 'Not allowed'); },
+  async raidme() { const r = await ACCT.adminCall('POST', 'refill-raid', { player: ACCT.name() }); if (r.ok && r.raid) ACCT.raid = r.raid; renderRaid(true).catch(e => console.warn('[admin] raid card not redrawn', e)); toast(r.ok ? (r.raid && r.raid.open ? 'Raid battles back: ' + r.raid.left + ' today' : 'Done (the raid is closed right now)') : r.error || 'Not allowed'); },
+  async raid(_, name) { const r = await ACCT.adminCall('POST', 'refill-raid', { player: name }); toast(r.ok ? name + ' has their raid battles again' : r.error || 'Not allowed'); },
   // ---- players ----
   async players() {
     const r = await ACCT.adminCall('GET', 'players'), list = $('admPlayers');
     if (!r.ok) { list.innerHTML = '<li class="aempty">' + esc(r.error || 'Not allowed') + '</li>'; return; }
     const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'online now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
-    list.innerHTML = r.players.length ? r.players.map(p => `<li><div class="awho"><b>${esc(p.name)}</b><small>Lv ${p.lv} · ${ago(p.last)}</small></div><button data-a="refill" data-p="${esc(p.name)}">Refill</button><button data-a="pass" data-p="${esc(p.name)}">Password</button></li>`).join('')
+    list.innerHTML = r.players.length ? r.players.map(p => `<li><div class="awho"><b>${esc(p.name)}</b><small>Lv ${p.lv} · ${ago(p.last)}</small></div><button data-a="refill" data-p="${esc(p.name)}">Battles</button><button data-a="raid" data-p="${esc(p.name)}">Raid</button><button data-a="pass" data-p="${esc(p.name)}">Password</button></li>`).join('')
       : '<li class="aempty">No players yet. Players appear when they next open the game while signed in.</li>';
   },
   async refill(_, name) { const r = await ACCT.adminCall('POST', 'refill', { player: name }); toast(r.ok ? name + ' has 5 battles again' : r.error || 'Not allowed'); },

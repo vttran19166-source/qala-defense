@@ -55,6 +55,9 @@ test('the admin account, its panel, and that nobody else gets either', async ({ 
   await A.fill('#admOrbs', '777'); await A.click('#adm [data-a="orbs"]');
   await A.fill('#admRed', '150'); await A.click('#adm [data-a="red"]'); await A.waitForTimeout(400);
   for (const a of ['maps', 'mythics', 'levels', 'perks', 'lb', 'refillme']) { await A.click(`#adm [data-a="${a}"]`); await A.waitForTimeout(250); }
+  // raid battles: use one, then the admin refill gives it back (only while the raid week is open)
+  const used = (await api(A, 'raid-start')).data; await A.click('#adm [data-a="raidme"]'); await A.waitForTimeout(500);
+  const raid = (await api(A, 'me', undefined, 'GET')).data.raid; if (used.ok) expect(raid.left).toBe(raid.perDay); else expect(raid.open).toBe(false);
   const me = (await api(A, 'me', undefined, 'GET')).data;
   expect(me.admin).toBe(true); expect(me.red).toBe(150); expect(me.lbu.length).toBeGreaterThan(5); expect(me.plays.left).toBe(5);
   await expect.poll(async () => JSON.parse((await api(A, 'me', undefined, 'GET')).data.save.p).stars).toBeGreaterThanOrEqual(stars0 + 10000);

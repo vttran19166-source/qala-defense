@@ -449,6 +449,11 @@ export class Account extends DurableObject {
   private async internal(op: string, body: any, auth: Auth | null): Promise<Response> {
     if (!auth) return err('No account with that name', 404);
     if (op === 'refill') { await this.put('plays', { day: dayInfo(auth.tz).day, n: 0 } satisfies Plays); return json({ ok: true, plays: await this.plays(auth) }); }
+    if (op === 'refill-raid') {   // today's raid battles back (this month's count of raid battles played stays)
+      const now = raidNow(this.env as any), s = raidSeason(now), rec = await this.get<RaidRec>('raid');
+      if (rec && rec.n === s.n) { rec.today = 0; rec.day = raidDay(now); rec.active = false; await this.put('raid', rec); }
+      return json({ ok: true, raid: await this.raidInfo() });
+    }
     if (op === 'set-pass') {   // a friend lost the password: a new one, every device signed out, wrong-password pauses cleared
       if (typeof body.pass !== 'string' || body.pass.length < 6 || body.pass.length > 128) return err('The new password needs at least 6 characters', 400);
       const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -498,6 +503,7 @@ export async function handleAdmin(req: Request, env: AcctEnv, op: string): Promi
   const to = (n: unknown, path: string, b: unknown = {}) => { const t = cleanName(n); return t ? acctStub(env, t).fetch(new Request('https://acct/int/' + path, { method: 'POST', body: JSON.stringify(b) })) : Promise.resolve(err('Pick a player', 400)); };
   if (op === 'players' && req.method === 'GET') return env.DIRECTORY ? dirStub(env).fetch(new Request('https://dir/list')) : json({ ok: true, players: [] });
   if (op === 'refill' && req.method === 'POST') return to(body.player, 'refill');
+  if (op === 'refill-raid' && req.method === 'POST') return to(body.player, 'refill-raid');
   if (op === 'set-pass' && req.method === 'POST') return to(body.player, 'set-pass', { pass: body.pass });
   if (op === 'grant' && req.method === 'POST') return to(name, 'grant', { red: body.red, setRed: body.setRed, lbu: body.lbu });
   return err('Not found', 404);
