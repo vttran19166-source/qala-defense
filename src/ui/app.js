@@ -133,7 +133,7 @@ const CLOUD = {
     try { c = s && s.p ? JSON.parse(s.p) : null; } catch (e) { console.warn('Bad cloud save', e); }
     this.srv = true; this.doc = null; this.ready = true;
     if (!c && legacy) { const rosterChanged = adoptProg(legacy); legacy = null; if (rosterChanged) save(); else this.push(); }
-    else if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0))) { if (adoptProg(c)) save(); }
+    else if (c && c.unlocked && (preferServer || (s.upd || 0) > (prog.upd || 0) || (c.adm || 0) > (prog.adm || 0))) { if (adoptProg(c)) save(); if ((c.adm || 0) > (prog.adm || 0) && !preferServer) toast('Your progress was updated'); }   // an admin edit always wins, whatever this phone's clock says
     else if (!c || (prog.upd || 0) > (s.upd || 0) || this.dirty) this.push();
     renderPlays(); acctUI(); markProgressReady(); NET.refreshMeta();
     if ($('menu').classList.contains('on')) { renderRS(); renderRaid(); renderWeekly(); }   // the main screen was drawn before the account arrived
@@ -174,6 +174,10 @@ ACCT.onDelivered((op, d) => {
 });
 // leaving the game (another app, the screen off): send a save that is waiting now, before the phone freezes the page
 document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.ready && CLOUD.tm) { clearTimeout(CLOUD.tm); CLOUD.write(); } });
+// the admin changed this player's progress (signal from the lobby): fetch it now, unless a battle is running
+window.addEventListener('qala:progsync', e => { if (CLOUD.srv && ACCT.signedIn() && String(e.detail).toLowerCase() === ACCT.name().toLowerCase()) CLOUD.link(); });
+// and once a minute on the menus anyway (a missed signal, or a change from another device)
+setInterval(() => { if (CLOUD.srv && !document.hidden && Date.now() - CLOUD.lastLink > 60000 && !(Shared.G && !Shared.G.over && !$('menu').classList.contains('on'))) CLOUD.link(); }, 15000);
 // coming back to the game: pick up progress saved on another device, and today's battles
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CLOUD.srv && Date.now() - CLOUD.lastLink > 30000 && !(Shared.G && !Shared.G.over && !$('menu').classList.contains('on'))) CLOUD.link(); });
 

@@ -143,6 +143,8 @@ ROOM.wait = new Promise(done => {
   const hook = R => {
     ROOM.R = R || null; ROOM.state = R ? 'ready' : 'none';
     if (R) {
+      // the admin changed someone's progress: that player's open game fetches it now (anyone may send this; it only re-reads the player's own save)
+      try { R.on('progsync', m => { const n = m && m.data && m.data.name; if (typeof n === 'string') window.dispatchEvent(new CustomEvent('qala:progsync', { detail: n })); }); } catch (e) { console.warn('[team] progress refresh signal not heard', e); }
       try {
         R.onConnection(c => { ROOM.conn = c; teamStatus(); }, e => { ROOM.err = e.code; ROOM.state = 'none'; teamStatus(); });
         R.onPeers(ch => { ROOM.peers = ch.peers; teamStatus(); }, e => { ROOM.err = e.code; ROOM.state = 'none'; teamStatus(); });

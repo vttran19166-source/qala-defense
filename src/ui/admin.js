@@ -6,6 +6,7 @@
 import { $, toast } from './dom.js';
 import { ACCT } from '../net/account';
 import { NET, esc, renderPlays } from '../net/team.js';
+import { NETSRV } from '../net/netroom';
 import { Shared } from '../state/shared';
 import { CFG, LEVELS, MYTH, TIERS, UNITS, zoneCells } from '../core/game';
 import { MAX_SEATS } from '../net/team-start';
@@ -182,6 +183,7 @@ const ACTS = {
     const n = id => { const v = $(id).value; return v === '' ? undefined : Number(v); };
     const r = await ACCT.adminCall('POST', 'edit', { player: editing, stars: n('admEStars'), gems: n('admEOrbs'), red: n('admERed'), level: n('admELevel'), unlocked: Number($('admEMaps').value), myth: MYTH_IDS, own: ticked('admEMyth'), lbu: ticked('admELb'), achAll: ACH.map(a => a.k), ach: ticked('admEAch') });
     toast(r.ok ? editing + "'s progress saved" : r.error || 'Not allowed');
+    if (r.ok) NETSRV.lobby().emit('progsync', { name: editing }).catch(e => console.warn('[admin] could not tell their game; it updates within a minute', e));   // their open game fetches it now
     if (r.ok && editing.toLowerCase() === ACCT.name().toLowerCase()) setTimeout(() => location.reload(), 600);   // your own account: this device loads it now
   },
   async refill(_, name) { const r = await ACCT.adminCall('POST', 'refill', { player: name }); toast(r.ok ? name + ' has 5 battles again' : r.error || 'Not allowed'); },

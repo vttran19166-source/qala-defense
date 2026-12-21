@@ -497,6 +497,7 @@ export class Account extends DurableObject {
       await this.put('save', { p: JSON.stringify(p), upd: p.upd } satisfies Save);
       const red = int(body.red, 0, 1e6); if (red != null) await this.put('red', red);
       const lbu = ids(body.lbu); if (lbu) await this.put('lbu', lbu.filter(x => LB_IDS.includes(x)));
+      await this.listMe(auth, true);   // the players list shows the new level at once
       return json({ ok: true });
     }
     if (op === 'info') { await this.listMe(auth, true); return json({ ok: true, name: auth.name, plays: await this.plays(auth) }); }
