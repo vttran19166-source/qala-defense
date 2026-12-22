@@ -75,8 +75,8 @@ function glyph(c, kind) {
     case 'shower': for (const x of [-4, 0, 4]) { c.beginPath(); c.moveTo(x + 2, -6); c.lineTo(x - 1, 5); c.stroke(); } break;
     case 'coins': case 'coin': icCirc(c, 0, 0, 5.4, '#f2b705', 1.2); break;
     case 'pct': c.font = '900 11px Rubik,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('%', 0, 1); break;
-    case 'aura': case 'fams': c.beginPath(); c.moveTo(0, -6); c.lineTo(5, 0); c.lineTo(2, 0); c.lineTo(2, 6); c.lineTo(-2, 6); c.lineTo(-2, 0); c.lineTo(-5, 0); c.closePath(); c.fillStyle = '#7cff9b'; c.fill(); break;
-    case 'auraspd': case 'allspd': c.strokeStyle = '#8fe3ff'; for (const x of [-3, 2]) { c.beginPath(); c.moveTo(x - 2, -5); c.lineTo(x + 2, 0); c.lineTo(x - 2, 5); c.stroke(); } break;
+    case 'aura': case 'fams': case 'ntech': c.beginPath(); c.moveTo(0, -6); c.lineTo(5, 0); c.lineTo(2, 0); c.lineTo(2, 6); c.lineTo(-2, 6); c.lineTo(-2, 0); c.lineTo(-5, 0); c.closePath(); c.fillStyle = '#7cff9b'; c.fill(); break;
+    case 'auraspd': case 'allspd': case 'selfspd': c.strokeStyle = '#8fe3ff'; for (const x of [-3, 2]) { c.beginPath(); c.moveTo(x - 2, -5); c.lineTo(x + 2, 0); c.lineTo(x - 2, 5); c.stroke(); } break;
     case 'burn': c.beginPath(); c.moveTo(0, -7); c.quadraticCurveTo(6, -1, 3, 5); c.quadraticCurveTo(0, 7, -3, 5); c.quadraticCurveTo(-6, -1, 0, -7); c.fillStyle = '#ff8a1f'; c.fill(); break;
     case 'crit': case 'critc': icStar(c, 0, 0, 7, 4, '#ff6a5a', 0.3); break;
     case 'all': icStar(c, 0, 0, 7, 8, '#ffd84d', 0.6); break;

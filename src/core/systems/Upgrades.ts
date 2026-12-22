@@ -57,13 +57,13 @@ export function createUpgrades(X: GameCtx) {
       g.fx.push({ k: 'ulttxt', n: A!.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color }); g.flash = Math.max(g.flash, 0.2);
       return i;
     }
-    if (A!.k === 'reabsorb') {   // the Inkling flows back into the nearest Ink Titan: +v damage per hit for the battle
+    if (A!.k === 'reabsorb') {   // the Inkling flows back into the nearest Ink Titan: +v (35%) damage for the battle, multiplied (Stats cellMult)
       let best = -1, bd = 1e9;
       g.cells.forEach((d, j) => { if (d && inZone(j) && (UNITS[d.u].id === 'ink3' || UNITS[d.u].id === 'ink3_x')) { const [x, y] = cellCenter(j), dd = (x - cx) ** 2 + (y - cy) ** 2; if (dd < bd) { bd = dd; best = j; } } });
-      const T = g.cells[best]!; T.absorb = (T.absorb || 0) + A!.v; T.absorbed = (T.absorbed || 0) + 1;
+      const T = g.cells[best]!; T.absorbed = (T.absorbed || 0) + 1; X.refreshAuras();
       g.cells[i] = null;
       const [x2, y2] = cellCenter(best); g.fx.push({ k: 'inkspawn', x1: cx, y1: cy, x2, y2, t: 0.8, d: 0.8 });
-      g.fx.push({ k: 'ulttxt', n: '+' + A!.v + ' damage', u: 'ink3', x: x2, y: y2 - 34, t: 1.4, d: 1.4, c: '#c9a6ff' }); g.events.push('absorb:' + best);
+      g.fx.push({ k: 'ulttxt', n: '+' + Math.round(A!.v * 100) + '% damage', u: 'ink3', x: x2, y: y2 - 34, t: 1.4, d: 1.4, c: '#c9a6ff' }); g.events.push('absorb:' + best);
       return best;
     }
     if (A!.k === 'pot') {   // Into the Pot: a neighbouring Beast family defender goes into the Grand Chef's pot

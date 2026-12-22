@@ -1,6 +1,6 @@
 /* Stats: damage and speed multipliers (levels, perks, auras, buffs), special chance/power, unit info read-outs.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, MYTH, SWORDS, UNITS, isMid, modOf, sigKey, unitLvMult } from '../data';
+import { CFG, INK_ABSORB, INK_MAX, MYTH, SWORDS, UNITS, isMid, modOf, sigKey, unitLvMult } from '../data';
 import type { GameCtx } from '../context';
 
 export function createStats(X: GameCtx) {
@@ -12,7 +12,8 @@ export function createStats(X: GameCtx) {
   g.spChance = u => u.sp ? u.sp.c! * (ulv(u) >= 5 ? 1.5 : 1) : 0;   // the Caravan Trader has no special
   g.spPower = u => ulv(u) >= 10 ? 2 : 1;
   // signature items that raise a team aura (data.ts SIGS): Sky Roc, Fortress Tortoise, Star Astronomer, Orbital Tower, Storm Dragon
-  const SIG_AURA: Record<string, Record<string, number>> = { roc: { slowall: 0.04 }, tortoise: { allbrk: 0.05 }, astro: { crit: 0.03 }, sat: { pen: 0.1 }, stormdrg: { allspd: 0.04 } };
+  const SIG_AURA: Record<string, Record<string, number>> = { roc: { slowall: 0.04 }, tortoise: { allbrk: 0.05 }, astro: { crit: 0.03 }, sat: { fams: 0.05 } };
+  const SIG_TECH = 0.1, SIG_SELFSPD = 0.1;   // Signal Booster (Target Lock), Thunder Scale (Charged Air)
   function refreshAuras() {
     const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, penP: 0, penS: 0, crit: 0, exec: 0, execHp: 0 };
     // Team boosts of the same kind stack: the strongest counts fully, every other one adds half its value.
@@ -23,7 +24,7 @@ export function createStats(X: GameCtx) {
     g.cells.forEach((c, ci) => { if (!c || c.away! > 0) return; const p0 = UNITS[c.u].pas; if (!p0) return;
       const sk = sigKey(UNITS[c.u]), mine = X.metas[modOf(ci)] && X.metas[modOf(ci)].sig.has(sk), SB = mine ? SIG_AURA[sk] || {} : {};   // signature items raise the owner's team aura
       for (const p0b of [p0].concat(p0.x || [])) { const pk = p0b.k || '', p = pk in SB ? { ...p0b, v: (p0b.v || 0) + SB[pk], hp: pk === 'execute' ? (p0b.hp || 0.2) + (SB.executeHp || 0) : p0b.hp } : p0b;
-      if (p.k === 'pen') put('penS', sk, p.v);   // Orbital Tower: Special penetration for the team
+      if (p.k === 'pen') put('penS', sk, p.v);   // Star Astronomer: Special penetration for the team
       if (p.k === 'penp') put('penP', sk, p.v);  // (for future Physical penetration supports)
       if (p.k === 'crit') put('crit', sk, p.v);
       if (p.k === 'fam') put('fam:' + p.fam, sk, p.v);
@@ -48,13 +49,22 @@ export function createStats(X: GameCtx) {
     g.cells.forEach((c, i) => { if (!c) return; c.ward = X.neigh(i).some(j => g.cells[j] && UNITS[g.cells[j].u].pas && UNITS[g.cells[j].u].pas!.k === 'auraspd') ? 0.1 : 0; });
     // Orbital Tower signal boost: Tech defenders on the 4 tiles touching it
     const hasX = (q: any, k: string) => !!q && !!q.x && q.x.some((p: any) => p.k === k);
-    g.cells.forEach((c, i) => { if (!c) return; c.techB = UNITS[c.u].fam === 'tech' ? X.neigh(i).reduce((m, j) => { const q = g.cells[j] && UNITS[g.cells[j]!.u].pas; return hasX(q, 'ntech') ? Math.max(m, q!.x.find((p: any) => p.k === 'ntech').v) : m; }, 0) : 0; });
-    g.cells.forEach((c, i) => { if (!c) return; c.rally = X.neigh(i).reduce((m, j) => { const q = g.cells[j] && UNITS[g.cells[j].u].pas; return q && q.k === 'aura' ? Math.max(m, q.v) : m; }, 0); });
+    // (the boost is the passive itself, k 'ntech', or an extra effect of it; Signal Booster adds +10%)
+    const ntech = (q: any) => !q ? 0 : q.k === 'ntech' ? q.v : hasX(q, 'ntech') ? q.x.find((p: any) => p.k === 'ntech').v : 0;
+    g.cells.forEach((c, i) => { if (!c) return; c.techB = UNITS[c.u].fam === 'tech' ? X.neigh(i).reduce((m, j) => { const d = g.cells[j], v = d ? ntech(UNITS[d.u].pas) : 0;
+      return v ? Math.max(m, v + (X.metas[modOf(j)] && X.metas[modOf(j)].sig.has(sigKey(UNITS[d!.u])) ? SIG_TECH : 0)) : m; }, 0) : 0; });
+    // neighbour damage auras: a plain aura (Flame Sword Master, Ronin) reaches every neighbour; an aura with families
+    // (Iron Colossus, Citadel Engine: Ranged and Tech) only neighbours of those families. Each kind: the strongest neighbour counts
+    g.cells.forEach((c, i) => { if (!c) return; const f = UNITS[c.u].fam; c.rally = 0; c.famB = 0;
+      for (const j of X.neigh(i)) { const q = g.cells[j] && UNITS[g.cells[j]!.u].pas; if (!q || q.k !== 'aura') continue;
+        if (!q.fams) c.rally = Math.max(c.rally, q.v); else if (q.fams.includes(f)) c.famB = Math.max(c.famB, q.v); } });
     g.aura = A;
   }
   g.buffV = () => g.buffs.reduce((a, b) => a + b.v, 0);
-  g.cellMult = (c, u) => g.unitMult(u) * (u.stack ? (1 + u.stack.per! * (sigKey(u) === 'wanderer' && X.sig('wanderer') ? 1.5 : 1) * Math.min(c.st || 0, u.stack.n)) * (c.tf ? u.stack.tf : 1) : 1) * (u.gl ? u.gl.mul[Math.min(u.gl.max - 1, c.pw || 0)] : 1 + 0.3 * (c.pw || 0)) * (1 + (c.mid ? 0.1 : 0) + (c.rally || 0) + (c.techB || 0) + (g.aura.fam[u.fam] || 0) + g.aura.all + g.buffV() + (u.swords ? SWORDS[c.sword || 0].dmg : 0) + 0.1 * (c.tmp || 0));
-  g.cellRate = (c, u) => u.rate * c.n * (1 + (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0) + (u.quick && c.qsT > 0 ? u.quick.v : 0) + (c.hasteT > 0 ? c.hasteV : 0) + (u.frenzy ? (c.fz || 0) * u.frenzy.per : 0));
+  g.cellMult = (c, u) => g.unitMult(u) * (u.stack ? (1 + u.stack.per! * (sigKey(u) === 'wanderer' && X.sig('wanderer') ? 1.5 : 1) * Math.min(c.st || 0, u.stack.n)) * (c.tf ? u.stack.tf : 1) : 1) * (u.gl ? u.gl.mul[Math.min(u.gl.max - 1, c.pw || 0)] : 1 + 0.3 * (c.pw || 0)) * (1 + (c.mid ? 0.1 : 0) + (c.rally || 0) + (c.famB || 0) + (c.techB || 0) + (g.aura.fam[u.fam] || 0) + g.aura.all + g.buffV() + (u.swords ? SWORDS[c.sword || 0].dmg : 0) + 0.1 * (c.tmp || 0))
+    * (c.absorbed && /^ink3/.test(u.id) ? 1 + INK_ABSORB * Math.min(c.absorbed, INK_MAX) : 1);   // Ink Titan / Ink Kraken: +35% per reabsorbed Inkling, multiplied
+  g.cellRate = (c, u) => u.rate * c.n * (1 + (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0) + (u.quick && c.qsT > 0 ? u.quick.v : 0) + (c.hasteT > 0 ? c.hasteV : 0) + (u.frenzy ? (c.fz || 0) * u.frenzy.per : 0)
+    + (u.pas && u.pas.k === 'selfspd' ? u.pas.v! + (X.sig(sigKey(u)) ? SIG_SELFSPD : 0) : 0));   // Storm / Tempest Dragon: its own attacks only
   g.cellInfo = i => withP(modOf(i), () => g.cellInfo0(i));
   g.cellInfo0 = i => { const c = g.cells[i]; if (!c) return null; const u = UNITS[c.u], m = g.cellMult(c, u), dmg = u.dmg * m, rate = g.cellRate(c, u);
     const targets = u.chain ? u.chain * 0.6 : u.splash ? 2 : 1;

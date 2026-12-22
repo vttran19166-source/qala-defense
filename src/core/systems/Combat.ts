@@ -45,7 +45,7 @@ export function createCombat(X: GameCtx) {
     if (e.sh) { shield = e.sh; if (--e.shN <= 0) { e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: shield }); g.events.push('shbreak'); X.tally('shield'); } }
     const soak = e.soakT > 0 ? e.soak : 0;
     const flatBeforeResistance = dmg;
-    const resistanceMultiplier = shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak);
+    const resistanceMultiplier = shield ? dmgThrough(u.dt, e.cls, e.boss, 0) : dmgThrough(u.dt, e.cls, e.boss, g.aura.penP + soak + ((u as Unit).penP || 0), g.aura.penS + soak + ((u as Unit).penS || 0));   // penS on a unit: its own Special penetration (Orbital Tower)
     dmg *= resistanceMultiplier;
     const flatAfterResistance = dmg;
     if (u.soak) { e.soak = Math.max(e.soakT > 0 ? e.soak : 0, u.soak[0]); e.soakT = u.soak[1] + (X.sig('spirit') && sigKey(u as Unit) === 'spirit' ? 2 : 0); }
@@ -291,7 +291,7 @@ export function createCombat(X: GameCtx) {
       if ((x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range && prog(e.d) > bd) { bd = prog(e.d); best = e; }
     }
     if (!best) return false;
-    let dmg = (u.dmg + (c.absorb || 0)) * g.cellMult(c, u);   // absorb: Ink Titan's reabsorbed Inklings
+    let dmg = u.dmg * g.cellMult(c, u);   // (reabsorbed Inklings: a multiplier inside cellMult)
     const [tx, ty] = pathPos(best.d);
     c.atkT = u.melee ? 0.25 : 0.18; c.ang = Math.atan2(ty - cy, tx - cx);
     // Boss Breakers swing slowly: 40% of their blows miss an ordinary raider that walks freely (never a boss, a slowed or a stunned one)

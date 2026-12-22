@@ -26,7 +26,11 @@ import { rng, idx, cell } from './helpers';
 // 2026-12-17: Crystal Dragon levels: damage Lv 10 x9 -> x4 (Lv 9 x7 -> x2.45), new moves Crystal Spikes (Lv 6) and Crystal Barrage (Lv 9).
 // 2026-12-18: siege waves (5x at 80% spread over 16 s waves, all gates in team play, no late raider health), no Mythic limit, gem training up to Lv 30 (price capped at 30 gems), later maps +25% raider health
 //   (the map-6 battle now falls at wave 30), normal raiders +2% health per wave from wave 30 up to +40%, Falconer flock up to 10.
-const GOLDEN = '0:50:1295:8436:0:0:over 2:50:898:7490:1:126191:The boss was not defeated in time 4:53:951:7670:4:212413:run 6:30:547:4072:1:2463:The boss was not defeated in time';
+// 2026-12-22: balance patch: Elephant Clock a Supporter; Star Astronomer 15% team Special penetration, Orbital Tower only for its own
+//   beams; Iron Colossus / Citadel Engine buff only Ranged and Tech neighbours; Storm / Tempest Dragon speed is their own; Sun Dragon
+//   and Dwarf Star Dragon hit softer; Flame Sword Master and Iron Colossus lines clear waves better; Ink line +25%, Inklings +35% each.
+//   (the map-6 battle now falls at wave 40)
+const GOLDEN = '0:50:1297:8471:0:0:over 2:50:874:7500:1:100175:The boss was not defeated in time 4:53:941:7594:0:0:run 6:40:735:5725:1:292345:The boss was not defeated in time';
 const roster = ['blaze', 'storm', 'sunarch', 'xbow', 'lava', 'crystal', 'clock', 'roc', 'dragon', 'tiger', 'rifle', 'pc', 'lance', 'master', 'musket', 'tv', 'lion', 'jewel'];
 
 function battle(li: number, seed: number) {

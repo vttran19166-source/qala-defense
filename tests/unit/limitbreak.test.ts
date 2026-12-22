@@ -177,7 +177,7 @@ describe('Limit Break', () => {
     expect(g.canLB(ci)).toBe(true); g.limitBreak(ci);
     expect(UNITS[g.cells[ci]!.u].id).toBe('sat_x');
     g.update(0.001);
-    expect(g.aura.penS).toBe(0.5); expect(g.aura.fam.tech).toBe(0.35);
+    expect(g.aura.penS).toBe(0); expect(UNITS[g.cells[ci]!.u].penS).toBe(0.5); expect(g.aura.fam.tech).toBe(0.35);   // its beams pierce, the team does not
   });
   it('draws 3 Solar Arrows on Sun Archer -> Dawn Sovereign with team + neighbour haste', () => {
     let roll = 0.9;

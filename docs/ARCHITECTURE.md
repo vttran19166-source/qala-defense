@@ -112,7 +112,7 @@ the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 
 | Dune Emperor (LB) | Grower (starts just above the Sand King) | 2,550 | 20,700 |
 | Crystal Dragon | Grower | 375 | 11,000 |
 | Ronin of a Thousand Swords (LB) | Rapid Striker | 4,050 | 13,160 |
-| Ink Kraken (LB) | Grower / area | 2,990 | 9,700 |
+| Ink Kraken (LB) | Grower / area (Dec 22: +25%, up to 2.75× from 5 Inklings) | 3,740 | 12,100 (×2.75 with 5 Inklings) |
 | Normal Mythics | all roles | 450–1,000 | 1,500–3,200 |
 
 ### Patch 2026-12-16: Mythic trims and stacking team boosts
@@ -165,6 +165,39 @@ Limit Break. Single / crowd (12) / boss DPS at Armory 1, before → after: Lv 6 
 
 Team boosts of the same kind (`refreshAuras` in `Stats.ts`) now stack: the strongest counts fully and every other
 Mythic line adds half its value. Copies of the same line (base or Limit Break, any player) count once. Slow-all is capped at 60%.
+
+### Patch 2026-12-22: clearer Supporters, wave clearers that compete with the Sun Dragon
+
+Measured with `tools/area-bench.test.ts` (one unit, Armory 1, 30 s; `UNITS=a,b` limits the list). Single raider /
+12 raiders close together / 30 raiders around the whole road, damage per second, live 18 Dec → this patch:
+
+| Unit | Change | Single | Dense 12 | Spread 30 |
+| --- | --- | --- | --- | --- |
+| Flame Sword Master | splash 55 → 90, speed 1.2 → 1.35, range 140 → 150, Flame Cut 14% → 18% and radius 75 → 110; aura +20% kept | +18% | +30% | +41% |
+| Blue Flame Sword Master | splash 75 → 110, speed 1.35 → 1.6, range 150 → 165, Cleave 15% → 18% and radius 95 → 130; aura +30% kept | +17% | +15% | +38% |
+| Iron Colossus | splash 70 → 95, speed 0.9 → 1.1, range 150 → 160, Piston Punch radius 80 → 110; +15% now only to Ranged and Tech neighbours | +27% | +27% | +57% |
+| Citadel Engine | splash 90 → 120, speed 1.0 → 1.3, range 165 → 175, Siege Piston radius 100 → 130; +25% now only to Ranged and Tech neighbours | +38% | +35% | +41% |
+| Sun Dragon | damage 880 → 700, splash 70 → 60, Solar Flare radius 140 → 110; team +10% kept | −20% | −23% | −22% |
+| Dwarf Star Dragon | damage 1,650 → 1,350, splash 90 → 80, Coronal Burst radius 150 → 120; team +18% kept | −18% | −18% | −19% |
+| Storm Dragon | team +8% speed removed; its own attacks +25% faster (damage 620 kept) | +3% | 0% | +2% |
+| Tempest Dragon | team +15% speed removed; its own attacks +30% faster (damage 950 kept) | +17% | +23% | +16% |
+| Orbital Tower / Aegis | team Special penetration removed (30% / 50%); its own beams keep it (`penS` on the unit); Tech neighbours +25% (once), Aegis all Tech +35% | 0% | 0% | 0% |
+| Star Astronomer | + team Special penetration 15% (no Limit Break exists yet, so the planned 25% has no unit) | +12% | +12% | +12% |
+| Elephant Clock | role Controller → Supporter; coins, +15% gauge and Time Stop unchanged | – | – | – |
+| Ink line | damage +25%: 240/640/1,500/2,300 → 300/800/1,875/2,875 (Inkling 450 → 562, still 30% of the Titan) | | | |
+| Ink Titan / Kraken | Reabsorb: +35% damage per Inkling, a multiplier (was +100 flat), up to 5 Inklings (2.75×); the Kraken keeps the count | +43% | +43% | +43% |
+
+After the patch the spread-wave order is Iron Colossus 17.2k ≈ Sun Dragon 16.7k > Flame Sword Master 14.4k (was Sun Dragon
+21.3k, twice the others), and the Sun Dragon still adds +10% to every ally. The Ink rows include the bench's own Reabsorb taps
+(two Inklings in 30 s for the Kraken): Ink Twins makes 2 Inklings every 45 s, so without the 5-Inkling cap (`INK_MAX`) the
+Kraken would pass the Prism Crystal Dragon within minutes. At the cap the Kraken's single-target damage is about level with
+the Prism Crystal Dragon's, and well below it on crowds.
+
+Neighbour auras (`Stats.ts`): a plain aura (`k: 'aura'`) gives `rally` to every neighbour, an aura with `fams` gives `famB`
+only to neighbours of those families, Target Lock (`k: 'ntech'`) gives `techB` to Tech neighbours. Each kind counts its
+strongest neighbour once; different kinds add up. Signature items changed with the effects they raised: Signal Booster
+(Target Lock +35% instead of +25%, Aegis Network +40% instead of +35%), Thunder Scale (Charged Air +35% instead of +25%,
+Tempest +40% instead of +30%). Team play sends the reabsorbed Inkling count (cell field 15).
 
 ### Roster balance reassessment
 

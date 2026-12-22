@@ -32,11 +32,14 @@ describe('Signature items', () => {
     const pay = (sig: string[]) => { const g: any = withSig(sig); g.cells[8] = cell('caravan', 1); g.cells[8].dripT = 19.95; const c0 = g.coins; g.update(0.1); return g.coins - c0; };
     expect(pay(['caravan']) - pay([])).toBe(10);
   });
-  it('team auras: Shell Wall +20%, Tailwind 16%, Target Lock 40%', () => {
+  it('team auras: Shell Wall +20%, Tailwind 16%; Signal Booster: Target Lock +35%, Aegis Network +40%', () => {
     const aura = (id: string, sig: string[]) => { const g: any = withSig(sig); g.cells[8] = cell(id, 1); g.update(0.05); return g.aura; };
     expect(aura('tortoise', ['tortoise']).brk).toBeCloseTo(0.2); expect(aura('tortoise', []).brk).toBeCloseTo(0.15);
     expect(aura('roc', ['roc']).slowAll).toBeCloseTo(0.16);
-    expect(aura('sat', ['sat']).penS).toBeCloseTo(0.4);
+    expect(aura('sat', ['sat']).penS).toBe(0);   // Orbital Tower gives the team no penetration any more
+    const tech = (id: string, sig: string[]) => { const g: any = withSig(sig); g.cells[8] = cell(id, 1); g.cells[9] = cell('pc', 1); g.update(0.05); return g; };
+    expect(tech('sat', ['sat']).cells[9].techB).toBeCloseTo(0.35); expect(tech('sat', []).cells[9].techB).toBeCloseTo(0.25);
+    expect(tech('sat_x', ['sat']).aura.fam.tech).toBeCloseTo(0.4); expect(tech('sat_x', []).aura.fam.tech).toBeCloseTo(0.35);
   });
   it("Hunter's Hood: a forged Falconer starts with 2 falcons in his flock", () => {
     const forge = (sig: string[]) => { const g: any = withSig(sig); const r = RECIPES.find(x => x.m === 'falcon')!; r.need.forEach((id, k) => { g.cells[k] = cell(id, 1); }); const j = g.craft(r); return j >= 0 ? g.cells[j].flk || 0 : -1; };

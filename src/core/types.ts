@@ -25,6 +25,7 @@ export interface Unit {
   orbs?: number; lvId?: string; info?: string;
   gl?: GemLevels; glU?: Unit[];
   stack?: KillStack; tfU?: Unit;
+  /** its own Physical / Special penetration (Heavy Rifleman / Orbital Tower): share of that resistance its hits ignore */ penP?: number; penS?: number;
   [extra: string]: any;
 }
 
@@ -55,6 +56,8 @@ export interface Cell {
   u: number; n: number; cd: number; atkT: number; ang: number; sp: number;
   mana: number; hits: number; ultT: number;
   actCd?: number; dripT?: number; serveWave?: number; sword?: number; pw?: number; st?: number; tf?: number; /** Sand Wanderer's Crown Trial: hits landed on bosses (CROWN.hits) */ cr?: number;
+  /** Ink Titan / Ink Kraken: Inklings reabsorbed (each +INK_ABSORB damage, multiplied) */ absorbed?: number;
+  /** neighbour damage auras (Stats): rally from a plain aura, famB from a family aura, techB from Target Lock */ rally?: number; famB?: number; techB?: number;
   [extra: string]: any;
 }
 
