@@ -170,6 +170,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (c.mirT > 0) c.mirT -= dt;   // Dune Emperor's Mirage Step
       if (c.fzT > 0) { c.fzT -= dt; if (c.fzT <= 0) c.fz = 0; }   // Ink Frenzy calms down
       if (c.sp > 0) c.sp -= dt;
+      if (c.actPoseT! > 0) c.actPoseT! -= dt;   // tap-skill pose (picture only)
       c.cd -= dt;
       const u = UNITS[c.u], op = cp, om = curM; cp = curM = c.rf ? c.rf.p : modOf(i);
       g.src = c;

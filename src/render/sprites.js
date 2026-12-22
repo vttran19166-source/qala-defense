@@ -8,21 +8,25 @@
    makes four poses, so arms, legs and weapons really move: it shifts between the two idle stances while it
    waits, and plays wind-up then strike each time it attacks. Strips load the first time a character is drawn in
    battle. A character without a strip stays on its one picture and is moved as a whole (see motion).
+   SKILL POSES. A character in UNIT_SKILL also has <id>_skill.webp: three more drawings for its skill, its ultimate and
+   its tap skill (poses SKILL_POSE + 0, 1 and 2, numbered past the 10 frames of a full motion). They show while the game's timers for those run (skillPose); purely a picture,
+   the simulation never reads them.
    A boss's strip holds the other step of its walk, a roar and a dizzy stance instead (boss.js picks among them).
 
    SIZE. Frames differ in how much of them the figure fills, so ART_BOX (src/assets/ArtBox.ts) holds each
    figure's measured height and half width. All characters therefore stand the same height at the same scale,
    and a portrait is shrunk until the whole figure is inside its card. */
 import ASSETS from 'virtual:asset-list';
-import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_MOTION, UNIT_ART, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths } from '../assets/AssetManifest';
+import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_MOTION, UNIT_ART, UNIT_SKILL, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths, unitSkillPath } from '../assets/AssetManifest';
 import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
 import { BODY_X } from '../assets/BodyX';
 
 const IMG = new Map();      // key -> picture
 const ACT = new Map();      // key -> strip of three more poses, once loaded
+const SKILL = new Map();    // key -> strip of three skill poses (skill, ultimate, tap skill), once loaded
 const FOE_IMG = new Map();  // key -> illustrated normal raider picture
 const ENV_IMG = new Map();  // level index -> illustrated ground picture
-const MOTION_SET = new Set(UNIT_MOTION), ACT_SET = new Set(UNIT_ACT), asked = new Set(), foeAsked = new Set(), envAsked = new Set();
+const MOTION_SET = new Set(UNIT_MOTION), ACT_SET = new Set(UNIT_ACT), SKILL_SET = new Set(UNIT_SKILL), skillAsked = new Set(), asked = new Set(), foeAsked = new Set(), envAsked = new Set();
 const waiters = [], actWaiters = [], foeWaiters = [], envWaiters = [];
 let left = 0, started = false;
 
@@ -66,6 +70,7 @@ const WIND = 0.1, STRIKE = 0.34;   // an attack: wind-up for the first tenth of 
 // anticipation, wind-up (held), swing, strike, impact (held), recovery in 0.36 s, the same time as a 4-pose attack.
 const M_IDLE = [0, 1, 2, 3, 2, 1], M_IDLE_FPS = 6, M_ATK = [4, 5, 5, 6, 7, 8, 8, 9, 10], M_ATK_FPS = 25;
 const stripFrames = key => MOTION_SET.has(key) ? 10 : 3;
+const SKILL_POSE = 20;   // skill poses (skill, ultimate, tap skill) are 20, 21, 22: clear of a full motion's frames 1-10
 // PERSONALITY. A Mythic shows its mood in how it holds and moves itself while it waits (brief: posture and animation
 // speed, never eyes). mood() adds that to the standing movement; persona.js draws the small things around the figure.
 const MOOD = { astro: 'sleepy', wanderer: 'sad', falcon: 'calm', colossus: 'grumpy', sunarch: 'nervous', sundragon: 'playful', jewel: 'vain', sat: 'busy', blaze: 'restless', chef: 'sniff', breaker: 'flex' };
@@ -198,6 +203,22 @@ export const Sprites = {
     im.decoding = 'async'; im.src = unitActPath(key);
     im.decode().then(() => { ACT.set(key, im); for (const fn of actWaiters) settle(fn); }, e => console.error('[art] could not load the poses of', key, e));
   },
+  /** fetch a character's skill poses (once); until they arrive it keeps to its normal poses */
+  needSkill(key) {
+    if (!SKILL_SET.has(key) || skillAsked.has(key) || typeof Image === 'undefined') return;
+    skillAsked.add(key);
+    const im = new Image();
+    im.decoding = 'async'; im.src = unitSkillPath(key);
+    im.decode().then(() => { SKILL.set(key, im); for (const fn of actWaiters) settle(fn); }, e => console.error('[art] could not load the skill poses of', key, e));
+  },
+  /** A skill pose to show now, or 0. s: { sp, ult, actp }, the seconds left on the skill, ultimate and tap skill
+      timers. Ultimate first (Sunfall), then the tap skill (Rain of Blades), then the skill (Thousand Edges). */
+  skillPose(key, s) {
+    if (!s || !SKILL_SET.has(key)) return 0;
+    const p = s.ult > 0.05 ? SKILL_POSE + 1 : s.actp > 0 ? SKILL_POSE + 2 : s.sp > 0 ? SKILL_POSE : 0;
+    if (p && !SKILL.has(key)) { this.needSkill(key); return 0; }
+    return p;
+  },
   /** Which drawing to show: 0 first idle stance, 1 second idle stance, 2 wind-up, 3 strike.
       t: seconds; seed: differs per tile so neighbours are out of step; at: seconds since its attack began, or null. */
   poseAt(key, t, seed, at) {
@@ -276,8 +297,9 @@ export const Sprites = {
     let im = IMG.get(key); if (!im) return false;
     st = st || {};
     const seed = x * 0.37 + y * 0.11, at = st.a > 0 ? (1 - st.a) * 0.36 : null;
-    let pose = st.pose != null ? st.pose : st.still ? 0 : this.poseAt(key, st.t || 0, seed, at), sxp = 0, sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
-    if (pose > 0) { const strip = ACT.get(key); if (strip) { sw = (strip.naturalWidth || strip.width) / stripFrames(key); sh = strip.naturalHeight || strip.height; sxp = (pose - 1) * sw; im = strip; } else { this.need(key); pose = 0; } }
+    let pose = st.pose != null ? st.pose : st.still ? 0 : this.skillPose(key, st) || this.poseAt(key, st.t || 0, seed, at), sxp = 0, sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+    if (pose >= SKILL_POSE) { const strip = SKILL.get(key); if (strip) { sw = (strip.naturalWidth || strip.width) / 3; sh = strip.naturalHeight || strip.height; sxp = (pose - SKILL_POSE) * sw; im = strip; } else { this.needSkill(key); pose = 0; } }
+    else if (pose > 0) { const strip = ACT.get(key); if (strip) { sw = (strip.naturalWidth || strip.width) / stripFrames(key); sh = strip.naturalHeight || strip.height; sxp = (pose - 1) * sw; im = strip; } else { this.need(key); pose = 0; } }
     const [top0, half0, top = top0, half1 = half0] = this.box(key);   // the whole picture (a hand-set box may size on a part of it)
     // a lone figure stands with its body (not its picture) on x: shift the frame by where the body sits in it (BodyX.ts)
     const BX = BODY_X[key] || [], bx = st.nocen ? 0 : (BX[pose] ?? BX[0] ?? 0), half = half1 + Math.abs(bx) * sw / sh;

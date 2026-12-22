@@ -10,6 +10,8 @@ import { STONE_COL, drawStone, fx3, slowOverlay, stoneShield, stunOverlay } from
 import { drawFoe } from './foes.js';
 import { iconCanvas } from './icons.js';
 import { Sprites } from '../sprites.js';
+import { unitSwordsPath } from '../../assets/AssetManifest';
+import { Head } from '../headroom.js';
 import { bossAbove, bossAt, bossBar, bossGeo, bossKey, bossRing, bossSeen, bossWalk, drawBoss } from '../boss.js';
 
 // ==ART== characters (faces without eyes), fruit & vegetable enemies, attack effects
@@ -1026,6 +1028,117 @@ function projHead(c, f, ang, t, k) {
     case 'sand': c.fillStyle = 'rgba(214,180,110,.85)'; for (let i = 0; i < 6; i++) circ(c, Math.cos(i + t * 10) * 5, Math.sin(i * 2 + t * 10) * 4, 2, 'rgba(214,180,110,.85)'); break;
   }
 }
+// ---------- Ronin of a Thousand Swords (keeper_x): his own swords, cut from his pose art ----------
+/* public/assets/units/keeper/keeper_lb_swords.webp: 7 cells of 96 x 192, every sword tip-down:
+   0 Iron (silver longsword) · 1 Frost (ice blade) · 2 Storm (purple blade) · 3 Sun (gold blade) · 4 silver dagger ·
+   5 curved blade · 6 the flaming Sun Sword (Sunfall). Until the strip has loaded the swords are simply left out. */
+const RONIN_SWORDS = { im: null, asked: false };
+function roninSwords() {
+  if (!RONIN_SWORDS.asked && typeof Image !== 'undefined') {
+    RONIN_SWORDS.asked = true; const im = new Image(); im.decoding = 'async'; im.src = unitSwordsPath('keeper_lb');
+    im.decode().then(() => { RONIN_SWORDS.im = im; }, e => console.error('[art] could not load the Ronin swords', e));
+  }
+  return RONIN_SWORDS.im;
+}
+const INK = '#1d1216';
+const clampQ = v => v < 0 ? 0 : v > 1 ? 1 : v;
+/* Sword `cell` from his strip, h tall, its tip at (0, 0) pointing down (+y). */
+function blade(c, cell, h) {
+  const im = roninSwords(); if (!im) return;
+  c.drawImage(im, cell * 96, 0, 96, 192, -h / 4, -h * 0.985, h / 2, h);
+}
+/* A cel flame tongue standing on (x, y), h tall, w wide; two tones and a dark outline (no face, no glow). */
+function celFlame(c, x, y, w, h, i) {
+  c.lineJoin = 'round'; c.strokeStyle = INK; c.lineWidth = Math.max(1, w * 0.2);
+  c.beginPath(); c.moveTo(x - w / 2, y); c.quadraticCurveTo(x - w * 0.55, y - h * 0.55, x + (i % 2 ? 1 : -1) * w * 0.12, y - h); c.quadraticCurveTo(x + w * 0.55, y - h * 0.5, x + w / 2, y); c.closePath();
+  c.stroke(); c.fillStyle = i % 2 ? '#e0402a' : '#ff8a1f'; c.fill();
+  c.beginPath(); c.moveTo(x - w * 0.22, y); c.quadraticCurveTo(x - w * 0.2, y - h * 0.4, x, y - h * 0.62); c.quadraticCurveTo(x + w * 0.2, y - h * 0.38, x + w * 0.22, y); c.closePath(); c.fillStyle = '#ffd166'; c.fill();
+}
+/* A cross-slash flash: two strokes, dark outline under a bright core. */
+function crossSlash(c, x, y, r, col) {
+  c.lineCap = 'round';
+  for (const [lw, cl] of [[5, INK], [2.6, col], [1.1, '#ffffff']]) { c.strokeStyle = cl; c.lineWidth = lw; c.beginPath(); c.moveTo(x - r, y - r * 0.8); c.lineTo(x + r, y + r * 0.8); c.moveTo(x + r, y - r * 0.8); c.lineTo(x - r, y + r * 0.8); c.stroke(); }
+}
+function diamond(c, x, y, r, col) { c.beginPath(); c.moveTo(x, y - r * 1.4); c.lineTo(x + r, y); c.lineTo(x, y + r * 1.4); c.lineTo(x - r, y); c.closePath(); c.strokeStyle = INK; c.lineWidth = 1; c.stroke(); c.fillStyle = col; c.fill(); }
+const EDGE_CELLS = [0, 1, 2, 3], EDGE_COLS = ['#cfd6dc', '#5ad7ff', '#b97aff', '#ffb347'];   // Iron, Frost, Storm, Sun
+/* Basic attack: a golden-crimson Sun Sword crescent with flame tongues and sparks, at the target, turned toward it. */
+function roninSlash(c, f, k) {
+  roninSwords();   // his basic attacks come first: start fetching the swords his skills use
+  c.translate(f.x, f.y); c.rotate(f.ang); c.globalAlpha = 1 - k * k;
+  const R = 20 + k * 7, a0 = -1.65, a1 = a0 + clampQ(k * 3.2) * 3.1, N = 14, pts = [];
+  for (let s = 0; s <= N; s++) { const a = a0 + (a1 - a0) * s / N, th = R * 0.36 * Math.sin(Math.PI * s / N); pts.push([a, th]); }
+  const band = (r0, f0) => { c.beginPath(); pts.forEach(([a], s) => { const x = Math.cos(a) * r0 - 6, y = Math.sin(a) * r0; s ? c.lineTo(x, y) : c.moveTo(x, y); }); for (let s = N; s >= 0; s--) { const [a, th] = pts[s], r = r0 - th * f0; c.lineTo(Math.cos(a) * r - 6, Math.sin(a) * r); } c.closePath(); };
+  c.lineJoin = 'round';
+  band(R, 1); c.strokeStyle = INK; c.lineWidth = 3.2; c.stroke(); c.fillStyle = '#e0402a'; c.fill();   // crimson body
+  band(R, 0.55); c.fillStyle = '#ffcf4a'; c.fill();                                                     // golden edge
+  band(R, 0.18); c.fillStyle = '#fff6d8'; c.fill();                                                     // bright rim
+  for (let s = 3; s < N; s += 3) {   // flame tongues licking off the outer edge
+    const [a] = pts[s], h = 8 * (1 - k) + 3, bx = Math.cos(a) * R - 6, by = Math.sin(a) * R;
+    c.save(); c.translate(bx, by); c.rotate(a + Math.PI / 2); celFlame(c, 0, 0, 6, h, s); c.restore();
+  }
+  for (let i = 0; i < 6; i++) { const a = a0 + i * 0.55 + k * 0.6, d = R + 3 + k * 16; diamond(c, Math.cos(a) * d - 6, Math.sin(a) * d, 1.8 * (1 - k) + 0.6, i % 2 ? '#ffd166' : '#ff8a1f'); }
+}
+/* Thousand Edges: his Iron, Frost, Storm and Sun swords rise above him, then plunge onto the target one after
+   another, each with a cross-slash where it lands. */
+function roninEdges(c, f, k) {
+  let tx = f.x, ty = f.y; if (f.e && f.e.hp > 0) [tx, ty] = pathPos(f.e.d);
+  const H = 40;
+  for (let i = 0; i < f.n; i++) {
+    const dl = f.n > 1 ? i / (f.n - 1) * 0.5 : 0, q = clampQ((k - dl) / 0.5); if (q <= 0) continue;
+    const cell = EDGE_CELLS[i % 4], col = EDGE_COLS[i % 4], hx = f.x0 + (i - (f.n - 1) / 2) * 7, hy = f.y0 - 34 - (i % 3) * 7, lx = tx + (i % 3 - 1) * 8, ly = ty + 4;
+    c.save();
+    if (q < 0.35) {          // rise
+      const r = q / 0.35, e = 1 - (1 - r) * (1 - r);
+      c.globalAlpha = Math.min(1, r * 3); c.translate(hx, f.y0 + 6 + (hy - f.y0 - 6) * e); blade(c, cell, H);
+    } else if (q < 0.62) {   // plunge, tip first
+      const r = (q - 0.35) / 0.27, e = r * r, x = hx + (lx - hx) * e, y = hy + (ly - hy) * e;
+      c.strokeStyle = 'rgba(255,246,216,.75)'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(hx + (x - hx) * 0.4, hy + (y - hy) * 0.4 - H * 0.5); c.lineTo(x, y - H * 0.5); c.stroke();
+      c.translate(x, y); c.rotate(Math.atan2(ly - hy, lx - hx) - Math.PI / 2); blade(c, cell, H);
+    } else {                 // stuck in the road, a cross-slash, then gone
+      const b = (q - 0.62) / 0.38; c.globalAlpha = 1 - b * b;
+      c.save(); c.translate(lx, ly); c.rotate((i % 3 - 1) * 0.12); blade(c, cell, H); c.restore();
+      if (b < 0.6) { c.globalAlpha = 1 - b / 0.6; crossSlash(c, lx, ly - 8, 7 + b * 10, col); for (let j = 0; j < 4; j++) { const a = j * 1.571 + 0.785 + i, d = 4 + b * 18; diamond(c, lx + Math.cos(a) * d, ly - 8 + Math.sin(a) * d, 1.6, col); } }
+    }
+    c.restore();
+  }
+}
+/* Sunfall: his Sun Sword, very big, falls tip-first out of the sky into the target and stays stuck in the road while
+   it fades. The landing shakes the screen and throws one ring of dust. */
+function roninSunfall(c, f, k) {
+  const x = f.x, y = f.y + 6, H = Math.min(200, Math.max(110, y + Head.units - 6)), land = 0.3;   // as big as the room above the target allows (a raider on the top road)
+  if (k < land) {
+    const r = k / land, e = r * r, ty = y - 320 * (1 - e);
+    c.globalAlpha = 0.2 + r * 0.35; c.fillStyle = INK; c.beginPath(); c.ellipse(x, y, 34 * (0.3 + r), 10 * (0.3 + r), 0, 0, 7); c.fill();   // its shadow grows
+    c.globalAlpha = 1; c.save(); c.translate(x, ty); blade(c, 6, H); c.restore();
+    return;
+  }
+  const b = (k - land) / (1 - land), fade = b < 0.6 ? 1 : 1 - (b - 0.6) / 0.4;
+  if (!f._shook) { f._shook = 1; Shared.uiShake = Math.max(Shared.uiShake || 0, 0.55); }
+  const q = clampQ(b * 2.2);   // one ring of dust
+  if (q < 1) { c.globalAlpha = 1 - q; c.lineWidth = 6 * (1 - q) + 2; c.strokeStyle = INK; c.beginPath(); c.ellipse(x, y, f.r * (0.2 + q * 0.8), f.r * (0.08 + q * 0.32), 0, 0, 7); c.stroke(); c.lineWidth = 3 * (1 - q) + 1; c.strokeStyle = '#ffe58a'; c.stroke(); }
+  c.globalAlpha = fade; c.save(); c.translate(x, y + H * 0.06); blade(c, 6, H); c.restore();   // stuck, its tip in the road
+  if (b < 0.2) { const r = b / 0.2; c.globalAlpha = (1 - r) * 0.85; c.fillStyle = '#fff6d8'; c.beginPath(); c.ellipse(x, y - 4, 50 * (0.5 + r), 18 * (0.5 + r), 0, 0, 7); c.fill(); }   // impact flash
+}
+/* Rain of Blades: one of his swords falls straight down onto each raider (pts, at most 28), slashes, and stays stuck
+   in the ground for a moment. */
+function roninRain(c, f, k) {
+  const H = 44;
+  f.pts.forEach(([x, y], j) => {
+    const dl = (j % 7) * 0.05, q = clampQ((k - dl) / 0.6); if (q <= 0) return;
+    const cell = j % 6, col = EDGE_COLS[j % 4], fall = 0.42;
+    c.save();
+    if (q < fall) {
+      const r = q / fall, e = r * r, sy = y + 4 - 160 * (1 - e);
+      c.strokeStyle = col; c.globalAlpha = 0.7; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, sy - H - 50); c.lineTo(x, sy - H); c.stroke();
+      c.globalAlpha = 1; c.translate(x, sy); blade(c, cell, H);
+    } else {
+      const b = (q - fall) / (1 - fall); c.globalAlpha = b < 0.7 ? 1 : 1 - (b - 0.7) / 0.3;
+      c.save(); c.translate(x, y + 4); c.rotate((j % 3 - 1) * 0.14); blade(c, cell, H); c.restore();
+      if (b < 0.4) { c.globalAlpha = 1 - b / 0.4; crossSlash(c, x, y - 8, 6 + b * 14, col); }
+    }
+    c.restore();
+  });
+}
 function drawFx(c, f, t, opt) {
   const k = 1 - f.t / f.d; // progress 0..1
   c.save();
@@ -1044,6 +1157,7 @@ function drawFx(c, f, t, opt) {
       break;
     }
     case 'slash': {
+      if (f.u === 'keeper_x') { roninSlash(c, f, k); break; }   // Ronin of a Thousand Swords: the Sun Sword cleave
       if (f.tier >= 3) { const col = f.tier === 4 ? '255,215,110' : '200,150,255'; c.save(); c.translate(f.x, f.y); c.rotate(f.ang); c.globalAlpha = 1 - k; c.strokeStyle = 'rgba(' + col + ',.55)'; c.lineWidth = 9 - k * 5; c.beginPath(); c.arc(-4, 0, 18 + k * 8, -1.4 + k * 1.2, 1.1 + k * 1.2); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 2.4; c.stroke(); for (let i = 0; i < 6; i++) { const aa = i * 1.05 + k * 2, d = 6 + k * 22; c.fillStyle = 'rgba(' + col + ',1)'; c.beginPath(); c.arc(Math.cos(aa) * d, Math.sin(aa) * d, 1.8 * (1 - k) + 0.4, 0, 7); c.fill(); } c.restore(); }
       c.translate(f.x, f.y); c.rotate(f.ang);
       const col = f.u === 'lance' ? '#ffd84d' : f.u === 'shield' ? '#a5e6a8' : f.u === 'lava' ? '#ff8a3d' : f.u === 'golem' ? '#c7ccd1' : '#ffffff';
@@ -1098,6 +1212,10 @@ function drawFx(c, f, t, opt) {
     case 'ult_spikes': { c.globalAlpha = Math.min(1, (1 - k) * 3); const q = Math.min(1, k * 5);
       for (const [x, y] of f.pts) for (let j = -1; j <= 1; j++) { const h = (14 - Math.abs(j) * 5) * q; c.fillStyle = j ? '#7fe3f5' : '#c8f6ff'; c.beginPath(); c.moveTo(x + j * 5 - 3, y + 3); c.lineTo(x + j * 5 + j * 2, y + 3 - h); c.lineTo(x + j * 5 + 3, y + 3); c.closePath(); c.fill(); c.strokeStyle = '#2a6a80'; c.lineWidth = 1; c.stroke(); }
       c.strokeStyle = 'rgba(150,240,255,' + (1 - k) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(f.x, f.y, 20 + k * 60, 0, 7); c.stroke(); break; }
+    // the Ronin's swords reach above the board on the top road: drawn on the board and on the room above it (headroom.js)
+    case 'ronin_edges': roninEdges(c, f, k); Head.draw(c2 => roninEdges(c2, f, k)); break;
+    case 'ult_sunfall': roninSunfall(c, f, k); Head.draw(c2 => roninSunfall(c2, f, k)); break;
+    case 'rain_blades': roninRain(c, f, k); Head.draw(c2 => roninRain(c2, f, k)); break;
     case 'ult_inferno': { const q = Math.min(1, k * 2.5), B = f.u === 'blaze_x'; c.globalAlpha = 1 - k * k;   // B: the Blue Flame Sword Master's fire is blue
       ln(c, f.x0, f.y0, f.x0 + (f.x - f.x0) * q, f.y0 + (f.y - f.y0) * q, B ? 'rgba(60,150,255,.85)' : 'rgba(255,140,40,.85)', 10 * (1 - k));
       const R = f.r * (0.3 + q * 0.7); const gg = c.createRadialGradient(f.x, f.y, R * 0.2, f.x, f.y, R); gg.addColorStop(0, B ? 'rgba(225,245,255,.9)' : 'rgba(255,240,180,.9)'); gg.addColorStop(0.5, B ? 'rgba(60,150,255,.6)' : 'rgba(255,140,40,.6)'); gg.addColorStop(1, B ? 'rgba(20,60,200,0)' : 'rgba(200,40,20,0)'); c.fillStyle = gg; c.beginPath(); c.arc(f.x, f.y, R, 0, 7); c.fill();

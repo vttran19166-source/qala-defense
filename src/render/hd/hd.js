@@ -463,7 +463,8 @@ HD.render = function (t, dt, sx, sy) {
     // which picture this defender shows: its own, its Limit Break form or its transformed form; and which of its poses
     const base = u.lbOf || u.id, artKey = (c.lb || u.lbOf) && Sprites.has(base + '_lb') ? base + '_lb' : c.tf && Sprites.has(base + '_tf') ? base + '_tf' : base;
     const starts = (st === 'attack' || st === 'special') && (!v.wasAtk || v.anim.progress() < v.lastPr - 0.2);
-    v.body.texture = texUnit(c, frame, Sprites.poseAt(artKey, t, i, starts ? 0 : v.at == null ? 9 : v.at));
+    const skp = Sprites.skillPose(artKey, { sp: c.sp, ult: c.ultT, actp: c.actPoseT });   // skill, ultimate or tap-skill pose while its timer runs
+    v.body.texture = texUnit(c, frame, skp || Sprites.poseAt(artKey, t, i, starts ? 0 : v.at == null ? 9 : v.at));
     v.special = Math.max(0, v.special - dt * 1.6);
     const sc = A.sc * (p ? 1 + p.t * 0.5 : 1) / (v.body.texture._r || BK), flip = v.anim.facing, br = 1 + 0.018 * Math.sin(t * 3 + i);
     v.body.visible = v.glow.visible = true; v.shadow.visible = false;   // no ground shadow under characters
