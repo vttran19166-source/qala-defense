@@ -534,7 +534,11 @@ HD.render = function (t, dt, sx, sy) {
     v.box.rotation = jr;
     const er = tex._r || BK; v.box.scale.set(1 / er, 1 / er);
     if (bk) { v.body.y = v.flash.y = bg.feet * er; v.body.rotation = v.flash.rotation = bw.rot; v.body.scale.set(bw.sx * bw.face, bw.sy); }
-    else { v.body.y = v.flash.y = 0; v.body.rotation = v.flash.rotation = 0; v.body.scale.set(1 + (hop < 0.4 && !stun ? 0.06 : 0), 1 - (hop < 0.4 && !stun ? 0.06 : 0)); }
+    else {   // a raider with its own picture turns the way it walks and waddles; the ones drawn by code face the front
+      const pic = !e.boss && !!Sprites.foeKey(e, Shared.FTH), land = hop < 0.4 && !stun ? 0.06 : 0;
+      v.body.y = v.flash.y = 0; v.body.rotation = v.flash.rotation = pic && !stun ? Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07) * 0.07 : 0;
+      v.body.scale.set((1 + land) * (pic ? Sprites.foeFace(e, e._sx) : 1), 1 - land);
+    }
     v.flash.scale.copyFrom(v.body.scale);
     v.shB.visible = !!e.sh;   // the shield bubble round the whole raider, in the colour of the type it blocks
     if (e.sh) { const q = 0.5 + 0.5 * Math.sin(t * 5 + e.id); v.shB.tint = SH_COL[e.sh]; v.shB.alpha = 0.75 + 0.2 * q; v.shB.y = -r * 0.55; v.shB.scale.set(r * 2.5 / 48 * (0.97 + 0.03 * q)); }

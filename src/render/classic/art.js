@@ -716,6 +716,7 @@ function drawEnemy(c, e, t) {
       const rock = stun ? 0 : Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07) * 0.06;
       c.save();
       if (rock) c.rotate(rock);
+      c.scale(Sprites.foeFace(e, x), 1);
       Sprites.drawFoe(c, fk, r, glow);
       c.restore();
     } else {

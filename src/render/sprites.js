@@ -14,6 +14,7 @@
    figure's measured height and half width. All characters therefore stand the same height at the same scale,
    and a portrait is shrunk until the whole figure is inside its card. */
 import ASSETS from 'virtual:asset-list';
+import { pathPos } from '../core/game';
 import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_MOTION, UNIT_ART, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths } from '../assets/AssetManifest';
 import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
 import { BODY_X } from '../assets/BodyX';
@@ -165,6 +166,15 @@ export const Sprites = {
       if (FOE_IMG.has(key)) return key;
     }
     return '';
+  },
+  /** Which way raider `e` walks, 1 right or -1 left: its picture faces right and is mirrored for the way back. x: where it stands
+      on the board now. Up and down the road it keeps the side it had; a crawl or a stun does not turn it. */
+  foeFace(e, x) {
+    if (e.face) return e.face;
+    if (e._fx == null && e.d != null) { e._fx = x; e._face = pathPos(e.d + 2)[0] < pathPos(e.d)[0] - 0.01 ? -1 : 1; return e._face; }   // first time seen: look down the road
+    const dx = x - (e._fx == null ? x : e._fx); e._fx = x;
+    if (dx > 0.02) e._face = 1; else if (dx < -0.02) e._face = -1;
+    return e._face || 1;
   },
   /** Draw an illustrated normal raider centered horizontally with feet near +r * 1.05. */
   drawFoe(c, key, r, glow) {

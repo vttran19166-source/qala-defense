@@ -720,7 +720,7 @@ function drawMenuArt(t) {
     hctx.beginPath(); hctx.ellipse(f.wx, f.wy + 3, rad * 0.95, 3.6, 0, 0, 7); hctx.fill();
     hctx.save();
     hctx.translate(f.wx - P0, (f.wy - rad * 0.75) - P0);
-    drawEnemy(hctx, { d: 0, hp: 1, max: 1, kind: f.kind, v: f.v, boss: false, stunT: 0, slowT: 0, hitT: f.hitT }, t + f.k * 0.35);
+    drawEnemy(hctx, { d: 0, hp: 1, max: 1, kind: f.kind, v: f.v, boss: false, stunT: 0, slowT: 0, hitT: f.hitT, face: -1 }, t + f.k * 0.35);
     hctx.restore();
   });
 
