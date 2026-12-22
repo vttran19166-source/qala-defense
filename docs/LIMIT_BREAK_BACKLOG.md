@@ -7,7 +7,8 @@
 ---
 
 > **Status, 22 December 2026.** Approved by the owner and built (branch `ai-development`): Feast Master (Royal Kitchen Rush),
-> Blue Flame Sword Master (Blue Flame Chain Reaction) and Tempest Dragon (Eye of the Storm). Everything else is still not approved.
+> Blue Flame Sword Master (Blue Flame Chain Reaction) Tempest Dragon (Eye of the Storm),
+> Dawn Sovereign (Solar Ricochet), Citadel Engine (Piston Cascade) and Dwarf Star Dragon (Solar Corona). Everything else is still not approved.
 > Order: the rest a few at a time; Orbital Lockdown last.
 >
 > **Ronin, the owner's words (22 December):** "ronin, has 5 stages. and he can hold 3 swords at once. untill you reset".

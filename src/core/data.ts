@@ -195,13 +195,13 @@ const UNITS: Unit[] = [
     info: 'A walking fortress of brass and steam, crushing whole waves under piston fists',
     sp: { n: 'Siege Piston', c: 0.15, k: 'area', r: 130, m: 3.5, s: 0.5, d: '3.5× shockwave slam with a short stun' },
     pas: { n: 'Citadel Furnace', d: 'Ranged and Tech allies on neighbouring tiles deal +25% damage', k: 'aura', fams: ['shot', 'tech'], v: 0.25 },
-    ult: { n: 'Citadel Stomp', d: 'Crushes the earth: 9× damage and a 2.5s stun to everything in reach', g: 10, k: 'stomp', m: 9, s: 2.5 },
+    ult: { n: 'Piston Cascade', d: 'A shockwave rolls down the road through the raiders: 4.5× damage and a 2s stun. Every raider it hits sends out a smaller one for 0.4× to those around it (each raider feels at most 4 of them)', g: 10, k: 'cascade', m: 4.5, s: 2, len: 380, v: 280, w: 44, pr: 60, pm: 0.4, pmax: 4 },
     act: { n: 'Steam Vent', d: 'Tap: vents superheated steam across the road for 2× damage and a 2s stun (1s on bosses). 45s cooldown', free: 1, cd: 45, k: 'steamvent', m: 2, s: 2 } },
   { id: 'sundragon_x', lbOf: 'sundragon', fam: 'myth', name: 'Dwarf Star Dragon', tier: 5, dmg: 1350, rate: 1.3, range: 235, proj: 'sunfire', splash: 80, boss: 0.4, burn: [0.35, 2.5],
     info: 'The Sun Dragon crowned in coronal fire, scorching the whole road',
     sp: { n: 'Coronal Burst', c: 0.14, k: 'area', r: 120, m: 3, d: '3× solar blast across the road' },
     pas: { n: 'High Noon', d: 'Team: all allies deal +18% damage', k: 'all', v: 0.18 },
-    ult: { n: 'Supernova', d: 'Explodes like a star: 6× damage to every raider on the board, with burn', g: 12, k: 'nova', m: 6 },
+    ult: { n: 'Solar Corona', d: 'A ring of solar fire rolls down the road for 5s, searing raiders for 1.4× four times a second. It leaves the road burning behind it: every raider who walks there takes 0.75× every 0.4s for 4s, with burn', g: 12, k: 'corona', dur: 5, v: 80, r: 65, m: 1.4, trail: 4, tr: 36, tm: 0.75 },
     act: { n: 'Solar Eclipse', d: 'Tap: sears every raider on the road for 2.5× damage with burn and +25% team damage for 6s. 55s cooldown', free: 1, cd: 55, k: 'eclipse', m: 2.5, v: 0.25, t: 6 } },
   { id: 'stormdrg_x', lbOf: 'stormdrg', fam: 'myth', name: 'Tempest Dragon', tier: 5, dmg: 950, rate: 1.35, range: 230, proj: 'zap', chain: 5, stun: [0.2, 0.9],
     info: 'Storm Dragon fused with the Storm Archer, ruling the sky in chained lightning',
@@ -232,7 +232,7 @@ const UNITS: Unit[] = [
     info: 'Master of the solar bow, loosing volleys of dawnfire across the desert',
     sp: { n: 'Dawn Volley', c: 0.14, k: 'multi', cnt: 3, m: 2.2, d: '3 sun arrows at 2.2×' },
     pas: { n: 'Solar Precision', d: '35% chance to deal 3× damage', k: 'critc', c: 0.35, m: 3 },
-    ult: { n: 'Rain of Dawn', d: '9 burning sun arrows fall along the road at 3.5× each, with splash', g: 10, k: 'stars', cnt: 9, m: 3.5 },
+    ult: { n: 'Solar Ricochet', d: 'A sun arrow leaps from raider to raider 12 times for 3.2× each, and every leap looses 3 smaller arrows at the raiders around it for 2.5×. With nobody else near, it keeps striking the same raider', g: 10, k: 'ricochet', cnt: 12, m: 3.2, r: 150, sub: 3, sm: 2.5 },
     act: { n: 'Dawn Call', d: 'Tap: itself and neighbours attack 65% faster, and all other allies attack 20% faster for 8s. 40s cooldown', free: 1, cd: 40, k: 'dawncall', v: 0.65, teamV: 0.2, t: 8 } }
 ];
 // the three dragons of a Triple Bond (a Limit Break form counts as its dragon)

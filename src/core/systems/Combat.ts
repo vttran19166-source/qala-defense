@@ -262,6 +262,12 @@ export function createCombat(X: GameCtx) {
         g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, c: '#4fb6ff', u: u.id, t: 0.6, d: 0.6 }); g.shake = Math.max(g.shake, 0.5);
         break;
       }
+      case 'ricochet':   // Solar Ricochet: the arrow leaps on (ricochet)
+        g.casts.push({ k: 'ricochet', t: 0.12 * U.cnt + 0.6, tick: 0.05, left: U.cnt, x: cx, y: cy - 10, at: best, seen: new Set(), dmg, u }); break;
+      case 'cascade':    // Piston Cascade: rolls from the raider furthest along back through the ones that follow
+        g.casts.push({ k: 'cascade', t: U.len / U.v, d: U.len / U.v, tick: 0, pos: best.d + 30, hitN: new Map(), dmg, u }); g.fx.push({ k: 'ult_stomp', x: cx, y: cy, r: 70, t: 0.7, d: 0.7 }); g.shake = Math.max(g.shake, 0.6); break;
+      case 'corona':     // Solar Corona: a rolling ring of fire that leaves the road burning
+        g.casts.push({ k: 'corona', t: U.dur + U.trail, d: U.dur + U.trail, tick: 0.1, tick2: 0.4, drop: 0, pos: best.d + 20, fire: [], dmg, u }); g.flash = Math.max(g.flash, 0.3); break;
       case 'inferno': { for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_inferno', u: u.id, x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.2, d: 1.2 }); break; }
       case 'tribreath': for (const e of X.live()) { hit(e, dmg * U.m, u, 1); slowE(e, 0.5, 3); e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * 0.5); e.burnT = 3; }
         if (X.metas.some(m => m.sig.has('tridragon'))) { X.each(() => { g.gems += 1; }); g.fx.push({ k: 'ulttxt', n: '+1 gem each', u: 'tridragon', x: cx, y: cy - 40, t: 1.4, d: 1.4, c: '#7fd8ff' }); }   // Crown Jewel
@@ -285,6 +291,44 @@ export function createCombat(X: GameCtx) {
     const [x, y] = pathPos(s.tgt.d); s.x = x; s.y = y; s.n++; s.hits = (s.hits || 0) + 1;
     g.src = s.cell; hit(s.tgt, s.dmg, s.u); g.src = null;   // his own hits: Master's Tip still counts the raiders he defeats
     if (s.tgt.hp <= 0 && (s.ext || 0) < U.max) { s.ext = (s.ext || 0) + U.more; s.t += U.more; s.cell.rushT += U.more; }
+  }
+  /** Solar Ricochet: every leap goes to a raider the arrow has not struck yet, a good jump away when there is one (all struck: it starts over) */
+  function ricochet(s: any) {
+    if (s.tick > 0 || s.left <= 0) return;
+    const U = s.u.ult!; s.tick += 0.12;
+    const from = [s.x, s.y], fly = (e: Enemy, x0: number, y0: number, big?: number) => { const [x, y] = pathPos(e.d); if (g.fx.length < 170) g.fx.push({ k: 'proj', p: 'sunarrow', x1: x0, y1: y0, x2: x, y2: y, e, t: 0.12, d: 0.12, ...(big ? { big } : {}) }); };
+    const far = (e: Enemy) => { const [x, y] = pathPos(e.d); return (x - s.x) ** 2 + (y - s.y) ** 2; };
+    let to: Enemy | undefined = s.at && s.at.hp > 0 ? s.at : undefined; s.at = null;
+    if (!to) {
+      const L = X.near(s.x, s.y, U.r).sort((a, b) => far(a) - far(b)); const fresh = L.filter(e => !s.seen.has(e.id) && e !== s.last); to = fresh.find(e => far(e) > 50 * 50) || fresh[0];
+      if (!to) { s.seen.clear(); to = L.find(e => e !== s.last) || L[0]; }
+    }
+    if (!to) { s.left = 0; s.t = 0; return; }   // nobody within a leap: it is spent
+    fly(to, from[0], from[1], 1); [s.x, s.y] = pathPos(to.d);
+    { const mx = (from[0] + s.x) / 2, my = (from[1] + s.y) / 2 - 16; g.fx.push({ k: 'ult_cuts', pts: [from, [mx, my], [s.x, s.y]], col: '255,200,70', t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x: s.x, y: s.y, r: 22, c: '#ffd65a', u: 'sunarch', t: 0.3, d: 0.3 }); } s.seen.add(to.id); s.last = to; s.left--;
+    hit(to, s.dmg * U.m, s.u);
+    for (const e of X.near(s.x, s.y, U.r * 0.8).filter(e => e !== to).sort((a, b) => far(a) - far(b)).slice(0, U.sub)) { fly(e, s.x, s.y); hit(e, s.dmg * U.sm, s.u); }
+  }
+  /** Piston Cascade: the wave strikes a raider once; each one struck sends a smaller wave to its neighbours (they send none) */
+  function cascade(s: any, dt: number) {
+    const U = s.u.ult!; s.pos -= U.v * dt; const [x, y] = pathPos(s.pos);
+    for (const e of X.near(x, y, U.w)) {
+      if (s.hitN.get(-e.id)) continue; s.hitN.set(-e.id, 1);   // -id: struck by the wave; id: small waves felt
+      hit(e, s.dmg * U.m, s.u, U.s); const [ex, ey] = pathPos(e.d);
+      if (g.fx.length < 150) g.fx.push({ k: 'burst', x: ex, y: ey, r: U.pr, c: '#ffb45e', u: 'colossus', t: 0.35, d: 0.35 });
+      for (const o of X.near(ex, ey, U.pr)) { const n = s.hitN.get(o.id) || 0; if (o === e || n >= U.pmax) continue; s.hitN.set(o.id, n + 1); hit(o, s.dmg * U.pm, s.u); }
+    }
+    g.shake = Math.max(g.shake, 0.15);
+  }
+  /** Solar Corona: the ring rolls for U.dur, the fire it leaves burns U.trail seconds at every spot */
+  function corona(s: any, dt: number) {
+    const U = s.u.ult!, rolling = s.t > U.trail; s.tick2 -= dt;
+    if (rolling) {
+      s.pos -= U.v * dt; s.drop -= dt; if (s.drop <= 0) { s.drop += 0.3; s.fire.push({ d: s.pos, t: U.trail }); }
+      if (s.tick <= 0) { s.tick += 0.25; const [x, y] = pathPos(s.pos); area(x, y, U.r, s.dmg * U.m, s.u); }
+    }
+    for (const f of s.fire) f.t -= dt; s.fire = s.fire.filter((f: any) => f.t > 0);
+    if (s.tick2 <= 0) { s.tick2 += 0.4; const on = new Set<Enemy>(); for (const f of s.fire) { const [x, y] = pathPos(f.d); for (const e of X.near(x, y, U.tr)) on.add(e); } for (const e of on) hit(e, s.dmg * U.tm, s.u); }   // overlapping flames burn once
   }
   /** Eye of the Storm: raiders are carried along their road towards the point nearest to the centre, faster than they can walk
       away; bosses are too heavy (only slowed). Two lightning strikes a second hit the crowd in the middle */
@@ -319,6 +363,9 @@ export function createCombat(X: GameCtx) {
         for (const e of X.near(x, y, s.r)) { hit(e, e.boss ? s.dmg * 0.5 : s.dmg, s.u); markFlame(e, s.u, s.dmg); }
         if (g.fx.length < 170) g.fx.push({ k: 'burst', x, y, r: s.r, c: '#4fb6ff', u: 'blaze_x', t: 0.4, d: 0.4 }); }
       if (s.k === 'rush') kitchenRush(s);
+      if (s.k === 'ricochet') ricochet(s);
+      if (s.k === 'cascade') cascade(s, dt);
+      if (s.k === 'corona') corona(s, dt);
       if (s.k === 'eyestorm') eyeStorm(s, dt);
       if (s.k === 'tornado') { s.pos -= 70 * dt; if (s.tick <= 0) { s.tick = 0.25; const [x, y] = pathPos(s.pos); for (const e of X.near(x, y, 46)) { hit(e, s.dmg * 0.25, s.u); slowE(e, 0.4, 1.5); } } }
     }

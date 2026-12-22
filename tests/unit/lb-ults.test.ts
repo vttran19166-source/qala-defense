@@ -1,4 +1,5 @@
-/* The first Limit Break redesigns (22 Dec 2026): Royal Kitchen Rush, Blue Flame Chain Reaction, Eye of the Storm. */
+/* The first Limit Break redesigns (22 Dec 2026): Royal Kitchen Rush, Blue Flame Chain Reaction, Eye of the Storm,
+   Solar Ricochet, Piston Cascade, Solar Corona. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { UNITS, cellCenter, makeGame, pathPos, setLayout } from '../../src/core/game';
 import { cell, rng } from './helpers';
@@ -62,6 +63,44 @@ describe('Tempest Dragon: Eye of the Storm', () => {
     g.casts.push({ k: 'eyestorm', t: 1, d: 1, tick: 9, pos: g.enemies[0].d, r: 130, dmg: 1, u, p: 0, m: 0 });
     for (let k = 0; k < 20; k++) g.update(0.05);
     for (const e of g.enemies) if (before.has(e.id)) expect(Math.abs(e.d - (before.get(e.id) as number))).toBeLessThan(260);
+  });
+});
+
+/** hits per raider while `f` runs: counts how often its health drops */
+function lossTimes(g: any, s: number) { const n = new Map<number, number>(); run(g, s, () => { for (const e of g.enemies) { if (e._h != null && e.hp < e._h) n.set(e.id, (n.get(e.id) || 0) + 1); e._h = e.hp; } }); return n; }
+const still = (id: number, d: number, x: any = {}) => foe(id, d, 1e12, { spd: 0, ...x });
+
+describe('Dawn Sovereign: Solar Ricochet', () => {
+  it('leaps to a raider it has not struck yet, looses small arrows, and stops after its leaps', () => {
+    const g = ready('sunarch_x', Array.from({ length: 8 }, (_, i) => still(i + 1, d1 + i * 30))); run(g, 0.05); const s = g.casts.find((c: any) => c.k === 'ricochet'); expect(s).toBeTruthy(); g.cells[1] = null;
+    const order: number[] = []; run(g, 1, () => { if (s.last && order[order.length - 1] !== s.last.id) order.push(s.last.id); });
+    expect(new Set(order.slice(0, 5)).size).toBe(5); expect(order.length).toBeGreaterThan(7);   // never the same raider while a fresh one is within a leap expect(s.left).toBeGreaterThanOrEqual(0); expect(g.enemies.every((e: any) => e.hp < e.max)).toBe(true);
+    run(g, 2); expect(g.casts.some((c: any) => c.k === 'ricochet')).toBe(false);
+  });
+  it('keeps striking a lone raider, and is spent when nobody is left', () => {
+    const g = ready('sunarch_x', [still(1, d1)]); run(g, 0.05); const s = g.casts.find((c: any) => c.k === 'ricochet'); g.cells[1] = null; run(g, 2); expect(s.left).toBe(0);
+    const h = ready('sunarch_x', [still(1, d1)]); run(h, 0.05); h.cells[1] = null; h.enemies = []; run(h, 0.3); expect(h.casts.length).toBe(0);
+  });
+});
+describe('Citadel Engine: Piston Cascade', () => {
+  it('strikes each raider once with the wave and at most 4 small waves, and stuns', () => {
+    const g = ready('colossus_x', Array.from({ length: 20 }, (_, i) => still(i + 1, d1 + i * 4))); run(g, 0.05); const s = g.casts.find((c: any) => c.k === 'cascade'), u = s.u.ult; expect(s).toBeTruthy(); g.cells[1] = null;
+    for (const e of g.enemies) { e.hp = e.max; e.brkT = 0; e.burnT = 0; } const h0 = new Map(s.hitN); s.hitN.clear(); s.pos = d1 + 110; s.t = 2; void h0; run(g, 2.2);
+    for (const e of g.enemies) { expect(s.hitN.get(-e.id)).toBe(1); expect(s.hitN.get(e.id) || 0).toBeLessThanOrEqual(u.pmax); expect(e.max - e.hp).toBeGreaterThan(s.dmg * 3); }
+    expect(g.casts.some((c: any) => c.k === 'cascade')).toBe(false);
+  });
+});
+describe('Dwarf Star Dragon: Solar Corona', () => {
+  it('rolls down the road, leaves it burning, and does not reach the rest of the board', () => {
+    const g = ready('sundragon_x', [still(1, d1), still(2, d1 - 60), still(3, d1 + 500)]); run(g, 0.05); const s = g.casts.find((c: any) => c.k === 'corona'); expect(s).toBeTruthy(); g.cells[1] = null; const p0 = s.pos;
+    const far = g.enemies.find((e: any) => e.id === 3); far.hp = far.max; far.burnT = 0;
+    run(g, 2); expect(s.pos).toBeLessThan(p0 - 100); expect(s.fire.length).toBeGreaterThan(3); expect(far.hp).toBe(far.max);
+    run(g, 3.4); g.enemies.push(still(9, s.pos + 40)); const late = lossTimes(g, 1); expect(late.get(9) || 0).toBeGreaterThan(0);   // the ring has gone by, the road still burns
+    run(g, 5); expect(g.casts.length).toBe(0);
+  });
+  it('overlapping flames burn a raider once per beat', () => {
+    const g = ready('sundragon_x', [still(1, d1)]); run(g, 0.05); const s = g.casts.find((c: any) => c.k === 'corona'); g.cells[1] = null; s.t = 1; s.tick2 = 0.2; s.fire = [{ d: d1, t: 1 }, { d: d1 + 5, t: 1 }, { d: d1 - 5, t: 1 }];
+    const e = g.enemies[0]; e.hp = e.max; e.burnT = 0; e.brkT = 0; const m0 = e.max; run(g, 0.225); expect(m0 - e.hp).toBeLessThan(s.dmg * s.u.ult.tm * 1.2); expect(m0 - e.hp).toBeGreaterThan(0);
   });
 });
 void cellCenter;

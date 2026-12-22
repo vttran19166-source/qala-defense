@@ -222,6 +222,21 @@ called Storm Rider, because the ultimate took the name Eye of the Storm). Code: 
 Tempest 3.6k / 28.1k / 7.3k -> 3.2k / 29.5k / 16.8k. `tools/clear-bench.test.ts` has raiders that die (80 of them, 40k health): Blue Flame
 clears them in 20 s (was 39 s; Prism Crystal Dragon 27 s), at 100k health 42 are left after 40 s (was 57; Prism 0).
 
+### Limit Break redesigns, second three (22 Dec 2026)
+
+Only the ultimates changed (`ricochet`, `cascade`, `corona` in `Combat.ts`; drawn in `drawCasts`).
+
+- Dawn Sovereign, Solar Ricochet (was Rain of Dawn): 12 leaps at 3.2x to a raider not struck yet (within 150, at least 50 away when there is one), each leap also
+  looses 3 small arrows at 2.5x. One lone raider takes every leap.
+- Citadel Engine, Piston Cascade (was Citadel Stomp, 9x in reach): a wave rolls 380 back down the road from the raider furthest along:
+  4.5x and a 2 s stun once per raider; each one struck sends a 0.4x wave within 60, at most 4 felt per raider (keeps a siege crowd bounded).
+- Dwarf Star Dragon, Solar Corona (was Supernova, 6x on the whole board): a ring (radius 65) rolls 5 s at 80 a second, 1.4x four times a
+  second; the road behind it burns 4 s, 0.75x every 0.4 s (overlapping flames count once).
+
+Area bench (single / dense 12 / spread 30), before -> after: Dawn 12.9k / 71.9k / 20.3k -> 13.9k / 41.1k / 45.3k; Citadel 13.2k / 131.9k /
+74.9k -> 11.2k / 106.5k / 63.6k; Dwarf Star 4.0k / 42.3k / 51.7k -> 4.3k / 49.9k / 31.4k. Clear bench (80 raiders, 40k health; left after 40 s):
+Dawn 59 -> 57, Citadel cleared in 35 s -> 36 s, Dwarf Star 4 -> 8.
+
 ### Battle log (22 Dec 2026)
 
 `src/core/battlelog.ts` makes one record per finished battle (map, result, damage and defeated raiders per defender and player, field

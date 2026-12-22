@@ -945,6 +945,21 @@ function drawCasts(c, G, t) {
       c.translate(s.x, s.y); c.lineCap = 'round';
       for (let i = 0; i < 3; i++) { const q = (beat + i / 3) % 1, a = -0.9 + i * 0.9 + (Math.floor(beat + i / 3) % 2) * 0.7; c.globalAlpha = 1 - q; c.strokeStyle = i % 2 ? '#fff6df' : '#ffcf6a'; c.lineWidth = 4 * (1 - q); c.beginPath(); c.arc(0, -6, 13 + q * 9, a - 0.7, a + 0.7); c.stroke(); }
       c.restore(); }
+    if (s.k === 'cascade') {   // Piston Cascade: a wall of cracked stone and steam rolling down the road
+      const [x, y] = pathPos(s.pos), [x2, y2] = pathPos(s.pos - 6), a = Math.atan2(y2 - y, x2 - x), q = Math.min(1, s.t * 5);
+      c.save(); c.translate(x, y); c.rotate(a); c.globalAlpha = q; c.lineCap = 'round';
+      for (let i = 0; i < 4; i++) { c.strokeStyle = ['#fff1cf', '#ffc46b', '#c98436', 'rgba(110,70,30,.6)'][i]; c.lineWidth = [4, 7, 8, 9][i]; c.globalAlpha = q * (1 - i * 0.2); c.beginPath(); c.arc(-22 - i * 9, 0, 32, -0.95, 0.95); c.stroke(); }
+      for (let i = 0; i < 9; i++) { const ph = (t * 3 + i * 0.31) % 1; c.globalAlpha = q * (1 - ph) * 0.9; c.fillStyle = i % 2 ? '#8a6a45' : '#e9ddc8'; const yy = ((i * 37) % 60) - 30; c.beginPath(); c.arc(6 - ph * 46, yy - ph * 10, 3 + ph * 4, 0, 7); c.fill(); }
+      c.restore(); c.globalAlpha = 1; }
+    if (s.k === 'corona') {   // Solar Corona: the burning road, then the rolling ring
+      for (const f of s.fire) { const [x, y] = pathPos(f.d), q = Math.min(1, f.t * 1.2); c.save(); c.translate(x, y); c.globalAlpha = q * 0.45; c.fillStyle = '#ff7a1c'; c.beginPath(); c.ellipse(0, 4, 20, 13, 0, 0, 7); c.fill();
+        for (let i = 0; i < 4; i++) { const ph = (t * 1.9 + i * 0.27 + f.d * 0.013) % 1; c.globalAlpha = q * (1 - ph) * 0.9; c.fillStyle = ph < 0.3 ? '#fff0b0' : ph < 0.65 ? '#ffb02e' : '#f0561d'; c.beginPath(); c.arc(((i * 11 + f.d) % 26) - 13, 6 - ph * 20, 4.6 - ph * 3.2, 0, 7); c.fill(); }
+        c.restore(); }
+      const U = s.u.ult; if (s.t > U.trail) { const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 4, (s.t - U.trail) * 4); c.save(); c.translate(x, y); c.lineCap = 'round';
+        const gg = c.createRadialGradient(0, 0, 12, 0, 0, 50); gg.addColorStop(0, 'rgba(255,240,170,0)'); gg.addColorStop(0.62, 'rgba(255,190,60,.55)'); gg.addColorStop(1, 'rgba(255,110,20,0)'); c.globalAlpha = q; c.fillStyle = gg; c.beginPath(); c.arc(0, 0, 50, 0, 7); c.fill();
+        for (let i = 0; i < 12; i++) { const a = -t * 5 + i * 0.5236, R = 31 + Math.sin(t * 9 + i * 1.7) * 3; c.strokeStyle = i % 2 ? '#fff3bd' : '#ffab2e'; c.lineWidth = i % 2 ? 4 : 7; c.beginPath(); c.arc(0, 0, R, a, a + 0.36); c.stroke(); c.lineWidth = 3; c.beginPath(); c.moveTo(Math.cos(a) * (R + 3), Math.sin(a) * (R + 3)); c.lineTo(Math.cos(a - 0.25) * (R + 12), Math.sin(a - 0.25) * (R + 12)); c.stroke(); }
+        c.restore(); }
+      c.globalAlpha = 1; }
     if (s.k === 'eyestorm') {   // Eye of the Storm: turning cloud arms around a calm centre
       const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 3, s.t * 3), R = s.r;
       c.save(); c.translate(x, y); c.scale(1, 0.62); c.globalAlpha = q;
