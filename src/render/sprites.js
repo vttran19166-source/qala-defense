@@ -145,21 +145,25 @@ export const Sprites = {
       loadFirst(foeArtPaths(key), im => { FOE_IMG.set(key, im); for (const fn of foeWaiters) settle(fn); });
     }
   },
-  /** Optional illustrated normal raider key for enemy `e` on raider theme `theme`, or '' if none loaded. */
+  /** The picture for normal raider `e` on raider look `theme` (0..4), or '' (then it is drawn by code). Most exact first:
+      foe_t<look>_<kind><a|b> (b falls back to a, except on the Oasis look where a and b are different fruits) or
+      foe_t<look>_stone, then the class pictures foe_fruit / foe_veg / foe_stone (per look, or for all looks). */
   foeKey(e, theme) {
     if (!this.on || !e) return '';
-    const base = (e.kind === 4 || e.cls === 'r') ? 'foe_stone'
+    const th = Math.min(4, Math.max(0, theme | 0)), stone = e.kind === 4;
+    const base = (stone || e.cls === 'r') ? 'foe_stone'
       : e.cls === 'v' ? 'foe_veg'
       : e.cls === 'f' ? 'foe_fruit'
       : (e.kind === 1 || e.kind === 2) ? 'foe_veg' : 'foe_fruit';
-    const th = Math.min(4, Math.max(0, theme | 0));
-    const tKey = base + '_t' + th;
-    if (!foeAsked.has(tKey) && typeof Image !== 'undefined') {
-      foeAsked.add(tKey);
-      loadFirst(foeArtPaths(tKey), im => { FOE_IMG.set(tKey, im); for (const fn of foeWaiters) settle(fn); });
+    const own = 'foe_t' + th + '_';
+    for (const key of stone ? [own + 'stone', base + '_t' + th, base] : [own + e.kind + (e.v ? 'b' : 'a'), th > 0 && e.v ? own + e.kind + 'a' : '', base + '_t' + th, base]) {
+      if (!key) continue;
+      if (!foeAsked.has(key) && typeof Image !== 'undefined') {
+        foeAsked.add(key);
+        loadFirst(foeArtPaths(key), im => { FOE_IMG.set(key, im); for (const fn of foeWaiters) settle(fn); });
+      }
+      if (FOE_IMG.has(key)) return key;
     }
-    if (FOE_IMG.has(tKey)) return tKey;
-    if (FOE_IMG.has(base)) return base;
     return '';
   },
   /** Draw an illustrated normal raider centered horizontally with feet near +r * 1.05. */

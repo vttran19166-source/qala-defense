@@ -93,6 +93,13 @@ public samples page). Chosen pictures live in the `ArtStore` Durable Object (SQL
 binding only works against Cloudflare, so local `wrangler dev` and the browser tests use `wrangler.local.jsonc`
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
 
+**Raider Lab** (`public/raiderlab.html`, linked from the Art Lab): new designs for the 24 raiders and 5 boulders, with the same
+`/api/art/gen` endpoint. One press makes one picture per design direction; the boss of the same look goes along as the style.
+It cuts out the white background, shows the picture at game size, keeps the picks in the browser and gives them as one .zip.
+File names are the ones `Sprites.foeKey` looks for: `public/assets/enemies/foe_t<look>_<kind><a|b>.png|webp` and
+`foe_t<look>_stone`; a raider without a picture stays drawn by code. `public/foe-ref/` (made by `tools/foe-refs.mjs`) shows
+the raiders as they are drawn by code. `tools/raider-designs.js` draws the sheet with the four directions.
+
 ## Roster economy
 Stars are spent only on Armory levels. New accounts start with a limited roster of Common, Rare, Epic and Legendary
 defenders; clearing Oasis Gate unlocks the rest of the non-Mythic roster. Each of the 20 directly purchasable regular
