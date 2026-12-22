@@ -9,7 +9,7 @@ export const RED_SANDS: Level = { name: 'Red Sands', waves: 1e9, hp: 10, cap: 90
 export const RS_BASE = 4;
 export const RS_THEME = 5;                 // the red sky of Ember Wadi
 export const RS_START = 14;                // wave 1 of Red Sands is as strong as wave 15 of a normal level
-export const RS_FIRST_DOOM = 5;            // Ember Wadi: must be cleared before Red Sands opens
+export const RS_FIRST_DOOM = 4;            // Iron Citadel: must be cleared before Red Sands opens
 
 /** the modifiers in force on a wave (they stack) */
 export function rsMods(wave: number) {
