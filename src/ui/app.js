@@ -22,6 +22,7 @@ import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
 import { finishRaid, renderRaid } from './raid.js';
 import { addWeekly, renderWeekly } from './weekly.js';
 import { logBattle } from './battlelog.js';
+import { COMMON_LIMITS, abilityLimits, hitLimits } from '../core/limits';
 import { ccHint, ccTag, dtHint, dtTag, rangeName, reachW, roleOf, roleTag, vsTag } from './labels.js';
 import ASSETS from 'virtual:asset-list';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
@@ -868,7 +869,7 @@ function formCard(F, k, lv) {
   const f = F[k], b = F[0], ref = UNITS[UIDX(f.u.id)] || b.u, u = f.u.dt ? f.u : { ...f.u, dt: ref.dt, cc: ref.cc }, up = (a, z) => a > z * 1.001 ? ' class="up"' : '';
   const dmg = u.dmg * f.m * unitLvMult(u, lv), dmg0 = b.u.dmg * b.m * unitLvMult(b.u, lv);
   const ab = [['sp', 'Skill', u.sp], ['pas', 'Passive', u.pas], ['ult', 'Ultimate', u.ult], ['act', 'Tap skill', u.act], ['act', 'Tap skill', u.lbAct]].filter(r => r[2])
-    .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
+    .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.${limTags(abilityLimits(u, sl, a))}</div></div>`).join('');
   return `<div class="fhd"><canvas id="udFP" width="168" height="168"></canvas><small class="freq">${esc(f.req)}.</small></div>
     <div class="stt"><div><small>Damage / hit</small><b${up(dmg, dmg0)}>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b${up(u.rate, b.u.rate)}>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b${up(u.range, b.u.range)}>${reachW(u)}</b></div><div><small>Area</small><b${up(u.splash || 0, b.u.splash || 0)}>${u.splash ? u.splash : 'single'}</b></div></div>
     <small>${dtTag(u)}${ccTag(u)} ${vsTag(u)} ${roleTag(u)}</small>${ab}`;
@@ -902,7 +903,9 @@ const UD_OPEN = (() => { try { const v = JSON.parse(localStorage.getItem('qala-u
 function udSaveOpen() { try { localStorage.setItem('qala-ud-open', JSON.stringify([...UD_OPEN])); } catch (e) { console.warn('[armory] could not remember open sections', e); } }
 const dd = (key, icon, title, side, body, cls = '') => `<details class="dd ${cls}" data-dd="${key}"${UD_OPEN.has(key) ? ' open' : ''}><summary><span class="ddi">${icon}</span><span class="ddt">${title}</span><span class="dds">${side || ''}</span></summary><div class="ddb">${body}</div></details>`;
 const miniBar = (n, max, cls = '') => `<span class="mbar ${cls}"><i style="width:${(100 * Math.min(n, max) / max).toFixed(1)}%"></i></span>`;
-const abRow = (u, slot, tag, cls, a, extra = '') => `<div class="ab"><img src="${iconURL(u.id, slot)}" alt=""><div><div class="abh"><i class="${cls}">${tag}</i><b>${esc(a.n)}</b></div><p>${esc(a.d)}.${extra}</p></div></div>`;
+/** an ability's limits as small tags under its text (core/limits.ts) */
+const limTags = list => list.length ? `<span class="lims" role="list" aria-label="Limits">${list.map(t => `<span role="listitem">${esc(t)}</span>`).join('')}</span>` : '';
+const abRow = (u, slot, tag, cls, a, extra = '', kind = slot) => `<div class="ab"><img src="${iconURL(u.id, slot)}" alt=""><div><div class="abh"><i class="${cls}">${tag}</i><b>${esc(a.n)}</b></div><p>${esc(a.d)}.${extra}</p>${limTags(abilityLimits(u, kind, a))}</div></div>`;
 function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = MYTHIC_RECIPES.filter(r => r.need.includes(u.id));
   const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
@@ -922,8 +925,9 @@ function unitDetail(i) {
   if (u.ult) AB.push(abRow(u, 'ult', 'Ultimate', 'ul', u.ult, ' <span class="abn">Fires by itself when the gauge is full</span>'));
   if (u.act) AB.push(abRow(u, 'act', 'Tap skill', 'ac', u.act));
   if (u.lbAct) AB.push(abRow(u, 'act', 'Tap skill', 'ac', u.lbAct));
-  if (u.quick) AB.push(abRow(u, 'sp', 'Auto', 'ps', u.quick));
-  if (AB.length) h += dd('abil', '✦', 'Abilities', AB.length + (AB.length > 1 ? ' abilities' : ' ability'), AB.join(''));
+  if (u.quick) AB.push(abRow(u, 'sp', 'Auto', 'ps', u.quick, '', 'quick'));
+  AB.unshift(`<div class="ab hitrow"><div><div class="abh"><i class="sk">Every hit</i></div>${limTags(hitLimits(u))}</div></div>`);
+  if (AB.length) h += dd('abil', '✦', 'Abilities', (AB.length - 1) + (AB.length !== 2 ? ' abilities' : ' ability'), AB.join(''));
   // level road
   const LR = levelRoad(u, lv);
   if (has) h += dd('road', '▲', 'Level road', `${miniBar(lv, 10)}<span>${LR.next ? 'next Lv ' + LR.next : lv >= 10 ? 'all ✓' : 'Lv ' + lv}</span>`, LR.html);
@@ -945,7 +949,7 @@ function unitDetail(i) {
   if (hasLB(lbId) && LB_UNIT[lbId] && UIDX(LB_UNIT[lbId]) >= 0) {
     const L = UNITS[UIDX(LB_UNIT[lbId])], have = ACCT.lbu.includes(lbId), lvNow = ulvl(u), red = ACCT.red;
     const kit = [['sp', 'Skill', L.sp], ['pas', 'Passive', L.pas], ['ult', 'Ultimate', L.ult], ['act', 'Tap skill', L.act]].filter(r => r[2])
-      .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(L.id, sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
+      .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(L.id, sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.${limTags(abilityLimits(L, sl, a))}</div></div>`).join('');
     lbBtn = have ? '<p class="lbok">Limit Break unlocked. In battle, tap this Mythic when its condition is met.</p>'
       : !ACCT.signedIn() ? '<button class="lbu" disabled>Limit Break: sign in to unlock (red orbs are kept on your account)</button>'
       : lvNow < 10 ? `<button class="lbu" disabled>Limit Break: reach level 10 first (now ${lvNow})</button>`
@@ -957,6 +961,7 @@ function unitDetail(i) {
       <small><b>In battle:</b> ${LB_WHEN[lbId] || 'meet its battle condition'}. Then a LIMIT BREAK button appears and it transforms for the rest of the battle (it can't be sold afterwards).</small>
       <small><b>Stats at your level ${lvNow}:</b> ${fmtN(L.dmg * unitLvMult(L, lvNow))} damage per hit, ${L.rate} attacks a second.</small>${kit}`, 'lbdd');
   }
+  h += dd('limits', '⊘', 'Limits for everyone', '', `<dl class="limd">${COMMON_LIMITS.map(([k, t]) => `<dt>${esc(k)}</dt><dd>${esc(t)}</dd>`).join('')}</dl>`);
   // what the chips mean
   h += dd('about', 'ⓘ', 'What the tags mean', '', `${R ? `<p>${roleTag(u)} ${esc(R.d)}.</p>` : ''}<p>${dtTag(u)} ${dtHint(u.dt)}.</p>${ccHint(u) ? `<p>${ccHint(u).trim()}</p>` : ''}`);
   h += `</div><div class="uda">${lbBtn}${unitBtns(u, i)}</div>`;
@@ -1485,14 +1490,14 @@ function openSel(i) {
   placePanels();
   $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged')) + ' ' + dtTag(u) + ccTag(u) + ' ' + roleTag(u);
   const pct = Math.round(Shared.G.spChance(u) * 100);
-  const chips = u.sp ? [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]] : [];   // the Caravan Trader has no skill
-  if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
-  if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.`]);
-  if (u.act) chips.push(['act', u.act.n, `<b>Tap skill · ${u.act.n}</b>: ${u.act.d}.`]);
-  if (u.lbAct) chips.push(['lbact', u.lbAct.n, `<b>Tap skill · ${u.lbAct.n}</b>: ${u.lbAct.d}.`]);
-  if (u.quick) chips.push(['sp', u.quick.n, `<b>Auto · ${u.quick.n}</b>: ${u.quick.d}.`]);
+  const chips = u.sp ? [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.${limTags(abilityLimits(u, 'sp', u.sp))}`]] : [];   // the Caravan Trader has no skill
+  if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.${limTags(abilityLimits(u, 'pas', u.pas))}`]);
+  if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.${limTags(abilityLimits(u, 'ult', u.ult))}`]);
+  if (u.act) chips.push(['act', u.act.n, `<b>Tap skill · ${u.act.n}</b>: ${u.act.d}.${limTags(abilityLimits(u, 'act', u.act))}`]);
+  if (u.lbAct) chips.push(['lbact', u.lbAct.n, `<b>Tap skill · ${u.lbAct.n}</b>: ${u.lbAct.d}.${limTags(abilityLimits(u, 'act', u.lbAct))}`]);
+  if (u.quick) chips.push(['sp', u.quick.n, `<b>Auto · ${u.quick.n}</b>: ${u.quick.d}.${limTags(abilityLimits(u, 'quick', u.quick))}`]);
   if (u.swords) chips.push(['sw', SWORDS[c.sword || 0].n, '']);
-  chips.push(['info', 'Info', u.info + '. ' + DT_NAME[u.dt] + ' attack: ' + dtHint(u.dt) + '.' + ccHint(u)]);
+  chips.push(['info', 'Info', u.info + '. ' + DT_NAME[u.dt] + ' attack: ' + dtHint(u.dt) + '.' + ccHint(u) + limTags(hitLimits(u))]);
   openSel.chips = chips;
   $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s === 'lbact' ? 'act' : s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? (isLBStep(u.act) ? 'lb' : 'ac') : s === 'lbact' ? 'lb' : ''}" id="sG"></span>` : ''}</button>`).join('');
   const dk = openSel.open && openSel.open.u === c.u ? openSel.open.k : -1; showChip(dk);
