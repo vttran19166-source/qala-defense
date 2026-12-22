@@ -9,9 +9,9 @@ test('Red Sands: locked, then once a day with red orbs counted by the server', a
   await expect(page.locator('#rsCard')).toBeVisible();
   await page.evaluate(() => (document.getElementById('openMaps') as HTMLElement).click());
   await expect(page.locator('#rsCard')).toContainText('Opens at account level 15');
-  // an account at level 15 with Ember Wadi cleared
+  // an account at level 15 with Iron Citadel cleared
   const name = 'R' + Math.random().toString(36).slice(2, 9);
-  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('qala.progress.v2')!); s.xp = 16100; s.fc = { 5: 1 }; s.upd = Date.now(); localStorage.setItem('qala.progress.v2', JSON.stringify(s)); });
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('qala.progress.v2')!); s.xp = 16100; s.fc = { 4: 1 }; s.upd = Date.now(); localStorage.setItem('qala.progress.v2', JSON.stringify(s)); });
   await page.reload();
   await page.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());
   await page.click('#openAcct'); await page.fill('#acName', name); await page.fill('#acPass', 'secret123'); await page.click('#acNew');

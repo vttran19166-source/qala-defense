@@ -49,13 +49,13 @@ describe('Mythic batch (Dec 2026)', () => {
     expect(top).toBe(10);            // reaches the +40% cap
     expect(calmed).toBe(true);       // and calms down between waves
   });
-  it('Inkling reabsorb: +35% damage for the Titan per Inkling (multiplied, stacking, up to 5), Inkling gone', () => {
+  it('Inkling reabsorb: +35% damage for the Titan per Inkling (multiplied, stacking, less after the 5th), Inkling gone', () => {
     const g = makeGame(0, rng(10)); g.cells[1] = cell('ink3', 1); g.cells[2] = cell('inkling', 1);
     const T = g.cells[1]!, u = UNITS[idx('ink3')], m0 = g.cellMult(T, u);
     expect(g.canAct(2)).toBe(true); g.act(2);
     expect(g.cells[2]).toBeNull(); expect(T.absorbed).toBe(1); expect(T.absorb).toBeUndefined();   // no flat bonus any more
     expect(g.cellMult(T, u) / m0).toBeCloseTo(1.35);
-    for (const [n, x] of [[2, 1.7], [3, 2.05], [4, 2.4], [5, 2.75], [6, 2.75], [9, 2.75]]) { T.absorbed = n; expect(g.cellMult(T, u) / m0).toBeCloseTo(x); }
+    for (const [n, x] of [[2, 1.7], [3, 2.05], [4, 2.4], [5, 2.75], [6, 2.995], [10, 3.43]]) { T.absorbed = n; expect(g.cellMult(T, u) / m0).toBeCloseTo(x); }
     // the Ink Kraken keeps the count through its Limit Break, and gets the same multiplier
     T.absorbed = 3; T.u = idx('ink3_x'); expect(g.cellMult(T, UNITS[idx('ink3_x')]) / g.cellMult({ ...T, absorbed: 0 }, UNITS[idx('ink3_x')])).toBeCloseTo(2.05);
     // other units never get it, even with the field set

@@ -112,7 +112,7 @@ the Sand King (×3.5) and the Dune Emperor at +150%. Level 10 = Armory level 10 
 | Dune Emperor (LB) | Grower (starts just above the Sand King) | 2,550 | 20,700 |
 | Crystal Dragon | Grower | 375 | 11,000 |
 | Ronin of a Thousand Swords (LB) | Rapid Striker | 4,050 | 13,160 |
-| Ink Kraken (LB) | Grower / area (Dec 22: +25%, up to 2.75× from 5 Inklings) | 3,740 | 12,100 (×2.75 with 5 Inklings) |
+| Ink Kraken (LB) | Grower / area (Dec 22: +25%, Inklings multiply) | 3,740 | 12,100 (×2.75 with 5 Inklings, ×3.43 with 10) |
 | Normal Mythics | all roles | 450–1,000 | 1,500–3,200 |
 
 ### Patch 2026-12-16: Mythic trims and stacking team boosts
@@ -185,13 +185,17 @@ Measured with `tools/area-bench.test.ts` (one unit, Armory 1, 30 s; `UNITS=a,b` 
 | Star Astronomer | + team Special penetration 15% (no Limit Break exists yet, so the planned 25% has no unit) | +12% | +12% | +12% |
 | Elephant Clock | role Controller → Supporter; coins, +15% gauge and Time Stop unchanged | – | – | – |
 | Ink line | damage +25%: 240/640/1,500/2,300 → 300/800/1,875/2,875 (Inkling 450 → 562, still 30% of the Titan) | | | |
-| Ink Titan / Kraken | Reabsorb: +35% damage per Inkling, a multiplier (was +100 flat), up to 5 Inklings (2.75×); the Kraken keeps the count | +43% | +43% | +43% |
+| Ink Titan / Kraken | Reabsorb: +35% damage per Inkling, a multiplier (was +100 flat); after the 5th each adds 70% of the one before (2.75× at 5, 3.43× at 10, limit 3.57×); the Kraken keeps the count | +43% | +43% | +43% |
 
 After the patch the spread-wave order is Iron Colossus 17.2k ≈ Sun Dragon 16.7k > Flame Sword Master 14.4k (was Sun Dragon
 21.3k, twice the others), and the Sun Dragon still adds +10% to every ally. The Ink rows include the bench's own Reabsorb taps
-(two Inklings in 30 s for the Kraken): Ink Twins makes 2 Inklings every 45 s, so without the 5-Inkling cap (`INK_MAX`) the
-Kraken would pass the Prism Crystal Dragon within minutes. At the cap the Kraken's single-target damage is about level with
-the Prism Crystal Dragon's, and well below it on crowds.
+(two Inklings in 30 s for the Kraken).
+
+Kraken growth (`inkBonus`, `INK_FULL`, `INK_FADE`; measured with `tools/ink-growth.test.ts`). Ink Twins makes about 10 Inklings
+in 3 minutes and 26 in 9, so an unlimited +35% each would run away. The owner wants him strong because he takes long to get,
+so there is no hard cap but diminishing returns. Single / dense 12 / spread 30: Prism Crystal Dragon 16.3k / 141k / 149k;
+Kraken with 2 Inklings 10.9k / 105k / 58k, with 5 16.6k / 157k / 91k, with 10 21.7k / 206k / 116k, with 30 22.5k / 210k / 120k.
+A fully fed Kraken therefore passes the Prism on one target and on dense groups; the Prism stays on top over the whole road.
 
 Neighbour auras (`Stats.ts`): a plain aura (`k: 'aura'`) gives `rally` to every neighbour, an aura with `fams` gives `famB`
 only to neighbours of those families, Target Lock (`k: 'ntech'`) gives `techB` to Tech neighbours. Each kind counts its

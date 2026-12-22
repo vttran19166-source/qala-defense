@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { SQUARE, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, pathPos, setLayout, unitLvMult, INK_ABSORB, INK_MAX } from '../core/game';
+import { SQUARE, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, pathPos, setLayout, unitLvMult, inkBonus } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -1908,7 +1908,7 @@ function boostBadges(c, u, x, y, t) {
   }
   // running counters for the new Mythic mechanics
   if (u.frenzy && c.fz) pillText(ctx, '+' + Math.round(c.fz * u.frenzy.per * 100) + '% speed', x, y + CH / 2 - 4, '#c9a6ff', 7, null, true);
-  if (c.absorbed && /^ink3/.test(u.id)) pillText(ctx, '+' + Math.round(INK_ABSORB * 100 * Math.min(c.absorbed, INK_MAX)) + '% dmg', x + CW / 2 - 16, y - CH / 2 + 10, '#c9a6ff', 7, null, true);
+  if (c.absorbed && /^ink3/.test(u.id)) pillText(ctx, '+' + Math.round(100 * inkBonus(c.absorbed)) + '% dmg', x + CW / 2 - 16, y - CH / 2 + 10, '#c9a6ff', 7, null, true);
   if (u.pas && (u.pas.k === 'coin' || u.pas.k === 'coinhit') && c.earned) pillText(ctx, '+' + c.earned + ' coins', x, y + CH / 2 - 4, '#f2c14e', 7, null, true);
   if (u.pas && u.pas.k === 'dividend' && (!Shared.G.team || modOf(i) === Shared.G.me)) pillText(ctx, 'Next +' + Math.floor(Math.max(0, Shared.G.coins) * (u.pas.v || 0)), x, y + CH / 2 - 4, '#f2c14e', 7, null, true);   // Dividends Profits at the end of this wave
   // Limit Break: progress toward the condition, and a pulsing button-badge when it is ready

@@ -8,7 +8,7 @@ test('a Red Sands result without signal is kept and sent when back online', asyn
   watchErrors(page);
   await page.addInitScript(() => localStorage.setItem('qala.tut.v1', '1'));
   await page.goto('/'); await page.waitForTimeout(1200);
-  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('qala.progress.v2')!); s.xp = 16100; s.fc = { 5: 1 }; s.upd = Date.now(); localStorage.setItem('qala.progress.v2', JSON.stringify(s)); });
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('qala.progress.v2')!); s.xp = 16100; s.fc = { 4: 1 }; s.upd = Date.now(); localStorage.setItem('qala.progress.v2', JSON.stringify(s)); });
   await page.reload();
   const name = 'O' + Math.random().toString(36).slice(2, 9);
   await page.evaluate(() => (document.getElementById('openSet') as HTMLElement).click());

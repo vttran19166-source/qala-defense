@@ -1,7 +1,7 @@
 /* Balance patch 22 Dec 2026: Supporters, global buffs vs neighbour auras, Storm Dragon, Ink line.
    Each test checks one rule of the patch so a later change cannot quietly undo it. */
 import { describe, it, expect } from 'vitest';
-import { CH, CW, INK_ABSORB, INK_MAX, NCELLS, ROLE, UNITS, cellCenter, makeGame } from '../../src/core/game';
+import { CH, CW, INK_ABSORB, INK_FULL, inkBonus, NCELLS, ROLE, UNITS, cellCenter, makeGame } from '../../src/core/game';
 import { rng, cell } from './helpers';
 
 const U = (id: string) => UNITS.find(u => u.id === id)!;
@@ -90,8 +90,11 @@ describe('Ink line', () => {
     expect([U('ink1').dmg, U('ink2').dmg, U('ink3').dmg, U('ink3_x').dmg]).toEqual([300, 800, 1875, 2875]);
     expect(U('inkling').dmg).toBeCloseTo(U('ink3').dmg * 0.3, -1);   // still 30% of the Titan's attack
   });
-  it('+35% per reabsorbed Inkling, multiplied with the other boosts, applied once, up to 5', () => {
-    expect(INK_ABSORB).toBe(0.35); expect(INK_MAX).toBe(5);
+  it('+35% per reabsorbed Inkling, multiplied with the other boosts, applied once; less for each one after the 5th', () => {
+    expect(INK_ABSORB).toBe(0.35); expect(INK_FULL).toBe(5);
+    // always grows, each step smaller than the last, and never past 3.57×
+    for (let n = 6; n <= 20; n++) { const a = inkBonus(n) - inkBonus(n - 1), b = inkBonus(n - 1) - inkBonus(n - 2); expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(b); }
+    expect(1 + inkBonus(1000)).toBeCloseTo(3.567, 2);
     const g = board({ 7: 'ink3', [neighbours(7)[0]]: 'blaze' }), T = g.cells[7]!, u = U('ink3');
     const m0 = g.cellMult(T, u);
     expect(T.rally).toBeCloseTo(0.2);   // with the Flame Sword Master's aura on it
@@ -100,11 +103,11 @@ describe('Ink line', () => {
       const j = far(7); g.cells[j] = cell('inkling', 1); expect(g.canAct(j)).toBe(true); g.act(j);
       expect(T.absorbed).toBe(n); expect(g.cellMult(T, u) / m0).toBeCloseTo(want[n - 1]);
     }
-    // a 6th Inkling still flows back, but the bonus stays at 2.75×
-    const j = far(7); g.cells[j] = cell('inkling', 1); g.act(j); expect(T.absorbed).toBe(6); expect(g.cellMult(T, u) / m0).toBeCloseTo(2.75);
+    // the 6th adds 70% of a full one: 2.995×
+    const j = far(7); g.cells[j] = cell('inkling', 1); g.act(j); expect(T.absorbed).toBe(6); expect(g.cellMult(T, u) / m0).toBeCloseTo(2.995);
     // the bonus stays through later updates (the rest of the battle)
     for (let k = 0; k < 40; k++) g.update(0.025);
-    expect(g.cellMult(T, u) / m0).toBeCloseTo(2.75);
+    expect(g.cellMult(T, u) / m0).toBeCloseTo(2.995);
   });
   it('the Ink Kraken keeps the count through its Limit Break', () => {
     const g = makeGame(0, rng(4), { lbu: ['ink3'] }); g.cells[7] = cell('ink3', 1);
