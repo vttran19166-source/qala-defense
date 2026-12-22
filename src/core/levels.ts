@@ -3,7 +3,7 @@
    doom maps ×1.5. Level n to n+1 needs 400 + 100 × n XP; the level runs from 1 to 60. Pure: no DOM. */
 
 export const MAX_LEVEL = 60;
-export const RED_SANDS_LEVEL = 15;   // Red Sands opens here (also needs the first doom map cleared)
+export const RED_SANDS_LEVEL = 15;   // Red Sands opens at level 15, after clearing Iron Citadel
 
 export const XP = { perWave: 10, clear: 100, firstClear: 300, doomMult: 1.5 } as const;
 
@@ -33,7 +33,7 @@ export interface LevelReward { stars: number; orbs: number; notes: string[] }
 export function rewardFor(lv: number): LevelReward {
   const r: LevelReward = { stars: 50, orbs: lv % 5 === 0 ? 10 : 0, notes: [] };
   if (lv === 10) r.notes.push('a level badge on your team-lobby name');
-  if (lv === RED_SANDS_LEVEL) r.notes.push('Red Sands opens once the first doom map is cleared (coming soon)');
+  if (lv === RED_SANDS_LEVEL) r.notes.push('Red Sands opens after clearing Iron Citadel');
   if (lv === 30 || lv === 40 || lv === 50) r.notes.push('a new desert board look (coming soon)');
   if (lv === MAX_LEVEL) r.notes.push('a gold name in team lobbies');
   return r;
