@@ -51,6 +51,7 @@
 - Optional app-store build with Capacitor
 
 - Later (owner, 17 Dec): attack poses for the Crystal Dragon's level pictures jewel_3, jewel_6, jewel_9 and jewel_10 (tools/art/cutout-poses.py, list them in UNIT_ACT); until then they float and breathe but do not swing.
+- Later (owner, 23 Dec): rework the Limit Break attack and skill animations in `src/render/classic/lbfx.js` (first-pass placeholders; the new Ink Kraken and Prism Crystal Dragon designs and 10-frame motion strips are final).
 
 ## Phase 6: Expansion
 - [x] Team map: one full 6x3 field per player, stacked, one snaking road with shared rows, entry rotates every break;

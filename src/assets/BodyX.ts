@@ -26,10 +26,10 @@ export const BODY_X: Record<string, readonly number[]> = {
   ink1: [0.006, 0.002, 0.006, 0.061],
   ink2: [0.001, 0, 0.011, 0.011],
   ink3: [-0.003, 0.005, 0.009, -0.116],
-  ink3_lb: [0.001, -0.008, -0.016, 0.132],
+  ink3_lb: [0, 0, 0, 0],   // full motion: same as the picture, so the tentacle-whip lunge stays visible
   inkling: [-0.001, 0.003, 0.001, 0.133],
   jewel: [-0.021, -0.006, 0.019, 0.001],
-  jewel_lb: [0, -0.002, 0.031, -0.019],
+  jewel_lb: [0.037, 0.037, 0.037, 0.037],   // full motion: same as the picture, so the wingbeat and lunge stay visible
   jewel_3: [-0.0303],
   jewel_6: [0.0371],
   jewel_9: [0.04],

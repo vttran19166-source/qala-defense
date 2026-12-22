@@ -76,7 +76,7 @@ export const UNIT_ACT: readonly string[] = [
 // Characters whose <id>_act.webp holds a full motion of 10 frames instead of 3 (tools/art/cutout-poses.py --motion):
 // 1-3 breathing, 4 anticipation, 5 wind-up, 6 swing, 7 strike, 8 impact, 9-10 recovery. They are also in UNIT_ACT.
 export const UNIT_MOTION: readonly string[] = ['keeper_lb', 'blaze_lb', 'breaker_lb', 'sunarch_lb', 'colossus_lb', 'falcon_lb', 'sat_lb', 'stormdrg_lb',
-  'sundragon_lb', 'chef_lb', 'wanderer_lb'];
+  'sundragon_lb', 'chef_lb', 'wanderer_lb', 'ink3_lb', 'jewel_lb'];
 export const unitArtPath = (key: string) => MANIFEST.basePath + (key.startsWith('boss') ? 'enemies/' + key : 'units/' + key.replace(/_(lb|tf|\d+)$/, '') + '/' + key) + '.webp';
 export const unitActPath = (key: string) => unitArtPath(key).replace(/\.webp$/, '_act.webp');
 /** Characters that also have <id>_skill.webp: a strip of three skill poses at the same scale and feet line as the

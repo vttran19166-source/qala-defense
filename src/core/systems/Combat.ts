@@ -159,10 +159,12 @@ export function createCombat(X: GameCtx) {
       px = x; py = y;
     }
   }
+  const LB_PROJ: Record<string, string> = { jewel_x: 'prismfire', sundragon_x: 'dwarfstar', stormdrg_x: 'stormjav', falcon_x: 'apexbolt', sat_x: 'aegisbeam', sunarch_x: 'dawnarrow' };
+  const LB_AREA_FX: Record<string, string> = { ink3_x: 'kraken_tide', blaze_x: 'blaze_cleave', colossus_x: 'citadel_piston', sundragon_x: 'coronal_burst', stormdrg_x: 'tempest_clap', breaker_x: 'tectonic_rift' };
   function shot(u: Unit, cx: number, cy: number, e: Enemy, big?: boolean) {
     const [x, y] = pathPos(e.d);
-    if (u.melee) g.fx.push({ k: 'slash', u: u.id, tier: u.tier, x, y, ang: Math.atan2(y - cy, x - cx), t: u.tier >= 3 ? 0.3 : 0.22, d: u.tier >= 3 ? 0.3 : 0.22, big });
-    else { const gun = u.proj === 'bullet' || u.proj === 'heavy', dur = gun ? 0.12 : big ? 0.4 : 0.26; g.fx.push({ k: 'proj', p: u.proj, x1: cx, y1: cy - 8, x2: x, y2: y, e, t: dur, d: dur, big }); if (gun) g.fx.push({ k: 'muzzle', x: cx + Math.cos(Math.atan2(y - cy, x - cx)) * 14, y: cy - 10, ang: Math.atan2(y - cy, x - cx), big: u.proj === 'heavy', t: 0.14, d: 0.14 }); }
+    if (u.melee) g.fx.push({ k: 'slash', u: u.id, tier: u.tier, x, y, x0: cx, y0: cy, ang: Math.atan2(y - cy, x - cx), t: u.tier >= 3 ? 0.3 : 0.22, d: u.tier >= 3 ? 0.3 : 0.22, big });
+    else { const gun = u.proj === 'bullet' || u.proj === 'heavy', dur = gun ? 0.12 : big ? 0.4 : 0.26; g.fx.push({ k: 'proj', p: LB_PROJ[u.id] || u.proj, u: u.id, x1: cx, y1: cy - 8, x2: x, y2: y, e, t: dur, d: dur, big }); if (gun) g.fx.push({ k: 'muzzle', x: cx + Math.cos(Math.atan2(y - cy, x - cx)) * 14, y: cy - 10, ang: Math.atan2(y - cy, x - cx), big: u.proj === 'heavy', t: 0.14, d: 0.14 }); }
   }
   function special(u: Unit, c: Cell, cx: number, cy: number, best: Enemy, dmg: number) {
     const s = u.sp!, m = (s.m || 1) * g.spPower(u) * (1 + P('spdmg'));
@@ -170,14 +172,21 @@ export function createCombat(X: GameCtx) {
     c.sp = 0.6;
     g.fx.push({ k: 'sptxt', n: s.n, u: u.id, x: cx, y: cy - 30, t: 0.9, d: 0.9, c: TIERS[u.tier].color });
     switch (s.k) {
-      case 'weakest': {   // Falcon Dive: falcons go for the raiders with the least health left
+      case 'weakest': {   // Falcon Dive / Apex Dive: falcons go for the raiders with the least health left
         const list = X.near(cx, cy, u.range + 60).sort((a, b) => a.hp - b.hp).slice(0, s.cnt + (c.flk || 0));
-        for (const e of list) { hit(e, dmg * m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[cx, cy - 20], [x, y]], col: '201,150,90', t: 0.5, d: 0.5 }); }
+        for (const e of list) { hit(e, dmg * m, u); if (u.id !== 'falcon_x') { const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[cx, cy - 20], [x, y]], col: '201,150,90', t: 0.5, d: 0.5 }); } }
+        if (u.id === 'falcon_x' && list.length) g.fx.push({ k: 'apex_dive', x0: cx, y0: cy - 22, pts: list.map(e => pathPos(e.d)), es: list, t: 0.65, d: 0.65 });
         break;
       }
       case 'multi': {
         const list = X.near(cx, cy, u.range).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, s.cnt);
-        for (const e of list) { hit(e, dmg * m, u); shot(u, cx, cy, e, true); }
+        const custom = u.id === 'wanderer_x' || u.id === 'jewel_x' || u.id === 'sunarch_x';
+        for (const e of list) { hit(e, dmg * m, u); if (!custom) shot(u, cx, cy, e, true); }
+        if (list.length) {
+          if (u.id === 'wanderer_x') g.fx.push({ k: 'emperor_blades', x0: cx, y0: cy, pts: list.map(e => pathPos(e.d)), es: list, t: 0.65, d: 0.65 });
+          else if (u.id === 'jewel_x') g.fx.push({ k: 'prism_beams', x0: cx, y0: cy - 16, pts: list.map(e => pathPos(e.d)), es: list, t: 0.6, d: 0.6 });
+          else if (u.id === 'sunarch_x') g.fx.push({ k: 'dawn_volley', x0: cx, y0: cy - 12, pts: list.map(e => pathPos(e.d)), es: list, t: 0.58, d: 0.58 });
+        }
         break;
       }
       case 'swords': {
@@ -200,18 +209,26 @@ export function createCombat(X: GameCtx) {
       case 'big': hit(best, dmg * m, u, s.s); shot(u, cx, cy, best, true);
         if (u.id === 'storm') g.fx.push({ k: 'sky', x: tx, y: ty, t: 0.35, d: 0.35 });
         break;
-      case 'area': if (u.splashF != null) weakArea(best, tx, ty, s.r!, dmg * m, u.splashF, u, s.s); else area(tx, ty, s.r!, dmg * m, u, s.s); g.fx.push({ k: 'burst', x: tx, y: ty, r: s.r!, c: TIERS[u.tier].color, u: u.id, t: 0.45, d: 0.45 }); break;
-      case 'flurry': for (let k = 0; k < s.cnt; k++) hit(best, dmg * m, u); g.fx.push({ k: 'flurry', x: tx, y: ty, t: 0.4, d: 0.4 }); break;
+      case 'area': if (u.splashF != null) weakArea(best, tx, ty, s.r!, dmg * m, u.splashF, u, s.s); else area(tx, ty, s.r!, dmg * m, u, s.s);
+        if (LB_AREA_FX[u.id]) g.fx.push({ k: LB_AREA_FX[u.id], u: u.id, x0: cx, y0: cy, x: tx, y: ty, ang: Math.atan2(ty - cy, tx - cx), r: s.r!, t: 0.65, d: 0.65 });
+        else g.fx.push({ k: 'burst', x: tx, y: ty, r: s.r!, c: TIERS[u.tier].color, u: u.id, t: 0.45, d: 0.45 });
+        break;
+      case 'flurry': for (let k = 0; k < s.cnt; k++) hit(best, dmg * m, u);
+        if (u.id === 'chef_x') g.fx.push({ k: 'feast_dice', x0: cx, y0: cy, x: tx, y: ty, e: best, t: 0.55, d: 0.55 });
+        else g.fx.push({ k: 'flurry', x: tx, y: ty, t: 0.4, d: 0.4 });
+        break;
       case 'chain': hit(best, dmg * m, u); chain(best, s.cnt, dmg * m, 0.95, u, '#bfe9ff'); break;
       case 'coins': g.coins += s.v * g.spPower(u); g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.8, d: 0.8, n: 6 }); break;
       case 'slowzone': for (const e of X.near(tx, ty, s.r!)) { if (s.m) hit(e, dmg * m, u); slowE(e, s.f, s.t * g.spPower(u)); } g.fx.push({ k: u.id === 'lion' ? 'roar' : u.id === 'camel' ? 'sandstorm' : 'slowwave', x: tx, y: ty, r: s.r!, t: 0.6, d: 0.6 }); if (u.id === 'lion' || u.id === 'camel') g.fx.push({ k: 'slowwave', x: tx, y: ty, r: s.r!, t: 0.6, d: 0.6 }); break;
       case 'freeze': for (const e of X.near(tx, ty, s.r!)) hit(e, 0, u, s.s * g.spPower(u)); g.fx.push({ k: u.id === 'lion' ? 'roar' : u.id === 'clock' ? 'chime' : u.id === 'speaker' ? 'sonicring' : 'sandstorm', x: tx, y: ty, r: s.r!, t: 0.6, d: 0.6 }); break;
       case 'shower': {
-        const list = X.near(cx, cy, u.range);
+        const list = X.near(cx, cy, u.range), pts: number[][] = [];
         for (let k = 0; k < s.cnt && list.length; k++) {
           const e = list[Math.floor(rnd() * list.length)], [x, y] = pathPos(e.d);
-          if (u.splashF != null) weakArea(e, x, y, s.r!, dmg * m, u.splashF, u, s.s); else area(x, y, s.r!, dmg * m, u, s.s); shot(u, cx, cy, e, true);
+          if (u.splashF != null) weakArea(e, x, y, s.r!, dmg * m, u.splashF, u, s.s); else area(x, y, s.r!, dmg * m, u, s.s);
+          if (u.id === 'sat_x') pts.push([x, y]); else shot(u, cx, cy, e, true);
         }
+        if (u.id === 'sat_x' && pts.length) g.fx.push({ k: 'aegis_uplink', x0: cx, y0: cy - 18, pts, r: s.r!, t: 0.7, d: 0.7 });
         break;
       }
       case 'pct': hit(best, 0, { id: u.id, dt: u.dt }, undefined, s.p * (best.boss ? 0.3 : 1) * g.spPower(u)); g.fx.push({ k: 'charge', x1: cx, y1: cy, x2: tx, y2: ty, t: 0.35, d: 0.35 }); break;
@@ -237,18 +254,18 @@ export function createCombat(X: GameCtx) {
       case 'deadeye': { const L = X.near(cx, cy, u.range + 60); if (L.length) { const e = L.sort((p, q) => q.hp - p.hp)[0], [x, y] = pathPos(e.d); hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_beam', x: cx, y: cy - 10, ang: Math.atan2(y - cy + 10, x - cx), len: Math.hypot(x - cx, y - cy + 10), col: '255,120,90', t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: 40, c: '#ff8a5a', u: 'rifle', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.3); } break; }
       case 'beam': { const ang = Math.atan2(ty - cy, tx - cx), ex = cx + Math.cos(ang) * 600, ey = cy + Math.sin(ang) * 600; for (const e of X.live()) { const [x, y] = pathPos(e.d), L2 = (ex - cx) ** 2 + (ey - cy) ** 2, q = Math.max(0, Math.min(1, ((x - cx) * (ex - cx) + (y - cy) * (ey - cy)) / L2)), px = cx + q * (ex - cx), py = cy + q * (ey - cy); if ((x - px) ** 2 + (y - py) ** 2 < 24 * 24) hit(e, dmg * U.m, u); } g.fx.push({ k: 'ult_beam', x: cx, y: cy - 10, ang, t: 0.8, d: 0.8 }); break; }
       case 'pounce': { const list = X.near(cx, cy, u.range + 40).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '255,190,120', claw: 1, t: 0.8, d: 0.8 }); break; }
-      case 'bluescreen': { const L = X.near(cx, cy, u.range + 30); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_screen', x: cx, y: cy, r: u.range + 30, pts: L.map(e => pathPos(e.d)), t: 1.1, d: 1.1 }); break; }
+      case 'bluescreen': { const L = X.near(cx, cy, u.range + 30); for (const e of L) hit(e, dmg * U.m, u, U.s); const kraken = u.id === 'ink3_x'; g.fx.push({ k: kraken ? 'ult_abyssal' : 'ult_screen', x: cx, y: cy, r: u.range + 30, pts: L.map(e => pathPos(e.d)), t: kraken ? 1.25 : 1.1, d: kraken ? 1.25 : 1.1 }); break; }
       case 'flood': { const L = X.near(cx, cy, u.range + 40); for (const e of L) { hit(e, dmg * U.m, u); slowE(e, 0.5, 3); if (!e.boss) e.d = Math.max(0, e.d - U.push); } g.fx.push({ k: 'ult_flood', x: cx, y: cy, r: u.range + 40, pts: L.map(e => pathPos(e.d)), t: 1.3, d: 1.3 }); break; }
       case 'stomp': { const L = X.near(cx, cy, u.range + 30); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_stomp', x: cx, y: cy, r: u.range + 30, t: 1, d: 1 }); g.shake = 0.7; break; }
       case 'virus': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy - 10]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_virus', pts, t: 1, d: 1 }); break; }
-      case 'skyhunt': { const list = X.live().sort((a, b) => a.hp - b.hp).slice(0, U.cnt); for (const e of list) { hit(e, dmg * U.m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[x - 12, y - 200], [x, y]], col: '201,150,90', t: 0.8, d: 0.8 }); } g.flash = Math.max(g.flash, 0.2); break; }
+      case 'skyhunt': { const list = X.live().sort((a, b) => a.hp - b.hp).slice(0, U.cnt); for (const e of list) { hit(e, dmg * U.m, u); if (u.id !== 'falcon_x') { const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[x - 12, y - 200], [x, y]], col: '201,150,90', t: 0.8, d: 0.8 }); } } if (u.id === 'falcon_x' && list.length) g.fx.push({ k: 'apex_skyhunt', x0: cx, y0: cy - 22, pts: list.map(e => pathPos(e.d)), t: 0.95, d: 0.95 }); g.flash = Math.max(g.flash, 0.2); break; }
       case 'kitchenrush': {   // Royal Kitchen Rush: he leaves his tile and races from raider to raider with his cleaver
         g.casts.push({ k: 'rush', t: U.dur, d: U.dur, tick: 0.15, cell: c, cx, cy, x: cx, y: cy, r: u.range + 70, dmg: dmg * U.m, n: 0, tgt: null, idle: 0, u });
         c.rushT = U.dur;
         g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.flash = Math.max(g.flash, 0.25); break; }
       case 'eyestorm':   // Eye of the Storm: a turning storm that drags every raider in it to its centre and keeps them there
         g.casts.push({ k: 'eyestorm', t: U.dur, d: U.dur, tick: 0.5, pos: best.d, r: U.r, dmg: dmg * U.m, u }); g.fx.push({ k: 'ult_cloud', x: tx, y: ty, t: 1.6, d: 1.6 }); break;
-      case 'allhit': { for (const e of g.enemies) if (e.hp > 0) hit(e, dmg * U.m, u); g.shake = 0.6; g.flash = Math.max(g.flash, 0.3); break; }
+      case 'allhit': { const livePts: number[][] = []; for (const e of g.enemies) if (e.hp > 0) { hit(e, dmg * U.m, u); if (u.id === 'breaker_x' && livePts.length < 24) livePts.push(pathPos(e.d)); } if (u.id === 'breaker_x' && livePts.length) g.fx.push({ k: 'ult_landslide', x: cx, y: cy, pts: livePts, t: 1.2, d: 1.2 }); g.shake = 0.6; g.flash = Math.max(g.flash, 0.3); break; }
       case 'bolts': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy - 14]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); g.flash = Math.max(g.flash, 0.2); break; }
       case 'chop': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_chop', pts, t: 1, d: 1 }); break; }
       case 'orbital': g.casts.push({ k: 'orbital', t: 1.4, tick: 0.1, left: U.cnt, cx, cy, r: u.range, dmg: dmg * U.m, s: U.s, u }); break;
@@ -273,7 +290,11 @@ export function createCombat(X: GameCtx) {
       case 'tribreath': for (const e of X.live()) { hit(e, dmg * U.m, u, 1); slowE(e, 0.5, 3); e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * 0.5); e.burnT = 3; }
         if (X.metas.some(m => m.sig.has('tridragon'))) { X.each(() => { g.gems += 1; }); g.fx.push({ k: 'ulttxt', n: '+1 gem each', u: 'tridragon', x: cx, y: cy - 40, t: 1.4, d: 1.4, c: '#7fd8ff' }); }   // Crown Jewel
         g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.8; g.flash = 0.6; break;
-      case 'nova': for (const e of X.live()) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.7; g.flash = 0.6; break;
+      case 'nova': { const live = X.live(); for (const e of live) hit(e, dmg * U.m, u);
+        if (u.id === 'jewel_x') g.fx.push({ k: 'ult_blue_inferno', x: cx, y: cy - 20, pts: live.slice(0, 20).map(e => pathPos(e.d)), t: 1.4, d: 1.4 });
+        else if (u.id === 'wanderer_x') g.fx.push({ k: 'ult_sandstorm', x: cx, y: cy - 10, t: 1.4, d: 1.4 });
+        else g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 });
+        g.shake = 0.7; g.flash = 0.6; break; }
       default: if (EXT.ults[U.k]) EXT.ults[U.k]({ g, u, c, U, dmg, cx, cy, tx, ty, best, near: X.near, hit, area, live: X.live, pathPos, rnd });
     }
   }
@@ -356,7 +377,7 @@ export function createCombat(X: GameCtx) {
         if (s.tick <= 0) { s.tick = 0.2; for (const e of X.near(s.cx, s.cy, s.r + 30)) { const [x, y] = pathPos(e.d), a = Math.atan2(y - s.cy, x - s.cx), da = Math.abs(Math.atan2(Math.sin(a - s.ang), Math.cos(a - s.ang))); if (da < 0.5) hit(e, s.dmg * 0.2, { id: 'dragon', pas: { k: 'burn', v: 0.4, t: 2 } }); } } }
       if (s.k === 'volley' && s.tick <= 0 && s.left > 0) { s.tick = 0.13; const L = X.near(s.cx, s.cy, s.r); if (L.length) { const e = L[Math.floor(rnd() * L.length)], [x, y] = pathPos(e.d); hit(e, s.dmg, s.u); s.left--; g.fx.push({ k: 'proj', p: 'bullet', x1: s.cx + 6, y1: s.cy - 12, x2: x, y2: y, e, t: 0.12, d: 0.12, big: 1 }); g.fx.push({ k: 'muzzle', x: s.cx + 10, y: s.cy - 12, ang: Math.atan2(y - s.cy, x - s.cx), t: 0.12, d: 0.12 }); } }
       if (s.k === 'salvo' && s.tick <= 0 && s.left > 0) { s.tick = 0.26; const L = X.near(s.cx, s.cy, s.r); if (L.length) { const e = L.sort((a, b) => b.hp - a.hp)[0], [x, y] = pathPos(e.d); area(x, y, 55, s.dmg, s.u); s.left--; g.fx.push({ k: 'proj', p: 'ball', x1: s.cx, y1: s.cy - 10, x2: x, y2: y, e, t: 0.45, d: 0.45, big: 1 }); g.fx.push({ k: 'burst', x, y, r: 55, c: '#ffd98a', u: 'cannon', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.2); } }
-      if (s.k === 'orbital' && s.tick <= 0 && s.left > 0) { s.tick = 0.28; const L = X.near(s.cx, s.cy, s.r + 20); if (L.length) { const e = L.sort((a, b) => b.hp - a.hp)[s.left % Math.min(2, L.length)], [x, y] = pathPos(e.d); const f = s.u.splashF ?? 1; area(x, y, 55, s.dmg * f, s.u, s.s); if (f < 1) hit(e, s.dmg * (1 - f), s.u, s.s); s.left--; /* Orbital Tower: full on the target, half splash */ g.fx.push({ k: 'ult_orbit', x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: 55, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.2); } }
+      if (s.k === 'orbital' && s.tick <= 0 && s.left > 0) { s.tick = 0.28; const L = X.near(s.cx, s.cy, s.r + 20); if (L.length) { const e = L.sort((a, b) => b.hp - a.hp)[s.left % Math.min(2, L.length)], [x, y] = pathPos(e.d); const f = s.u.splashF ?? 1; area(x, y, 55, s.dmg * f, s.u, s.s); if (f < 1) hit(e, s.dmg * (1 - f), s.u, s.s); s.left--; /* Orbital Tower: full on the target, half splash */ g.fx.push({ k: 'ult_orbit', u: s.u.id, x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: 55, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); g.shake = Math.max(g.shake, 0.2); } }
       if (s.k === 'stars' && s.tick <= 0 && s.list.length) { s.tick = 0.14; const e = s.list.shift(), [x, y] = pathPos(e.d); area(x, y, 35, s.dmg, s.u); g.fx.push({ k: 'fallstar', x, y, t: 0.45, d: 0.45 }); }
       if (s.k === 'flamesword' && s.tick <= 0) { s.tick = 0.3; const [x, y] = pathPos(s.pos);
         for (const e of X.near(x, y, s.r)) { hit(e, e.boss ? s.dmg * 0.5 : s.dmg, s.u); slowE(e, s.f, 0.4); } }

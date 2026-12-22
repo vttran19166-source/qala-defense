@@ -12,6 +12,7 @@ import { iconCanvas } from './icons.js';
 import { Sprites } from '../sprites.js';
 import { unitSwordsPath } from '../../assets/AssetManifest';
 import { Head } from '../headroom.js';
+import { drawLbSlash, drawLbProj, drawLbFx } from './lbfx.js';
 import { bossAbove, bossAt, bossBar, bossGeo, bossKey, bossRing, bossSeen, bossWalk, drawBoss } from '../boss.js';
 
 // ==ART== characters (faces without eyes), fruit & vegetable enemies, attack effects
@@ -912,10 +913,30 @@ function fmtHp(n) { n = Math.max(0, n); return n < 1000 ? Math.ceil(n) + '' : n 
 function drawCasts(c, G, t) {
   applyClassicEnvGround();
   drawAtmosphere(c, t);
-  for (const e of G.enemies) if (e.bfT > 0 && e.hp > 0) {   // blue flames on a marked raider
-    const [x, y] = pathPos(e.d), q = Math.min(1, e.bfT * 2); c.save(); c.translate(x, y - 12);
-    for (let i = 0; i < 4; i++) { const ph = (t * 2.4 + i * 0.25 + e.id * 0.13) % 1; c.globalAlpha = q * (1 - ph) * 0.85; c.fillStyle = ph < 0.35 ? '#d8f0ff' : '#3f9dff'; c.beginPath(); c.arc(Math.sin(i * 2.2 + t * 6) * 7, 8 - ph * 24, 4.6 - ph * 3, 0, 7); c.fill(); }
-    c.restore(); }
+  for (const e of G.enemies) {
+    if (e.bfT > 0 && e.hp > 0) {   // blue flames on a marked raider
+      const [x, y] = pathPos(e.d), q = Math.min(1, e.bfT * 2); c.save(); c.translate(x, y - 12);
+      for (let i = 0; i < 4; i++) { const ph = (t * 2.4 + i * 0.25 + e.id * 0.13) % 1; c.globalAlpha = q * (1 - ph) * 0.85; c.fillStyle = ph < 0.35 ? '#d8f0ff' : '#3f9dff'; c.beginPath(); c.arc(Math.sin(i * 2.2 + t * 6) * 7, 8 - ph * 24, 4.6 - ph * 3, 0, 7); c.fill(); }
+      c.restore();
+    }
+    if (e.markT > 0 && e.hp > 0) {   // Mark Prey / Apex Mark: rotating golden hunter reticle on the marked target
+      const [x, y] = pathPos(e.d), R = (e.boss ? 20 : 12) + Math.sin(t * 7) * 1.5;
+      c.save(); c.translate(x, y - 4); c.rotate(t * 1.8); c.globalAlpha = Math.min(0.9, e.markT);
+      c.strokeStyle = '#1d1216'; c.lineWidth = 3.2; c.setLineDash([7, 5]); c.beginPath(); c.arc(0, 0, R, 0, 7); c.stroke();
+      c.strokeStyle = '#ffd24a'; c.lineWidth = 1.7; c.stroke(); c.setLineDash([]);
+      c.restore();
+    }
+  }
+  G.cells.forEach((cell, idx) => {
+    if (cell && cell.mirT > 0) {   // Dune Emperor's Mirage Step: shimmering golden sand ring while active
+      const col = idx % COLS, row = Math.floor(idx / COLS), [ox, oy] = fieldAt(Math.floor(row / 3));
+      const x = GX + (col + 0.5) * CW + ox, y = GY + ((row % 3) + 0.5) * CH + oy + 8;
+      c.save(); c.translate(x, y); c.globalAlpha = Math.min(0.85, cell.mirT);
+      c.strokeStyle = '#ffd24a'; c.lineWidth = 2.4; c.setLineDash([8, 5]);
+      c.beginPath(); c.ellipse(0, 0, CW * 0.48, CH * 0.24, 0, t * 4, t * 4 + 6.28); c.stroke(); c.setLineDash([]);
+      c.restore();
+    }
+  });
   for (const s of G.casts) {
     if (s.k === 'flame') { const q = Math.min(1, (s.d - s.t) * 4, s.t * 4); c.save(); c.translate(s.cx, s.cy); c.rotate(s.ang);
       for (let i = 0; i < 34; i++) { const d = ((t * 170 + i * 23) % (s.r + 20)), sp = (((i * 37) % 21) - 10) / 10 * 0.45 * d / s.r * 40, r = 3 + d * 0.11, f = d / (s.r + 20);
@@ -1150,6 +1171,7 @@ function drawFx(c, f, t, opt) {
     }
     case 'proj': {
       const P = projPose(f, k), x2 = P.x2, y2 = P.y2;
+      if (drawLbProj(c, f, P, t, k)) break;
       if (!(opt && opt.noHead)) { c.translate(P.x, P.y); c.scale(P.sc, P.sc); projHead(c, f, P.ang, t, k); }
       c.restore(); c.save();
       if (f.p === 'zap' && k < 0.7) { c.strokeStyle = '#e8f8ff'; c.lineWidth = f.big ? 3 : 2; c.beginPath(); c.moveTo(f.x1, f.y1); for (let i = 1; i < 6; i++) c.lineTo(f.x1 + (x2 - f.x1) * i / 6 + (Math.random() - 0.5) * 10, f.y1 + (y2 - f.y1) * i / 6 + (Math.random() - 0.5) * 10); c.lineTo(x2, y2); c.stroke(); }
@@ -1158,6 +1180,7 @@ function drawFx(c, f, t, opt) {
     }
     case 'slash': {
       if (f.u === 'keeper_x') { roninSlash(c, f, k); break; }   // Ronin of a Thousand Swords: the Sun Sword cleave
+      if (drawLbSlash(c, f, t, k)) break;                        // Melee Limit Breakers: their own cel attacks
       if (f.tier >= 3) { const col = f.tier === 4 ? '255,215,110' : '200,150,255'; c.save(); c.translate(f.x, f.y); c.rotate(f.ang); c.globalAlpha = 1 - k; c.strokeStyle = 'rgba(' + col + ',.55)'; c.lineWidth = 9 - k * 5; c.beginPath(); c.arc(-4, 0, 18 + k * 8, -1.4 + k * 1.2, 1.1 + k * 1.2); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 2.4; c.stroke(); for (let i = 0; i < 6; i++) { const aa = i * 1.05 + k * 2, d = 6 + k * 22; c.fillStyle = 'rgba(' + col + ',1)'; c.beginPath(); c.arc(Math.cos(aa) * d, Math.sin(aa) * d, 1.8 * (1 - k) + 0.4, 0, 7); c.fill(); } c.restore(); }
       c.translate(f.x, f.y); c.rotate(f.ang);
       const col = f.u === 'lance' ? '#ffd84d' : f.u === 'shield' ? '#a5e6a8' : f.u === 'lava' ? '#ff8a3d' : f.u === 'golem' ? '#c7ccd1' : '#ffffff';
@@ -1231,7 +1254,7 @@ function drawFx(c, f, t, opt) {
     case 'coins': for (let i = 0; i < f.n; i++) { const a = -1.57 + (i - (f.n - 1) / 2) * 0.5; circ(c, f.x + Math.cos(a) * k * 26, f.y - 20 + Math.sin(a) * k * 26 + k * k * 20, 3.4, '#f2b705'); } break;
     case 'pop': c.globalAlpha = 1 - k; { const col = CLS_HEX[f.cls] || CLS_HEX.f, fleck = f.cls === 'v' ? '#b1e989' : f.cls === 'r' ? '#89857e' : '#3a2418'; for (let i = 0; i < (f.boss ? 14 : 7); i++) { const a = i * (6.283 / (f.boss ? 14 : 7)), d = k * (f.boss ? 50 : 18); circ(c, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, f.boss ? 4 : 2.4, i % 2 ? col : fleck); } } break;
     case 'sptxt': { c.globalAlpha = Math.min(1, (1 - k) * 2); const ic = f.u && typeof iconCanvas === 'function' ? iconCanvas(f.u, 'sp') : null; pillText(c, f.n + '!', f.x + (ic ? 7 : 0), f.y - k * 16, f.c, 11, ic); break; }
-    default: if (!fx3(c, f, t, k)) fx2(c, f, t, k);
+    default: if (!drawLbFx(c, f, t, k) && !fx3(c, f, t, k)) fx2(c, f, t, k);
   }
   c.restore();
 }
