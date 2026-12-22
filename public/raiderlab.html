@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Qal'a Defense: Raider Lab</title>
+<title>Qal'a Defense: Art Lab, enemies</title>
 <style>
 *{box-sizing:border-box}
 body{margin:auto;background:#0f4c5c;color:#fff8ea;font:15px/1.45 system-ui,sans-serif;padding:14px;max-width:760px}
@@ -31,8 +31,9 @@ button:disabled{opacity:.5;cursor:default}button:focus-visible,.btn:focus-within
 .cut{background:repeating-conic-gradient(#cfe3c0 0 25%,#bdd6ab 0 50%) 0 0/22px 22px;cursor:crosshair}
 .road{margin:8px 0}.hid{position:absolute;opacity:0;width:1px;height:1px}
 </style></head><body>
-<h1>Raider Lab</h1>
-<p>New designs for the enemies, in the same style as the bosses. Choose a raider, make four designs, pick one. When you are done, download your picks and send the file to Claude. <a href="/artlab">Defenders are in the Art Lab</a>.</p>
+<h1>Art Lab</h1>
+<nav style="display:flex;gap:8px;margin:10px 0 12px"><a href="/artlab" style="flex:1;text-align:center;padding:11px;border-radius:10px;border:1px solid #4d9aa8;color:#fff8ea;font-weight:800;text-decoration:none">Defenders</a><a href="/raiderlab" aria-current="page" style="flex:1;text-align:center;padding:11px;border-radius:10px;background:#f0b429;color:#2b1d12;font-weight:800;text-decoration:none">Enemies</a></nav>
+<p>New designs for the enemies, in the same style as the bosses. Choose a raider, write your own idea or try the four ready designs, and pick the picture you like. When you are done, download your picks and send the file to Claude.</p>
 <div class="c" id="who" role="status">Checking your account…</div>
 <div class="c">
   <div id="looks" role="group" aria-label="Maps"></div>
@@ -42,6 +43,7 @@ button:disabled{opacity:.5;cursor:default}button:focus-visible,.btn:focus-within
 <div class="c" id="work">
   <h2 id="nm"></h2><small id="info"></small>
   <label for="idea">Design</label><select id="idea"></select>
+  <div id="mineBox"><label for="mine" style="margin-top:4px">Your idea</label><textarea id="mine" maxlength="500" style="min-height:84px" placeholder="For example: a pirate with a blue headscarf over the upper half of its face, a wooden leg and a big net"></textarea></div>
   <div class="refs" id="refs"></div>
   <label for="prompt">Prompt <small id="hint" style="font-weight:400"></small></label>
   <textarea id="prompt"></textarea>
@@ -104,7 +106,9 @@ let acct = null; try { acct = JSON.parse(localStorage.getItem('qala.acct') || 'n
 const H = () => acct ? { 'content-type': 'application/json', 'x-qala-acct': encodeURIComponent(acct.name), authorization: 'Bearer ' + acct.token } : { 'content-type': 'application/json' };
 const api = async (op, body) => { const r = await fetch('/api/art/' + op, { method: body ? 'POST' : 'GET', headers: H(), body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => ({ ok: false, error: 'Server error ' + r.status })); };
 let look = 0, foe = 0, canMake = false, busy = false; const picks = new Map(), texts = {};
-const all = () => $('idea').value === 'all', fill = (t, i) => t.replace('[DESIGN]', IDEAS[i].t), slot = () => cur() + ':' + (all() ? 'all' : 'one');
+const all = () => $('idea').value === 'all', own = () => $('idea').value === 'own', idea = i => i === 'own' ? { n: 'Your idea', t: mineText() } : IDEAS[i], fill = (t, i) => t.replace('[DESIGN]', () => idea(i).t), slot = () => cur() + ':' + (all() ? 'all' : own() ? 'own' : 'one');
+/** what he wrote, as one sentence. Without a word about the face, something has to cover the eyes */
+const mineText = () => { const t = $('mine').value.trim().replace(/[.\s]+$/, ''); return t ? 'Its look: ' + t + '. The upper half of its face is completely covered.' : 'Something it wears covers the upper half of its face completely.'; };
 const keyOf = (l, f) => 'foe_t' + l + '_' + LOOKS[l].foes[f][0], cur = () => keyOf(look, foe), refOf = k => '/foe-ref/' + k + '.webp', bossOf = l => '/assets/enemies/' + LOOKS[l].boss + '.webp';
 const say = t => { $('st').textContent = t; };
 async function me() {
@@ -142,15 +146,15 @@ function open() {
 }
 function text() {   // the raider itself is the first sentence of its description; how it looks comes from the chosen design
   const f = LOOKS[look].foes[foe], base = STYLE + f[3].split('. ')[0] + '. [DESIGN]' + RULES;
-  $('prompt').value = texts[slot()] || (all() ? base : fill(base, +$('idea').value));
-  $('hint').textContent = all() ? '([DESIGN] is filled in with each of the four designs)' : ''; $('copy').disabled = all(); $('go').textContent = all() ? 'Make 4 designs' : 'Make 2 pictures';
+  $('prompt').value = texts[slot()] || (all() || own() ? base : fill(base, +$('idea').value));
+  $('mineBox').hidden = !own(); $('hint').textContent = all() ? '([DESIGN] is filled in with each of the four designs)' : own() ? '([DESIGN] is filled in with your idea)' : ''; $('copy').disabled = all(); $('go').textContent = all() ? 'Make 4 designs' : 'Make 2 pictures';
 }
-$('idea').innerHTML = '<option value="all">All four, one picture each</option>' + IDEAS.map((d, i) => `<option value="${i}">${d.n}</option>`).join('');
+$('idea').innerHTML = '<option value="own">My own idea</option><option value="all">The four ready designs, one picture each</option>' + IDEAS.map((d, i) => `<option value="${i}">${d.n}</option>`).join('');
 $('idea').onchange = () => { delete texts[cur() + ':one']; text(); };
 $('looks').onclick = e => { const b = e.target.closest('[data-l]'); if (!b || busy) return; look = +b.dataset.l; foe = 0; open(); };
 $('foes').onclick = e => { const b = e.target.closest('[data-f]'); if (!b || busy) return; foe = +b.dataset.f; open(); $('work').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('prompt').oninput = () => { texts[slot()] = $('prompt').value; };
-$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('prompt').value); say('Prompt copied.'); } catch (e) { $('prompt').select(); say('Copy the selected text.'); } };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(own() ? fill($('prompt').value, 'own') : $('prompt').value); say('Prompt copied.'); } catch (e) { say('Copying is blocked in this browser. Select the prompt text and copy it.'); } };
 // ---- pictures
 const pic = async url => { const im = new Image(); im.src = url; await im.decode(); return im; };
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -199,14 +203,14 @@ async function show(url, title) {
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 $('own').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = URL.createObjectURL(f); try { await show(u); say('Your picture is below.'); } catch (x) { say('That file could not be opened as a picture.'); } URL.revokeObjectURL(u); };
 $('go').onclick = async () => {
-  busy = true; $('go').disabled = true; $('idea').disabled = true; const list = all() ? IDEAS.map((d, i) => i) : [+$('idea').value, +$('idea').value], tpl = $('prompt').value;
+  busy = true; $('go').disabled = true; $('idea').disabled = true; const list = all() ? IDEAS.map((d, i) => i) : own() ? ['own', 'own'] : [+$('idea').value, +$('idea').value], tpl = $('prompt').value;
   try {
     const refs = [await toPng(bossOf(look))];
     for (let k = 0; k < list.length; k++) {
-      say('Making design ' + (k + 1) + ' of ' + list.length + '. This can take up to a minute each.');
+      say('Making picture ' + (k + 1) + ' of ' + list.length + '. This can take up to a minute each.');
       const d = await api('gen', { prompt: fill(tpl, list[k]), refs, seed: Math.floor(Math.random() * 1e9) });
       if (!d.ok) { say(d.error || 'Something went wrong. Try again.'); break; }
-      await show('data:image/' + (d.image.startsWith('/9j/') ? 'jpeg' : 'png') + ';base64,' + d.image, IDEAS[list[k]].n); if (k === list.length - 1) say('Done. Pick the one you like, or make more.');
+      await show('data:image/' + (d.image.startsWith('/9j/') ? 'jpeg' : 'png') + ';base64,' + d.image, idea(list[k]).n); if (k === list.length - 1) say('Done. Pick the one you like, or make more.');
     }
   } catch (e) { say('Something went wrong: ' + e.message); }
   busy = false; $('idea').disabled = false; me();
