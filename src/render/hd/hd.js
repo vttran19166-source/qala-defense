@@ -2,7 +2,7 @@ import { gatePts, SQUARE, fieldAt, roadSpans, CH, COLS, CW, FH, H, LOOP, MYTH, P
 import { Shared } from '../../state/shared';
 import { CD_STAGE } from '../classic/creatures.js';
 import { defShield, drawEnvImage, drawGroup, groupScale, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
-import { STONE_COL, drawStone, slowOverlay, stoneShield, stunOverlay } from '../classic/status.js';
+import { STONE_COL, drawStone, slowOverlay, slowQuick, stoneShield, stunOverlay, stunQuick } from '../classic/status.js';
 import { drawFoe } from '../classic/foes.js';
 import { BOARDS, RGB, pulses, qalaGate, teamOverlay } from '../../ui/app.js';
 import { hasAi } from '../classic/aiart.js';
@@ -37,6 +37,7 @@ let BK = 2;
 const HD_MANIFEST = MANIFEST;
 
 // ---------- asset manager: preload real files when they exist, otherwise bake once; reuse; free per level ----------
+const RETIRED = [];
 const HDA = {
   tex: new Map(),
   files: new Map(),   // url -> Texture for real art files
@@ -54,23 +55,30 @@ const HDA = {
 };
 
 // AI pictures arrived or were switched: bake the unit frames again
-window.addEventListener('qala:art', () => HDA.clear('unit.'));
-Sprites.onReady(() => { try { HDA.clear('unit.'); HDA.clear('enemy.'); } catch (e) { console.error('[HD] art refresh', e); } });   // rebake once the bundled pictures are in
-Sprites.onAct(() => { try { HDA.clear('unit.'); } catch (e) { console.error('[HD] pose refresh', e); } });   // a character's extra poses or optional LB art arrived: bake them
-Sprites.onFoe(() => { try { HDA.clear('enemy.'); } catch (e) { console.error('[HD] foe refresh', e); } });   // an optional normal raider picture arrived: bake it
+/* the old pictures stay on screen until each figure's new one is drawn (a few per frame), then go (retire) */
+const renew = (...pre) => retire(pre.flatMap(p => HDA.take(p)), null);
+window.addEventListener('qala:art', () => renew('unit.'));
+Sprites.onReady(() => { try { renew('unit.', 'enemy.'); } catch (e) { console.error('[HD] art refresh', e); } });   // rebake once the bundled pictures are in
+Sprites.onAct(() => { try { renew('unit.'); } catch (e) { console.error('[HD] pose refresh', e); } });   // a character's extra poses or optional LB art arrived: bake them
+Sprites.onFoe(() => { try { renew('enemy.'); } catch (e) { console.error('[HD] foe refresh', e); } });   // an optional normal raider picture arrived: bake it
 Sprites.onEnv(() => { try { HDA.clear('env.'); HD.envKey = ''; } catch (e) { console.error('[HD] env refresh', e); } });   // an optional illustrated ground arrived: repaint
 // ---------- stand-in textures baked from the current drawings ----------
 const UB = { w: 170, h: 170, ox: 85, oy: 140 };      // unit bake box, feet at (ox, oy)
 const EB = { w: 72, h: 72, ox: 36, oy: 40 };          // raider bake box, body centre at (ox, oy)
-function texUnit(c, frame, pose) {
+const BAKE_MAX = 2;
+let bakes = 0;   // drawn in this frame
+function texUnit(c, frame, pose, keep) {
   const u = UNITS[c.u], lv = (c.pw || 0) + 1, stg = u.gl ? CD_STAGE(lv) : 0;
   const art = Sprites.has(u.lbOf || u.id); if (art) frame = pose | 0;   // a picture has up to four poses, or 11 with full motion (sprites.js): each is baked once, the view picks one per frame
   const key = 'unit.' + u.id + '|' + c.n + '|' + stg + '|' + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + frame + (c.lb ? '|lb' : '');
-  return HDA.get(key, () => HDA.bake(UB.w, UB.h, g => {
+  // A pose nobody has seen yet has to be drawn first, and that takes a few milliseconds: at most BAKE_MAX a frame. A defender
+  // that is already on screen keeps its last picture for that moment (a frame or two), so a fight never freezes the game.
+  if (keep && !HDA.tex.has(key) && bakes >= BAKE_MAX) return null;
+  return HDA.get(key, () => (bakes++, HDA.bake(UB.w, UB.h, g => {
     const atk = !art && frame >= 4 ? [0.9, 0.7, 0.45][frame - 4] : 0;   // attack frames: 4 charging, 5 swing / shot, 6 hit (drawn characters; pictures use their poses)
     if (c.lb) { g.shadowColor = 'rgba(255,40,40,.95)'; g.shadowBlur = 10 * BK; }   // Limit Break: red glow along the outline
     drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { lb: c.lb, t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, still: art, pose: art ? frame : undefined, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
-  }, 0, true));
+  }, 0, true)));
 }
 function enemyR(e) { const stone = e.kind === 4; return (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + Shared.FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1); }
 const BOSS_BOX = 3;   // an illustrated boss needs a box three raiders wide and tall
@@ -306,7 +314,6 @@ HD.fit = function () {
   HD.el.style.display = HD.on ? '' : 'none';
 };
 /** textures and an atlas that left the cache: destroyed once nothing can still be showing them */
-const RETIRED = [];
 function retire(tex, atlas) { RETIRED.push({ at: performance.now(), tex, atlas }); }
 function sweepRetired() {
   while (RETIRED.length && performance.now() - RETIRED[0].at > 3000) {
@@ -438,10 +445,23 @@ function spawnSparks(x, y, col, n) {
   }
 }
 
+/** in a frame that had nothing new to draw: draw one pose of a defender on the board ahead of its first use */
+let preAt = 0, prePose = 1;
+function prebake() {
+  const C = Shared.G.cells; if (!C.length) return;
+  for (let tries = 0; tries < 6; tries++) {
+    if (preAt >= C.length) { preAt = 0; prePose = prePose >= 10 ? 1 : prePose + 1; }
+    const c = C[preAt++]; if (!c || c._hide) continue;
+    const u = UNITS[c.u], base = u.lbOf || u.id, key = (c.lb || u.lbOf) && Sprites.has(base + '_lb') ? base + '_lb' : c.tf && Sprites.has(base + '_tf') ? base + '_tf' : base, n = Sprites.has(base) ? Sprites.poses(key) : 7;
+    if (prePose < n) { texUnit(c, prePose, prePose); if (bakes) return; }
+  }
+}
+
 // ---------- per-frame sync from the game state ----------
+let spdAt = -1;   // the wave's normal speed is looked up five times a second
 HD.render = function (t, dt, sx, sy) {
   if (!HD.on || !Shared.G) return;
-  sweepRetired();
+  sweepRetired(); bakes = 0;
   const L = HD.L;
   // environment
   const ek = Shared.THEME + '|' + W + '|' + H + '|' + TEAMN + '|' + cv._s;
@@ -463,7 +483,9 @@ HD.render = function (t, dt, sx, sy) {
     // which picture this defender shows: its own, its Limit Break form or its transformed form; and which of its poses
     const base = u.lbOf || u.id, artKey = (c.lb || u.lbOf) && Sprites.has(base + '_lb') ? base + '_lb' : c.tf && Sprites.has(base + '_tf') ? base + '_tf' : base;
     const starts = (st === 'attack' || st === 'special') && (!v.wasAtk || v.anim.progress() < v.lastPr - 0.2);
-    v.body.texture = texUnit(c, frame, Sprites.poseAt(artKey, t, i, starts ? 0 : v.at == null ? 9 : v.at));
+    const look = c.u + '|' + c.n + '|' + (c.lb ? 1 : 0) + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + (c.pw || 0);   // the same figure as last frame? (then its old picture may stay a moment)
+    const tx = texUnit(c, frame, Sprites.poseAt(artKey, t, i, starts ? 0 : v.at == null ? 9 : v.at), v.look === look && v.body.texture !== PIXI.Texture.EMPTY && !v.body.texture.destroyed);
+    if (tx) { v.body.texture = tx; v.look = look; }
     v.special = Math.max(0, v.special - dt * 1.6);
     const sc = A.sc * (p ? 1 + p.t * 0.5 : 1) / (v.body.texture._r || BK), flip = v.anim.facing, br = 1 + 0.018 * Math.sin(t * 3 + i);
     v.body.visible = v.glow.visible = true; v.shadow.visible = false;   // no ground shadow under characters
@@ -487,14 +509,14 @@ HD.render = function (t, dt, sx, sy) {
   });
   for (let i = Shared.G.cells.length; i < HD.uv.length; i++) if (HD.uv[i]) HD.uv[i].hide();
   // raiders
-  { const sp = Shared.G.enemies.filter(e => !e.boss && e.cls !== 'r').map(e => e.spd).sort((p, q) => p - q); SPD_MED = sp.length >= 4 ? sp[sp.length >> 1] : 0; }   // the normal speed of this wave
+  if (t - spdAt > 0.2 || t < spdAt) { spdAt = t; const sp = Shared.G.enemies.filter(e => !e.boss && e.cls !== 'r').map(e => e.spd).sort((p, q) => p - q); SPD_MED = sp.length >= 4 ? sp[sp.length >> 1] : 0; }   // the normal speed of this wave
   const seen = HD.seen || (HD.seen = new Set()); seen.clear();
   for (const e of Shared.G.enemies) {
     if (e.dead || e.hp <= 0) continue;
     seen.add(e);
     let v = HD.ev.get(e);
     if (!v) { v = enemyPool.acquire(); v.reset(e); HD.ev.set(e, v); }
-    let [x, y] = pathPos(drawD(e)); const stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e);
+    let x = e._sx, y = e._sy; const stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e);   // _sx, _sy: worked out once per frame (app.js loop)
     const bk = bossKey(e), bw = bk ? bossWalk(e, t, drawD(e), slow, stun) : null, bg = bk ? bossGeo(bk, r) : null;
     if (bk) { [x, y] = bossAt(bk, x, y, r); bossSeen(e, bk); }
     // animation state from the game: hit when struck, run for quick split halves, walk otherwise
@@ -548,6 +570,7 @@ HD.render = function (t, dt, sx, sy) {
       if (sk && !(e.stunT > 0)) { v.stepT -= dt; if (v.stepT <= 0) { v.stepT = sk === 'fast' ? 0.16 : 0.42; spawnFx('cel.puff.dust', x + (Math.random() - 0.5) * 6, y + 4, sk === 'fast' ? 4 : 7, sk === 'fast' ? 10 : 17, sk === 'fast' ? 0.25 : 0.38, { vy: -6, hold: 0.25 }); } }
     }
   }
+  if (!bakes) prebake();
   // raiders that left the field: killed ones play their death, ones that got through just go
   for (const [e, v] of HD.ev) {
     if (seen.has(e)) continue;
@@ -589,13 +612,13 @@ HD.render = function (t, dt, sx, sy) {
   // particles
   for (let n = PARTS.length - 1; n >= 0; n--) { const p = PARTS[n]; p.life -= dt; if (p.life <= 0) { p.visible = false; PARTS.splice(n, 1); HD.pool.p.push(p); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 240 * dt; const q = p.life / p.max; p.alpha = Math.min(1, q * 2.5); p.scale.set(p.sz * (0.55 + 0.45 * q)); p.rotation += (p.spin || 0) * dt; }
   updateFx(dt);
-  if (HDA.atlas) HDA.atlas.flush();
+  if (HDA.atlas) HDA.atlas.flush(HD.app.renderer);
   HD.app.render();
 };
 
 // canvas overlay for raiders in HD: the parts that are interface or status, drawn exactly as before
 function drawEnemyOverlay(c, e, t) {
-  let [x, y] = pathPos(drawD(e)); const stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e);
+  let x = e._sx, y = e._sy; const stone = e.kind === 4, slow = e.slowT > 0, stun = e.stunT > 0, r = enemyR(e);
   const bk = bossKey(e), bw = bk ? bossWalk(e, t, drawD(e), slow, stun) : null, bg = bk ? bossGeo(bk, r) : null;
   if (bk) [x, y] = bossAt(bk, x, y, r);
   const hop = bw ? bw.hop : stun ? 0 : Math.abs(Math.sin(t * (stone ? 4.5 : 9) * (slow ? 0.45 : 1) + e.d * 0.07)) * (e.boss ? 2 : stone ? 1.2 : 2.5) * (slow ? 0.5 : 1);
@@ -605,8 +628,8 @@ function drawEnemyOverlay(c, e, t) {
     if (slow) ell(c, 0, r * 0.98, bg ? bg.hw * 1.05 : r * 1.2, bg ? bg.hw * 0.34 : r * 0.4, 'rgba(170,225,255,.6)');
     c.translate(0, -hop);
     if (bk) { c.translate(0, bg.feet - bg.h * 0.5); c.scale(bg.h * 0.4 / r, bg.h * 0.4 / r); }   // status marks sit on its body, at its size
-    if (slow) slowOverlay(c, r, t, e);
-    if (stun) stunOverlay(c, r, t, e);
+    if (slow) (bk || e.boss ? slowOverlay : slowQuick)(c, r, t, e);
+    if (stun) (bk || e.boss ? stunOverlay : stunQuick)(c, r, t, e);
     if (e.brkT > 0) { ln(c, -r * 0.5, -r * 0.2, r * 0.1, r * 0.3, '#3b2a1a', 1.2); ln(c, r * 0.1, r * 0.3, r * 0.4, -r * 0.1, '#3b2a1a', 1.2); }
     c.restore();
   }

@@ -11,7 +11,10 @@ export const Head = {
   /** Once per frame, before anything is drawn. cv: the board canvas; dpr: its pixel ratio; (shx, shy): camera shake in board units. */
   begin(cv, dpr, shx, shy) {
     const st = cv && cv.parentNode; if (!st) return;
-    const s = cv._s || 1, top = cv.offsetTop, left = cv.offsetLeft, w = cv.clientWidth;
+    // asking the browser where the board is makes it lay out the page: only when the board was moved or resized, and now and then
+    const s = cv._s || 1, moved = cv.style.top + cv.style.left + cv.style.width + cv.width;
+    if (this._m && this._mk === moved && --this._mn > 0) { /* still there */ } else { this._mk = moved; this._mn = 12; this._m = [cv.offsetTop, cv.offsetLeft, cv.clientWidth]; }
+    const [top, left, w] = this._m;
     const want = Math.max(0, Math.min(Math.floor(top - 2), Math.round(NEED * s)));
     const key = left + '|' + top + '|' + w + '|' + want + '|' + dpr + '|' + cv.width;
     if (key !== this._k) {

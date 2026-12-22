@@ -3,6 +3,7 @@
 import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
 import { sigKey , prog } from '../data';
 import { BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
+import { locate } from './Targeting';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
 import { rsMods } from '../redsands';
@@ -147,9 +148,9 @@ export function createCombat(X: GameCtx) {
     const done = new Set([first]); let f = 1;
     for (let k = 1; k < n; k++) {
       let nx: Enemy | null = null, nd = 90 * 90;
-      for (const e of X.live()) {
-        if (done.has(e)) continue;
-        const [x, y] = pathPos(e.d), dd = (x - px) ** 2 + (y - py) ** 2;
+      for (const e of g.enemies) {
+        if (!(e.hp > 0) || done.has(e)) continue;
+        locate(e); const dx = e._qx - px, dy = e._qy - py, dd = dx * dx + dy * dy;
         if (dd < nd) { nd = dd; nx = e; }
       }
       if (!nx) break;
@@ -381,11 +382,11 @@ export function createCombat(X: GameCtx) {
   function fire(c: Cell, i: number) {
     const u0 = UNITS[c.u], u1 = u0.swords ? swordUnit(u0, c.sword || 0) : u0.stack && c.tf ? u0.tfU! : u0.gl ? u0.glU![glStage(c.pw)] : u0, u = isMid(i) ? midUnit(u1) : u1;
     const [cx, cy] = cellCenter(i);
-    let best: Enemy | null = null, bd = -1;
+    let best: Enemy | null = null, bd = -1; const reach = u.range * u.range;
     for (const e of g.enemies) {
       if (e.hp <= 0) continue;
-      const [x, y] = pathPos(e.d);
-      if ((x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range && prog(e.d) > bd) { bd = prog(e.d); best = e; }
+      locate(e); const dx = e._qx - cx, dy = e._qy - cy;
+      if (dx * dx + dy * dy <= reach) { const pd = prog(e.d); if (pd > bd) { bd = pd; best = e; } }
     }
     if (!best) return false;
     let dmg = u.dmg * g.cellMult(c, u);   // (reabsorbed Inklings: a multiplier inside cellMult)

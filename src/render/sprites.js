@@ -200,6 +200,8 @@ export const Sprites = {
   },
   /** Which drawing to show: 0 first idle stance, 1 second idle stance, 2 wind-up, 3 strike.
       t: seconds; seed: differs per tile so neighbours are out of step; at: seconds since its attack began, or null. */
+  /** how many different pictures this character has: 11 with full motion, 4 with poses, else 1 */
+  poses(key) { return !ACT_SET.has(key) || !ACT.get(key) ? 1 : MOTION_SET.has(key) ? 11 : 4; },
   poseAt(key, t, seed, at) {
     if (!ACT_SET.has(key)) return 0;
     if (MOTION_SET.has(key)) {

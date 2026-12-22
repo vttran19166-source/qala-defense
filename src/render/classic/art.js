@@ -36,7 +36,24 @@ function defShield(c, x, y, cls, s) {
   c.stroke(); c.restore();
 }
 // text on a rounded bar in a darker shade of the same colour, so it reads on any background
+/* The little name plates ('TAP', 'Lv 9', 'Kills 12/100', names of special moves) come back every frame with the same text: each is
+   drawn once and then placed as a picture. Kept for the size they are shown at; the oldest go when there are many. */
+const PILLS = new Map();
 function pillText(c, txt, x, y, col, size, icon, strong) {
+  const m = c.canvas.id === 'cv' && c.getTransform ? c.getTransform() : null, k = m ? Math.hypot(m.a, m.b) : 0;
+  if (!m || k < 0.5 || k > 8 || Math.abs(m.b) > 0.001) return drawPill(c, txt, x, y, col, size, icon, strong);
+  const q = Math.ceil(k * 4) / 4, key = txt + '|' + col + '|' + size + '|' + (strong ? 1 : 0) + '|' + q + '|' + (icon ? icon._pid || (icon._pid = ++pid) : 0) + '|' + (document.fonts && document.fonts.status === 'loaded' ? 1 : 0);
+  let p = PILLS.get(key);
+  if (!p) {
+    c.save(); c.font = (strong ? '900 ' : '800 ') + size + 'px Rubik,sans-serif'; const w = c.measureText(txt).width + size * 1.1 + (icon ? size * 1.5 : 0) + 6, h = size + 13; c.restore();
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(w * q); cv.height = Math.ceil(h * q); const g = cv.getContext('2d'); g.scale(q, q); drawPill(g, txt, w / 2, h / 2, col, size, icon, strong);
+    p = { cv, w: cv.width / q, h: cv.height / q, ox: w / 2, oy: h / 2 }; PILLS.set(key, p);
+    if (PILLS.size > 160) PILLS.delete(PILLS.keys().next().value);
+  }
+  c.drawImage(p.cv, x - p.ox, y - p.oy, p.w, p.h);
+}
+let pid = 0;
+function drawPill(c, txt, x, y, col, size, icon, strong) {
   c.save(); c.font = (strong ? '900 ' : '800 ') + size + 'px Rubik,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
   const w = c.measureText(txt).width + size * 1.1 + (icon ? size * 1.5 : 0), h = size + 7, x0 = x - w / 2 - (icon ? size * 0.75 : 0) + (icon ? size * 0.75 : 0);
   const base = col && col[0] === '#' ? col : '#ffffff';
