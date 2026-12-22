@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { SQUARE, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, pathPos, setLayout, unitLvMult, inkBonus } from '../core/game';
+import { gatePts, SQUARE, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, pathPos, setLayout, unitLvMult, inkBonus } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -20,6 +20,7 @@ import { Sprites } from '../render/sprites.js';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
 import { finishRaid, renderRaid } from './raid.js';
 import { addWeekly, renderWeekly } from './weekly.js';
+import { logBattle } from './battlelog.js';
 import { ccHint, ccTag, dtHint, dtTag, rangeName, reachW, roleOf, roleTag, vsTag } from './labels.js';
 import ASSETS from 'virtual:asset-list';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
@@ -379,7 +380,7 @@ function placePanels() {
 // fit the height, so the tiles stay finger-sized on small phones; drag on empty ground (or use the mouse wheel) to scroll.
 // null: not chosen yet, so zoomed from four players on and whole map below
 let bigBoard = (() => { try { const v = localStorage.getItem('qala-bigboard'); return v === '1' ? true : v === '0' ? false : null; } catch (e) { return null; } })();
-const zoomed = () => bigBoard == null ? TEAMN > 3 : bigBoard;
+const zoomed = () => bigBoard == null ? TEAMN > 2 : bigBoard;
 const PAN = { on: false, g: null, x: 0, maxX: 0, x0: 0, px0: 0, y: 0, max: 0, id: -1, y0: 0, p0: 0, moved: false, ev: null, told: false };
 function bbLabels() {
   for (const id of ['bbM', 'bbP']) { const b = $(id); if (b) b.textContent = 'Team board: ' + (zoomed() ? 'Big (drag to scroll)' : 'Fit to screen'); }
@@ -462,7 +463,7 @@ function renderTeamRec() {
   const rows = LEVELS.map((L, i) => { const r = prog.trec[i]; return r ? `<div><b>${esc(L.name)}</b> · ${r.won ? 'Cleared!' : 'Wave ' + r.w} · ${esc(r.names.join(', '))} · ${esc(r.d)}</div>` : ''; }).join('');
   $('tmRec').innerHTML = '<h3>Team records</h3>' + (rows || '<div>No team battles yet. Your best team result on each level shows here.</div>');
 }
-function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team', 'acct', 'maps', 'setOv']) $(o).classList.toggle('on', o === id); Tutorial.sync(Shared.G); }
+function show(id) { if (id === 'team') renderTeamRec(); for (const o of ['menu', 'end', 'pause', 'armory', 'team', 'acct', 'maps', 'setOv', 'blog']) $(o).classList.toggle('on', o === id); Tutorial.sync(Shared.G); }
 // the start screen only holds the courtyard and your level: Battle opens the map list, the gear opens the settings
 $('openMaps').onclick = () => show('maps'); $('mapsX').onclick = () => menu();
 $('openSet').onclick = () => show('setOv'); $('setX').onclick = () => menu();
@@ -1128,6 +1129,7 @@ function addForges(G) {
   S.fg = {};   // counted
 }
 function finish() {
+  logBattle(Shared.G);   // first: it reads the battle as it ended
   addWeekly(Shared.G);   // before addForges: it reads this battle's forges too
   addForges(Shared.G);
   if (Shared.G.rs) return finishRS();
@@ -1419,7 +1421,8 @@ function portraitURL(id) {
   portrait(c, UNITS[UIDX(id)], UNITS[UIDX(id)].tier === MYTH ? 0.75 : 0.95);
   const url = c.toDataURL();
   // Don't permanently cache a procedural fallback while the bundled sprite is still decoding.
-  if (!UNIT_ART_SET.has(id) || !Sprites.on || Sprites.has(id)) PURL[id] = url;
+  const art = UNITS[UIDX(id)].lbOf ? UNITS[UIDX(id)].lbOf + '_lb' : id;
+  if (!UNIT_ART_SET.has(art) || !Sprites.on || Sprites.has(art)) PURL[id] = url;
   return url;
 }
 function refreshArtUI() {
@@ -1431,7 +1434,9 @@ function refreshArtUI() {
 }
 Sprites.onReady(refreshArtUI);
 window.addEventListener('qala:art', refreshArtUI);
-function portrait(cv, u, sc) { const g2 = cv.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); drawUnit(g2, u, cv.width / 4, cv.height / 2 - 4, sc, { t: 0, ang: 0, a: 0 }); }
+function portrait(cv, u, sc) { const g2 = cv.getContext('2d'); g2.setTransform(2, 0, 0, 2, 0, 0); g2.clearRect(0, 0, cv.width, cv.height);
+  if (u.lbOf) { g2.translate(cv.width / 4, cv.height / 4); const k = Math.min(cv.width, cv.height) / 2 / 72; g2.scale(k, k); return drawGroup(g2, u, 1, 0, 0, { t: 0, ang: 0, a: 0, lb: 1 }); }   // a Limit Break form is drawn as on its tile
+  drawUnit(g2, u, cv.width / 4, cv.height / 2 - 4, sc, { t: 0, ang: 0, a: 0 }); }
 let fSel = null;
 const recOf = id => RECIPES.find(r => r.m === id);
 function ingState(id) { return Shared.G.count(id) > 0 ? 'ok' : owned(id) ? 'miss' : 'nown'; }
@@ -1759,7 +1764,7 @@ function buildBoard() {
   c.restore(); };
   // gatehouse where raiders enter (team: one at every row they can enter by; the Qal'a gate at the end of the road)
   if (TEAMN === 1) gatehouse(P0, P0);
-  else if (SQUARE) for (const [x, y] of [[P0, P0], [W - P0, P0], [P0, H - P0], [W - P0, H - P0]]) gatehouse(x, y);   // a gate in every corner
+  else if (SQUARE) for (const [x, y] of gatePts()) gatehouse(x, y);   // every player's own gate
   else { for (let k = 0; k < TEAMN; k++) gatehouse(k % 2 ? P1x : P0, P0 + k * FH); qalaGate(c, TEAMN % 2 ? P0 : P1x, P0 + TEAMN * FH); }
   }
   if (TEAMN > 1) teamOverlay(c);
@@ -1781,7 +1786,7 @@ function teamFrame(t) {
   const G = Shared.G, c = ctx;
   // the gate raiders come in by now: a pulsing ring and arrow
   const row = G.spawnRow(), q = 0.5 + 0.5 * Math.sin(t * 5);
-  const gates = SQUARE ? [[P0, P0, 1], [W - P0, P0, -1], [P0, H - P0, 1], [W - P0, H - P0, -1]] : [[row % 2 ? P1x : P0, P0 + row * FH, row % 2 ? -1 : 1]];   // square: every corner sends raiders
+  const gates = SQUARE ? gatePts() : [[row % 2 ? P1x : P0, P0 + row * FH, row % 2 ? -1 : 1]];   // square: every corner sends raiders
   for (const [gx, gy, dir] of gates) { c.save(); c.strokeStyle = 'rgba(255,80,60,' + (0.5 + 0.4 * q) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(gx, gy, 22 + 4 * q, 0, 7); c.stroke();
   c.fillStyle = '#ff5a3c'; c.beginPath(); c.moveTo(gx + dir * 30, gy - 7); c.lineTo(gx + dir * 42, gy); c.lineTo(gx + dir * 30, gy + 7); c.closePath(); c.fill(); c.restore(); }
   // lent defenders: the empty home tile shows where they went, the visitor shows its owner's colour and time left
@@ -1952,7 +1957,9 @@ function units(t) {
     if (!HD.on && c.lb) lbAura(x, y, t, i);
     if (!HD.on) {   // Limit Break: a red glow traces the unit's own outline
       if (c.lb) { ctx.save(); ctx.shadowColor = 'rgba(255,40,40,' + (0.8 + 0.2 * Math.sin(t * 4 + i)) + ')'; ctx.shadowBlur = (9 + 3 * Math.sin(t * 4 + i)) * cv._s * dpr; }
+      if (c.rushT > 0) ctx.globalAlpha = 0.28;   // the Feast Master is out on the road
       drawGroup(ctx, u, c.n, x, y - 4, { lb: c.lb, tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
+      ctx.globalAlpha = 1;
       if (c.lb) ctx.restore();
     }
     if (u.stack) pillText(ctx, u.lbOf ? 'Hunt +' + ((c.st || 0) * 0.3).toFixed(1) + '%' : c.tf ? (ACCT.lbu.includes('wanderer') ? 'SAND KING · ' + Math.min(200, c.tfk || 0) + '/200' : 'SAND KING') : (c.st || 0) >= u.stack.n ? 'Crown ' + Math.min(CROWN.hits, c.cr || 0) + '/' + CROWN.hits : 'Kills ' + (c.st || 0) + '/' + u.stack.n, x, y + CH / 2 - 4, c.tf ? '#f2b705' : '#e9d3a6', 7.5, null, true);
@@ -2150,4 +2157,4 @@ Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
 window.__qala = { get G() { return Shared.G; }, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
-export { ACH, renderLevelBar, BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };
+export { ACH, portraitURL, renderLevelBar, BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };

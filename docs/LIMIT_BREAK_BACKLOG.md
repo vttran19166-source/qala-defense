@@ -6,6 +6,16 @@
 
 ---
 
+> **Status, 22 December 2026.** Approved by the owner and built (branch `ai-development`): Feast Master (Royal Kitchen Rush),
+> Blue Flame Sword Master (Blue Flame Chain Reaction) and Tempest Dragon (Eye of the Storm). Everything else is still not approved.
+> Order: the rest a few at a time; Orbital Lockdown last.
+>
+> **Ronin, the owner's words (22 December):** "ronin, has 5 stages. and he can hold 3 swords at once. untill you reset".
+> Reading to confirm before building: five swords can be drawn (20% each); every ultimate draws one; he keeps up to three
+> different swords active at the same time; "until you reset" still needs an exact meaning (until the battle ends, or a reset button).
+
+---
+
 # 1. Mandatory project instructions
 
 ## 1.1 No implementation approval

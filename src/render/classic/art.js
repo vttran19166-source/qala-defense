@@ -910,12 +910,16 @@ function fmtHp(n) { n = Math.max(0, n); return n < 1000 ? Math.ceil(n) + '' : n 
 function drawCasts(c, G, t) {
   applyClassicEnvGround();
   drawAtmosphere(c, t);
+  for (const e of G.enemies) if (e.bfT > 0 && e.hp > 0) {   // blue flames on a marked raider
+    const [x, y] = pathPos(e.d), q = Math.min(1, e.bfT * 2); c.save(); c.translate(x, y - 12);
+    for (let i = 0; i < 4; i++) { const ph = (t * 2.4 + i * 0.25 + e.id * 0.13) % 1; c.globalAlpha = q * (1 - ph) * 0.85; c.fillStyle = ph < 0.35 ? '#d8f0ff' : '#3f9dff'; c.beginPath(); c.arc(Math.sin(i * 2.2 + t * 6) * 7, 8 - ph * 24, 4.6 - ph * 3, 0, 7); c.fill(); }
+    c.restore(); }
   for (const s of G.casts) {
     if (s.k === 'flame') { const q = Math.min(1, (s.d - s.t) * 4, s.t * 4); c.save(); c.translate(s.cx, s.cy); c.rotate(s.ang);
       for (let i = 0; i < 34; i++) { const d = ((t * 170 + i * 23) % (s.r + 20)), sp = (((i * 37) % 21) - 10) / 10 * 0.45 * d / s.r * 40, r = 3 + d * 0.11, f = d / (s.r + 20);
         c.globalAlpha = q * (1 - f) * 0.9; c.fillStyle = f < 0.3 ? '#fff3c4' : f < 0.6 ? '#ffb347' : '#e8452a'; c.beginPath(); c.arc(d, sp, r, 0, 7); c.fill(); }
       c.restore(); c.globalAlpha = 1; }
-    if (s.k === 'flamesword') {   // Blue Flame Brand: a giant blue-flame greatsword stuck point-down in the road
+    if (s.k === 'flamesword') {   // Blue Flame Chain Reaction: a giant blue-flame greatsword stuck point-down in the road
       const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 5, s.t * 2), drop = Math.max(0, 1 - (s.d - s.t) * 6) * 120;
       c.save(); c.translate(x, y - drop); c.globalAlpha = q;
       const pulse = 0.85 + Math.sin(t * 9) * 0.15;
@@ -932,6 +936,23 @@ function drawCasts(c, G, t) {
       c.fillStyle = '#d9a93a'; c.beginPath(); c.roundRect(-20, -72, 40, 9, 3); c.fill(); c.stroke();   // gold crossguard
       c.fillStyle = '#2a3e63'; c.beginPath(); c.roundRect(-4, -94, 8, 23, 2); c.fill(); c.stroke();   // grip
       c.fillStyle = '#d9a93a'; c.beginPath(); c.arc(0, -98, 6, 0, 7); c.fill(); c.stroke();   // pommel
+      c.restore(); c.globalAlpha = 1; }
+    if (s.k === 'rush') {   // Royal Kitchen Rush: the Feast Master himself beside his raider, blades flashing
+      const px = s._x == null ? s.x : s._x, py = s._y == null ? s.y : s._y; s._x = px + (s.x - px) * 0.35; s._y = py + (s.y - py) * 0.35;
+      const face = s.x >= px ? 1 : -1, beat = (s.d + (s.ext || 0) - s.t) * 10;
+      c.save(); c.globalAlpha = 0.35; c.fillStyle = '#ffd678'; c.beginPath(); c.ellipse(s._x, s._y + 8, 24, 9, 0, 0, 7); c.fill(); c.globalAlpha = 1;
+      drawGroup(c, s.u, 1, s._x - face * 18, s._y - 12 + Math.sin(beat * 3.1) * 2, { t, ang: face > 0 ? 0 : Math.PI, a: 1 - beat % 1, lb: 1 });
+      c.translate(s.x, s.y); c.lineCap = 'round';
+      for (let i = 0; i < 3; i++) { const q = (beat + i / 3) % 1, a = -0.9 + i * 0.9 + (Math.floor(beat + i / 3) % 2) * 0.7; c.globalAlpha = 1 - q; c.strokeStyle = i % 2 ? '#fff6df' : '#ffcf6a'; c.lineWidth = 4 * (1 - q); c.beginPath(); c.arc(0, -6, 13 + q * 9, a - 0.7, a + 0.7); c.stroke(); }
+      c.restore(); }
+    if (s.k === 'eyestorm') {   // Eye of the Storm: turning cloud arms around a calm centre
+      const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 3, s.t * 3), R = s.r;
+      c.save(); c.translate(x, y); c.scale(1, 0.62); c.globalAlpha = q;
+      const g0 = c.createRadialGradient(0, 0, 14, 0, 0, R); g0.addColorStop(0, 'rgba(190,235,255,.05)'); g0.addColorStop(0.3, 'rgba(70,100,150,.45)'); g0.addColorStop(1, 'rgba(40,60,100,0)');
+      c.fillStyle = g0; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill(); c.lineCap = 'round';
+      for (let arm = 0; arm < 5; arm++) for (let i = 0; i < 9; i++) { const f = i / 9, a = t * (5.5 - f * 2.5) + arm * 1.257 + f * 2.4, rr = 18 + f * (R - 22);
+        c.globalAlpha = q * (0.75 - f * 0.55); c.strokeStyle = i % 3 === 0 ? '#dff5ff' : i % 3 === 1 ? '#8fbfe6' : '#5b7fb0'; c.lineWidth = 9 - f * 4; c.beginPath(); c.arc(0, 0, rr, a, a + 0.42); c.stroke(); }
+      c.globalAlpha = q * 0.9; c.strokeStyle = '#bfe9ff'; c.lineWidth = 2.5; c.beginPath(); c.arc(0, 0, 17 + Math.sin(t * 9) * 1.5, 0, 7); c.stroke();   // the calm eye
       c.restore(); c.globalAlpha = 1; }
     if (s.k === 'tornado') { const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 3, s.t * 3); c.save(); c.translate(x, y); c.globalAlpha = q;
       for (let i = 0; i < 8; i++) { const yy = -i * 6, rx = 7 + i * 3.2, ph = t * 14 + i * 0.7; c.strokeStyle = i % 2 ? 'rgba(120,230,210,.9)' : 'rgba(240,230,200,.9)'; c.lineWidth = 3; c.beginPath(); c.ellipse(Math.sin(ph * 0.3) * 2, yy, rx, rx * 0.32, 0, ph % 6.28, ph % 6.28 + 4.2); c.stroke(); }

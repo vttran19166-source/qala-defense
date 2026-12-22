@@ -20,6 +20,8 @@ export * from './data';
 export const TEAM_HP = [1, 1, 1.9, 3.2, 3.5, 4.5, 5];
 /** the 4-player square (its own setting: every corner's raiders mostly meet one field and the two neighbours) */
 export const SQUARE_HP = 3.5;
+/** the 3-player triangle (own gates, as on the square): set with team-swarm-sim so bots do as well as on the old stacked board (3.2 there) */
+export const TRIANGLE_HP = 2.8;
 
 function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game {
 
@@ -38,7 +40,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const RAID = opts.raid as { trait?: string } | undefined;   // Monthly Raid battle (./raid.ts)
   const L = RAID ? { ...RAID_LEVEL, rt: RAID.trait } : RS ? RED_SANDS : LEVELS[li];
   const CANNON_NEED = 150, CANNON_TIME = 9, CANNON_HIT = 0.22, CANNON_BOSS = 0.25;   // 9 game seconds = 6 real seconds
-  const TH = TEAM ? (opts.teamHp || (SQUARE ? SQUARE_HP : TEAM_HP[NP])) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
+  const TH = TEAM ? (opts.teamHp || (SQUARE ? (NP === 3 ? TRIANGLE_HP : SQUARE_HP) : TEAM_HP[NP])) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
   const g = ({
     li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() }, () => null),
     fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: L.cap,
@@ -73,11 +75,15 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     sig: (id: string) => metas[cp].sig.has(id),   // signature item of this Mythic line for the current player
     tally: (key: string, n = 1, p?: number) => { const S: any = g.pl[p == null ? cp : p]; if (S) { const w = S.wk || (S.wk = {}); w[key] = (w[key] || 0) + n; } },   // Weekly Challenges
     get curM() { return curM; }, set curM(v: number) { curM = v; },
+    // Battle log: damage really dealt (never more than the raider had left) and raiders defeated, per player and unit
+    dealt: (id: string, dmg: number, kill: boolean, p?: number) => { const all: any[] = g.dlog || (g.dlog = []), k = p == null ? cp : p, m = all[k] || (all[k] = {}), r = m[id] || (m[id] = [0, 0]); r[0] += dmg; if (kill) r[1]++; },
+    // Battle log: the fullest the road got in every wave, in % of its limit
+    roadFill: () => { const a: number[] = g.roadPk || (g.roadPk = []), v = Math.round(100 * g.enemies.length / g.cap); if (g.wave > 0 && !(a[g.wave - 1] >= v)) a[g.wave - 1] = v; },
   } as GameCtx;
   // team: raiders enter at a different road row after every strategy break, so no field is always the front line
   X.busy = c => !!c && ((c.away || 0) > 0 || !!c.rf);   // lent to a teammate (away) or a lent copy (rf): no merging, selling or skills
   g.spawnRow = () => TEAM && !SQUARE ? g.nBrk % NP : -1;
-  const corner = () => cornerD((g.cornerN = ((g.cornerN || 0) + 1) % 4));   // square: the corners take turns, so every player meets the same raiders
+  const corner = () => cornerD((g.cornerN = ((g.cornerN || 0) + 1) % NP));   // square: the corners take turns, so every player meets the same raiders
   X.spawnD = () => SQUARE ? corner() : TEAM ? rowStart(g.spawnRow()) : 0;
   // a siege raider in team play: every gate, most at the middle one (SWARM.gates: weights per field, top to bottom)
   const siegeD = () => { if (SQUARE) return corner(); if (!TEAM) return 0; const w = SWARM.gates[NP - 1] || [1], tot = w.reduce((a, b) => a + b, 0); let k = (g.swN = (g.swN || 0) + 1) % tot, f = 0; while (k >= w[f]) { k -= w[f]; f++; } return rowStart(f); };
@@ -152,6 +158,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (!c) return;
       if (c.rf) { c.rf.t -= dt; if (c.rf.t <= 0) { const [rx, ry] = cellCenter(i); g.fx.push({ k: 'pop', x: rx, y: ry, t: 0.35, d: 0.35 }); g.events.push('rfback:' + c.rf.p); g.cells[i] = null; return; } }
       if (c.away! > 0) { c.away! -= dt; return; }
+      if (c.rushT > 0) { c.rushT -= dt; if (c.actCd! > 0) c.actCd! -= dt; return; }   // Feast Master: out on the road (Royal Kitchen Rush)
       if (c.ultT > 0) c.ultT -= dt;
       if (c.actCd! > 0) c.actCd! -= dt;
       const ud = UNITS[c.u].drip;   // Caravan Trader: drops coins every few seconds while raiders come (not during a strategy break)
@@ -175,7 +182,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     const alive: Enemy[] = [];
     for (const e of g.enemies) {
       if (e.hp > 0) { alive.push(e); continue; }
-      g.kills++;
+      g.kills++; X.flameDeath(e);
       if (TEAM && !e.mini) g.cbar = Math.min(CANNON_NEED, g.cbar + (e.boss ? 10 : 1));
       if (e.split && !e.mini) for (const dd of [-5, 5]) alive.push({ id: g.eidN = (g.eidN || 0) + 1, d: Math.max(0, e.d + dd), hp: e.max * SPLIT.hp, max: e.max * SPLIT.hp, boss: false, spd: e.spd * SPLIT.spd, slowT: 0, slowF: 1, stunT: 0, kind: e.kind, v: e.v, cls: e.cls, hitT: 0.15, mini: 1 });
       if (e.boss) { each(() => { g.gems += 3 + g.li; g.coins += 40 + g.wave * 2; X.tally('boss'); }); g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); }
@@ -184,6 +191,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind, cls: e.cls });
     }
     g.enemies = alive;
+    X.roadFill();
     if (g.enemies.length >= g.cap) { g.over = true; g.reason = 'Too many enemies on the road'; }
     for (const f of g.fx) f.t! -= dt;
     g.fx = g.fx.filter(f => f.t! > 0);

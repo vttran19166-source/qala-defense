@@ -16,11 +16,15 @@ let TEAMN = 1, MH = 308, LOOP = 0, RL = 460;
    player's outer corner and loop around that player's field; the cross in the middle is road shared by two neighbours.
    A raider's road distance d also says which loop it is on: corner q uses q*QB .. (q+1)*QB, starting at q*QB + QB/2,
    so every rule that only moves d along (and the network, which sends d) works unchanged. */
+/* Three players play the same way (22 Dec 2026, owner's wish): a triangle, two fields side by side and the third centred
+   below them. Each has a gate in its own outer corner; the road above the lower field is shared with both others. SQUARE is
+   true for both boards (own loops, own gates). */
 let SQUARE = false;
 const QB = 1e6;
 let UIDX_MAP: Map<string, number> | null = null;
-function setLayout(n: number) {
-  TEAMN = Math.max(1, n || 1); SQUARE = TEAMN === 4;
+/** n: players; oneRoad: keep the stacked board with one road past everybody (Monthly Raid: its single boss must meet every field) */
+function setLayout(n: number, oneRoad = false) {
+  TEAMN = Math.max(1, n || 1); SQUARE = !oneRoad && (TEAMN === 3 || TEAMN === 4);
   COLS = 6; ROWS = 3 * TEAMN; GX = 58; GY = 58;
   W = COLS * CW + 2 * GX; H = 308 + FH * (TEAMN - 1); P0 = 26; P1x = W - 26; P1y = 282;   // P1x, P1y: the ring of one field
   SIDES = [P1x - P0, P1y - P0, P1x - P0, P1y - P0]; PERIM = SIDES.reduce((a, b) => a + b, 0); RL = P1x - P0;
@@ -31,13 +35,15 @@ function setLayout(n: number) {
 setLayout(1);
 const NCELLS = () => COLS * ROWS;
 /** where field f sits: its offset from the first field's place */
-const fieldAt = (f: number): [number, number] => SQUARE ? [(f % 2) * RL, Math.floor(f / 2) * FH] : [0, f * FH];
+const fieldAt = (f: number): [number, number] => SQUARE ? [TEAMN === 3 && f === 2 ? RL / 2 : (f % 2) * RL, Math.floor(f / 2) * FH] : [0, f * FH];
 /** how far a raider has come along its own loop (comparable between raiders of different corners) */
 const prog = (d: number) => SQUARE ? d - Math.floor(d / QB) * QB : d;
 /** square: where a raider from corner q starts */
 const cornerD = (q: number) => q * QB + QB / 2;
 /** the stretches of road distance that cover every road once (drawing the cobbles, showing a defender's reach) */
-const roadSpans = (): [number, number][] => SQUARE ? [0, 1, 2, 3].map(q => [cornerD(q), cornerD(q) + LOOP] as [number, number]) : [[0, TEAMN === 1 ? PERIM : LOOP]];
+const roadSpans = (): [number, number][] => SQUARE ? Array.from({ length: TEAMN }, (_, q) => q).map(q => [cornerD(q), cornerD(q) + LOOP] as [number, number]) : [[0, TEAMN === 1 ? PERIM : LOOP]];
+/** own-loop boards: every gate as [x, y, side it opens to (1 right, -1 left)], one per player */
+const gatePts = (): [number, number, number][] => Array.from({ length: TEAMN }, (_, q) => { const [x, y] = squarePos(cornerD(q)); return [x, y, q % 2 ? -1 : 1] as [number, number, number]; });
 const modOf = (i: number) => TEAMN === 1 ? 0 : Math.floor(i / ZONE);
 const zoneCells = (p: number) => Array.from({ length: COLS * ROWS }, (_, i) => i).filter(i => modOf(i) === p);
 const isMid = (i: number) => false;   // every team field is the same size now, so no centre bonus
@@ -48,6 +54,7 @@ const fieldPassAt = (f: number) => rowStart(f + 1) + RL;
 /** the road as polylines for drawing (solo: closed ring; team: the snake) */
 function roadLines(): number[][][] {
   if (TEAMN === 1) return [[[P0, P0], [P1x, P0], [P1x, P1y], [P0, P1y], [P0, P0]]];
+  if (SQUARE && TEAMN === 3) { const y1 = P0 + FH, xl = P0 + RL / 2; return [[[P0, P0], [W - P0, P0], [W - P0, y1], [P0, y1], [P0, P0]], [[P0 + RL, P0], [P0 + RL, y1]], [[xl, y1], [xl, H - P0], [xl + RL, H - P0], [xl + RL, y1]]]; }
   if (SQUARE) return [[[P0, P0], [W - P0, P0], [W - P0, H - P0], [P0, H - P0], [P0, P0]], [[P0 + RL, P0], [P0 + RL, H - P0]], [[P0, P0 + FH], [W - P0, P0 + FH]]];
   const pts: number[][] = [];
   for (let k = 0; k <= TEAMN; k++) { const y = P0 + k * FH, l2r = k % 2 === 0; pts.push(l2r ? [P0, y] : [P1x, y], l2r ? [P1x, y] : [P0, y]); }
@@ -156,7 +163,7 @@ const UNITS: Unit[] = [
   { id: 'chef_x', lbOf: 'chef', fam: 'myth', name: 'Feast Master', tier: 5, dmg: 1250, rate: 1.75, range: 130, melee: 1, tip: { every: 8, c: 0.5, gems: 1 }, info: 'The Grand Chef in royal dress, his pot full',
     sp: { n: 'Grand Dice', c: 0.16, k: 'flurry', cnt: 8, m: 1.5, d: '8 lightning-fast chops at 1.5×' },
     pas: { n: "Master's Tip", d: '30% chance to deal 3× damage. Every 8 raiders he defeats, 50% chance of +1 gem', k: 'critc', c: 0.3, m: 3 },
-    ult: { n: 'Royal Banquet', d: 'Chops through up to 15 raiders at 8× each, then every ally attacks 20% faster for 6s', g: 10, k: 'banquet', cnt: 15, m: 8, v: 0.2, t: 6 },
+    ult: { n: 'Royal Kitchen Rush', d: 'Leaves his tile for 4s and races from raider to raider: 10 cleaver strikes a second at 2× each, up to 6 on one raider before he runs to the next. Every raider he defeats keeps him going 0.2s longer (up to 4s more). Every ally attacks 20% faster for 6s', g: 10, k: 'kitchenrush', dur: 4, gap: 0.1, per: 6, m: 2, more: 0.2, max: 4, v: 0.2, t: 6 },
     act: { n: 'Serve the Team', d: "Tap: spend 2 gems to fill every ally's ultimate gauge by 30%. Once per wave", free: 1, k: 'serve', gems: 2, v: 30 } },
   // Falconer (design doc "New Mythics"): a hunter who picks off weak raiders
   { id: 'falcon', fam: 'myth', name: 'Falconer', tier: 5, dmg: 960, rate: 1.2, range: 230, proj: 'bolt', orbs: 60, bossPct: [0.015, 0.0025], info: 'Boss hunter: his falcons tear a share of a boss\'s current health with every hit, hunt the weakest raiders, and wounded raiders take double damage from everyone',
@@ -182,7 +189,7 @@ const UNITS: Unit[] = [
     info: 'The Flame Sword Master tempered until his fire burns blue, sweeping the road with a blue-flame greatsword',
     sp: { n: 'Blue Flame Cleave', c: 0.18, k: 'area', r: 130, m: 3, d: '3× wide blue-fire slash around the target' },
     pas: { n: 'Blue Flame Aura', d: 'Allies on neighbouring tiles deal +30% damage', k: 'aura', v: 0.3 },
-    ult: { n: 'Blue Flame Brand', d: 'Drives a giant blue-flame sword into the road: 3× damage around it, then for 6s every raider who walks into it takes 0.5× every 0.3s with burn and is 30% slower (bosses take half)', g: 10, k: 'flamesword', m: 3, r: 100, dur: 6, zr: 50, tm: 0.5, f: 0.7 },
+    ult: { n: 'Blue Flame Chain Reaction', d: 'Drives his blue-flame sword into the road for 6s: 3× damage around it, and raiders near it burn and walk 30% slower. While it stands, every raider he hits carries his blue flames for 5s: when it falls, they burst for 1.5× and leap to every raider around it, again and again through the crowd (bosses take half)', g: 10, k: 'bluechain', m: 3, r: 100, dur: 6, zr: 50, tm: 0.3, f: 0.7, mark: 5, pm: 1.5, pr: 70 },
     act: { n: 'Cinder Detonate', d: 'Tap: detonates every burning raider on the road for 4× damage (1.5× to others). 45s cooldown', free: 1, cd: 45, k: 'detonate', m: 4, m0: 1.5 } },
   { id: 'colossus_x', lbOf: 'colossus', fam: 'myth', name: 'Citadel Engine', tier: 5, dmg: 2800, rate: 1.3, range: 175, melee: 1, splash: 120, brk: [0.35, 3.5], stun: [0.12, 1.0],
     info: 'A walking fortress of brass and steam, crushing whole waves under piston fists',
@@ -199,8 +206,8 @@ const UNITS: Unit[] = [
   { id: 'stormdrg_x', lbOf: 'stormdrg', fam: 'myth', name: 'Tempest Dragon', tier: 5, dmg: 950, rate: 1.35, range: 230, proj: 'zap', chain: 5, stun: [0.2, 0.9],
     info: 'Storm Dragon fused with the Storm Archer, ruling the sky in chained lightning',
     sp: { n: 'Tempest Clap', c: 0.13, k: 'area', r: 125, m: 2.5, s: 1.1, d: '2.5× thunderclap with a 1.1s stun' },
-    pas: { n: 'Eye of the Storm', d: 'Riding its own storm: it attacks 30% faster', k: 'selfspd', v: 0.3 },
-    ult: { n: 'Great Tempest', d: '10 lightning strikes on raiders in reach, 4× each with a stun', g: 10, k: 'thunder', cnt: 10, m: 4 },
+    pas: { n: 'Storm Rider', d: 'Riding its own storm: it attacks 30% faster', k: 'selfspd', v: 0.3 },
+    ult: { n: 'Eye of the Storm', d: 'A turning storm on the road for 5s: it drags every raider near it to its centre and holds them together there, while lightning strikes the middle for 2.5× twice a second with a short stun. Bosses are too heavy to drag and are slowed instead', g: 10, k: 'eyestorm', dur: 5, r: 130, m: 2.5 },
     act: { n: 'Chain Surge', d: 'Tap: lightning leaps through up to 8 raiders for 3× damage and a 1.5s stun. 40s cooldown', free: 1, cd: 40, k: 'chainsurge', cnt: 8, m: 3, s: 1.5 } },
   { id: 'breaker_x', lbOf: 'breaker', fam: 'myth', name: 'Worldbreaker', tier: 5, dmg: 16500, rate: 0.22, range: 250, melee: 1, splash: 85, splashF: 0.3, boss: 1.5, missX: 0.5,
     info: 'A colossus of living stone whose blows split the desert floor',
@@ -442,10 +449,10 @@ function pathPos(d: number) { return TEAMN === 1 ? ringPos(d) : SQUARE ? squareP
 /** square: corner q's loop. Corner 0 (top left) goes right along the outside, down the middle, left along the middle and
     up the outside; the other corners are its mirror images, so every loop starts on its own outside edge */
 function squarePos(d: number) {
-  const q = Math.min(3, Math.max(0, Math.floor(d / QB))); let l = d - q * QB - QB / 2; l = ((l % LOOP) + LOOP) % LOOP;
+  const q = Math.min(TEAMN - 1, Math.max(0, Math.floor(d / QB))); let l = d - q * QB - QB / 2; l = ((l % LOOP) + LOOP) % LOOP;
   let x: number, y: number;
   if (l < RL) { x = P0 + l; y = P0; } else if (l < RL + FH) { x = P0 + RL; y = P0 + l - RL; } else if (l < 2 * RL + FH) { x = P0 + RL - (l - RL - FH); y = P0 + FH; } else { x = P0; y = P0 + FH - (l - 2 * RL - FH); }
-  return [q % 2 ? W - x : x, q >= 2 ? H - y : y];
+  return [q % 2 ? W - x : x + (TEAMN === 3 && q === 2 ? RL / 2 : 0), q >= 2 ? H - y : y];
 }
 function ringPos(d: number) {
   d = ((d % PERIM) + PERIM) % PERIM;
@@ -563,4 +570,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, gatePts, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

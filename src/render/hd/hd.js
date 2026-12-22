@@ -1,4 +1,4 @@
-import { SQUARE, fieldAt, roadSpans, CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, pathPos, roadLines } from '../../core/game';
+import { gatePts, SQUARE, fieldAt, roadSpans, CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, pathPos, roadLines } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { CD_STAGE } from '../classic/creatures.js';
 import { defShield, drawEnvImage, drawGroup, groupScale, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
@@ -232,7 +232,7 @@ function paintGround(g) {
   const curb = (x, y, w, h) => { g.fillStyle = shade(B.edge[0], 1.1); g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x, y, w, 0.8); };
   const yEnd = H - P0, xEnd = W - P0;
   curb(P0 - 21, P0 - 21, xEnd - P0 + 42, 2.4);
-  g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(P0 - 21, yEnd + 21, xEnd - P0 + 42, 3.2);
+  g.fillStyle = shade(B.edge[1], 0.85); { const tri = SQUARE && TEAMN === 3, x0 = tri ? P0 + 230 : P0; g.fillRect(x0 - 21, yEnd + 21, (tri ? 460 : xEnd - P0) + 42, 3.2); if (tri) { g.fillRect(P0 - 21, P0 + FH + 21, 230, 3.2); g.fillRect(x0 + 460 + 21, P0 + FH + 21, 230, 3.2); } }
   for (let f = 0; f < TEAMN; f++) { const [ox, oy] = fieldAt(f), fy0 = P0 + 21 + oy; curb(fx0 + ox, fy0 - 2.4, fw, 2.4); g.fillStyle = shade(B.edge[1], 0.85); g.fillRect(fx0 + ox, fy0 + fh, fw, 3); }   // front faces facing the camera
   // raised stone platforms for every tile: lit top, darker front face, soft shadow on the ground
   const mix = (a, b, k) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = sh => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k); return 'rgb(' + ch(16) + ',' + ch(8) + ',' + ch(0) + ')'; };
@@ -258,7 +258,7 @@ function paintGround(g) {
     g.strokeStyle = shade(B.wall, 1.2); g.lineWidth = 1.4; g.beginPath(); g.roundRect(x - 13, y - 20, 26, 26, [12, 12, 2, 2]); g.stroke();
   };
   if (TEAMN === 1) gate(P0, P0);
-  else if (SQUARE) for (const [x, y] of [[P0, P0], [W - P0, P0], [P0, H - P0], [W - P0, H - P0]]) gate(x, y);   // a gate in every corner
+  else if (SQUARE) for (const [x, y] of gatePts()) gate(x, y);   // every player's own gate
   else { for (let k = 0; k < TEAMN; k++) gate(k % 2 ? P1x : P0, P0 + k * FH); qalaGate(g, TEAMN % 2 ? P0 : P1x, P0 + TEAMN * FH); }
   if (TEAMN > 1) teamOverlay(g);
   // ambient light & vignette tuned per map theme so every map has its own mood while keeping tiles crisp
@@ -479,7 +479,8 @@ HD.render = function (t, dt, sx, sy) {
     const sw2 = lab ? 0 : swing;
     if (M) v.body.scale.set(sc * flip * (M.turn || 1) * M.sx * (1 + 0.06 * v.special), sc * M.sy * (1 + 0.06 * v.special));
     else v.body.scale.set(sc * flip * (1 + 0.05 * sw2 + 0.06 * v.special), sc * br * (1 - 0.04 * sw2 + 0.06 * v.special));
-    v.aura.visible = !!c.lb;
+    v.body.alpha = c.rushT > 0 ? 0.28 : 1;   // the Feast Master is out on the road
+    v.aura.visible = !!c.lb && !(c.rushT > 0);
     if (c.lb) { const p = 0.7 + 0.3 * Math.sin(t * 4 + i); v.aura.x = A.x; v.aura.y = A.y - 6; v.aura.zIndex = v.body.zIndex - 0.5; v.aura.alpha = p; v.aura.scale.set(A.sc / (v.aura.texture._r || 2) * (1.12 + 0.1 * p)); if (Math.random() < dt * 5) spawnSparks(A.x + (Math.random() - 0.5) * 30, A.y + 6, 0xff5a3a, 1); }
     v.glow.texture = texSimple(c.lb ? 'fx.glow.lb' : 'fx.glow.' + u.tier); v.glow.x = A.x; v.glow.y = A.y + 20; v.glow.alpha = Math.min(1, 0.8 + 0.2 * Math.sin(t * 3 + i) + v.special * 0.6); v.glow.scale.set(A.sc / 3 * (1 + v.special * 0.35));
     v.shadow.x = A.x; v.shadow.y = A.y + 19; v.shadow.scale.set(A.sc * (u.tier === MYTH ? 0.75 : 0.55) / 2, A.sc * 0.5 / 2);

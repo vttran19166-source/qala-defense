@@ -1,3 +1,4 @@
+import { packDmg } from '../core/battlelog';
 import { LEVELS, RECIPES, UNITS, bossTraits, isBoss, makeGame, modOf, setLayout } from '../core/game';
 import { RAID_BASE, RAID_TRAITS } from '../core/raid';
 import { NETSRV } from './netroom';
@@ -506,7 +507,7 @@ const NET = {
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
     const head = { gid: this.gid, sx: Shared.speed, ...(Shared.G.raidDmgP ? { rdm: Shared.G.raidDmgP.map(v => Math.round(v)) } : {}),   /* rd is the Ready flags */ fg: Shared.G.pl.map(S => S.fg || {}), wk: Shared.G.pl.map(S => S.wk || {}), s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
-      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
+      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), ...(Shared.G.over ? { dl: packDmg(Shared.G) } : {}), lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
     if (withStart) this.lastStIn = now;
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
@@ -633,7 +634,7 @@ function applySnap(h, E) {
     if (ack.matched) Shared.pendRec = ack.pendingAt;
   }
   if (Array.isArray(h.rdm) && Shared.G.raidDmgP) { Shared.G.raidDmgP = h.rdm.map(v => Math.max(0, +v || 0)); Shared.G.raidDmg = Shared.G.raidDmgP.reduce((a, b) => a + b, 0); }   // team raid damage per player
-  if (h.o) { Shared.G.over = true; Shared.G.won = !!h.wn; Shared.G.reason = h.rs; }
+  if (h.o) { if (Array.isArray(h.dl)) Shared.G.dlogHost = h.dl;   /* battle log: the host's damage count */ Shared.G.over = true; Shared.G.won = !!h.wn; Shared.G.reason = h.rs; }
 }
 
 // ---------- starting a team battle on every device ----------
@@ -643,7 +644,7 @@ function beginTeamGame(d, slot) {
     d.metas.length !== d.slots.length || !Number.isInteger(slot) || slot < 0 || slot >= d.slots.length) return false;
   const metas = d.metas.map((m, i) => unpackMeta(m, d.names[i]));
   if (metas.some(m => !m)) return false;
-  setLayout(d.slots.length); fit();
+  setLayout(d.slots.length, !!d.raid); fit();   // the Monthly Raid keeps one road past every field: its single boss has to meet everybody
   const raid = d.raid && RAID_TRAITS.includes(d.raid.trait) ? { trait: d.raid.trait } : null;
   setTheme(raid ? RAID_BASE : d.li);
   Shared.G = makeGame(raid ? RAID_BASE : d.li, srand(d.seed), null, { metas, ...(raid ? { raid } : {}) });

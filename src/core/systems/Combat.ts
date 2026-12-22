@@ -90,6 +90,8 @@ export function createCombat(X: GameCtx) {
       if (g.raidDmgP) g.raidDmgP[X.cp] = (g.raidDmgP[X.cp] || 0) + v;
     }
     e.hp -= dmg; e.hitT = 0.12;
+    const who = g.src ? UNITS[g.src.u].id : u.id || '';
+    if (hpBefore > 0 && dmg > 0) X.dealt(who, Math.min(dmg, e.raid ? dmg : hpBefore), e.hp <= 0);
     if (u.stack && g.src && dmg > 0) {
       e.wMark = g.t + 3;
       const marks = e.wMarks || (e.wMarks = []);
@@ -101,12 +103,22 @@ export function createCombat(X: GameCtx) {
     if (e.hp <= 0 && e.hp + dmg > 0) creditWandererMarks(e);
     if (g.src && e.hp <= 0 && e.hp + dmg > 0) chefTip(g.src, e);
     const B = u.burn || (u.pas && u.pas.k === 'burn' ? [u.pas.v, u.pas.t] : null);
-    if (B && dmg > 0) { e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * B[0]); e.burnT = B[1]; }
+    if (B && dmg > 0) { if (!(e.burnT! > 0) || dmg * B[0] >= (e.burnD || 0)) { e.burnU = who; e.burnP = X.cp; } e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * B[0]); e.burnT = B[1]; }
+    // Blue Flame Chain Reaction: while his sword stands in the road, every raider the Blue Flame Sword Master hits is marked
+    if (dmg > 0 && u.ult && u.ult.k === 'bluechain' && g.casts.some((s: any) => s.k === 'flamesword' && s.p === X.cp)) markFlame(e, u as Unit, g.casts.find((s: any) => s.k === 'flamesword' && s.p === X.cp).pop);
     if (u.brk) { e.brk = Math.max(e.brk || 0, u.brk[0]); e.brkT = u.brk[1]; }
     if (u.slow) slowE(e, u.slow[0], u.slow[1]);
     const sx = 1 + P('stunx');
     if (u.stun && !e.boss && rnd() < u.stun[0]) stunE(e, u.stun[1] * sx);
     if (st) stunE(e, (e.boss ? st * 0.3 : st) * sx);
+  }
+  /** blue flames on a raider: when it falls within the mark's time they leap to the raiders around it (flameDeath) */
+  function markFlame(e: Enemy, u: Unit, dmg: number) { e.bfT = u.ult!.mark; e.bfD = Math.max(dmg, e.bfT > 0 ? e.bfD || 0 : 0); e.bfP = X.cp; e.bfU = u.id; }
+  /** a marked raider fell: a moment later its flames burst there (a cast, so the chain runs visibly through the crowd) */
+  function flameDeath(e: Enemy) {
+    if (!(e.bfT > 0) || e.bfDone) return; e.bfDone = 1;
+    const u = UNITS.find(q => q.id === e.bfU)!; if (!u) return;
+    g.casts.push({ k: 'bfpop', t: 0.2, tick: 0.12, d0: e.d, r: u.ult!.pr, dmg: e.bfD, u, p: e.bfP, m: e.bfP });
   }
   // slow: f = speed multiplier (bosses feel half of it). stun: raider stops. A fresh status shows a frost or lightning hit.
   function slowE(e: Enemy, f: number, t: number) {
@@ -229,8 +241,12 @@ export function createCombat(X: GameCtx) {
       case 'stomp': { const L = X.near(cx, cy, u.range + 30); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_stomp', x: cx, y: cy, r: u.range + 30, t: 1, d: 1 }); g.shake = 0.7; break; }
       case 'virus': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy - 10]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_virus', pts, t: 1, d: 1 }); break; }
       case 'skyhunt': { const list = X.live().sort((a, b) => a.hp - b.hp).slice(0, U.cnt); for (const e of list) { hit(e, dmg * U.m, u); const [x, y] = pathPos(e.d); g.fx.push({ k: 'ult_cuts', pts: [[x - 12, y - 200], [x, y]], col: '201,150,90', t: 0.8, d: 0.8 }); } g.flash = Math.max(g.flash, 0.2); break; }
-      case 'banquet': { const list = X.near(cx, cy, u.range + 30).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, t: 0.8, d: 0.8 });
+      case 'kitchenrush': {   // Royal Kitchen Rush: he leaves his tile and races from raider to raider with his cleaver
+        g.casts.push({ k: 'rush', t: U.dur, d: U.dur, tick: 0.15, cell: c, cx, cy, x: cx, y: cy, r: u.range + 70, dmg: dmg * U.m, n: 0, tgt: null, idle: 0, u });
+        c.rushT = U.dur;
         g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.flash = Math.max(g.flash, 0.25); break; }
+      case 'eyestorm':   // Eye of the Storm: a turning storm that drags every raider in it to its centre and keeps them there
+        g.casts.push({ k: 'eyestorm', t: U.dur, d: U.dur, tick: 0.5, pos: best.d, r: U.r, dmg: dmg * U.m, u }); g.fx.push({ k: 'ult_cloud', x: tx, y: ty, t: 1.6, d: 1.6 }); break;
       case 'allhit': { for (const e of g.enemies) if (e.hp > 0) hit(e, dmg * U.m, u); g.shake = 0.6; g.flash = Math.max(g.flash, 0.3); break; }
       case 'bolts': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy - 14]]; for (const e of list) { hit(e, dmg * U.m, u, U.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); g.flash = Math.max(g.flash, 0.2); break; }
       case 'chop': { const list = X.near(cx, cy, u.range + 50).sort((p, q) => prog(q.d) - prog(p.d)).slice(0, U.cnt); const pts = [[cx, cy]]; for (const e of list) { hit(e, dmg * U.m, u); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_chop', pts, t: 1, d: 1 }); break; }
@@ -239,9 +255,10 @@ export function createCombat(X: GameCtx) {
       case 'spikes': { const L = X.near(cx, cy, u.range + 40); for (const e of L) hit(e, dmg * U.m, u, U.s); g.fx.push({ k: 'ult_spikes', pts: L.map(e => pathPos(e.d)), x: cx, y: cy, t: 0.9, d: 0.9 }); break; }
       case 'inkgeyser': { for (const e of X.near(tx, ty, U.r)) { hit(e, dmg * U.m, u); slowE(e, 0.5, 3); } g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, t: 0.8, d: 0.8, c: '#3b2a5c' }); g.fx.push({ k: 'ult_inferno', x: tx, y: ty, x0: cx, y0: cy, r: U.r * 0.7, t: 1, d: 1 }); g.shake = 0.4; break; }
       case 'bazaar': { g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.coins += 30; g.fx.push({ k: 'coins', x: cx, y: cy, t: 1.2, d: 1.2, n: 10 }); g.flash = Math.max(g.flash, 0.2); break; }
-      case 'flamesword': {   // Blue Flame Brand: a giant blue sword is driven into the road; raiders who walk into it burn
-        for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u);
-        g.casts.push({ k: 'flamesword', t: U.dur, d: U.dur, tick: 0.3, pos: best.d, r: U.zr, dmg: dmg * U.tm, f: U.f, u });
+      case 'bluechain': {   // Blue Flame Chain Reaction: the blue sword is driven into the road; while it stands, every raider he hits is marked
+        const L = X.near(tx, ty, U.r); for (const e of L) hit(e, dmg * U.m, u);
+        for (const e of L) markFlame(e, u, dmg * U.pm);
+        g.casts.push({ k: 'flamesword', t: U.dur, d: U.dur, tick: 0.3, pos: best.d, r: U.zr, dmg: dmg * U.tm, pop: dmg * U.pm, f: U.f, u, p: X.cp, m: X.curM });
         g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, c: '#4fb6ff', u: u.id, t: 0.6, d: 0.6 }); g.shake = Math.max(g.shake, 0.5);
         break;
       }
@@ -252,6 +269,34 @@ export function createCombat(X: GameCtx) {
       case 'nova': for (const e of X.live()) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.7; g.flash = 0.6; break;
       default: if (EXT.ults[U.k]) EXT.ults[U.k]({ g, u, c, U, dmg, cx, cy, tx, ty, best, near: X.near, hit, area, live: X.live, pathPos, rnd });
     }
+  }
+  /** Royal Kitchen Rush: one cleaver strike per tick; U.per strikes on a raider, or its fall, sends him to the nearest other one */
+  function kitchenRush(s: any) {
+    if (!g.cells.includes(s.cell)) { s.t = 0; return; }   // sold or lent away: over
+    if (s.tick > 0) return;
+    const U = s.u.ult!; s.tick += U.gap;
+    if (!s.tgt || s.tgt.hp <= 0 || s.n >= U.per || !g.enemies.includes(s.tgt)) {
+      const L = X.near(s.cx, s.cy, s.r), far = (e: Enemy) => { const [x, y] = pathPos(e.d); return (x - s.x) ** 2 + (y - s.y) ** 2; };
+      const next = L.filter(e => e !== s.tgt).sort((a, b) => far(a) - far(b))[0] || L[0];
+      if (!next) { s.tgt = null; s.idle += U.gap; if (s.idle > 0.8) { s.t = 0; s.cell.rushT = 0; } return; }   // nobody left near him: back to his tile
+      if (next !== s.tgt) { const [x, y] = pathPos(next.d); if (g.fx.length < 170) g.fx.push({ k: 'ult_cuts', pts: [[s.x, s.y], [x, y]], col: '255,214,120', t: 0.25, d: 0.25 }); }
+      s.tgt = next; s.n = 0; s.idle = 0;
+    }
+    const [x, y] = pathPos(s.tgt.d); s.x = x; s.y = y; s.n++; s.hits = (s.hits || 0) + 1;
+    g.src = s.cell; hit(s.tgt, s.dmg, s.u); g.src = null;   // his own hits: Master's Tip still counts the raiders he defeats
+    if (s.tgt.hp <= 0 && (s.ext || 0) < U.max) { s.ext = (s.ext || 0) + U.more; s.t += U.more; s.cell.rushT += U.more; }
+  }
+  /** Eye of the Storm: raiders are carried along their road towards the point nearest to the centre, faster than they can walk
+      away; bosses are too heavy (only slowed). Two lightning strikes a second hit the crowd in the middle */
+  function eyeStorm(s: any, dt: number) {
+    const [x0, y0] = pathPos(s.pos), away = (d: number) => { const [x, y] = pathPos(d); return Math.hypot(x - x0, y - y0); };
+    for (const e of X.near(x0, y0, s.r)) {
+      if (e.boss) { slowE(e, 0.5, 0.2); continue; }
+      const keep = 8 + (e.id % 4) * 7, now = away(e.d); if (now <= keep) continue;
+      const step = Math.min(now - keep, (e.spd * 1.3 + 90) * dt), up = away(e.d + step), down = away(e.d - step);
+      if (Math.min(up, down) < now) e.d = up < down ? e.d + step : Math.max(0, e.d - step);
+    }
+    if (s.tick <= 0) { s.tick += 0.5; area(x0, y0, 55, s.dmg, s.u, 0.3); g.fx.push({ k: 'sky', x: x0, y: y0, t: 0.4, d: 0.4, big: 1 }); g.shake = Math.max(g.shake, 0.12); }
   }
   function runCasts(dt: number) {
     for (const e of g.enemies) if (e.hp <= 0 && !e.wDone && e.wMarks) creditWandererMarks(e);
@@ -270,6 +315,11 @@ export function createCombat(X: GameCtx) {
       if (s.k === 'stars' && s.tick <= 0 && s.list.length) { s.tick = 0.14; const e = s.list.shift(), [x, y] = pathPos(e.d); area(x, y, 35, s.dmg, s.u); g.fx.push({ k: 'fallstar', x, y, t: 0.45, d: 0.45 }); }
       if (s.k === 'flamesword' && s.tick <= 0) { s.tick = 0.3; const [x, y] = pathPos(s.pos);
         for (const e of X.near(x, y, s.r)) { hit(e, e.boss ? s.dmg * 0.5 : s.dmg, s.u); slowE(e, s.f, 0.4); } }
+      if (s.k === 'bfpop' && s.tick <= 0 && !s.done) { s.done = 1; const [x, y] = pathPos(s.d0);   // blue flames leap from a fallen marked raider to the ones around it
+        for (const e of X.near(x, y, s.r)) { hit(e, e.boss ? s.dmg * 0.5 : s.dmg, s.u); markFlame(e, s.u, s.dmg); }
+        if (g.fx.length < 170) g.fx.push({ k: 'burst', x, y, r: s.r, c: '#4fb6ff', u: 'blaze_x', t: 0.4, d: 0.4 }); }
+      if (s.k === 'rush') kitchenRush(s);
+      if (s.k === 'eyestorm') eyeStorm(s, dt);
       if (s.k === 'tornado') { s.pos -= 70 * dt; if (s.tick <= 0) { s.tick = 0.25; const [x, y] = pathPos(s.pos); for (const e of X.near(x, y, 46)) { hit(e, s.dmg * 0.25, s.u); slowE(e, 0.4, 1.5); } } }
     }
     X.cp = op; X.curM = om;
@@ -348,6 +398,7 @@ export function createCombat(X: GameCtx) {
   function fireAll(dt: number) {
     g.cells.forEach((c, i) => {
       if (!c || c.away! > 0) return;
+      if (c.rushT > 0) { c.rushT -= dt; return; }
       if (c.ultT > 0) c.ultT -= dt;
       if (c.actCd! > 0) c.actCd! -= dt;
       if (c.atkT > 0) c.atkT -= dt;
@@ -358,5 +409,5 @@ export function createCombat(X: GameCtx) {
       X.cp = op; X.curM = om;
     });
   }
-  return { stackKill, hit, slowE, stunE, area, chain, shot, special, ultimate, runCasts, SWU, swordUnit, MIDU, midUnit, fire, fireAll };
+  return { flameDeath, stackKill, hit, slowE, stunE, area, chain, shot, special, ultimate, runCasts, SWU, swordUnit, MIDU, midUnit, fire, fireAll };
 }

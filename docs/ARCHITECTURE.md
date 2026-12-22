@@ -203,6 +203,34 @@ strongest neighbour once; different kinds add up. Signature items changed with t
 (Target Lock +35% instead of +25%, Aegis Network +40% instead of +35%), Thunder Scale (Charged Air +35% instead of +25%,
 Tempest +40% instead of +30%). Team play sends the reabsorbed Inkling count (cell field 15).
 
+### Limit Break redesigns, first three (22 Dec 2026)
+
+New ultimates from docs/LIMIT_BREAK_BACKLOG.md; specials, passives and tap skills are unchanged (Tempest's speed passive is now
+called Storm Rider, because the ultimate took the name Eye of the Storm). Code: `Combat.ts` (`kitchenRush`, `markFlame`,
+`flameDeath`, `eyeStorm`), numbers on the units in `data.ts`, pictures in `drawCasts` (art.js).
+
+- Feast Master, Royal Kitchen Rush: leaves his tile for 4 s (`c.rushT`, no ordinary attacks), 10 strikes a second at 2x, at most
+  6 on one raider while another is near; each raider he defeats gives +0.2 s (at most +4 s). Allies' +20% speed for 6 s kept.
+- Blue Flame Sword Master, Blue Flame Chain Reaction: the sword stands in the road for 6 s as before (3x, then 0.3x ticks, burn,
+  30% slow); while it stands everything he hits is marked for 5 s. A marked raider that falls bursts for 1.5x within 70 and marks
+  what it hits. Every raider bursts once, so the chain always ends.
+- Tempest Dragon, Eye of the Storm: 5 s, radius 130. Raiders are moved along their own road towards the point nearest the centre
+  (never off it, on every board); bosses are only slowed. 2.5x twice a second in the middle.
+
+`tools/area-bench.test.ts` (single / dense 12 / spread 30), before -> after: Feast Master 13.6k / 37.3k / 28.7k -> 17.7k / 18.0k / 18.0k
+(one target at a time now; its targets never die in this bench), Blue Flame 11.8k / 122k / 55.9k -> about 11k / 133k / 56k,
+Tempest 3.6k / 28.1k / 7.3k -> 3.2k / 29.5k / 16.8k. `tools/clear-bench.test.ts` has raiders that die (80 of them, 40k health): Blue Flame
+clears them in 20 s (was 39 s; Prism Crystal Dragon 27 s), at 100k health 42 are left after 40 s (was 57; Prism 0).
+
+### Battle log (22 Dec 2026)
+
+`src/core/battlelog.ts` makes one record per finished battle (map, result, damage and defeated raiders per defender and player, field
+at the end, battle upgrades, fullest road per wave) and checks it on the server. The simulation counts while it runs: `X.dealt` (in
+`hit` and for burn; never more than the raider had left) into `g.dlog`, `X.roadFill` into `g.roadPk`. In team play the host sends its
+count with the final update (`dl`), so all players log the same numbers. `src/ui/battlelog.js`: the screen, the copy on the device
+(`qala.blog.v1`, per account) and the sync. Server: `log-add` and `logs` in `accounts.ts`, the newest 100 per account, one storage
+entry each. The log gives no rewards, so a faked record gains nothing. Quitting a normal battle is not logged.
+
 ### Roster balance reassessment
 
 The current source-combat benches are `tools/tier-bench.test.ts` and `tools/mythic-bench.test.ts` (run with
@@ -281,6 +309,8 @@ Team start handshake (20 Dec 2026): one player sometimes stayed in the lobby whi
 
 Teams of 4 to 6 (20 Dec 2026): MAX_TEAM in data.ts (= MAX_SEATS in net/team-start.ts, checked by a test). Same rules: one 6x3 field per player, stacked, one snaking road. From four fields on the board is always the big one (fit in app.js): full-size tiles, opens on your own field, drag to scroll, tap a name in the team bar to see that field (panTo); the cannon and boss countdown are drawn where the screen is (viewY). Raider health by team size: TEAM_HP in game.ts; 4-6 players set with tools/team-swarm-sim.test.ts (THP=) so bots win about as often as three do on maps 1 and 3, 16 battles per setting, so a first estimate to check in real play. Cannon shots shrink above three players (3/NP), so one perfect volley stays as strong as with three. SWARM.gates has a row per team size. The Monthly Raid stays at up to 3 players and the Triple Bond at exactly 3. Server message limit 48 KB (the largest update measured with six players early in a battle: about 3.4 KB), and a message that is too large is now logged instead of dropped silently.
 Admin account (20 Dec 2026, owner): the name QalaAdmin (accounts.ts ADMIN_NAME) is reserved; creating it needs a one-time setup code that only the owner has (only its SHA-256 is in accounts.ts; local tests use their own code through ADMIN_SETUP_SHA in wrangler.local.jsonc). The server marks that account admin in every answer about it (me: admin), and every admin request (/api/admin/*, handleAdmin) checks the admin's sign-in again. Panel (src/ui/admin.js, buttons on the start screen and in battle, only for the admin): own progress (stars, orbs, maps, Mythics, levels, perks on the device save; red orbs and Limit Breaks on the server via /int/grant), battle tools in a battle this device runs (solo, or host: a guest's game only shows the host's battle): coins, gems, go to wave, place any defender, freeze raiders, clear the road, win or lose; bots in team play (core/bot.ts: a bot seat 'bot:N' is played by the host twice a second and never has to confirm a start; not in the Monthly Raid); players overview (Directory Durable Object: name, level, last seen; refill a player's battles, set a new password, which signs out their devices). Account internal requests /int/* are reachable only from the server (players' requests always go to /api/<op>, and /api/int is refused).
+Three players: the triangle (22 Dec 2026, owner's wish: more like the four-player map). Two fields side by side and the third centred below; each player's raiders come out of the player's own outer corner and loop around that field, and every field shares road with both others. Same code as the square below (`SQUARE` is true for three and four players; `gatePts` lists the gates). Raider health `TRIANGLE_HP` 2.8: bots do about as well as on the old stacked board at 3.2 (Rock Canyon Lv 10: 15 of 16 won, was 10 of 10; Lv 6: wave 57 both). The 3-player Monthly Raid keeps the stacked board (`setLayout(3, true)`): its single boss has to walk past everybody.
+
 Four players: the square (20 Dec 2026, owner's design). Two fields side by side, two rows (fieldAt in data.ts). Each player's raiders come out of that player's outer corner and loop around that player's field; the middle cross is road shared by two neighbours, so neighbours help. One raider number still says everything: corner q's raiders have road distances from q*QB (QB = 1e6), starting at cornerD(q), and squarePos turns that into a place; prog(d) compares how far raiders came on their own loops (Combat and Upgrades sort by it). The corners take turns spawning (also bosses and siege raiders). A full lap counts as a raider past that field. Raider health SQUARE_HP. On screen: a View button on the board (Whole map / My field, saved like the Settings choice; zoomed is the default from four players on): zoomed shows your field at about normal tile size and scrolls both ways (PAN.x, PAN.y), tap a name to go to that field.
 Balance tool fix: tools/team-swarm-sim.test.ts never set the team board (setLayout), so every team simulation before 20 Dec ran on the 1-player board; the 2- and 3-player values in TEAM_HP were not changed. HD: textures that leave the cache when the board changes size are destroyed 3 s later (retire in hd.js), not at once: a view still showing them made the renderer throw (addressModeU).
 Connection: a server that does not answer at load is asked again every 2 s (before: two tries, then no team play until a reload). Any message counts as a sign of life for the heartbeat, not only the pong.

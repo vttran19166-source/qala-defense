@@ -81,8 +81,9 @@ export function createWaves(X: GameCtx) {
       if (e.chipT! > 0) e.chipT! -= dt;
       if (e.soakT > 0) e.soakT -= dt;
       if (e.markT > 0) e.markT -= dt;   // Mark Prey
+      if (e.bfT > 0 && e.hp > 0) e.bfT -= dt;   // blue flames
       if (e.burnT! > 0) {
-        e.burnT! -= dt; e.hp -= e.burnD * dt;
+        { const had = e.hp, b = e.burnD * dt; e.burnT! -= dt; e.hp -= b; if (had > 0 && b > 0 && e.burnU) X.dealt(e.burnU, Math.min(b, e.raid ? b : had), e.hp <= 0, e.burnP); }
         // fire melts shields: one shield hit for every BURN.melt seconds of burn
         if (e.sh && (e.melt = (e.melt ?? BURN.melt) - dt) <= 0) {
           e.melt! += BURN.melt;
@@ -108,7 +109,8 @@ export function createWaves(X: GameCtx) {
   function mirrorStep(dt: number) {
     moveEnemies(dt); X.runCasts(dt); X.fireAll(dt);
     for (const m of g.marks) { m.t -= dt; if (m.t <= 0 && !m.fired) { m.fired = true; const [x, y] = cellCenter(m.i); g.fx.push({ k: g.cells[m.i] ? 'doomblast' : 'doommiss', x, y, t: 0.8, d: 0.8 }); if (!g.cells[m.i]) g.events.push('dodge:' + modOf(m.i)); } }
-    for (const e of g.enemies) if (e.hp <= 0 && !e.dead) { e.dead = true; if (e.boss) { g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); } const [x, y] = pathPos(e.d); g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind, cls: e.cls }); }
+    for (const e of g.enemies) if (e.hp <= 0 && !e.dead) { e.dead = true; X.flameDeath(e); if (e.boss) { g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); } const [x, y] = pathPos(e.d); g.fx.push({ k: 'pop', x, y, t: 0.35, d: 0.35, boss: e.boss, kind: e.kind, cls: e.cls }); }
+    X.roadFill();
     for (const f of g.fx) f.t! -= dt;
     g.fx = g.fx.filter(f => f.t! > 0);
   }

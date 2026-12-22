@@ -10,6 +10,7 @@ import { RAID_MAX_DMG, RAID_MILESTONES, RAID_MIN_MS, RAID_NEED, RAID_PER_DAY, RA
 import { type RaidStore, raidNow, raidStub } from './raid';
 import { newRecoveryCode, normRecovery } from './recovery';
 import { BONUS, WEEKLY_REWARDS, weekEnd, weekOf } from '../core/weekly';
+import { LOG_MAX, cleanRecord, type BattleRec } from '../core/battlelog';
 import { levelInfo, MAX_LEVEL, RED_SANDS_LEVEL, xpTotalFor } from '../core/levels';
 import { RS_FIRST_DOOM, RS_MIN_MS_PER_WAVE, redOrbsFor } from '../core/redsands';
 
@@ -353,6 +354,16 @@ export class Account extends DurableObject {
       void this.listMe(auth);
       return json({ ok: true, upd });
     }
+    // battle log (../core/battlelog.ts): one entry per battle, the newest LOG_MAX are kept. For looking back only: it gives nothing
+    if (op === 'log-add' && req.method === 'POST') {
+      const recs = (Array.isArray(body.r) ? body.r.slice(0, 10) : []).map(cleanRecord).filter(Boolean) as BattleRec[];
+      if (!recs.length) return err('Bad battle record', 400);
+      for (const r of recs) await this.put('bl:' + String(Math.min(r.at, Date.now() + 86_400_000)).padStart(14, '0') + ':' + r.id, r);
+      const keys = [...(await this.ctx.storage.list({ prefix: 'bl:' })).keys()];
+      if (keys.length > LOG_MAX) await this.ctx.storage.delete(keys.slice(0, Math.min(128, keys.length - LOG_MAX)));
+      return json({ ok: true, kept: Math.min(keys.length, LOG_MAX) });
+    }
+    if (op === 'logs' && req.method === 'GET') return json({ ok: true, logs: [...(await this.ctx.storage.list<BattleRec>({ prefix: 'bl:', reverse: true, limit: LOG_MAX })).values()] });
     if (op === 'play' && req.method === 'POST') {
       const p = await this.plays(auth);
       if (p.left <= 0) return json({ ok: false, error: 'No battles left today', plays: p }, 429);

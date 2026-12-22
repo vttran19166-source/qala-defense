@@ -15,6 +15,10 @@ export interface GameCtx {
   sig(id: string): boolean;
   /** count something for a player's Weekly Challenges (weekly.ts): g.pl[p].wk[key] += n (p: the current player) */
   tally(key: string, n?: number, p?: number): void;
+  /** battle log: damage really dealt by a unit (id) and whether it defeated the raider; g.dlog[player][id] = [damage, defeated] */
+  dealt(id: string, dmg: number, kill: boolean, p?: number): void;
+  /** battle log: keeps the fullest the road got in every wave (g.roadPk, % of its limit) */
+  roadFill(): void;
   withP<T>(p: number, f: () => T): T;
   owns(id: string): boolean;
   P(k: string): number; Pmax(k: string): number; pk: Record<string, number>;
@@ -45,6 +49,8 @@ export interface GameCtx {
   special(u: Unit, c: Cell, cx: number, cy: number, best: Enemy, dmg: number): void;
   ultimate(u: Unit, c: Cell, cx: number, cy: number, best: Enemy, dmg: number): void;
   runCasts(dt: number): void;
+  /** Blue Flame Chain Reaction: a marked raider fell */
+  flameDeath(e: Enemy): void;
   /** false when the defender found nothing to shoot */
   fire(c: Cell, i: number): boolean;
   fireAll(dt: number): void;

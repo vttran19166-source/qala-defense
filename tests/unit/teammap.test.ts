@@ -9,10 +9,10 @@ afterEach(() => setLayout(1));
 
 describe('stacked team map', () => {
   it('every player has a full 6x3 field, stacked top to bottom', () => {
-    setLayout(3);
-    expect(NCELLS()).toBe(54); expect(H).toBe(308 + 2 * 256);
-    for (let p = 0; p < 3; p++) expect(Array.from({ length: 54 }, (_, i) => i).filter(i => modOf(i) === p).length).toBe(18);
-    for (let i = 0; i < 54; i++) { const [x, y] = cellCenter(i); expect(cellAt(x, y)).toBe(i); }
+    setLayout(5);
+    expect(NCELLS()).toBe(90); expect(H).toBe(308 + 4 * 256);
+    for (let p = 0; p < 5; p++) expect(Array.from({ length: 90 }, (_, i) => i).filter(i => modOf(i) === p).length).toBe(18);
+    for (let i = 0; i < 90; i++) { const [x, y] = cellCenter(i); expect(cellAt(x, y)).toBe(i); }
     expect(cellCenter(18)[1] - cellCenter(0)[1]).toBe(256);
   });
 
@@ -58,11 +58,11 @@ describe('stacked team map', () => {
     });
   });
   it('one road snakes through all fields: rows joined at alternating sides, back to the top after the last row', () => {
-    setLayout(3);
+    setLayout(5);
     expect(pathPos(0)).toEqual([26, 26]);
     expect(pathPos(rowStart(1))).toEqual([486, 282]);   // row 1 starts on the right
     expect(pathPos(rowStart(2))).toEqual([26, 538]);    // row 2 starts on the left
-    expect(pathPos(LOOP - 1)[1]).toBe(794);             // the last row, under the bottom field
+    expect(pathPos(LOOP - 1)[1]).toBe(26 + 5 * 256);             // the last row, under the bottom field
     expect(pathPos(LOOP)).toEqual([26, 26]);            // through the Qal'a gate and back in at the top
     for (let d = 0; d < LOOP; d += 3) { const [x1, y1] = pathPos(d), [x2, y2] = pathPos(d + 3); if (Math.floor((d + 3) / LOOP) === 0) expect(Math.hypot(x2 - x1, y2 - y1)).toBeLessThan(3.01); }
   });
@@ -104,6 +104,33 @@ describe('stacked team map', () => {
       expect(prog(cornerD(3) + 10)).toBe(prog(cornerD(0) + 10));                                        // furthest along compares like for like
     });
   });
+  describe('3 players: the triangle (own gates, like the square)', () => {
+    it('two fields on top, the third centred below; every tile found where it is drawn', () => {
+      setLayout(3); expect(NCELLS()).toBe(54); expect([W, H]).toEqual([972, 564]);
+      for (let i = 0; i < 54; i++) { const [x, y] = cellCenter(i); expect(cellAt(x, y)).toBe(i); }
+      expect([fieldAt(0), fieldAt(1), fieldAt(2)]).toEqual([[0, 0], [460, 0], [230, 256]]);
+    });
+    it('every player has a gate in the own outer corner and a loop around the own field; roads are shared', () => {
+      setLayout(3); const seen: Set<string>[] = [];
+      for (let q = 0; q < 3; q++) {
+        const o = cornerD(q), [ox, oy] = fieldAt(q), cx = 58 + ox + 198, cy = 58 + oy + 96, S = new Set<string>();
+        for (let d = o; d < o + LOOP; d += 2) { const [x, y] = pathPos(d), [x2, y2] = pathPos(d + 2); expect(Math.hypot(x2 - x, y2 - y)).toBeLessThan(2.01); expect(Math.abs(x - cx) <= 230.01 && Math.abs(y - cy) <= 128.01).toBe(true); S.add(Math.round(x / 6) + ',' + Math.round(y / 6)); }
+        expect(pathPos(o + LOOP)).toEqual(pathPos(o)); seen.push(S);
+      }
+      expect([0, 1, 2].map(q => pathPos(cornerD(q)))).toEqual([[26, 26], [946, 26], [256, 538]]);
+      const both = (a: number, b: number) => [...seen[a]].filter(k => seen[b].has(k)).length;
+      expect(both(0, 1)).toBeGreaterThan(20); expect(both(0, 2)).toBeGreaterThan(20); expect(both(1, 2)).toBeGreaterThan(20);   // each field shares road with both others
+    });
+    it('the Monthly Raid keeps the one shared road: its single boss passes every field', () => {
+      setLayout(3, true); expect([W, H]).toEqual([512, 820]);
+      const met = new Set<number>(); for (let d = 0; d < LOOP; d += 4) { const [x, y] = pathPos(d); for (let p = 0; p < 3; p++) if (Math.abs(x - 256) < 200 && Math.abs(y - (154 + p * 256)) <= 129) met.add(p); } expect(met.size).toBe(3);
+      setLayout(3); expect([W, H]).toEqual([972, 564]);
+    });
+    it('the gates take turns, in siege waves too', () => {
+      const g = team(3); for (let k = 0; k < 200; k++) g.update(0.05);
+      const n = [0, 0, 0]; g.enemies.forEach((e: any) => n[Math.floor(e.d / QB)]++); expect(Math.min(...n)).toBeGreaterThan(0); expect(Math.max(...n) - Math.min(...n)).toBeLessThanOrEqual(1);
+    });
+  });
   it('a perfect volley never hits harder with more than three players', () => {
     const left = (np: number) => { const g = team(np); g.update(0.001); g.cbar = 999; g.fireCannon(0); g.enemies = [{ id: 9, d: 100, hp: 1000, max: 1000, spd: 60, boss: false, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }]; for (let p = 0; p < np; p++) g.cannonTap(p, 1); g.update(0.01); return g.enemies[0].hp; };
     for (const np of [4, 5, 6]) expect(left(np)).toBeCloseTo(left(3), 3);
@@ -112,7 +139,7 @@ describe('stacked team map', () => {
     setLayout(1); expect(pathPos(0)).toEqual([26, 26]); expect(NCELLS()).toBe(18); expect(cellCenter(17)).toEqual([58 + 5 * 66 + 33, 58 + 2 * 64 + 32]);
   });
   it('raiders come in at a different row after every strategy break', () => {
-    const g = team(3); expect(g.spawnRow()).toBe(0); g.nBrk = 1; expect(g.spawnRow()).toBe(1); g.nBrk = 3; expect(g.spawnRow()).toBe(0);
+    const g = team(5); expect(g.spawnRow()).toBe(0); g.nBrk = 1; expect(g.spawnRow()).toBe(1); g.nBrk = 5; expect(g.spawnRow()).toBe(0);
   });
   it('counts raiders that get completely past a field', () => {
     const g = team(2); g.update(0.001);

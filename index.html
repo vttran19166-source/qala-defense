@@ -342,6 +342,7 @@ details li{margin:4px 0}
   <p class="plays" id="plays"></p>
   <div id="lvls"></div>
   <div class="rscard" id="rsCard" hidden></div>
+  <button class="big alt" id="openLog">Battle log</button>
   <details class="k-fold"><summary>How to play</summary><ul>
     <li>Raiders loop around the road. If the road holds too many at once, you lose.</li>
     <li><b>Recruit</b> places a random defender. Each recruit costs 1 coin more.</li>
@@ -453,7 +454,7 @@ details li{margin:4px 0}
 <div class="ov" id="team"><div class="card tmc">
   <button class="xb" id="tmX" aria-label="Close">✕</button>
   <h2>Team play</h2>
-  <p>Defend the Qal'a together with up to 5 friends. Every player gets a full 6×3 field of their own, stacked top to bottom, and one road snakes past all of them: whatever gets past your field walks on to your teammate's, and neighbouring fields share the road between them. With four players or more the board is taller than the screen: drag to scroll, or tap a name to see that field. After every strategy break the raiders come in at a different field, so nobody is always the front line. Twice in every 20 waves you can send a defender to help a teammate for 20 seconds. Defeated raiders fill the Qal'a Cannon: when it is full, anyone can fire it, the battle freezes and every player times a shot (the closer to the centre, the harder it hits). Every 20 waves there is a 4-minute strategy break to re-organize together, and in every stretch of 20 waves each of you may gift one defender (not a Mythic) to a teammate for their Mythics. Your best team result on every level is kept as a team record.</p>
+  <p>Defend the Qal'a together with up to 5 friends. Every player gets a full 6×3 field of their own. With three players (a triangle) or four (a square) everyone has their own gate: your raiders walk around your field, and neighbouring fields share the road between them. With two, five or six players, and in the Monthly Raid, the fields are stacked and one road snakes past all of them: whatever gets past your field walks on to your teammate's. With three players or more the board is bigger than the screen: drag to scroll, or tap a name to see that field. On the shared road the raiders come in at a different field after every strategy break, so nobody is always the front line. Twice in every 20 waves you can send a defender to help a teammate for 20 seconds. Defeated raiders fill the Qal'a Cannon: when it is full, anyone can fire it, the battle freezes and every player times a shot (the closer to the centre, the harder it hits). Every 20 waves there is a 4-minute strategy break to re-organize together, and in every stretch of 20 waves each of you may gift one defender (not a Mythic) to a teammate for their Mythics. Your best team result on every level is kept as a team record.</p>
   <label class="tml">Your name <input id="tmName" maxlength="12" autocomplete="off" placeholder="Name"></label>
   <p class="tmstat" id="tmStat">Connecting to team play…</p>
   <div id="tmOpen" class="tmopen" hidden></div>
@@ -536,6 +537,15 @@ details li{margin:4px 0}
   <button class="big alt" id="aBack">Back</button>
 </div></div>
 
+<!-- Battle log (ui/battlelog.js) -->
+<div class="ov" id="blog"><div class="card">
+  <button class="xb" id="blX" aria-label="Close">✕</button>
+  <h2>Battle log</h2>
+  <p id="blSum"></p>
+  <div id="blTabs"><button data-m="all">All</button><button data-m="solo">Solo</button><button data-m="team">Team</button><button data-m="redsands">Red Sands</button><button data-m="raid">Raid</button></div>
+  <ul id="blList"></ul>
+  <button class="big" id="blCopy">Copy data</button>
+</div></div>
 <div class="ov" id="end"><div class="card">
   <h2 id="eT">Victory</h2><p id="eP"></p>
   <p class="star" id="eS" style="color:var(--ink);font-weight:800"></p>
@@ -543,6 +553,7 @@ details li{margin:4px 0}
   <button class="big" id="eNext">Next level</button>
   <button class="big alt" id="eRetry">Play again</button>
   <button class="big arm" id="eArm">Armory · spend stars</button>
+  <button class="big alt" id="eLog">Battle details</button>
   <button class="big alt" id="eMenu">Level select</button>
 </div></div>
 <div class="ov" id="pause"><div class="card">
