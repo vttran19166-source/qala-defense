@@ -22,3 +22,11 @@ describe('area specials', () => {
     expect(hit).toBeTruthy(); for (const v of [hit.x, hit.y, hit.d0, hit.ang, hit.r]) expect(Number.isFinite(v)).toBe(true);
   });
 });
+describe('specials drawn as their own weapon', () => {
+  it.each([['sat', 'uplink', 3], ['astro', 'starfall', 2], ['storm', 'thunder_arrows', 3], ['sunarch', 'sun_lance', 1], ['jewel', 'shard_spray', 3], ['tortoise', 'shell_shot', 2]])('%s shows %s at %i raiders', (id, k, n) => {
+    const g: any = makeGame(0, rng(5)); g.cells[2] = cell(id as string, 1); let hit: any;
+    const L = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, d: 60 + i * 30, hp: 1e12, max: 1e12, spd: 0, boss: false, kind: 0, cls: 'f', v: 0, slowT: 0, slowF: 1, stunT: 0, hitT: 0 }));
+    for (let t = 0; t < 2400 && !hit; t++) { g.wave = 1; g.spawnLeft = 0; g.waveT = 0; g.enemies = L; g.update(0.025); hit = g.fx.find((f: any) => f.k === k); }
+    expect(hit).toBeTruthy(); expect(hit.pts.length).toBe(n); expect(hit.es.length).toBe(n); expect(hit.pts.flat().every(Number.isFinite)).toBe(true);
+  });
+});
