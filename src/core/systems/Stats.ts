@@ -34,7 +34,7 @@ export function createStats(X: GameCtx) {
     const put = (key: string, from: string, v: number) => { const m = src[key] || (src[key] = {}); m[from] = Math.max(m[from] || 0, v); };
     const total = (key: string) => { const v = Object.values(src[key] || {}).sort((a, b) => b - a); return v.reduce((t, x, k) => t + (k ? x / 2 : x), 0); };
     g.cells.forEach((c, ci) => { if (!c || c.away! > 0) return; const p0 = UNITS[c.u].pas; if (!p0) return;
-      const sk = sigKey(UNITS[c.u]), mine = X.metas[modOf(ci)] && X.metas[modOf(ci)].sig.has(sk), SB = mine ? SIG_AURA[sk] || {} : {};   // signature items raise the owner's team aura
+      const sk = sigKey(UNITS[c.u]), mine = X.metas[X.own(ci)].sig.has(sk), SB = mine ? SIG_AURA[sk] || {} : {};   // signature items raise the owner's team aura
       for (const p0b of [p0].concat(p0.x || [])) { const pk = p0b.k || '', p = pk in SB ? { ...p0b, v: (p0b.v || 0) + SB[pk], hp: pk === 'execute' ? (p0b.hp || 0.2) + (SB.executeHp || 0) : p0b.hp } : p0b;
       if (p.k === 'pen') put('penS', sk, p.v);   // Star Astronomer: Special penetration for the team
       if (p.k === 'penp') put('penP', sk, p.v);  // (for future Physical penetration supports)
@@ -79,7 +79,7 @@ export function createStats(X: GameCtx) {
     * (1 + swSum(c, 'dmg')) * (c.absorbed && /^ink3/.test(u.id) ? 1 + inkBonus(c.absorbed) : 1);   // Ink Titan / Ink Kraken: reabsorbed Inklings (+35% each, less after the 5th), multiplied
   g.cellRate = (c, u) => u.rate * c.n * (1 + (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0) + (u.quick && c.qsT > 0 ? u.quick.v : 0) + (c.hasteT > 0 ? c.hasteV : 0) + swSum(c, 'spd') + (u.frenzy ? (c.fz || 0) * u.frenzy.per : 0)
     + (u.pas && u.pas.k === 'selfspd' ? u.pas.v! + (X.sig(sigKey(u)) ? SIG_SELFSPD : 0) : 0));   // Storm / Tempest Dragon: its own attacks only
-  g.cellInfo = i => withP(modOf(i), () => g.cellInfo0(i));
+  g.cellInfo = i => withP(X.own(i), () => g.cellInfo0(i));
   g.cellInfo0 = i => { const c = g.cells[i]; if (!c) return null; const u = UNITS[c.u], m = g.cellMult(c, u), dmg = u.dmg * m, rate = g.cellRate(c, u);
     const targets = u.chain ? u.chain * 0.6 : u.splash ? 2 : 1;
     return { dmg, rate, dps: dmg * rate, area: targets > 1, mult: m, rally: c.rally || 0, fam: g.aura.fam[u.fam] || 0, all: g.aura.all, buff: g.buffV(), spd: (g.aura.famSpd[u.fam] || 0) + (c.ward || 0) + (g.aura.allSpd || 0), mana: c.mana }; };

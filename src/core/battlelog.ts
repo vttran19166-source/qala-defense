@@ -31,7 +31,7 @@ export function packDmg(g: Game): DmgTable[] {
 }
 export function makeRecord(g: Game & Record<string, any>, now: number, rnd = Math.random()): BattleRec {
   const L = g.L, team = !!g.team, host: DmgTable[] | undefined = g.dlogHost;
-  const field = g.cells.map((c: any, i: number) => c && !c.rf ? [team ? modOf(i) : 0, UNITS[c.u].id, c.n, c.absorbed || c.pw || c.flk || c.st || 0] as [number, string, number, number] : null).filter(Boolean) as BattleRec['field'];
+  const field = g.cells.map((c: any, i: number) => c && !c.rf ? [team ? c.by ?? modOf(i) : 0, UNITS[c.u].id, c.n, c.absorbed || c.pw || c.flk || c.st || 0] as [number, string, number, number] : null).filter(Boolean) as BattleRec['field'];
   const road = Array.from({ length: g.wave }, (_, k) => (g.roadPk && g.roadPk[k]) || 0).slice(-200);
   return {
     v: 1, id: now.toString(36) + '-' + Math.floor(rnd * 46656).toString(36).padStart(3, '0'), at: now,

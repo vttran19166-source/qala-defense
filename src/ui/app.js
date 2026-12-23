@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { gatePts, SQUARE, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, pathPos, setLayout, unitLvMult, inkBonus } from '../core/game';
+import { gatePts, SQUARE, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, perchTile, TRI_DRAGONS, pathPos, setLayout, unitLvMult, inkBonus } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -791,7 +791,7 @@ function renderArmory() {
     const sections = FAMILIES.map(f => ({ h: `<h3 class="tierh fam-${f.k}"><i class="famdot"></i>${f.name} family${famRole(f)}</h3>`, ids: f.ids }))
       .concat([
         { h: `<h3 class="tierh myh">Mythics · unlock order</h3><p class="myp">Earlier progression gates and lower orb costs appear first. Recipes may need different rarities; team-only Mythics are listed last.</p>`, ids: MYTHIC_IDS.filter(id => !UNITS[UIDX(id)].team) },
-        { h: `<h3 class="tierh myh">Team Mythic</h3><p class="myp">Only in 3-player team battles: when the three players hold the Sun, Crystal and Storm Dragon (one each), all three tap Triple Bond and the dragons fuse.</p>`, ids: MYTHIC_IDS.filter(id => UNITS[UIDX(id)].team) }
+        { h: `<h3 class="tierh myh">Team Mythic</h3><p class="myp">Only in 3-player team battles: when the three players hold the Sun, Crystal and Storm Dragon (one each), all three tap Triple Bond. The dragons fuse into one on the Dragon Perch in the middle of the map, at the average Armory level of the three. Limit Break dragons are never used.</p>`, ids: MYTHIC_IDS.filter(id => UNITS[UIDX(id)].team) }
       ]);
     // compact tile: picture, name, level and one small button; tapping it opens the full details
     const card = id => { const i = UIDX(id), u = UNITS[i];
@@ -1488,7 +1488,7 @@ function openSel(i) {
   openSel.cell = i;
   $('roul').classList.remove('on'); $('upg').classList.remove('on');
   Shared.sel = i; const c = Shared.G.cells[i], u = UNITS[c.u], T = TIERS[u.tier];
-  $('sN').textContent = u.name + ' ×' + c.n + ' · Lv ' + ulvl(u);
+  $('sN').textContent = u.name + ' ×' + c.n + ' · Lv ' + (u.heads ? Shared.G.ulv(u) : ulvl(u));
   $('sN').style.color = T.color;
   placePanels();
   $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged')) + ' ' + dtTag(u) + ccTag(u) + ' ' + roleTag(u);
@@ -1516,16 +1516,17 @@ function openSel(i) {
   $('sLbAct').style.display = u.lbAct && (!c.lb || u.lbAct.k === 'flock' || u.lbAct.k === 'swreset') ? '' : 'none';   // the Apex Hunter keeps growing his flock
   $('sLB').style.display = Shared.G.canLB(i) ? '' : 'none';
   const mineCell = !Shared.G.team || modOf(i) === Shared.G.me;
-  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sGemAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
+  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sGemAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + (i === perchTile() ? 'fights for the whole team' : Shared.G.names[modOf(i)] + "'s zone")); }
   teamArm = '';
   const busy = c.away > 0 || !!c.rf;
   if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sGemAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
     $('sI').innerHTML += esc(c.rf ? ' · sent by ' + Shared.G.names[c.rf.p] + ', back home in ' + Math.ceil(c.rf.t) + 's' : ' · helping a teammate, back in ' + Math.ceil(c.away) + 's'); }
   // Triple Bond: each of the three players taps Bond on their dragon; all three bonded -> Tri-Crown Dragon
-  const triD = ['sundragon', 'jewel', 'stormdrg'].includes(u.lbOf || u.id), TC = Shared.G.team && Shared.G.NP === 3 && triD ? Shared.G.triCells() : null;
+  const triD = TRI_DRAGONS.includes(u.id), TC = Shared.G.team && Shared.G.NP === 3 && triD ? Shared.G.triCells(i) : null;
   $('sTB').style.display = Shared.G.team && Shared.G.NP === 3 && triD && mineCell && !busy ? '' : 'none';
   $('sTB').disabled = !Shared.G.canBond(i);
   $('sTB').textContent = c.bond ? '⛓ Bonded ' + (TC ? TC.filter(j => Shared.G.cells[j].bond).length : 1) + '/3' : TC ? '⛓ Triple Bond ' + TC.filter(j => Shared.G.cells[j].bond).length + '/3' : '⛓ Triple Bond';
+  if (bondArm === i && performance.now() - bondArmT < 4000) $('sTB').textContent = 'Uses your Lv ' + ((c.pw || 0) + 1) + ' dragon. Sure?';
   $('sTB').title = 'Triple Bond: Sun, Crystal and Storm Dragon, one per player. All three tap Bond to make the Tri-Crown Dragon';
   // teammates: 🎁 gift (1 per 20 waves, not Mythics) and ➜ send for 20 s (2 per 20 waves); every one needs a second tap
   { const G = Shared.G, canG = G.team && mineCell && !busy && G.giftLeft(G.me) && u.tier < MYTH, canR = G.team && mineCell && !busy && !u.summon && !u.grow, rfl = G.team ? G.rfLeft(G.me) : 0;
@@ -1555,7 +1556,10 @@ function showChip(k) {
 }
 $('sAb').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (!b) return; const k = +b.dataset.ch; showChip(openSel.open && openSel.open.k === k ? -1 : k); });
 $('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); toast(UNITS[Shared.G.cells[j].u].name + '!'); openSel(j); } };
-$('sTB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
+let bondArm = -1, bondArmT = 0;
+$('sTB').onclick = () => { if (Shared.sel < 0) return;
+  { const c = Shared.G.cells[Shared.sel]; if (c && (c.pw || 0) > 0 && !(bondArm === Shared.sel && performance.now() - bondArmT < 4000)) { bondArm = Shared.sel; bondArmT = performance.now(); openSel(Shared.sel); return; } bondArm = -1; }   // a fed Crystal Dragon would be used up: ask once more
+  const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sAct').onclick = () => { if (Shared.sel < 0) return; const u0 = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u], j = doAct('a', Shared.sel, u0 && u0.lbAct ? 1 : undefined); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sGemAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel, 3); if (j === RES_PENDING) return; if (j >= 0) { pulse(j); openSel(Shared.sel); } };   // stays open: draw again at once
@@ -1645,6 +1649,7 @@ cv.addEventListener('pointerup', e => {
   if (!DRAG.on) { dragStop(false); if (held) { if (qaHas(from)) qaOpen(from); else openSel(from); } return; }   // a tap: quick buttons when something is ready, otherwise its info
   const [x, y] = boardXY(e), to = cellAt(x, y), at = a._drag;
   if (!held || to < 0 || to === from) return dragStop(true);
+  if (to === perchTile()) { dragStop(true); toast('Only the Tri-Crown Dragon stands on the Dragon Perch'); return; }
   if (modOf(to) !== modOf(from)) { dragStop(true); if (Shared.G.team) toast('That zone belongs to ' + Shared.G.names[modOf(to)]); return; }
   const b = Shared.G.cells[to]; dragStop(false); doAct('w', from, to);
   const ia = Shared.G.cells.indexOf(a);
@@ -1673,6 +1678,7 @@ function tapDown(e) {
   const i = cellAt(x, y);
   if (i < 0) return closeSheets();
   if (QA.i >= 0) { const was = QA.i; closeSheets(); if (was === i) return; }   // quick buttons open: a tap elsewhere is a fresh tap, never a move
+  if (i === perchTile()) { if (Shared.G.cells[i]) openSel(i); else { closeSheets(); perchInfo(); } return; }   // the middle tile belongs to the whole team
   if (Shared.G.team && modOf(i) !== Shared.G.me) { if (Shared.G.cells[i]) { openSel(i); } else { closeSheets(); toast('That zone belongs to ' + Shared.G.names[modOf(i)]); } return; }
   if (Shared.sel >= 0 && Shared.sel !== i && modOf(Shared.sel) === modOf(i)) { const a = Shared.G.cells[Shared.sel], b = Shared.G.cells[i], from = Shared.sel; doAct('w', Shared.sel, i); if (a && Shared.G.cells.indexOf(a) >= 0 && Shared.G.cells.indexOf(a) !== from) animMove(a, b, from, i); closeSheets(); return; }
   if (Shared.sel === i) return closeSheets();
@@ -1826,6 +1832,7 @@ function teamFrame(t) {
     const b = $('cnBtn'); if (b) { const f = Math.min(1, G.cbar / G.cannonNeed), full = f >= 1 && !G.cannon && !(G.breakT > 0); b.style.setProperty('--f', Math.round(f * 100) + '%'); b.classList.toggle('full', full); b.querySelector('span').textContent = full ? (G.NP > 3 ? 'FIRE!' : 'FIRE the Qal\'a Cannon!') : (G.NP > 3 ? 'Cannon ' : "Qal'a Cannon ") + Math.floor(f * 100) + '%'; }   // a big team needs the room for its names
     if (teamFrame.row !== row) { if (teamFrame.row != null && row >= 0) toast('Raiders now come in at ' + (G.names[row] || 'the top') + "'s field"); teamFrame.row = row; }
   }
+  drawPerch(t);
   // Triple Bond: bonded dragons glow gold; everyone hears when the Tri-Crown Dragon rises
   G.cells.forEach((cl, i) => { if (!cl || !cl.bond) return; const [x, y] = cellCenter(i); c.save(); c.strokeStyle = 'rgba(255,215,90,' + (0.6 + 0.35 * Math.sin(t * 6)) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(x, y - 6, 27, 0, 7); c.stroke(); c.restore(); });
   const tri = G.cells.some(cl => cl && UNITS[cl.u].id === 'tridragon');
@@ -1855,7 +1862,44 @@ document.addEventListener('click', e => { if (!e.target.closest || !e.target.clo
   if (!G.canCannon(G.me) && NET.role !== 'guest') return toast(G.cbar < G.cannonNeed ? 'Defeat more raiders to fill the cannon' : 'Not now');
   if (G.cbar < G.cannonNeed) return toast('Defeat more raiders to fill the cannon');
   doAct('cf'); });
+/* Dragon Perch: the round stone platform on the crossing in the middle of the 3-player map. Only the Tri-Crown Dragon stands here. */
+function perchGround(c) {
+  const i = perchTile(); if (i < 0) return;
+  const [x, y] = cellCenter(i), R = 31;
+  const disc = (dy, r, fill) => { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y + dy, r, r * 0.88, 0, 0, 7); c.fill(); };
+  c.save();
+  disc(8, R + 3, 'rgba(20,10,4,.35)'); disc(5, R, '#4a3420'); disc(3, R - 1, '#8a6a3b');
+  const tg = c.createRadialGradient(x - 8, y - 10, 4, x, y, R); tg.addColorStop(0, '#fff3d0'); tg.addColorStop(1, '#d3b27a'); disc(0, R, '#4a3420'); disc(0, R - 1.6, tg);
+  c.strokeStyle = '#b8862f'; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, R - 6, (R - 6) * 0.88, 0, 0, 7); c.stroke();
+  TRI_COL.forEach((col, k) => { const a = -Math.PI / 2 + k * Math.PI * 2 / 3; c.fillStyle = '#4a3420'; c.beginPath(); c.arc(x + Math.cos(a) * (R - 6), y + Math.sin(a) * (R - 6) * 0.88, 4.2, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x + Math.cos(a) * (R - 6), y + Math.sin(a) * (R - 6) * 0.88, 2.9, 0, 7); c.fill(); });
+  c.restore();
+}
+const TRI_COL = ['#ffb31f', '#6fd3ff', '#a98bff'];   // sun, crystal, storm (the order of TRI_DRAGONS)
+/** who holds each of the three dragons (a Limit Break form does not count): [player numbers] per dragon */
+const triOwners = () => TRI_DRAGONS.map(id => [0, 1, 2].filter(p => Shared.G.zone(p).some(i => { const c = Shared.G.cells[i]; return c && !(c.away > 0) && !c.rf && UNITS[c.u].id === id; })));
+/** the empty perch shows the three dragons: lit once somebody holds it, with a gold ring once it is bonded */
+const perchPic = {};
+function drawPerch(t) {
+  const G = Shared.G, i = perchTile(); if (i < 0 || !G || G.NP !== 3 || G.cells[i]) return;
+  const [x, y] = cellCenter(i), ready = !!G.triCells(), q = 0.5 + 0.5 * Math.sin(t * 5), own = triOwners();
+  if (ready) { ctx.save(); ctx.strokeStyle = 'rgba(255,215,90,' + (0.5 + 0.5 * q) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 33, 29, 0, 0, 7); ctx.stroke(); ctx.restore(); }
+  TRI_DRAGONS.forEach((id, k) => {
+    const P = perchPic[id] || (perchPic[id] = { cv: Object.assign(document.createElement('canvas'), { width: 88, height: 88 }), at: -9 });
+    if (t - P.at > 3 || t < P.at) { P.at = t; portrait(P.cv, UNITS[UIDX(id)], 0.8); }   // again now and then: its picture may still have been loading
+    const a = -Math.PI / 2 + k * Math.PI * 2 / 3, px = x + Math.cos(a) * 14, py = y + Math.sin(a) * 13, has = own[k].length > 0;
+    ctx.save(); ctx.globalAlpha = has ? 1 : 0.28; ctx.drawImage(P.cv, px - 12, py - 12, 24, 24); ctx.restore();
+    if (G.cells.some(c => c && c.bond && UNITS[c.u].id === id)) { ctx.save(); ctx.strokeStyle = '#ffd75a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 12, 0, 7); ctx.stroke(); ctx.restore(); }
+  });
+}
+/** a tap on the empty perch: what the team still needs */
+function perchInfo() {
+  const G = Shared.G, own = triOwners(), nm = p => p === G.me ? 'you' : G.names[p];
+  if (G.triCells()) return toast('Dragon Perch: all three dragons are here! Each of you taps your dragon, then Triple Bond');
+  const miss = TRI_DRAGONS.filter((_, k) => !own[k].length).map(id => UNITS[UIDX(id)].name), have = TRI_DRAGONS.map((id, k) => own[k].length ? UNITS[UIDX(id)].name + ' (' + own[k].map(nm).join(', ') + ')' : '').filter(Boolean);
+  toast('Dragon Perch, for the Tri-Crown Dragon. ' + (miss.length ? 'Still needed: ' + miss.join(', ') : 'Each player needs a different one of the three dragons') + (have.length ? '. Here: ' + have.join(', ') : ''));
+}
 function teamOverlay(c) {
+  perchGround(c);
   for (let m = 0; m < TEAMN; m++) {
     const x0 = GX + fieldAt(m)[0], y0 = GY + fieldAt(m)[1], col = ZONECOL[m], mine = Shared.G && m === Shared.G.me, name = Shared.G && Shared.G.names ? Shared.G.names[m] : 'Player ' + (m + 1);
     c.save();

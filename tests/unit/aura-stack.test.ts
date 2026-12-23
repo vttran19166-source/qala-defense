@@ -16,8 +16,8 @@ describe('team boost stacking', () => {
     expect(auraWith(['astro']).allSpd).toBeCloseTo(0.12);
   });
   it('a second, weaker source of the same kind adds half', () => {
-    expect(auraWith(['astro', 'tridragon']).allSpd).toBeCloseTo(0.12 + 0.04);   // Tri-Crown Dragon: +8% speed, half
-    expect(auraWith(['tridragon', 'astro']).allSpd).toBeCloseTo(0.16);
+    expect(auraWith(['astro', 'tridragon']).allSpd).toBeCloseTo(0.12 + 0.05);   // Tri-Crown Dragon: +10% speed, half
+    expect(auraWith(['tridragon', 'astro']).allSpd).toBeCloseTo(0.17);
   });
   it('Storm Dragon and Tempest Dragon no longer speed up the team (their speed is their own)', () => {
     expect(auraWith(['stormdrg']).allSpd).toBe(0); expect(auraWith(['stormdrg_x']).allSpd).toBe(0);

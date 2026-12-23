@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { makeGame, UIDX, UNITS, setLayout, cellCenter, cellAt, pathPos, LOOP, rowStart, fieldPassAt, modOf, NCELLS, H, W, SWARM, MAX_TEAM, QB, cornerD, prog, fieldAt, roadSpans } from '../../src/core/game';
+import { makeGame, UIDX, UNITS, setLayout, cellCenter, cellAt, pathPos, LOOP, rowStart, fieldPassAt, modOf, NCELLS, H, W, SWARM, MAX_TEAM, QB, cornerD, prog, fieldAt, roadSpans, perchTile, TRI_HEADS } from '../../src/core/game';
 import { MAX_SEATS } from '../../src/net/team-start';
 import { decodeTeamMeta, packTeamMeta } from '../../src/net/team-sync';
 const cell = (id: string, n = 1) => ({ u: UIDX(id), n, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 });
@@ -197,8 +197,10 @@ describe('Storm Dragon and the Triple Bond', () => {
     expect(g.triCells()).toEqual([2, 22, 43]);
     expect(g.canBond(2)).toBe(true);
     g.bond(2); g.bond(22); expect(g.cells[2].u).toBe(UIDX('sundragon')); expect(g.canBond(2)).toBe(false);
-    expect(g.bond(43)).toBe(43);
-    expect(g.cells[2]).toBeNull(); expect(g.cells[22]).toBeNull(); expect(UNITS[g.cells[43].u].id).toBe('tridragon');
+    const perch = perchTile();
+    expect(perch).toBe(54); expect(g.cells.length).toBe(55); expect(g.bond(43)).toBe(perch);
+    expect([2, 22, 43].map(k => g.cells[k])).toEqual([null, null, null]); expect(UNITS[g.cells[perch].u].id).toBe('tridragon');
+    expect(cellAt(...(cellCenter(perch) as [number, number]))).toBe(perch); expect(cellCenter(perch)).toEqual([486, 282]);
     for (let k = 0; k < 20; k++) g.update(0.05);
   });
   it('no bond with two of the same dragon, with only two players, or with a dragon lent away', () => {
@@ -206,6 +208,28 @@ describe('Storm Dragon and the Triple Bond', () => {
     g.cells[2] = cell('sundragon'); g.cells[22] = cell('sundragon'); g.cells[43] = cell('stormdrg');
     expect(g.triCells()).toBeNull(); expect(g.canBond(2)).toBe(false);
     const g2 = team(2); g2.update(0.001); g2.cells[2] = cell('sundragon'); g2.cells[22] = cell('jewel'); expect(g2.canBond(2)).toBe(false);
+  });
+  it('he takes the average Armory level of the three dragons, and grows with it', () => {
+    setLayout(3); const lv = [{ sundragon: 10 }, { jewel: 6 }, { stormdrg: 5 }];
+    const g: any = makeGame(0, () => 0.5, {}, { metas: lv.map((l, p) => ({ name: 'P' + p, lv: l, pk: {} })) } as any); g.update(0.001);
+    g.cells[2] = cell('sundragon'); g.cells[22] = cell('jewel'); g.cells[43] = cell('stormdrg');
+    g.bond(2); g.bond(22); const at = g.bond(43); expect(g.triLv).toBe(7); expect(g.ulv(UNITS[UIDX('tridragon')])).toBe(7);
+    const strong = g.cellInfo(at).dmg; g.triLv = 1; expect(strong / g.cellInfo(at).dmg).toBeCloseTo(1.19 ** 6, 5);
+  });
+  it('a Limit Break dragon is never fused away, and of two Crystal Dragons the least fed one is used', () => {
+    const g = team(3); g.update(0.001);
+    g.cells[2] = cell('sundragon'); g.cells[22] = cell('jewel_x'); g.cells[43] = cell('stormdrg');
+    expect(g.triCells()).toBeNull(); expect(g.canBond(22)).toBe(false);
+    g.cells[20] = { ...cell('jewel'), pw: 9 }; g.cells[23] = cell('jewel'); expect(g.triCells()).toEqual([2, 23, 43]);
+  });
+  it('one job per head: the crystal head slows and freezes a group, the storm head goes for the boss', () => {
+    const g = team(3); g.update(0.001); const at = perchTile(); g.cells[at] = { ...cell('tridragon'), by: 1, hits: TRI_HEADS.ice.every - 1 };
+    const [x, y] = cellCenter(at); let d = 0, bd = 1e9; for (let k = 0; k < LOOP; k += 2) { const [a, b] = pathPos(k), q = (a - x) ** 2 + (b - y) ** 2; if (q < bd) { bd = q; d = k; } }
+    const foe = (id: number, dd: number, boss = false) => ({ id, d: d + dd, hp: 1e9, max: 1e9, spd: 0, boss, kind: 0, cls: 'f', v: 0, slowT: 0, slowF: 1, stunT: 0, hitT: 0 });
+    const foes = [foe(1, 0), foe(2, -10), foe(3, -20), foe(4, -120, true)]; g.enemies = foes; g.wave = 1; g.spawnLeft = 0; g.update(0.02);
+    expect(foes.filter(e => !e.boss && e.slowT > 0).length).toBeGreaterThanOrEqual(2); expect(foes.some(e => !e.boss && e.stunT > 0.9)).toBe(true);
+    expect(1e9 - foes[3].hp).toBeGreaterThan(UNITS[UIDX('tridragon')].dmg);   // the boss is far from the crowd: only the storm head reached for it
+    expect(g.dlog[1].tridragon[0]).toBeGreaterThan(0);                          // counted for the player who closed the bond
   });
   it('the Tri-Crown Dragon never comes from a roulette or a rarity pick', () => {
     const g = team(3); g.update(0.001);

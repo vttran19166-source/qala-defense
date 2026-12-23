@@ -126,7 +126,7 @@ const teamPerkKeys = () => TREE.flatMap(b => b.nodes.map(n => n.k));
 function packMeta() { return packTeamMeta(prog, ACCT.lbu, TEAM_UNIT_IDS, teamPerkKeys(), sigOwned()); }
 function unpackMeta(m, name) { return decodeTeamMeta(m, name, TEAM_UNIT_IDS, teamPerkKeys()); }
 const metaReady = m => inspectTeamMeta(m, TEAM_UNIT_IDS.length, teamPerkKeys().length).state === 'ready';
-function packCells(g) { return g.cells.map(c => c ? trimZeros([c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0, c.serveWave == null ? -1 : c.serveWave, c.cr || 0, c.flk || 0, c.absorbed || 0, c.sws || 0, UNITS[c.u].stack ? c.pk || 0 : 0, c.tn || 0, c.tk || 0, c.tz || 0]) : 0); }
+function packCells(g) { return g.cells.map(c => c ? trimZeros([c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0, c.serveWave == null ? -1 : c.serveWave, c.cr || 0, c.flk || 0, c.absorbed || 0, c.sws || 0, UNITS[c.u].stack ? c.pk || 0 : 0, c.tn || 0, c.tk || 0, c.tz || 0, ...(UNITS[c.u].heads ? [g.triLv || 1, c.by || 0] : [])]) : 0); }   // Tri-Crown Dragon: his level and who closed the bond
 /** zeros at the end of a list say nothing: leave them out of the message (the reader takes 0 for a missing value) */
 function trimZeros(a) { let n = a.length; while (n > 13 && !a[n - 1]) n--; return n === a.length ? a : a.slice(0, n); }
 /* Effects that start on the host only: the Worldbreaker's fracture, the Dune Emperor's warriors, the Prism Crystal Dragon's
@@ -632,11 +632,11 @@ function applySnap(h, E) {
   const prevC = Shared.G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
   (h.c || []).forEach((v, i) => {
     if (!v) { Shared.G.cells[i] = null; return; }
-    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft, bd, serveWave, cr, flk, ab, sws, pk, tn, tk, tz] = v, c = Shared.G.cells[i];
+    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft, bd, serveWave, cr, flk, ab, sws, pk, tn, tk, tz, tl, by] = v, c = Shared.G.cells[i];
     if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.serveWave = serveWave >= 0 ? serveWave : undefined; c.sword = sw; c.pw = pw || 0; c.st = st || 0; c.cr = cr || 0; c.flk = flk || 0; c.absorbed = ab || 0; c.sws = sws || 0; c.pk = pk || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
     else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, serveWave: serveWave >= 0 ? serveWave : undefined, sword: sw, pw: pw || 0, st: st || 0, cr: cr || 0, flk: flk || 0, absorbed: ab || 0, sws: sws || 0, pk: pk || 0, tf: tf || 0 };
     const C = Shared.G.cells[i]; if (((tn || 0) && !C.tn || (tz || 0) > (C.tz || 0)) && C === c) { const [x, y] = cellCenter(i); Shared.G.surge(x, y, UNITS[u].range); C.ultT = 1.2; }   // the pool opens, or Abyssal Convergence
-    C.tn = tn || 0; C.tk = tk || 0; C.tz = tz || 0; C.away = aw || 0; C.rf = rfp ? { p: rfp - 1, t: rft, from: -1 } : null; C.bond = bd ? 1 : 0;
+    C.tn = tn || 0; C.tk = tk || 0; C.tz = tz || 0; C.away = aw || 0; C.rf = rfp ? { p: rfp - 1, t: rft, from: -1 } : null; C.bond = bd ? 1 : 0; if (UNITS[u] && UNITS[u].heads) { Shared.G.triLv = tl || 1; C.by = by || 0; }
     if (UNITS[u] && UNITS[u].lbOf) Shared.G.cells[i].lb = 1;   // a Limit Break form keeps its red glow on a teammate's screen
   });
   relayPending(h.res && h.res[Shared.G.me] && h.res[Shared.G.me].a || 0);   // before animDiff: what the guest already sees stays put

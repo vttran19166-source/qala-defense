@@ -46,6 +46,9 @@ const roadSpans = (): [number, number][] => SQUARE ? Array.from({ length: TEAMN 
 const gatePts = (): [number, number, number][] => Array.from({ length: TEAMN }, (_, q) => { const [x, y] = squarePos(cornerD(q)); return [x, y, q % 2 ? -1 : 1] as [number, number, number]; });
 const modOf = (i: number) => TEAMN === 1 ? 0 : Math.floor(i / ZONE);
 const zoneCells = (p: number) => Array.from({ length: COLS * ROWS }, (_, i) => i).filter(i => modOf(i) === p);
+/** Dragon Perch: the tile in the exact middle of the 3-player triangle, on the crossing where the three loops meet. It comes after
+    every player's tiles, belongs to no field (modOf gives 3, no player) and only the Tri-Crown Dragon stands on it. -1: no such tile. */
+const perchTile = () => SQUARE && TEAMN === 3 ? COLS * ROWS : -1;
 const isMid = (i: number) => false;   // every team field is the same size now, so no centre bonus
 /** team: where along the road row k starts (raiders entering there hit that row's fields first) */
 const rowStart = (k: number) => k * (RL + FH);
@@ -181,10 +184,10 @@ const UNITS: Unit[] = [
     ult: { n: 'Thunderstorm', d: 'Calls a storm: 10 lightning strikes on raiders in reach, 4× each with a stun', g: 10, k: 'thunder', cnt: 10, m: 4 },
     act: { n: 'Storm Fusion', d: 'Limit Break only: tap to absorb a neighbouring Storm Archer so Tempest Dragon can wake', free: 1, cd: 0, k: 'fuseStorm' } },
   // Tri-Crown Dragon (team, 3 players): Sun, Crystal and Storm Dragon fused by a Triple Bond. Never bought or crafted.
-  { id: 'tridragon', fam: 'myth', name: 'Tri-Crown Dragon', tier: 5, team: 1, dmg: 1650, rate: 1.3, range: 235, proj: 'sunfire', splash: 70, boss: 0.3,
-    heads: 1, info: 'Three dragons in one: the sun head burns a crowd, the crystal head slows, the storm head chains lightning. Team play only',
+  { id: 'tridragon', fam: 'myth', name: 'Tri-Crown Dragon', tier: 5, team: 1, dmg: 2640, rate: 1.3, range: 300, proj: 'sunfire', splash: 110, boss: 0.3,
+    heads: 1, info: 'Three dragons in one. Sun head: sweeps the road with wide fire. Crystal head: slows whole groups and freezes them every 6th attack. Storm head: hunts the boss or toughest raider (1.4×, bosses 2×) and jumps to 5 more. Stands on the Dragon Perch in the middle and has the average Armory level of the three dragons. Team play only',
     sp: { n: 'Three Roars', c: 0.12, k: 'area', r: 130, m: 3, s: 0.6, d: '3× roar from all three heads with a 0.6s stun' },
-    pas: { n: 'Crown of Three', d: 'Team: all allies deal +15% damage and attack 8% faster', k: 'all', v: 0.15, x: [{ k: 'allspd', v: 0.08 }] },
+    pas: { n: 'Crown of Three', d: 'Team: all allies deal +20% damage and attack 10% faster', k: 'all', v: 0.2, x: [{ k: 'allspd', v: 0.1 }] },
     ult: { n: 'Triple Breath', d: 'Fire, ice and lightning over the whole road: 8× damage to every raider, burn, a 50% slow for 3s and a 1s stun', g: 9, k: 'tribreath', m: 8 } },
   // 8 new Limit Break forms (kept at the end so existing unit indices stay stable)
   { id: 'blaze_x', lbOf: 'blaze', fam: 'myth', name: 'Blue Flame Sword Master', tier: 5, dmg: 2400, rate: 1.6, range: 165, melee: 1, splash: 110, burn: [0.45, 2.5],
@@ -237,8 +240,10 @@ const UNITS: Unit[] = [
     ult: { n: 'Solar Ricochet', d: 'A sun arrow leaps from raider to raider 12 times for 3.2× each, and every leap looses 3 smaller arrows at the raiders around it for 2.5×. With nobody else near, it keeps striking the same raider', g: 10, k: 'ricochet', cnt: 12, m: 3.2, r: 150, sub: 3, sm: 2.5 },
     act: { n: 'Dawn Call', d: 'Tap: itself and neighbours attack 65% faster, and all other allies attack 20% faster for 8s. 40s cooldown', free: 1, cd: 40, k: 'dawncall', v: 0.65, teamV: 0.2, t: 8 } }
 ];
-// the three dragons of a Triple Bond (a Limit Break form counts as its dragon)
+// the three dragons of a Triple Bond (never a Limit Break form: it is too precious to be fused away)
 const TRI_DRAGONS = ['sundragon', 'jewel', 'stormdrg'];
+/** the Tri-Crown Dragon's crystal and storm heads (the sun head is his own attack): every share is of his damage per hit */
+const TRI_HEADS = { ice: { r: 80, m: 0.6, slow: 0.5, slowT: 2, every: 6, frz: 1, frzBoss: 0.5 }, storm: { m: 1.4, boss: 2, jumps: 5, jm: 0.6 } };
 // every recipe mixes three different families
 const RECIPES: Recipe[] = [
   // easy Mythics: Common + Rare + Epic, three families, never craftable from the starter roster
@@ -490,8 +495,9 @@ function snakePos(d: number) {
   if (q < RL || k === TEAMN) return [l2r ? P0 + q : P1x - q, y];
   return [l2r ? P1x : P0, y + (q - RL)];
 }
-function cellCenter(i: number) { const r = Math.floor(i / COLS), [ox, oy] = fieldAt(Math.floor(r / 3)); return [GX + ox + (i % COLS) * CW + CW / 2, GY + oy + (r % 3) * CH + CH / 2]; }
+function cellCenter(i: number) { if (i === perchTile()) return [P0 + RL, P0 + FH]; const r = Math.floor(i / COLS), [ox, oy] = fieldAt(Math.floor(r / 3)); return [GX + ox + (i % COLS) * CW + CW / 2, GY + oy + (r % 3) * CH + CH / 2]; }
 function cellAt(x: number, y: number) {
+  if (perchTile() >= 0 && Math.abs(x - P0 - RL) <= CW / 2 && Math.abs(y - P0 - FH) <= CH / 2) return perchTile();
   for (let f = 0; f < TEAMN; f++) {
     const [ox, oy] = fieldAt(f), col = Math.floor((x - GX - ox) / CW), row = Math.floor((y - GY - oy) / CH);
     if (col >= 0 && col < COLS && row >= 0 && row < 3) return (f * 3 + row) * COLS + col;
@@ -590,4 +596,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, gatePts, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, AWAKE, heldSwords, armySize, roadNear, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, gatePts, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, TRI_HEADS, perchTile, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, AWAKE, heldSwords, armySize, roadNear, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

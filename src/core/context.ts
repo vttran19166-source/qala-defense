@@ -24,6 +24,8 @@ export interface GameCtx {
   withP<T>(p: number, f: () => T): T;
   owns(id: string): boolean;
   P(k: string): number; Pmax(k: string): number; pk: Record<string, number>;
+  /** the player a tile fights for (the Dragon Perch: who closed the Triple Bond) */
+  own(i: number): number;
   inZone(i: number): boolean; each(f: () => void): void; ulv(u: Unit): number; hpFor(w: number): number;
 
   // Targeting

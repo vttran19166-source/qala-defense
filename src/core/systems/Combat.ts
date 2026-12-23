@@ -2,7 +2,7 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
 import { sigKey , prog } from '../data';
-import { AWAKE, BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos } from '../data';
+import { AWAKE, BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, TRI_HEADS, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos } from '../data';
 import { locate } from './Targeting';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
@@ -463,7 +463,7 @@ export function createCombat(X: GameCtx) {
   function runCasts(dt: number) {
     for (const e of g.enemies) if (e.hp <= 0 && !e.wDone && e.wMarks) creditWandererMarks(e);
     const op = X.cp, om = X.curM;
-    for (let i = 0; i < g.cells.length; i++) { const c = g.cells[i]; if (c && c.tn && !(c.away! > 0)) { X.cp = X.curM = c.rf ? c.rf.p : modOf(i); abyssStep(c, i, dt); } }
+    for (let i = 0; i < g.cells.length; i++) { const c = g.cells[i]; if (c && c.tn && !(c.away! > 0)) { X.cp = X.curM = c.rf ? c.rf.p : X.own(i); abyssStep(c, i, dt); } }
     X.cp = op; X.curM = om;
     for (const s of g.casts) {
       if (s.p != null) { X.cp = s.p; X.curM = s.m; }
@@ -561,10 +561,17 @@ export function createCombat(X: GameCtx) {
     } else if (u.chain) {
       hit(best, dmg, u); chain(best, u.chain, dmg, 0.85, u, u.id === 'clock' || u.id === 'astro' ? '#f2b705' : '#bfe9ff');
     } else hit(best, dmg, u);
-    if (u.heads) {   // Tri-Crown Dragon: the crystal and storm heads pick their own targets
-      const others = X.near(cx, cy, u.range).filter(e => e !== best).sort((a, b) => prog(b.d) - prog(a.d)), e2 = others[0] || best, e3 = others[1] || others[0] || best;
-      shot(HEAD_ICE, cx, cy, e2, false); hit(e2, dmg * 0.8, HEAD_ICE); slowE(e2, 0.6, 1.5);
-      shot(HEAD_STORM, cx, cy, e3, false); hit(e3, dmg * 0.8, HEAD_STORM); chain(e3, 3, dmg * 0.6, 0.85, HEAD_STORM, '#ffe14d');
+    if (u.heads) {   // Tri-Crown Dragon, one job per head: the sun head swept the crowd above, the crystal head controls, the storm head kills the toughest
+      const I = TRI_HEADS.ice, S = TRI_HEADS.storm, frz = c.hits % I.every === 0, list = X.near(cx, cy, u.range);
+      let e2 = best, d2 = -1, e3 = best;
+      for (const e of list) {
+        if (e !== best && prog(e.d) > d2) { d2 = prog(e.d); e2 = e; }          // the crystal head: the next raider furthest along
+        if (!!e.boss === !!e3.boss ? e.hp > e3.hp : e.boss) e3 = e;          // the storm head: a boss first, else the most health
+      }
+      shot(HEAD_ICE, cx, cy, e2, false); const [ix, iy] = pathPos(e2.d);
+      for (const e of X.near(ix, iy, I.r)) { hit(e, dmg * I.m, HEAD_ICE); slowE(e, I.slow, I.slowT); if (frz) stunE(e, e.boss ? I.frzBoss : I.frz); }
+      if (frz) g.fx.push({ k: 'burst', x: ix, y: iy, r: I.r, t: 0.5, d: 0.5, c: '#8fe3ff' });
+      shot(HEAD_STORM, cx, cy, e3, false); hit(e3, dmg * (e3.boss ? S.boss : S.m), HEAD_STORM); chain(e3, S.jumps, dmg * S.jm, 0.85, HEAD_STORM, '#ffe14d');
     }
     if (c.sws) {   // awakened swords: the Tempest combo and the coins of the Jade Sword
       const T = AWAKE[2], J = AWAKE[4];
@@ -587,7 +594,7 @@ export function createCombat(X: GameCtx) {
       if (c.sp > 0) c.sp -= dt;
       if (c.actPoseT! > 0) c.actPoseT! -= dt;   // tap-skill pose (picture only)
       c.cd -= dt;
-      const u = UNITS[c.u], op = X.cp, om = X.curM; X.cp = X.curM = c.rf ? c.rf.p : modOf(i);
+      const u = UNITS[c.u], op = X.cp, om = X.curM; X.cp = X.curM = c.rf ? c.rf.p : X.own(i);
       g.src = c; while (c.cd <= 0) { if (!fire(c, i)) { c.cd = 0; break; } c.cd += 1 / g.cellRate(c, u); } g.src = null;
       X.cp = op; X.curM = om;
     });
