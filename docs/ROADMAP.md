@@ -55,6 +55,7 @@
 - [x] Batch 1: ultimates that borrowed another effect: Mountain Breaker, Crystal Dragon, Sand Wanderer, Ink Brute
 - [x] Batch 2: own specials instead of the shared ring: Sun Dragon, Storm Dragon, Tri-Crown Dragon, Flame Sword Master, Iron Colossus, Ink Titan
 - [ ] Batch 3: specials that look like the attack: Orbital Tower, Star Astronomer, Storm Archer, Sun Archer, Crystal Dragon, Fortress Tortoise
+- [x] Batch 4 (src/render/classic/mythult.js): ultimates that were plain rings or scratch lines: Sky Roc, Rain Cloud, Iron Colossus, Storm Archer, Sun Archer, Falconer
 
 ## Phase 5: Polish
 - Effects, UI refinement, real-device mobile profiling, browser compatibility

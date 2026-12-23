@@ -14,6 +14,7 @@ import { Sprites } from '../sprites.js';
 import { unitSwordsPath } from '../../assets/AssetManifest';
 import { Head } from '../headroom.js';
 import { drawMythFx } from './mythfx.js';
+import { drawMythUlt, drawTempest } from './mythult.js';
 import { drawLbSlash, drawLbProj, drawLbFx } from './lbfx.js';
 import { bossAbove, bossAt, bossBar, bossGeo, bossKey, bossRing, bossSeen, bossWalk, drawBoss } from '../boss.js';
 
@@ -1067,10 +1068,7 @@ function drawCasts(c, G, t) {
         c.globalAlpha = q * (0.75 - f * 0.55); c.strokeStyle = i % 3 === 0 ? '#dff5ff' : i % 3 === 1 ? '#8fbfe6' : '#5b7fb0'; c.lineWidth = 9 - f * 4; c.beginPath(); c.arc(0, 0, rr, a, a + 0.42); c.stroke(); }
       c.globalAlpha = q * 0.9; c.strokeStyle = '#bfe9ff'; c.lineWidth = 2.5; c.beginPath(); c.arc(0, 0, 17 + Math.sin(t * 9) * 1.5, 0, 7); c.stroke();   // the calm eye
       c.restore(); c.globalAlpha = 1; }
-    if (s.k === 'tornado') { const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 3, s.t * 3); c.save(); c.translate(x, y); c.globalAlpha = q;
-      for (let i = 0; i < 8; i++) { const yy = -i * 6, rx = 7 + i * 3.2, ph = t * 14 + i * 0.7; c.strokeStyle = i % 2 ? 'rgba(120,230,210,.9)' : 'rgba(240,230,200,.9)'; c.lineWidth = 3; c.beginPath(); c.ellipse(Math.sin(ph * 0.3) * 2, yy, rx, rx * 0.32, 0, ph % 6.28, ph % 6.28 + 4.2); c.stroke(); }
-      for (let i = 0; i < 6; i++) { const aa = t * 8 + i, rr = 10 + (i % 3) * 8; c.fillStyle = '#b98d52'; c.fillRect(Math.cos(aa) * rr, -10 - i * 5 + Math.sin(aa) * 3, 2.4, 2.4); }
-      c.restore(); }
+    if (s.k === 'tornado') drawTempest(c, s);   // Tempest (mythult.js)
   }
   if (G.tstopT > 0) { const q = Math.min(1, G.tstopT * 2, (3 - G.tstopT) * 4); c.save(); c.globalAlpha = q;
     c.fillStyle = 'rgba(60,90,140,.28)'; c.fillRect(0, 0, W, H);
@@ -1330,7 +1328,7 @@ function drawFx(c, f, t, opt) {
     case 'coins': for (let i = 0; i < f.n; i++) { const a = -1.57 + (i - (f.n - 1) / 2) * 0.5; circ(c, f.x + Math.cos(a) * k * 26, f.y - 20 + Math.sin(a) * k * 26 + k * k * 20, 3.4, '#f2b705'); } break;
     case 'pop': c.globalAlpha = 1 - k; { const col = CLS_HEX[f.cls] || CLS_HEX.f, fleck = f.cls === 'v' ? '#b1e989' : f.cls === 'r' ? '#89857e' : '#3a2418'; for (let i = 0; i < (f.boss ? 14 : 7); i++) { const a = i * (6.283 / (f.boss ? 14 : 7)), d = k * (f.boss ? 50 : 18); circ(c, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, f.boss ? 4 : 2.4, i % 2 ? col : fleck); } } break;
     case 'sptxt': { c.globalAlpha = Math.min(1, (1 - k) * 2); const ic = f.u && typeof iconCanvas === 'function' ? iconCanvas(f.u, 'sp') : null; pillText(c, f.n + '!', f.x + (ic ? 7 : 0), f.y - k * 16, f.c, 11, ic); break; }
-    default: if (!drawMythFx(c, f, k) && !drawLbFx(c, f, t, k) && !fx3(c, f, t, k)) fx2(c, f, t, k);
+    default: if (!drawMythFx(c, f, k) && !drawMythUlt(c, f, k) && !drawLbFx(c, f, t, k) && !fx3(c, f, t, k)) fx2(c, f, t, k);
   }
   c.restore();
 }

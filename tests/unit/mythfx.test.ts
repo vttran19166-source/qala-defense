@@ -9,7 +9,7 @@ function ultFx(id: string, foes = 40) {
   for (const f of g.fx) kinds.set(f.k, f); return kinds;
 }
 describe('ultimate effects', () => {
-  it.each([['breaker', 'myth_landslide'], ['jewel', 'crystal_breath'], ['wanderer', 'sand_vortex'], ['ink2', 'ink_geyser'], ['chef', 'ult_chop'], ['blaze', 'ult_inferno']])('%s shows %s', (id, k) => {
+  it.each([['breaker', 'myth_landslide'], ['jewel', 'crystal_breath'], ['wanderer', 'sand_vortex'], ['ink2', 'ink_geyser'], ['spirit', 'mirage_flood'], ['colossus', 'titan_stomp'], ['storm', 'leaping_bolt'], ['sunarch', 'sun_volley'], ['falcon', 'sky_hunt'], ['chef', 'ult_chop'], ['blaze', 'ult_inferno']])('%s shows %s', (id, k) => {
     const all = ultFx(id); expect([...all.keys()]).toContain(k); if (id !== 'chef') expect(all.has('ult_chop')).toBe(false); if (id !== 'blaze') expect(all.has('ult_inferno')).toBe(false);
   });
   it('a full road never gets more than 14 boulders', () => { expect(ultFx('breaker', 90).get('myth_landslide').ds.length).toBeLessThanOrEqual(14); });
