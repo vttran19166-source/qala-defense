@@ -153,6 +153,7 @@ function tap(u: Unit, a: Ab): string[] {
     case 'haste': return [...o, `Itself and the 4 tiles touching it: +${pct(a.v)} speed for ${sec(a.t)}`, 'Two speed boosts: the last one counts'];
     case 'dawncall': return [...o, `Itself and the 4 tiles touching it: +${pct(a.v)}, your other defenders +${pct(a.teamV)}`, `For ${sec(a.t)}. Two speed boosts: the strongest counts`];
     case 'fracture': return [...o, '1 boss, only inside his reach', `Held ${sec(a.t)}, a Runner ${sec(a.t / 2)}`, `${a.cnt} pieces at most, 1 per blow`, 'All shields on the road'];
+    case 'lockdown': return [`${a.gems} gems, +${a.more} after each one (all your Arrays together, this battle)`, '1 boss, only inside its reach', `${pct(a.p)} of the full health, before resistance; no boosts, no critical hits`, 'A Special shield stops it completely', 'Everyone waits 3s: nothing moves, burns or counts down', ...o];
     case 'dominion': return [...o, `${a.cnt} warriors, ${a.max} at most`, `+1 per ${a.per} raiders he defeated himself`, `${sec(a.t)}, each strikes once every ${sec(a.gap)}`, '1 raider per strike', "The warriors' own takedowns do not count"];
     case 'swgem': return [`${a.gems} gem each, no cooldown`, `Until he holds ${u.ult!.max}, then sheathe first`, 'Each sword he does not hold: the same chance'];
     case 'swreset': return ['All his swords at once'];

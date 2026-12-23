@@ -106,6 +106,7 @@ export interface Game extends PlayerState {
   aura: Aura; pl: PlayerState[]; eidN?: number; /** siege raiders spawned (picks their gate in team play) */ swN?: number; splitSeen?: boolean | number; shieldSeen?: boolean | number; src?: Cell | null;
 
   update(dt: number): void;
+  /** Orbital Lockdown running: number, seconds left, player, tile, boss id, already struck */ lock?: { n: number; t: number; p: number; i: number; e: number; hit: number } | null; lockN?: number; lockCost(p?: number): number;
   surge(x: number, y: number, r: number): void; bloomFx(p: any, k: number, big: number): void;
   setMe(p: number): void; setReady(p: number): void;
   zone(p?: number): number[];

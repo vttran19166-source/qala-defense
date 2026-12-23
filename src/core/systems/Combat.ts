@@ -2,7 +2,7 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
 import { sigKey , prog } from '../data';
-import { AWAKE, BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, TRI_HEADS, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos, weaponOf } from '../data';
+import { AWAKE, BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, TRI_HEADS, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos, weaponOf, UIDX } from '../data';
 import { locate } from './Targeting';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
@@ -57,12 +57,15 @@ export function createCombat(X: GameCtx) {
   X.tie = tie;
   function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any, hpPct = 0) {
     const hpBefore = e.hp;
-    if (e.brkT! > 0) dmg *= 1 + e.brk;
-    if (e.chipT! > 0) dmg *= 1 + e.chipV!;                               // Stone Thrower's Chip Shot: adds on top of armour break
-    if (g.aura.brk) dmg *= 1 + g.aura.brk;
-    if (g.aura.exec && e.hp < e.max * (g.aura.execHp || 0.2)) dmg *= 1 + g.aura.exec;   // Hunting Instinct / Apex Instinct
-    if (e.markT > 0) dmg *= 1 + e.markV;                                  // Mark Prey
-    if (e.boss && u.boss) dmg *= 1 + u.boss;
+    const raw = (u as any).raw;   // Orbital Lockdown: a fixed share of the boss's health, no boosts, no critical hits
+    if (!raw) {
+      if (e.brkT! > 0) dmg *= 1 + e.brk;
+      if (e.chipT! > 0) dmg *= 1 + e.chipV!;                               // Stone Thrower's Chip Shot: adds on top of armour break
+      if (g.aura.brk) dmg *= 1 + g.aura.brk;
+      if (g.aura.exec && e.hp < e.max * (g.aura.execHp || 0.2)) dmg *= 1 + g.aura.exec;   // Hunting Instinct / Apex Instinct
+      if (e.markT > 0) dmg *= 1 + e.markV;                                  // Mark Prey
+      if (e.boss && u.boss) dmg *= 1 + u.boss;
+    }
     // shield: every hit counts toward breaking it, and while it is up penetration does nothing
     let shield = '';
     if (e.sh) { shield = e.sh; if (--e.shN <= 0) { e.sh = ''; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: shield }); g.events.push('shbreak'); X.tally('shield'); } }
@@ -84,13 +87,13 @@ export function createCombat(X: GameCtx) {
     if (BP && e.boss && dmg > 0) dmg += eh * (BP[0] + BP[1] * (ulv(u as Unit) - 1));
     const shieldMultiplier = shield ? u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1 : 1;
     if (shield) dmg *= u.dt === shield ? 0 : u.dt === 'b' ? 0.5 : 1;   // the blocked type does nothing; both types: half
-    const bossMultiplier = e.boss ? 1 + P('bossdmg') : 1;
+    const bossMultiplier = e.boss && !raw ? 1 + P('bossdmg') : 1;
     if (e.boss) dmg *= bossMultiplier;
-    const juggernautMultiplier = e.bt && e.bt.includes('jug') && dmg < em * BOSS.jugCut ? BOSS.jugX : 1;
-    if (e.bt && e.bt.includes('jug') && dmg < em * BOSS.jugCut) dmg *= BOSS.jugX;   // Juggernaut: small hits do half
+    const juggernautMultiplier = !raw && e.bt && e.bt.includes('jug') && dmg < em * BOSS.jugCut ? BOSS.jugX : 1;
+    if (!raw && e.bt && e.bt.includes('jug') && dmg < em * BOSS.jugCut) dmg *= BOSS.jugX;   // Juggernaut: small hits do half
     const crc = P('crit') + g.aura.crit;
     let criticalMultiplier = 1;
-    if (dmg > 0 && crc && rnd() < crc) { dmg *= 2; criticalMultiplier = 2; if (rnd() < 0.3) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5 }); } }
+    if (dmg > 0 && crc && !raw && rnd() < crc) { dmg *= 2; criticalMultiplier = 2; if (rnd() < 0.3) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'crit', x, y, t: 0.5, d: 0.5 }); } }
     const traceDamage = X.opts.traceDamage;
     if (traceDamage) {
       const downstream = shieldMultiplier * bossMultiplier * juggernautMultiplier * criticalMultiplier;
@@ -399,6 +402,12 @@ export function createCombat(X: GameCtx) {
     s.due = s.age + 0.22; if (s.pop >= U.cnt) s.t = Math.min(s.t, 0.8);
   }
   const bloomFx = (p: any, k: number, big: number) => { const [x, y] = pathPos(p.d); g.fx.push({ k: 'prismburst', x, y, r: 100 * (big ? 1 : 0.7 + 0.3 * p.ch), n: k, big, t: 0.6, d: 0.6 }); };
+  /** Orbital Lockdown: everything waits while g.lock runs (game.ts); the beam strikes once */
+  function lockHit(L: any) {
+    L.hit = 1; const e = g.enemies.find(q => q.id === L.e), c = g.cells[L.i]; if (!e || !(e.hp > 0)) return;
+    const u = UNITS[UIDX('sat_x')], A = u.act as any, op = X.cp, om = X.curM; X.cp = X.curM = L.p; g.src = c && c.u === UIDX('sat_x') ? c : null;
+    hit(e, (e.raid ? RAID_REF_HP : e.max) * A.p, { id: u.id, dt: u.dt, penS: A.penS, raw: 1 } as any); g.src = null; X.cp = op; X.curM = om; g.events.push('lockhit');
+  }
   /** World Fracture: the crack stays under the boss; his blows break the pieces (fracturePiece, called from fire) */
   function fracture(s: any) { if (!(s.e.hp > 0) || !(s.e.trapT > 0) && !g.mirror) s.t = Math.min(s.t, 0.3); }
   function fracturePiece(c: Cell, u: Unit, dmg: number) {
@@ -631,5 +640,5 @@ export function createCombat(X: GameCtx) {
       X.cp = op; X.curM = om;
     });
   }
-  return { feed, bloomFx, surge, flameDeath, stackKill, hit, slowE, stunE, area, chain, shot, special, ultimate, runCasts, SWU, swordUnit, MIDU, midUnit, fire, fireAll };
+  return { lockHit, feed, bloomFx, surge, flameDeath, stackKill, hit, slowE, stunE, area, chain, shot, special, ultimate, runCasts, SWU, swordUnit, MIDU, midUnit, fire, fireAll };
 }

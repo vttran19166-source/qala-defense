@@ -278,6 +278,9 @@ const SFX = {
       else if (k === 'thud') this.tone(a, 130, 55, 0.3, 0.3);
       else if (k === 'splat') this.noise(a, 0.07, 900, 300, 0.05, 'lowpass');
       else if (k === 'slide') this.noise(a, 0.12, 400, 1200, 0.05);
+      else if (k === 'lock') {   // Orbital Lockdown: a rising charge, three lock-on clicks, the shot
+        this.noise(a, 1.8, 200, 4200, 0.08); this.tone(a, 70, 900, 1.8, 0.1, 'sawtooth'); for (const d of [0.3, 0.65, 1.0]) this.tone(a, 1500, 1500, 0.05, 0.08, 'square', d);
+        setTimeout(() => { try { this.noise(a, 0.7, 6000, 120, 0.32); this.tone(a, 150, 34, 0.9, 0.45); this.tone(a, 1400, 160, 0.55, 0.12, 'sawtooth'); } catch (e) { /* the sound was switched off meanwhile */ } }, 1860); }
       else if (k === 'tick') this.tone(a, 1400, 1300, 0.05, 0.12, 'square');   // boss timer countdown: a short click, not music
     } catch (e) { /* this device can't play the sound right now: stay quiet */ }
   }

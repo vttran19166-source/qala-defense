@@ -59,7 +59,7 @@ export interface GameCtx {
   /** Blue Flame Chain Reaction: a marked raider fell */
   flameDeath(e: Enemy): void;
   /** a raider fell: it feeds the Ink Kraken's pool and the Prism Crystal Dragon's crystals */
-  feed(e: Enemy): void; bloomFx(p: any, k: number, big: number): void; surge(x: number, y: number, r: number): void;
+  lockHit(L: any): void; feed(e: Enemy): void; bloomFx(p: any, k: number, big: number): void; surge(x: number, y: number, r: number): void;
   /** false when the defender found nothing to shoot */
   fire(c: Cell, i: number): boolean;
   fireAll(dt: number): void;

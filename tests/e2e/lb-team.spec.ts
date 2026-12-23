@@ -43,3 +43,21 @@ test('a teammate sees the tentacles grow and the crystals fill and burst', async
   await expect.poll(async () => { const l = await bloom(B); return !l || l.some((v: number) => v < 0); }).toBe(true); await expect.poll(() => bloom(B), { timeout: 15_000 }).not.toEqual([0, 0, 0.75, 0, 0]);
   expect(errs.flat()).toEqual([]);
 });
+
+test('Orbital Lockdown: a guest fires it, both battles stand still, both see the scene, one strike', async ({ browser }) => {
+  test.setTimeout(180_000); const errs: string[][] = [];
+  const open = async (nm: string) => { const p = await (await browser.newContext({ viewport: { width: 400, height: 860 } })).newPage(); errs.push(watchErrors(p, nm + ' ')); await p.addInitScript(() => localStorage.setItem('qala.tut.v1', '1')); await p.goto('/', { waitUntil: 'domcontentloaded' }); await expect(p.locator('#openTeam')).toBeVisible({ timeout: 10000 }); await p.click('#openTeam'); await p.fill('#tmName', nm); await p.dispatchEvent('#tmName', 'change'); return p; };
+  const A = await open('Vuong'), B = await open('Ali'); await expect(A.locator('#tmStat')).toContainText('other player');
+  await A.click('#tmCreate'); const code = await A.locator('#tmCodeShow').innerText(); await B.bringToFront(); await B.fill('#tmCode', code); await B.click('#tmJoin'); await expect(B.locator('#tmMsg')).toContainText('Joined');
+  await A.bringToFront(); await expect(A.locator('#tmGo')).toBeEnabled(); await A.click('#tmGo'); await expect.poll(() => B.evaluate(() => !!(window as any).__qala.G?.team), { timeout: 20_000 }).toBe(true);
+  await A.evaluate(() => { const Q = (window as any).__qala, G = Q.G; G.cells[19] = { u: Q.UIDX('sat_x'), n: 1, cd: 1e9, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, lb: 1 }; G.pl[1].gems = 9;
+    const e = { id: 99200, d: 0, hp: 1e9, max: 1e9, spd: 0, boss: true, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }; G.enemies.push(e); for (let d = 0; d < 4000 && !G.canAct(19); d += 20) e.d = d; });
+  await B.bringToFront(); await expect.poll(() => B.evaluate(() => (window as any).__qala.G.canAct(19)), { timeout: 10_000 }).toBe(true); await B.waitForTimeout(1500);
+  for (const p of [A, B]) await p.evaluate(() => { const Q = (window as any).__qala; (window as any)._seen = []; const f = Q.Lockdown.play; Q.Lockdown.play = function (...a: any[]) { (window as any)._seen.push(Q.G.lock.n); return f.apply(this, a); }; });
+  await B.evaluate(() => (window as any).__qala.NET.send('a', 19));
+  for (const p of [B, A]) { await p.bringToFront(); await expect.poll(() => p.evaluate(() => (window as any)._seen), { timeout: 15_000 }).toEqual([1]); }
+  await expect.poll(() => A.evaluate(() => (window as any).__qala.G.lock), { timeout: 15_000 }).toBeNull(); await expect.poll(() => B.evaluate(() => { const G = (window as any).__qala.G; return [G.lock, G.pl[1].gems, G.lockCost(1)]; }), { timeout: 15_000 }).toEqual([null, 4, 7]);
+  const hp = await A.evaluate(() => (window as any).__qala.G.enemies.find((e: any) => e.id === 99200).hp); expect(hp).toBeLessThan(0.93e9); expect(hp).toBeGreaterThan(0.85e9);
+  await A.waitForTimeout(1500); for (const p of [A, B]) expect(await p.evaluate(() => (window as any)._seen)).toEqual([1]);
+  expect(errs.flat()).toEqual([]);
+});
