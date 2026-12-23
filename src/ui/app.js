@@ -15,12 +15,14 @@ import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } 
 import { CROWN, FLOCK, LB_HAMMER, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
+import { markScale } from '../render/classic/status.js';
 import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { Sprites } from '../render/sprites.js';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
 import { finishRaid, renderRaid } from './raid.js';
 import { addWeekly, renderWeekly } from './weekly.js';
 import { logBattle } from './battlelog.js';
+import { COMMON_LIMITS, abilityLimits, hitLimits } from '../core/limits';
 import { ccHint, ccTag, dtHint, dtTag, rangeName, reachW, roleOf, roleTag, vsTag } from './labels.js';
 import ASSETS from 'virtual:asset-list';
 import { iconCanvas, iconURL } from '../render/classic/icons.js';
@@ -718,7 +720,7 @@ function drawMenuArt(t) {
     hctx.beginPath(); hctx.ellipse(f.wx, f.wy + 3, rad * 0.95, 3.6, 0, 0, 7); hctx.fill();
     hctx.save();
     hctx.translate(f.wx - P0, (f.wy - rad * 0.75) - P0);
-    drawEnemy(hctx, { d: 0, hp: 1, max: 1, kind: f.kind, v: f.v, boss: false, stunT: 0, slowT: 0, hitT: f.hitT }, t + f.k * 0.35);
+    drawEnemy(hctx, { d: 0, hp: 1, max: 1, kind: f.kind, v: f.v, boss: false, stunT: 0, slowT: 0, hitT: f.hitT, face: -1 }, t + f.k * 0.35);
     hctx.restore();
   });
 
@@ -867,7 +869,7 @@ function formCard(F, k, lv) {
   const f = F[k], b = F[0], ref = UNITS[UIDX(f.u.id)] || b.u, u = f.u.dt ? f.u : { ...f.u, dt: ref.dt, cc: ref.cc }, up = (a, z) => a > z * 1.001 ? ' class="up"' : '';
   const dmg = u.dmg * f.m * unitLvMult(u, lv), dmg0 = b.u.dmg * b.m * unitLvMult(b.u, lv);
   const ab = [['sp', 'Skill', u.sp], ['pas', 'Passive', u.pas], ['ult', 'Ultimate', u.ult], ['act', 'Tap skill', u.act], ['act', 'Tap skill', u.lbAct]].filter(r => r[2])
-    .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
+    .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(u.lbOf ? u.id : (u.lvId || u.id), sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.${limTags(abilityLimits(u, sl, a))}</div></div>`).join('');
   return `<div class="fhd"><canvas id="udFP" width="168" height="168"></canvas><small class="freq">${esc(f.req)}.</small></div>
     <div class="stt"><div><small>Damage / hit</small><b${up(dmg, dmg0)}>${fmtN(dmg)}</b></div><div><small>Attacks / s</small><b${up(u.rate, b.u.rate)}>${u.rate.toFixed(2)}</b></div><div><small>Reach</small><b${up(u.range, b.u.range)}>${reachW(u)}</b></div><div><small>Area</small><b${up(u.splash || 0, b.u.splash || 0)}>${u.splash ? u.splash : 'single'}</b></div></div>
     <small>${dtTag(u)}${ccTag(u)} ${vsTag(u)} ${roleTag(u)}</small>${ab}`;
@@ -901,7 +903,9 @@ const UD_OPEN = (() => { try { const v = JSON.parse(localStorage.getItem('qala-u
 function udSaveOpen() { try { localStorage.setItem('qala-ud-open', JSON.stringify([...UD_OPEN])); } catch (e) { console.warn('[armory] could not remember open sections', e); } }
 const dd = (key, icon, title, side, body, cls = '') => `<details class="dd ${cls}" data-dd="${key}"${UD_OPEN.has(key) ? ' open' : ''}><summary><span class="ddi">${icon}</span><span class="ddt">${title}</span><span class="dds">${side || ''}</span></summary><div class="ddb">${body}</div></details>`;
 const miniBar = (n, max, cls = '') => `<span class="mbar ${cls}"><i style="width:${(100 * Math.min(n, max) / max).toFixed(1)}%"></i></span>`;
-const abRow = (u, slot, tag, cls, a, extra = '') => `<div class="ab"><img src="${iconURL(u.id, slot)}" alt=""><div><div class="abh"><i class="${cls}">${tag}</i><b>${esc(a.n)}</b></div><p>${esc(a.d)}.${extra}</p></div></div>`;
+/** an ability's limits as small tags under its text (core/limits.ts) */
+const limTags = list => list.length ? `<span class="lims" role="list" aria-label="Limits">${list.map(t => `<span role="listitem">${esc(t)}</span>`).join('')}</span>` : '';
+const abRow = (u, slot, tag, cls, a, extra = '', kind = slot) => `<div class="ab"><img src="${iconURL(u.id, slot)}" alt=""><div><div class="abh"><i class="${cls}">${tag}</i><b>${esc(a.n)}</b></div><p>${esc(a.d)}.${extra}</p>${limTags(abilityLimits(u, kind, a))}</div></div>`;
 function unitDetail(i) {
   const u = UNITS[i], T = TIERS[u.tier], has = owned(u.id), lv = ulvl(u), rec = recOf(u.id), uses = MYTHIC_RECIPES.filter(r => r.need.includes(u.id));
   const mini = ids => `<span class="rmini">${ids.map(x => `<img src="${portraitURL(x)}" alt="">`).join('')}</span>`;
@@ -921,8 +925,9 @@ function unitDetail(i) {
   if (u.ult) AB.push(abRow(u, 'ult', 'Ultimate', 'ul', u.ult, ' <span class="abn">Fires by itself when the gauge is full</span>'));
   if (u.act) AB.push(abRow(u, 'act', 'Tap skill', 'ac', u.act));
   if (u.lbAct) AB.push(abRow(u, 'act', 'Tap skill', 'ac', u.lbAct));
-  if (u.quick) AB.push(abRow(u, 'sp', 'Auto', 'ps', u.quick));
-  if (AB.length) h += dd('abil', '✦', 'Abilities', AB.length + (AB.length > 1 ? ' abilities' : ' ability'), AB.join(''));
+  if (u.quick) AB.push(abRow(u, 'sp', 'Auto', 'ps', u.quick, '', 'quick'));
+  AB.unshift(`<div class="ab hitrow"><div><div class="abh"><i class="sk">Every hit</i></div>${limTags(hitLimits(u))}</div></div>`);
+  if (AB.length) h += dd('abil', '✦', 'Abilities', (AB.length - 1) + (AB.length !== 2 ? ' abilities' : ' ability'), AB.join(''));
   // level road
   const LR = levelRoad(u, lv);
   if (has) h += dd('road', '▲', 'Level road', `${miniBar(lv, 10)}<span>${LR.next ? 'next Lv ' + LR.next : lv >= 10 ? 'all ✓' : 'Lv ' + lv}</span>`, LR.html);
@@ -944,7 +949,7 @@ function unitDetail(i) {
   if (hasLB(lbId) && LB_UNIT[lbId] && UIDX(LB_UNIT[lbId]) >= 0) {
     const L = UNITS[UIDX(LB_UNIT[lbId])], have = ACCT.lbu.includes(lbId), lvNow = ulvl(u), red = ACCT.red;
     const kit = [['sp', 'Skill', L.sp], ['pas', 'Passive', L.pas], ['ult', 'Ultimate', L.ult], ['act', 'Tap skill', L.act]].filter(r => r[2])
-      .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(L.id, sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.</div></div>`).join('');
+      .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(L.id, sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.${limTags(abilityLimits(L, sl, a))}</div></div>`).join('');
     lbBtn = have ? '<p class="lbok">Limit Break unlocked. In battle, tap this Mythic when its condition is met.</p>'
       : !ACCT.signedIn() ? '<button class="lbu" disabled>Limit Break: sign in to unlock (red orbs are kept on your account)</button>'
       : lvNow < 10 ? `<button class="lbu" disabled>Limit Break: reach level 10 first (now ${lvNow})</button>`
@@ -956,6 +961,7 @@ function unitDetail(i) {
       <small><b>In battle:</b> ${LB_WHEN[lbId] || 'meet its battle condition'}. Then a LIMIT BREAK button appears and it transforms for the rest of the battle (it can't be sold afterwards).</small>
       <small><b>Stats at your level ${lvNow}:</b> ${fmtN(L.dmg * unitLvMult(L, lvNow))} damage per hit, ${L.rate} attacks a second.</small>${kit}`, 'lbdd');
   }
+  h += dd('limits', '⊘', 'Limits for everyone', '', `<dl class="limd">${COMMON_LIMITS.map(([k, t]) => `<dt>${esc(k)}</dt><dd>${esc(t)}</dd>`).join('')}</dl>`);
   // what the chips mean
   h += dd('about', 'ⓘ', 'What the tags mean', '', `${R ? `<p>${roleTag(u)} ${esc(R.d)}.</p>` : ''}<p>${dtTag(u)} ${dtHint(u.dt)}.</p>${ccHint(u) ? `<p>${ccHint(u).trim()}</p>` : ''}`);
   h += `</div><div class="uda">${lbBtn}${unitBtns(u, i)}</div>`;
@@ -1484,14 +1490,14 @@ function openSel(i) {
   placePanels();
   $('sI').innerHTML = esc(T.name + ' · ' + (u.melee ? 'Melee' : 'Ranged')) + ' ' + dtTag(u) + ccTag(u) + ' ' + roleTag(u);
   const pct = Math.round(Shared.G.spChance(u) * 100);
-  const chips = u.sp ? [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.`]] : [];   // the Caravan Trader has no skill
-  if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.`]);
-  if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.`]);
-  if (u.act) chips.push(['act', u.act.n, `<b>Tap skill · ${u.act.n}</b>: ${u.act.d}.`]);
-  if (u.lbAct) chips.push(['lbact', u.lbAct.n, `<b>Tap skill · ${u.lbAct.n}</b>: ${u.lbAct.d}.`]);
-  if (u.quick) chips.push(['sp', u.quick.n, `<b>Auto · ${u.quick.n}</b>: ${u.quick.d}.`]);
+  const chips = u.sp ? [['sp', u.sp.n, `<b>Skill · ${u.sp.n}</b> (${pct}% per attack): ${u.sp.d}.${limTags(abilityLimits(u, 'sp', u.sp))}`]] : [];   // the Caravan Trader has no skill
+  if (u.pas) chips.push(['pas', u.pas.n, `<b>Passive · ${u.pas.n}</b>: ${u.pas.d}.${limTags(abilityLimits(u, 'pas', u.pas))}`]);
+  if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.${limTags(abilityLimits(u, 'ult', u.ult))}`]);
+  if (u.act) chips.push(['act', u.act.n, `<b>Tap skill · ${u.act.n}</b>: ${u.act.d}.${limTags(abilityLimits(u, 'act', u.act))}`]);
+  if (u.lbAct) chips.push(['lbact', u.lbAct.n, `<b>Tap skill · ${u.lbAct.n}</b>: ${u.lbAct.d}.${limTags(abilityLimits(u, 'act', u.lbAct))}`]);
+  if (u.quick) chips.push(['sp', u.quick.n, `<b>Auto · ${u.quick.n}</b>: ${u.quick.d}.${limTags(abilityLimits(u, 'quick', u.quick))}`]);
   if (u.swords) chips.push(['sw', SWORDS[c.sword || 0].n, '']);
-  chips.push(['info', 'Info', u.info + '. ' + DT_NAME[u.dt] + ' attack: ' + dtHint(u.dt) + '.' + ccHint(u)]);
+  chips.push(['info', 'Info', u.info + '. ' + DT_NAME[u.dt] + ' attack: ' + dtHint(u.dt) + '.' + ccHint(u) + limTags(hitLimits(u))]);
   openSel.chips = chips;
   $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s === 'lbact' ? 'act' : s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? (isLBStep(u.act) ? 'lb' : 'ac') : s === 'lbact' ? 'lb' : ''}" id="sG"></span>` : ''}</button>`).join('');
   const dk = openSel.open && openSel.open.u === c.u ? openSel.open.k : -1; showChip(dk);
@@ -1970,7 +1976,7 @@ function units(t) {
     if (u.act) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, used = u.act.k === 'serve' && c.serveWave === Shared.G.wave, cd = (c.actCd || 0) > 0 || used; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); ctx.fillStyle = cd ? '#8a7a6a' : u.act.k === 'levelup' ? '#4fa8ff' : u.act.k === 'empower' ? '#c084ff' : '#ffb347'; rr(bx, by, bw * Math.min(1, u.act.k === 'levelup' ? ((c.pw || 0) + 1) / u.gl.max : u.act.k === 'empower' ? (c.pw || 0) / u.act.max : used ? 0 : cd ? u.act.cd ? 1 - c.actCd / u.act.cd : 0 : u.act.free ? 1 : c.mana / 100), 3, 1.5); ctx.fill();
       if (Shared.G.canAct(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7), ic = iconCanvas(u.id, 'act'); ctx.save(); ctx.translate(x + CW / 2 - 7, y - CH / 2 - 4 - q * 2); ctx.fillStyle = 'rgba(255,170,60,' + (0.35 + 0.3 * q) + ')'; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill(); ctx.drawImage(ic, -8.5, -8.5, 17, 17); ctx.restore(); pillText(ctx, 'TAP', x + CW / 2 - 7, y - CH / 2 + 12, '#ffb347', 7, null, true);   // top-right corner of the tile, never over a face
         if (!c._rt) { c._rt = 1; toast(UNITS[c.u].name + ': ' + u.act.n + ' is ready! Tap it.'); } } else c._rt = 0; }
-    if (u.ult) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, full = c.mana >= 90; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); const gg = ctx.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, '#a259e6'); gg.addColorStop(1, '#f2b705'); ctx.fillStyle = gg; rr(bx, by, bw * Math.min(1, c.mana / 100), 3, 1.5); ctx.fill(); if (full) { ctx.strokeStyle = 'rgba(255,240,180,' + (0.5 + 0.5 * Math.sin(t * 12)) + ')'; ctx.lineWidth = 1.2; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.stroke(); } }
+    if (u.ult) { const bw = CW - 18, bx = x - bw / 2, by = y + CH / 2 - 7, full = c.mana >= 90; ctx.fillStyle = 'rgba(20,12,28,.7)'; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.fill(); ctx.save(); ctx.translate(bx, by); ctx.fillStyle = ultGrad(bw); rr(0, 0, bw * Math.min(1, c.mana / 100), 3, 1.5); ctx.fill(); ctx.restore(); if (full) { ctx.strokeStyle = 'rgba(255,240,180,' + (0.5 + 0.5 * Math.sin(t * 12)) + ')'; ctx.lineWidth = 1.2; rr(bx - 1, by - 1, bw + 2, 5, 2.5); ctx.stroke(); } }
     ctx.restore();
     if (mythReady.has(u.id)) { const q = 0.5 + 0.5 * Math.sin(t * 6); ctx.save(); ctx.strokeStyle = 'rgba(255,140,40,' + (0.55 + 0.45 * q) + ')'; ctx.lineWidth = 3; ctx.setLineDash([6, 4]); ctx.lineDashOffset = -t * 20; rr(x - CW / 2 + 1, y - CH / 2 + 1, CW - 2, CH - 2, 10); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(x + CW / 2 - 8, y - CH / 2 + 8, 7, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '900 9px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('M', x + CW / 2 - 8, y - CH / 2 + 8.5); ctx.textBaseline = 'alphabetic'; ctx.restore(); }
@@ -1990,6 +1996,8 @@ function units(t) {
     one(DRAG.c, DRAG.i);
   }
 }
+let ugW = 0, ugG = null;   // the ultimate bar's colours, made once
+function ultGrad(w) { if (ugW !== w) { ugW = w; ugG = ctx.createLinearGradient(0, 0, w, 0); ugG.addColorStop(0, '#a259e6'); ugG.addColorStop(1, '#f2b705'); } return ugG; }
 const RGB = TIERS.map(T => { const n = parseInt(T.color.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].join(','); });
 // ---- Limit Break look: a red ring on the tile, a pulsing red aura behind the body, embers rising.
 // Red is used for nothing else on a defender, so a Limit Break form is recognisable at a glance.
@@ -2040,12 +2048,14 @@ function boostGlow(t) {
   ctx.strokeStyle = 'rgba(242,183,5,' + (0.45 + 0.25 * Math.sin(t * 8)) + ')';
   ctx.lineWidth = 6; rr(3, 3, W - 6, H - 6, 16); ctx.stroke();
 }
+/** new text only when it differs: writing the same text again still makes the browser lay out the page again */
+function say(el, v) { v = String(v); if (el._say !== v || el.textContent !== v) { el._say = v; el.textContent = v; } }
 function hud() {
   const L = Shared.G.L, boss = Shared.G.enemies.find(e => e.boss);
-  $('hWv').textContent = 'Wave ' + Shared.G.wave + (L.endless ? '' : '/' + L.waves);
+  say($('hWv'), 'Wave ' + Shared.G.wave + (L.endless ? '' : '/' + L.waves));
   { const w = Shared.G.wave + 1, nx = Shared.G.over || (!L.endless && w > L.waves) ? '' : isBoss(L, w) ? 'boss' : isSwarm(L, w) ? 'swarm' : isStoneWave(w) ? 'stones' : w >= SPLIT.from ? 'split' : 'raid';   // next-wave icon
-    if ($('hNx').dataset.k !== nx) { $('hNx').dataset.k = nx; $('hNx').className = 'nx ' + nx; $('hNx').textContent = nx ? 'Next: ' + { boss: 'BOSS', swarm: 'SIEGE', stones: 'stones', split: 'splitters', raid: 'raiders' }[nx] : ''; } }
-  $('hCoin').textContent = Shared.G.coins; $('hGem').textContent = Shared.G.gems;
+    if ($('hNx').dataset.k !== nx) { $('hNx').dataset.k = nx; $('hNx').className = 'nx ' + nx; say($('hNx'), nx ? 'Next: ' + { boss: 'BOSS', swarm: 'SIEGE', stones: 'stones', split: 'splitters', raid: 'raiders' }[nx] : ''); } }
+  say($('hCoin'), Shared.G.coins); say($('hGem'), Shared.G.gems);
   { // wave plaque: a big countdown and what it counts down to
     const clk = v => { v = Math.max(0, Math.ceil(v)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
     const [tv, tl] = Shared.G.breakT > 0 ? [clk(Shared.G.breakT), 'Strategy break'] : boss ? [clk(Shared.G.bossT), boss.raid ? 'Raid damage ' + fmtN(Shared.G.raidDmg || 0) : 'Boss ' + fmtHp(boss.hp) + ' HP'] : [clk(CFG.waveTime - Shared.G.waveT), isBoss(L, Shared.G.wave + 1) ? 'Boss next' : 'Next wave'];
@@ -2055,39 +2065,39 @@ function hud() {
     $('hTm').style.color = urg ? '#ff4b3b' : boss ? '#ffb199' : ''; $('hTm').classList.toggle('urgent', urg); }
   { const f = Shared.G.enemies.length / L.cap; $('hEn').classList.toggle('warn', f >= 0.7 && f < 0.9); $('hEn').classList.toggle('crit', f >= 0.9); }   // danger colours on the enemy counter
   $('barI').style.width = Math.min(100, Shared.G.enemies.length / L.cap * 100) + '%';
-  $('hEn').textContent = Shared.G.enemies.length + ' / ' + L.cap;
+  say($('hEn'), Shared.G.enemies.length + ' / ' + L.cap);
   { const n = Shared.G.unitCount(), mx = Shared.G.unitMax(), full = n >= mx;   // unit limit: every defender counts as 1
-    $('rCost').textContent = full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost; $('rUnits').textContent = 'Units ' + n + ' / ' + mx;
+    say($('rCost'), full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost); say($('rUnits'), 'Units ' + n + ' / ' + mx);
     $('rUnits').classList.toggle('full', full); $('bRec').classList.toggle('full', full); }
   const actionsReady = NET.actionsAvailable();
   $('bRec').disabled = recruitButtonDisabled(actionsReady, NET.role, NET.pendingRecruit, Shared.G.canRecruit(), Shared.G.unitCount() >= Shared.G.unitMax());
   $('bMergeAll').disabled = !actionsReady;
   const bo = $('bBoost');
   bo.classList.toggle('live', Shared.G.boostT > 0);
-  $('boTxt').textContent = Shared.G.boostT > 0 ? 'active ' + Math.ceil(Shared.G.boostT) + 's' : Shared.G.boostCd > 0 ? 'ready in ' + Math.ceil(Shared.G.boostCd) + 's' : 'double damage ' + Shared.G.boostDur + 's';
+  say($('boTxt'), Shared.G.boostT > 0 ? 'active ' + Math.ceil(Shared.G.boostT) + 's' : Shared.G.boostCd > 0 ? 'ready in ' + Math.ceil(Shared.G.boostCd) + 's' : 'double damage ' + Shared.G.boostDur + 's');
   $('boCd').style.height = (Shared.G.boostT > 0 ? 0 : Math.max(0, Shared.G.boostCd / CFG.boostCd) * 100) + '%';
   bo.disabled = !Shared.G.canBoost() && Shared.G.boostT <= 0;
   const c0 = Shared.G.upCost(0), c1 = Shared.G.upCost(1);
   const anyUp = Shared.G.canRL() || Shared.G.canUp(0) || Shared.G.canUp(1);
-  $('bUpg').classList.toggle('rdy', anyUp); $('upTxt').textContent = 'luck Lv ' + Shared.G.rl + (anyUp ? ' · ready' : '');
+  $('bUpg').classList.toggle('rdy', anyUp); say($('upTxt'), 'luck Lv ' + Shared.G.rl + (anyUp ? ' · ready' : ''));
   if ($('upg').classList.contains('on')) {
-    $('u0').textContent = Shared.G.up[0] >= CFG.upMax ? 'Maxed' : c0.coins + ' coins'; $('bUp0').disabled = !actionsReady || !Shared.G.canUp(0); $('u0lv').textContent = Shared.G.up[0];
+    say($('u0'), Shared.G.up[0] >= CFG.upMax ? 'Maxed' : c0.coins + ' coins'); $('bUp0').disabled = !actionsReady || !Shared.G.canUp(0); say($('u0lv'), Shared.G.up[0]);
     for (const k of [0, 1]) {   // effect preview: what the next level does for your strongest unit it trains
       const G = Shared.G, lv = G.up[k]; let best = 0, who = null;
       G.cells.forEach((c, j) => { if (!c || modOf(j) !== G.me) return; const u = UNITS[c.u]; if ((u.tier < 4) !== (k === 0)) return; const d = u.dmg * G.cellMult(c, u); if (d > best) { best = d; who = u; } });
-      $('u' + k + 'fx').textContent = who && lv < (k === 0 ? CFG.upMax : CFG.upMaxGem) ? who.name + ': ' + fmtN(best) + ' → ' + fmtN(best * (1 + CFG.upPct * (lv + 1)) / (1 + CFG.upPct * lv)) + ' damage' : '';
+      say($('u' + k + 'fx'), who && lv < (k === 0 ? CFG.upMax : CFG.upMaxGem) ? who.name + ': ' + fmtN(best) + ' → ' + fmtN(best * (1 + CFG.upPct * (lv + 1)) / (1 + CFG.upPct * lv)) + ' damage' : '');
     }
-    $('u1').textContent = Shared.G.up[1] >= CFG.upMaxGem ? 'Maxed' : c1.gems + (c1.gems === 1 ? ' gem' : ' gems'); $('bUp1').disabled = !actionsReady || !Shared.G.canUp(1); $('u1lv').textContent = Shared.G.up[1];
+    say($('u1'), Shared.G.up[1] >= CFG.upMaxGem ? 'Maxed' : c1.gems + (c1.gems === 1 ? ' gem' : ' gems')); $('bUp1').disabled = !actionsReady || !Shared.G.canUp(1); say($('u1lv'), Shared.G.up[1]);
     const o = Shared.G.odds(), names = ['Common', '', 'Rare', 'Epic', 'Legendary'];
     $('oddsBar').innerHTML = o.map((p, k) => `<i style="width:${p * 100}%;background:${TIERS[k].color}"></i>`).join('');
-    $('oddsTxt').textContent = o.map((p, k) => names[k] ? names[k] + ' ' + (Math.round(p * 1000) / 10) + '%' : '').filter(Boolean).join(' · ');
-    $('rlLv').textContent = Shared.G.rl;
+    say($('oddsTxt'), o.map((p, k) => names[k] ? names[k] + ' ' + (Math.round(p * 1000) / 10) + '%' : '').filter(Boolean).join(' · '));
+    say($('rlLv'), Shared.G.rl);
     const maxed = Shared.G.rl >= CFG.luckCost.length;
-    $('bRL').firstChild.textContent = maxed ? 'Maxed' : 'Upgrade'; $('rlCost').textContent = maxed ? '' : Shared.G.rlCost() + ' coins'; $('bRL').disabled = !Shared.G.canRL();
+    $('bRL').firstChild.textContent = maxed ? 'Maxed' : 'Upgrade'; say($('rlCost'), maxed ? '' : Shared.G.rlCost() + ' coins'); $('bRL').disabled = !Shared.G.canRL();
   }
   if (Shared.sel >= 0 && Shared.G.cells[Shared.sel]) { $('sMerge').disabled = !Shared.G.canMerge(Shared.sel); if (!hud.lt || performance.now() - hud.lt > 250) { hud.lt = performance.now(); selLive(); } }
   const rdyL = MYTHIC_RECIPES.filter(r => Shared.G.canCraft(r)), rdy = rdyL.length;
-  $('mTxt').textContent = rdy ? 'READY! tap to build' : Shared.G.mythics() + ' built';
+  say($('mTxt'), rdy ? 'READY! tap to build' : Shared.G.mythics() + ' built');
   if ($('forge').classList.contains('on') && renderForge.key !== forgeKey()) renderForge();
   if (Shared.sel >= 0 && QA.i < 0 && Shared.G.cells[Shared.sel] && openSel.key !== forgeKey()) openSel(Shared.sel); $('bMyth').classList.toggle('rdy', rdy > 0);
   const key = rdyL.map(r => r.m).join();
@@ -2095,13 +2105,15 @@ function hud() {
   mythReady = new Set(rdyL.flatMap(r => r.need));
   if ($('roul').classList.contains('on')) for (const k of [0, 1, 2]) {
     const button = $('r' + k), busy = guestSpinning(), disabled = !actionsReady || busy || !Shared.G.canRoulette(k);
-    $('r' + k + 'p').textContent = Math.round(Shared.G.rouletteP(k) * 100) + '%';
-    $('r' + k + 'c').textContent = Shared.G.rouletteCost(k);
+    say($('r' + k + 'p'), Math.round(Shared.G.rouletteP(k) * 100) + '%');
+    say($('r' + k + 'c'), Shared.G.rouletteCost(k));
     button.disabled = disabled;
     button.title = busy ? 'Spinning…' : disabled ? rouletteUnavailableReason(k) : '';
   }
   Tutorial.sync(Shared.G);
 }
+const esBuf = [], byY = (a, b) => a._sy - b._sy;
+let hudAt = 0, hudFor = null;
 function loop(now) {
   const raw = Math.min(0.25, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now;
   const t = now / 1000;
@@ -2126,7 +2138,9 @@ function loop(now) {
     const sh = Shared.fxOff ? 0 : (Shared.G.shake > 0 && !Shared.paused ? Shared.G.shake * 7 : 0) + (RM ? 0 : Shared.uiShake * 9);   // Effects off: no shaking
     const shx = sh ? (Math.random() - 0.5) * sh : 0, shy = sh ? (Math.random() - 0.5) * sh : 0;
     if (sh) ctx.translate(shx, shy);
-    const es = Shared.G.enemies.filter(e => !e.dead).sort((a, b) => pathPos(drawD(a))[1] - pathPos(drawD(b))[1]);
+    const es = esBuf; es.length = 0;   // the raiders from back to front; where each one is drawn is worked out once per frame
+    for (const e of Shared.G.enemies) { const p = pathPos(drawD(e)); e._sx = p[0]; e._sy = p[1]; if (!e.dead) es.push(e); }
+    es.sort(byY); markScale(s);
     Head.begin(cv, dpr, shx, shy);   // the see-through strip above the board, where a boss's head shows on the top road
     if (HD.on) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); HD.render(t, dt, shx * cv._s, shy * cv._s); for (const e of es) drawEnemyOverlay(ctx, e, t); }
     else { board(); for (const e of es) drawEnemy(ctx, e, t); }
@@ -2145,7 +2159,7 @@ function loop(now) {
     $('bar').classList.toggle('danger', danger);
     if (danger && !Shared.G._warned) { Shared.G._warned = true; toast('Warning! The road is almost full'); } else if (!danger && Shared.G.enemies.length < (Shared.G.team ? Shared.G.cap * 0.75 : Math.min(75, Shared.G.L.cap - 10)) - 8) Shared.G._warned = false;
     breakBar();
-    hud();
+    if (now - hudAt > 60 || now < hudAt || hudFor !== Shared.G || Shared.paused) { hudAt = now; hudFor = Shared.G; hud(); }   // the panels 16 times a second: numbers don't need every frame
   }
   if ($('menu').classList.contains('on')) drawMenuArt(t);
   requestAnimationFrame(loop);

@@ -14,7 +14,19 @@ export function createStats(X: GameCtx) {
   // signature items that raise a team aura (data.ts SIGS): Sky Roc, Fortress Tortoise, Star Astronomer, Orbital Tower, Storm Dragon
   const SIG_AURA: Record<string, Record<string, number>> = { roc: { slowall: 0.04 }, tortoise: { allbrk: 0.05 }, astro: { crit: 0.03 }, sat: { fams: 0.05 } };
   const SIG_TECH = 0.1, SIG_SELFSPD = 0.1;   // Signal Booster (Target Lock), Thunder Scale (Charged Air)
+  /* The auras only change when a tile gets another defender, one is lent away or comes back, or one takes its second form.
+     Everything else they read is fixed for the battle, so a step without such a change keeps the last result. */
+  const was: { c: any; u: number; away: boolean; tf: number }[] = [];
+  function changed() {
+    let ch = was.length !== g.cells.length; was.length = g.cells.length;
+    for (let i = 0; i < g.cells.length; i++) {
+      const c = g.cells[i], w = was[i] || (was[i] = { c: undefined, u: -1, away: false, tf: 0 }), u = c ? c.u : -1, away = !!c && c.away! > 0, tf = c && c.tf ? 1 : 0;
+      if (w.c !== c || w.u !== u || w.away !== away || w.tf !== tf) { w.c = c; w.u = u; w.away = away; w.tf = tf; ch = true; }
+    }
+    return ch;
+  }
   function refreshAuras() {
+    if (!changed()) return;
     const A = { fam: {} as Record<string, number>, famSpd: {} as Record<string, number>, all: 0, allSpd: 0, slowAll: 0, coin: 0, gauge: 0, brk: 0, penP: 0, penS: 0, crit: 0, exec: 0, execHp: 0 };
     // Team boosts of the same kind stack: the strongest counts fully, every other one adds half its value.
     // Copies of the same Mythic line (base or Limit Break, any player) count once, with their best value.

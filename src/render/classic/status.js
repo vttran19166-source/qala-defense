@@ -81,6 +81,49 @@ function stunOverlay(c, r, t, e) {
   for (let k = 0; k < 3; k++) { const a = t * 5 + k * 2.094, z = Math.sin(a); star5(c, Math.cos(a) * r * 0.95, -r * 1.42 + z * r * 0.25, s * (z > 0 ? 1 : 0.72), '#ffe14d', '#9a6a00'); }
   Shared.OUT = o;
 }
+/* The same two marks for a crowd. In a late wave most of 90 raiders are slowed or stunned, and drawing every line of these marks
+   for each of them cost more than anything else on the board. So each part is drawn once per size (and screen sharpness) and then
+   placed as a picture; the moving parts (flakes, stars, flicker, crackles) still move the same way. Bosses keep the drawn version. */
+const PART = new Map(); let sharp = 2;
+/** screen pixels per board unit now (set by the main loop); a change draws the parts again */
+function markScale(s) { const q = Math.min(6, Math.max(1, Math.round(s * 4) / 4)); if (q !== sharp) { sharp = q; PART.clear(); } }
+function part(key, half, draw) {
+  let p = PART.get(key);
+  if (!p) { const cv = document.createElement('canvas'), n = Math.ceil(half * 2 * sharp); cv.width = cv.height = Math.max(1, n); const c = cv.getContext('2d'); c.scale(sharp, sharp); c.translate(half, half); const o = Shared.OUT; Shared.OUT = false; draw(c); Shared.OUT = o; p = { cv, half }; PART.set(key, p); }
+  return p;
+}
+const put = (c, p, x, y, k) => { const h = p.half * (k || 1); c.drawImage(p.cv, x - h, y - h, h * 2, h * 2); };
+function slowQuick(c, r, t, e) {
+  const a0 = c.globalAlpha, fs = Math.max(2, r * 0.22);
+  put(c, part('slow' + r, r * 1.5, g => {
+    tintBody(g, r, 'rgba(95,180,255,.4)');
+    g.fillStyle = 'rgba(236,248,255,.92)'; g.beginPath(); g.arc(0, 0, r * 1.04, Math.PI * 1.13, Math.PI * 1.87);
+    for (let k = 6; k >= 0; k--) { const a = Math.PI * (1.13 + 0.74 * k / 6), rr = r * (k % 2 ? 0.66 : 0.84); g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    g.closePath(); g.fill(); g.strokeStyle = '#8fd0ff'; g.lineWidth = 0.9; g.stroke();
+    g.fillStyle = 'rgba(165,222,255,.82)'; pth(g, [-r * 0.9, r * 1.12, -r * 1.0, r * 0.72, -r * 0.5, r * 0.56, -r * 0.05, r * 0.7, r * 0.45, r * 0.52, r * 1.0, r * 0.74, r * 0.88, r * 1.12]); g.fill();
+    g.strokeStyle = '#eaf8ff'; g.lineWidth = 1; g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(-r * 0.75, r * 0.78); g.lineTo(-r * 0.5, r * 0.66); g.moveTo(r * 0.5, r * 0.64); g.lineTo(r * 0.72, r * 0.8); g.stroke();
+  }), 0, 0);
+  const fl = part('flake' + fs, fs * 1.4, g => flake(g, 0, 0, fs, '#dff4ff'));
+  for (let k = 0; k < 3; k++) { const q = (t * 0.7 + k * 0.33 + (e.id || 0) * 0.17) % 1; c.globalAlpha = a0 * (1 - q); put(c, fl, Math.sin(k * 2.3 + t * 1.5) * r * 1.1, -r * 0.9 - q * r * 1.2); }
+  c.globalAlpha = a0;
+}
+const CRACKS = 24;   // different crackles drawn ahead; one is picked 12 times a second, as before
+function stunQuick(c, r, t, e) {
+  const id = e.id || 0, fl = 0.5 + 0.5 * Math.sin(t * 38 + id), a0 = c.globalAlpha, s = Math.max(2.8, r * 0.3);
+  c.globalAlpha = a0 * (0.2 + 0.2 * fl); put(c, part('stun' + r, r * 1.3, g => tintBody(g, r, 'rgb(255,226,80)')), 0, 0);
+  c.globalAlpha = a0;
+  const n = (Math.floor(t * 12) * 7 + id * 5) % CRACKS;
+  put(c, part('zig' + n + '|' + r, r * 2.1, g => {
+    const R = qrng(n * 131 + 7); g.lineJoin = 'round'; g.lineCap = 'round';
+    for (let k = 0; k < 2; k++) { const a = R() * 6.28, x1 = Math.cos(a) * r, y1 = Math.sin(a) * r, x2 = Math.cos(a + 0.5) * r * 1.6, y2 = Math.sin(a + 0.5) * r * 1.6; zig(g, x1, y1, x2, y2, 4, r * 0.35, R); g.strokeStyle = '#ffc400'; g.lineWidth = 2.4; g.stroke(); g.strokeStyle = '#fffbe0'; g.lineWidth = 1; g.stroke(); }
+  }), 0, 0);
+  const turn = Math.floor(((t * 30) % 6) / 6 * 8);   // the dashed ring, eight steps of one dash length
+  c.globalAlpha = a0 * (0.5 + 0.4 * fl); put(c, part('ring' + turn + '|' + r, r * 1.35, g => { g.strokeStyle = 'rgb(255,214,0)'; g.lineWidth = 1.4; g.setLineDash([3, 3]); g.lineDashOffset = -turn * 0.75; g.beginPath(); g.arc(0, 0, r * 1.18, 0, 7); g.stroke(); }), 0, 0);
+  c.globalAlpha = a0;
+  const st = part('star' + s, s * 1.3, g => star5(g, 0, 0, s, '#ffe14d', '#9a6a00'));
+  for (let k = 0; k < 3; k++) { const a = t * 5 + k * 2.094, z = Math.sin(a); put(c, st, Math.cos(a) * r * 0.95, -r * 1.42 + z * r * 0.25, z > 0 ? 1 : 0.72); }
+}
 // small shield, stone version: half orange (resists Physical), half blue (resists Special), stone rim
 function stoneShield(c, x, y, s) {
   c.save(); c.translate(x, y); c.scale(s, s);
@@ -116,4 +159,4 @@ function fx3(c, f, t, k) {
 }
 // ==STATUS END==
 
-export { STONE_COL, drawStone, fx3, slowOverlay, stoneShield, stunOverlay };
+export { STONE_COL, drawStone, fx3, slowOverlay, slowQuick, markScale, stoneShield, stunOverlay, stunQuick };

@@ -17,6 +17,7 @@
    figure's measured height and half width. All characters therefore stand the same height at the same scale,
    and a portrait is shrunk until the whole figure is inside its card. */
 import ASSETS from 'virtual:asset-list';
+import { pathPos } from '../core/game';
 import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_MOTION, UNIT_ART, UNIT_SKILL, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths, unitSkillPath } from '../assets/AssetManifest';
 import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
 import { BODY_X } from '../assets/BodyX';
@@ -150,22 +151,35 @@ export const Sprites = {
       loadFirst(foeArtPaths(key), im => { FOE_IMG.set(key, im); for (const fn of foeWaiters) settle(fn); });
     }
   },
-  /** Optional illustrated normal raider key for enemy `e` on raider theme `theme`, or '' if none loaded. */
+  /** The picture for normal raider `e` on raider look `theme` (0..4), or '' (then it is drawn by code). Most exact first:
+      foe_t<look>_<kind><a|b> (b falls back to a, except on the Oasis look where a and b are different fruits) or
+      foe_t<look>_stone, then the class pictures foe_fruit / foe_veg / foe_stone (per look, or for all looks). */
   foeKey(e, theme) {
     if (!this.on || !e) return '';
-    const base = (e.kind === 4 || e.cls === 'r') ? 'foe_stone'
+    const th = Math.min(4, Math.max(0, theme | 0)), stone = e.kind === 4;
+    const base = (stone || e.cls === 'r') ? 'foe_stone'
       : e.cls === 'v' ? 'foe_veg'
       : e.cls === 'f' ? 'foe_fruit'
       : (e.kind === 1 || e.kind === 2) ? 'foe_veg' : 'foe_fruit';
-    const th = Math.min(4, Math.max(0, theme | 0));
-    const tKey = base + '_t' + th;
-    if (!foeAsked.has(tKey) && typeof Image !== 'undefined') {
-      foeAsked.add(tKey);
-      loadFirst(foeArtPaths(tKey), im => { FOE_IMG.set(tKey, im); for (const fn of foeWaiters) settle(fn); });
+    const own = 'foe_t' + th + '_';
+    for (const key of stone ? [own + 'stone', base + '_t' + th, base] : [own + e.kind + (e.v ? 'b' : 'a'), th > 0 && e.v ? own + e.kind + 'a' : '', base + '_t' + th, base]) {
+      if (!key) continue;
+      if (!foeAsked.has(key) && typeof Image !== 'undefined') {
+        foeAsked.add(key);
+        loadFirst(foeArtPaths(key), im => { FOE_IMG.set(key, im); for (const fn of foeWaiters) settle(fn); });
+      }
+      if (FOE_IMG.has(key)) return key;
     }
-    if (FOE_IMG.has(tKey)) return tKey;
-    if (FOE_IMG.has(base)) return base;
     return '';
+  },
+  /** Which way raider `e` walks, 1 right or -1 left: its picture faces right and is mirrored for the way back. x: where it stands
+      on the board now. Up and down the road it keeps the side it had; a crawl or a stun does not turn it. */
+  foeFace(e, x) {
+    if (e.face) return e.face;
+    if (e._fx == null && e.d != null) { e._fx = x; e._face = pathPos(e.d + 2)[0] < pathPos(e.d)[0] - 0.01 ? -1 : 1; return e._face; }   // first time seen: look down the road
+    const dx = x - (e._fx == null ? x : e._fx); e._fx = x;
+    if (dx > 0.02) e._face = 1; else if (dx < -0.02) e._face = -1;
+    return e._face || 1;
   },
   /** Draw an illustrated normal raider centered horizontally with feet near +r * 1.05. */
   drawFoe(c, key, r, glow) {
@@ -221,6 +235,8 @@ export const Sprites = {
   },
   /** Which drawing to show: 0 first idle stance, 1 second idle stance, 2 wind-up, 3 strike.
       t: seconds; seed: differs per tile so neighbours are out of step; at: seconds since its attack began, or null. */
+  /** how many different pictures this character has: 11 with full motion, 4 with poses, else 1 */
+  poses(key) { return !ACT_SET.has(key) || !ACT.get(key) ? 1 : MOTION_SET.has(key) ? 11 : 4; },
   poseAt(key, t, seed, at) {
     if (!ACT_SET.has(key)) return 0;
     if (MOTION_SET.has(key)) {

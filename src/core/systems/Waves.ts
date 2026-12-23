@@ -74,6 +74,7 @@ export function createWaves(X: GameCtx) {
     startWave();
   }
   function moveEnemies(dt: number) {
+    const drag = 1 - g.aura.slowAll, slow = 1 - Pmax('slow'), fast = g.rs ? rsMods(g.wave).fast : 1;   // the same for every raider this step
     for (const e of g.enemies) {
       if (e.dead) continue;
       if (e.hitT > 0) e.hitT -= dt;
@@ -92,7 +93,7 @@ export function createWaves(X: GameCtx) {
       }
       if (e.slowT > 0) e.slowT -= dt;
       if (e.stunT > 0) { e.stunT -= dt; continue; }
-      let s = e.spd * (1 - g.aura.slowAll) * (1 - Pmax('slow')) * (g.rs ? rsMods(g.wave).fast : 1);
+      let s = e.spd * drag * slow * fast;
       if (e.slowT > 0) s *= e.slowF; else e.slowF = 1;
       const d0 = e.d;
       e.d += s * dt;

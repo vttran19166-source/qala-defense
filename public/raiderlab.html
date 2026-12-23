@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qal'a Defense: Art Lab, enemies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;background:#0f4c5c;color:#fff8ea;font:15px/1.45 system-ui,sans-serif;padding:14px;max-width:760px}
+h1{font-size:22px;margin:4px 0}h2{font-size:17px;margin:0 0 2px}p{margin:0 0 10px}small{opacity:.85}a{color:#ffcf4a}
+.c{background:#13606f;border:1px solid #2f8292;border-radius:14px;padding:12px;margin-bottom:12px}
+label,.lb{display:block;font-weight:700;margin:12px 0 4px}
+select{width:100%;padding:9px;font-size:16px!important;min-height:44px;margin-bottom:10px}
+textarea,button,.btn,select{font:inherit;border-radius:10px;border:2px solid #2b1d12}
+textarea{width:100%;min-height:180px;padding:9px;font-size:16px}
+button,.btn{background:#f0b429;color:#2b1d12;font-weight:800;padding:9px 13px;cursor:pointer;display:inline-block;text-decoration:none;min-height:44px}
+.alt{background:#0f4c5c;color:#fff8ea;border-color:#4d9aa8}
+button:disabled{opacity:.5;cursor:default}button:focus-visible,.btn:focus-within{outline:3px solid #fff}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#looks{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:4px}
+#looks button{flex:none;background:#0c3f4c;color:#fff8ea;border-color:#2f8292;padding:7px 12px}
+#looks button[aria-pressed=true]{background:#f0b429;color:#2b1d12;border-color:#2b1d12}
+#foes{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
+#foes button{background:#cfe3c0;color:#2b1d12;border-color:transparent;padding:6px;font-size:12.5px;line-height:1.2;position:relative}
+#foes button[aria-pressed=true]{border-color:#f0b429;box-shadow:0 0 0 2px #f0b429}
+#foes img{width:100%;height:78px;object-fit:contain;display:block;margin-bottom:4px}
+#foes .ok{position:absolute;right:5px;top:5px;background:#1f7a3a;color:#fff;border-radius:7px;font-size:11px;padding:1px 6px}
+.refs{display:flex;gap:10px}.refs figure{margin:0;flex:1;max-width:170px;background:#fff;border-radius:10px;color:#2b1d12;text-align:center;font-size:12.5px;padding:6px}
+.refs img{width:100%;height:110px;object-fit:contain}
+#st{font-weight:700;margin:8px 0;min-height:22px}
+#out{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.pic{background:#13606f;border:1px solid #2f8292;border-radius:14px;padding:10px}
+.pic canvas{display:block;width:100%;border-radius:10px}
+.cut{background:repeating-conic-gradient(#cfe3c0 0 25%,#bdd6ab 0 50%) 0 0/22px 22px;cursor:crosshair}
+.road{margin:8px 0}.hid{position:absolute;opacity:0;width:1px;height:1px}
+</style></head><body>
+<h1>Art Lab</h1>
+<nav style="display:flex;gap:8px;margin:10px 0 12px"><a href="/artlab" style="flex:1;text-align:center;padding:11px;border-radius:10px;border:1px solid #4d9aa8;color:#fff8ea;font-weight:800;text-decoration:none">Defenders</a><a href="/raiderlab" aria-current="page" style="flex:1;text-align:center;padding:11px;border-radius:10px;background:#f0b429;color:#2b1d12;font-weight:800;text-decoration:none">Enemies</a></nav>
+<p>New designs for the enemies, in the same style as the bosses. Choose a raider, write your own idea or try the four ready designs, and pick the picture you like. When you are done, download your picks and send the file to Claude.</p>
+<div class="c" id="who" role="status">Checking your account…</div>
+<div class="c">
+  <div id="looks" role="group" aria-label="Maps"></div>
+  <p id="maps"></p>
+  <div id="foes"></div>
+</div>
+<div class="c" id="work">
+  <h2 id="nm"></h2><small id="info"></small>
+  <label for="idea">Design</label><select id="idea"></select>
+  <div id="mineBox"><label for="mine" style="margin-top:4px">Your idea</label><textarea id="mine" maxlength="500" style="min-height:84px" placeholder="For example: a pirate with a blue headscarf over the upper half of its face, a wooden leg and a big net"></textarea></div>
+  <div class="refs" id="refs"></div>
+  <label for="prompt">Prompt <small id="hint" style="font-weight:400"></small></label>
+  <textarea id="prompt"></textarea>
+  <div class="row" style="margin-top:8px"><button id="go">Make 4 designs</button><button class="alt" id="copy">Copy prompt</button><label class="btn alt" style="margin:0">Use my own picture<input class="hid" type="file" id="own" accept="image/*"></label></div>
+  <div id="st" role="status"></div><small id="left"></small>
+</div>
+<div id="out"></div>
+<div class="c" style="margin-top:12px"><h2>Your picks: <span id="n">0</span></h2><p><small>Saved on this device only. Nothing changes in the game until Claude puts them in.</small></p><button id="zip" disabled>Download my picks</button></div>
+<script>
+/* Raider Lab: pictures for the normal raiders. Same server as the Art Lab (/api/art/gen). The file names are the ones the game looks
+   for (src/render/sprites.js foeKey): public/assets/enemies/<key>.png or .webp. References: tools/foe-refs.mjs. */
+const STYLE = 'A new cartoon game enemy, in exactly the drawing style of the reference picture: thick dark outline, flat colours with simple shading, bright and clean. The reference only shows the style, do not copy that character. ';
+const RULES = ' Big round body, short arms with chunky hands, short legs with feet, walking to the right. Funny and grumpy, not scary. Few big simple shapes, because it is shown very small. '
+  + 'No eyes anywhere. No horns, no wings. Only one character, whole body visible, plain white background, no ground, no shadow, no text.';
+/* the design directions: one press makes one picture of each */
+const IDEAS = [
+  { n: 'A. Desert bandit', t: 'It is a desert bandit: a wide coloured bandana with dots is tied around the upper half of its face and covers it completely. It carries a loot sack on its back and a simple weapon in its hand.' },
+  { n: 'B. Harvest army', t: 'It is a soldier: a big round steel helmet with a gold rim and a red feather covers the upper half of its face completely. It wears a red uniform and carries a round blue shield and a spear.' },
+  { n: 'C. Big mouth', t: 'It is a wild little brute without weapons: a thick fringe of green leaves hangs over the upper half of its face like messy hair and covers it completely. It has a huge laughing mouth with flat white teeth, and waves its fists.' },
+  { n: 'D. Caravan raider', t: 'It is a desert traveller: a long hooded cloak is pulled down low and covers the upper half of its face completely. It carries a pack on its back and a wooden staff in its hand.' },
+];
+const LOOKS = [
+  { n: 'Oasis', maps: 'Oasis Gate and other green maps: fruit and vegetables with bits of old armour.', boss: 'boss0', foes: [
+    ['0a', 'Tomato', 'small and quick', 'A round shiny red tomato. Its big green leaves hang low over the upper half of its face and cover it. A cheeky smile.'],
+    ['0b', 'Blueberry', 'small and quick', 'A round blue blueberry with its little crown on top. A cream cloth band is tied around the upper half of its face and covers it. A small open mouth.'],
+    ['1a', 'Carrot Soldier', 'medium', 'An orange carrot, wide at the top and pointed at the bottom, with two green leaves. A round steel helmet pulled down low covers the upper half of its face. Clenched teeth.'],
+    ['1b', 'Eggplant Brawler', 'medium', 'A purple eggplant with a green leaf cap pulled down low over the upper half of its face. Big purple fists like a boxer. A flat grumpy mouth.'],
+    ['2a', 'Pumpkin Brute', 'big', 'A wide orange pumpkin with a brown stem. A steel band with rivets covers the upper half of its face, and a small steel plate protects its belly. A frown.'],
+    ['2b', 'Potato Tank', 'big', 'A wide brown potato. A round steel helmet pulled down low covers the upper half of its face, and a steel plate protects its belly. Shows its teeth.'],
+    ['3a', 'Pineapple Knight', 'biggest', 'A yellow pineapple with tall green leaves. A wide steel ring helmet under the leaves covers the upper half of its face. A big open laugh.'],
+    ['3b', 'Watermelon Titan', 'biggest', 'A huge striped green watermelon with steel shoulder plates. A round steel helmet pulled down low covers the upper half of its face. A smirk.'],
+    ['stone', 'Sand Boulder', 'slow, resists both damage types', 'A round sand-coloured boulder with cracks and green moss on top. A thick band of rock covers the upper half of its face. Big stone fists. A small tired mouth.']] },
+  { n: 'Dunes', maps: 'Dune Road look: citrus bandits with bandanas.', boss: 'boss1', foes: [
+    ['0a', 'Lemon Scout', 'small and quick', 'A small yellow lemon with one green leaf. A wide red bandana with white dots covers the upper half of its face. A cheeky open mouth.'],
+    ['1a', 'Orange Raider', 'medium', 'A round orange with one green leaf. A wide red bandana with white dots covers the upper half of its face. Clenched teeth, brown leather gloves.'],
+    ['2a', 'Grapefruit Brute', 'big', 'A big pink grapefruit. A wide red bandana covers the upper half of its face. A leather strap across its body and a wooden club in one hand. A smirk.'],
+    ['3a', 'Melon Bruiser', 'biggest', 'A huge beige netted melon. A wide red bandana covers the upper half of its face. A thick brown leather belly belt and a big wooden club in one hand. A frown.'],
+    ['stone', 'Sandstone Boulder', 'slow, resists both damage types', 'A round golden sandstone boulder with cracks and a little moss on top. A thick band of rock covers the upper half of its face. Big stone fists. A small tired mouth.']] },
+  { n: 'Canyon', maps: 'Rock Canyon look: root vegetables in stone armour.', boss: 'boss2', foes: [
+    ['0a', 'Radish Runner', 'small and quick', 'A small pink radish with a white root tip and green leaves. A cap made of grey rock covers the upper half of its face. An open mouth, running fast.'],
+    ['1a', 'Onion Guard', 'medium', 'A round purple onion with one green sprout. A cap made of grey rock covers the upper half of its face, and it has rock shoulder plates. Clenched teeth.'],
+    ['2a', 'Beet Brawler', 'big', 'A big dark red beet with green leaves with red veins. A cap made of grey rock covers the upper half of its face. Its fists are wrapped in stones. A smirk.'],
+    ['3a', 'Yam Golem', 'biggest', 'A huge rusty-orange yam covered in grey stone plates. A big rock helmet covers the upper half of its face. A stone club in one hand. A frown.'],
+    ['stone', 'Canyon Boulder', 'slow, resists both damage types', 'A round red-brown boulder with cracks and a little moss on top. A thick band of rock covers the upper half of its face. Big stone fists. A small tired mouth.']] },
+  { n: 'Plains', maps: 'Storm Plains look: the pepper legion in steel.', boss: 'boss3', foes: [
+    ['0a', 'Chili Lancer', 'small and quick', 'A small curved red chili pepper. A round steel helmet with a dark blue rim covers the upper half of its face. An open mouth, a short spear in one hand.'],
+    ['1a', 'Pepper Soldier', 'medium', 'A green bell pepper. A round steel helmet with a dark blue rim covers the upper half of its face. Steel gloves, clenched teeth.'],
+    ['2a', 'Corn Knight', 'big', 'A yellow corn cob in green leaves. A steel helmet with a dark blue rim covers the upper half of its face. Steel chest plate, a round dark blue shield and a spear. A smirk.'],
+    ['3a', 'Broccoli Brute', 'biggest', 'A huge broccoli with a bushy green top. A steel helmet with a blue feather covers the upper half of its face. Steel chest plate, a round dark blue shield and a spear. A frown.'],
+    ['stone', 'Storm Boulder', 'slow, resists both damage types', 'A round blue-grey boulder with cracks and a little moss on top. A thick band of rock covers the upper half of its face. Big stone fists. A small tired mouth.']] },
+  { n: 'Citadel', maps: 'Iron Citadel look: the iron harvest in black and gold.', boss: 'boss4', foes: [
+    ['0a', 'Coconut Sentry', 'small and quick', 'A small brown hairy coconut. A black iron helmet with a gold rim covers the upper half of its face. Black iron chest plate with a gold button, a spear in one hand. An open mouth.'],
+    ['1a', 'Artichoke Knight', 'medium', 'A green artichoke with layered leaves like armour. A black iron helmet with a gold rim covers the upper half of its face. Black iron chest plate, a spear in one hand. Clenched teeth.'],
+    ['2a', 'Durian Crusher', 'big', 'A big yellow-green spiky durian. A black iron helmet with a gold rim and a red feather covers the upper half of its face. Black iron chest plate, an iron mace in one hand. A smirk.'],
+    ['3a', 'Iron Pumpkin', 'biggest', 'A huge orange pumpkin. A black iron helmet with a gold rim and a red feather covers the upper half of its face. Black iron chest plate, an iron mace in one hand. A frown.'],
+    ['stone', 'Iron Boulder', 'slow, resists both damage types', 'A round dark grey boulder with cracks and a little moss on top. A thick band of rock covers the upper half of its face. Big stone fists. A small tired mouth.']] },
+];
+const $ = id => document.getElementById(id);
+let acct = null; try { acct = JSON.parse(localStorage.getItem('qala.acct') || 'null'); } catch (e) {}
+const H = () => acct ? { 'content-type': 'application/json', 'x-qala-acct': encodeURIComponent(acct.name), authorization: 'Bearer ' + acct.token } : { 'content-type': 'application/json' };
+const api = async (op, body) => { const r = await fetch('/api/art/' + op, { method: body ? 'POST' : 'GET', headers: H(), body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => ({ ok: false, error: 'Server error ' + r.status })); };
+let look = 0, foe = 0, canMake = false, busy = false; const picks = new Map(), texts = {};
+const all = () => $('idea').value === 'all', own = () => $('idea').value === 'own', idea = i => i === 'own' ? { n: 'Your idea', t: mineText() } : IDEAS[i], fill = (t, i) => t.replace('[DESIGN]', () => idea(i).t), slot = () => cur() + ':' + (all() ? 'all' : own() ? 'own' : 'one');
+/** what he wrote, as one sentence. Without a word about the face, something has to cover the eyes */
+const mineText = () => { const t = $('mine').value.trim().replace(/[.\s]+$/, ''); return t ? 'Its look: ' + t + '. The upper half of its face is completely covered.' : 'Something it wears covers the upper half of its face completely.'; };
+const keyOf = (l, f) => 'foe_t' + l + '_' + LOOKS[l].foes[f][0], cur = () => keyOf(look, foe), refOf = k => '/foe-ref/' + k + '.webp', bossOf = l => '/assets/enemies/' + LOOKS[l].boss + '.webp';
+const say = t => { $('st').textContent = t; };
+async function me() {
+  if (!acct) { $('who').textContent = 'Sign in to the game in this browser first, then open this page again. You can already look around and use your own pictures.'; $('go').disabled = true; return; }
+  let d; try { d = await api('me'); } catch (e) { d = { ok: false, error: 'no connection' }; }
+  canMake = !!d.ok; $('go').disabled = !canMake || busy;
+  $('who').textContent = d.ok ? 'Signed in as ' + acct.name + '.' : 'Could not check your account: ' + (d.error || 'unknown error');
+  $('left').textContent = d.ok ? d.left + ' pictures left today (shared with the Art Lab)' : '';
+}
+// ---- picks: kept in this browser (IndexedDB), so a reload loses nothing
+const db = new Promise(ok => { try { const q = indexedDB.open('qala-raiderlab', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); } catch (e) { ok(null); } });
+async function loadPicks() {
+  const d = await db; if (!d) return;
+  await new Promise(ok => { const q = d.transaction('p').objectStore('p').openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return ok(); picks.set(c.key, { blob: c.value, url: URL.createObjectURL(c.value) }); c.continue(); }; q.onerror = () => ok(); });
+  foes();
+}
+async function setPick(k, blob) {
+  const old = picks.get(k); if (old) URL.revokeObjectURL(old.url);
+  if (blob) picks.set(k, { blob, url: URL.createObjectURL(blob) }); else picks.delete(k);
+  const d = await db; if (d) { const s = d.transaction('p', 'readwrite').objectStore('p'); if (blob) s.put(blob, k); else s.delete(k); }
+  foes();
+}
+// ---- choosing
+function foes() {
+  $('looks').innerHTML = LOOKS.map((l, i) => `<button data-l="${i}" aria-pressed="${i === look}">${l.n} ${l.foes.filter((f, j) => picks.has(keyOf(i, j))).length}/${l.foes.length}</button>`).join('');
+  $('maps').textContent = LOOKS[look].maps;
+  $('foes').innerHTML = LOOKS[look].foes.map((f, i) => { const k = keyOf(look, i), p = picks.get(k); return `<button data-f="${i}" aria-pressed="${i === foe}"><img src="${p ? p.url : refOf(k)}" alt="">${p ? '<span class="ok">new</span>' : ''}${f[1]}</button>`; }).join('');
+  $('n').textContent = picks.size + ' of ' + LOOKS.reduce((a, l) => a + l.foes.length, 0); $('zip').disabled = !picks.size;
+}
+function open() {
+  const f = LOOKS[look].foes[foe], k = cur(); $('nm').textContent = f[1]; $('info').textContent = 'In the game: ' + f[2];
+  text();
+  $('refs').innerHTML = `<figure><img src="${refOf(k)}" alt="">The raider now</figure><figure><img src="${bossOf(look)}" alt="">The style (sent along)</figure>`;
+  $('out').innerHTML = ''; say(''); foes();
+}
+function text() {   // the raider itself is the first sentence of its description; how it looks comes from the chosen design
+  const f = LOOKS[look].foes[foe], base = STYLE + f[3].split('. ')[0] + '. [DESIGN]' + RULES;
+  $('prompt').value = texts[slot()] || (all() || own() ? base : fill(base, +$('idea').value));
+  $('mineBox').hidden = !own(); $('hint').textContent = all() ? '([DESIGN] is filled in with each of the four designs)' : own() ? '([DESIGN] is filled in with your idea)' : ''; $('copy').disabled = all(); $('go').textContent = all() ? 'Make 4 designs' : 'Make 2 pictures';
+}
+$('idea').innerHTML = '<option value="own">My own idea</option><option value="all">The four ready designs, one picture each</option>' + IDEAS.map((d, i) => `<option value="${i}">${d.n}</option>`).join('');
+$('idea').onchange = () => { delete texts[cur() + ':one']; text(); };
+$('looks').onclick = e => { const b = e.target.closest('[data-l]'); if (!b || busy) return; look = +b.dataset.l; foe = 0; open(); };
+$('foes').onclick = e => { const b = e.target.closest('[data-f]'); if (!b || busy) return; foe = +b.dataset.f; open(); $('work').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+$('prompt').oninput = () => { texts[slot()] = $('prompt').value; };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(own() ? fill($('prompt').value, 'own') : $('prompt').value); say('Prompt copied.'); } catch (e) { say('Copying is blocked in this browser. Select the prompt text and copy it.'); } };
+// ---- pictures
+const pic = async url => { const im = new Image(); im.src = url; await im.decode(); return im; };
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+async function toPng(url) { const im = await pic(url), s = Math.min(1, 512 / Math.max(im.width, im.height)), cv = canvas(Math.round(im.width * s), Math.round(im.height * s)), c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(im, 0, 0, cv.width, cv.height); return cv.toDataURL('image/png'); }
+/** clears the white that is joined to the given points; the soft edge pixels become half clear so no white rim stays */
+function clearWhite(cv, pts) {
+  const c = cv.getContext('2d'), w = cv.width, h = cv.height, im = c.getImageData(0, 0, w, h), d = im.data, seen = new Uint8Array(w * h), st = [];
+  const lo = i => Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), white = i => d[i * 4 + 3] < 20 || lo(i) > 228;
+  for (const [x, y] of pts) { const i = y * w + x; if (x >= 0 && y >= 0 && x < w && y < h && !seen[i] && white(i)) { seen[i] = 1; st.push(i); } }
+  const edge = [];
+  while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0; for (const [a, b] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) { if (a < 0 || b < 0 || a >= w || b >= h) continue; const j = b * w + a; if (seen[j]) continue; if (white(j)) { seen[j] = 1; st.push(j); } else edge.push(j); } }
+  let n = 0; for (let i = 0; i < seen.length; i++) if (seen[i]) { d[i * 4 + 3] = 0; n++; }
+  for (const j of edge) { const v = lo(j); if (v < 60 || d[j * 4 + 3] < 255) continue; const a = Math.max(0.05, 1 - v / 255); for (let k = 0; k < 3; k++) d[j * 4 + k] = Math.max(0, Math.min(255, (d[j * 4 + k] - 255 * (1 - a)) / a)); d[j * 4 + 3] = Math.round(a * 255); }
+  c.putImageData(im, 0, 0); return n;
+}
+const border = cv => { const p = []; for (let x = 0; x < cv.width; x++) p.push([x, 0], [x, cv.height - 1]); for (let y = 0; y < cv.height; y++) p.push([0, y], [cv.width - 1, y]); return p; };
+/** only the figure: cut to its own edges, at most 384 px tall or wide. The game puts the bottom edge on the road */
+function trimmed(cv) {
+  const w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null; const tw = x1 - x0 + 1, th = y1 - y0 + 1, s = Math.min(1, 384 / Math.max(tw, th)), o = canvas(Math.max(1, Math.round(tw * s)), Math.max(1, Math.round(th * s))), c = o.getContext('2d');
+  c.imageSmoothingQuality = 'high'; c.drawImage(cv, x0, y0, tw, th, 0, 0, o.width, o.height); return o;
+}
+const R = [8.5, 9.5, 11, 12, 11.5];   // raider sizes in the game (hd.js enemyR), a picture is 2.55 of them tall (sprites.js drawFoe)
+async function road(cv, cut) {   // now and new next to each other on the road: three times bigger, and at the real size on a phone
+  const c = cv.getContext('2d'), k = LOOKS[look].foes[foe][0], r = R[k === 'stone' ? 4 : +k[0]] * (1 + look * 0.05), old = await pic(refOf(cur()));
+  c.fillStyle = '#8fbf5a'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#d9b77c'; c.fillRect(0, 60, cv.width, 170); c.fillStyle = '#c19c60'; c.fillRect(0, 60, cv.width, 6); c.fillRect(0, 224, cv.width, 6);
+  const put = (im, x, z) => { const h = r * 2.55 * z, w = h * im.width / im.height; c.fillStyle = 'rgba(60,40,15,.3)'; c.beginPath(); c.ellipse(x, 205, r * .9 * z, r * .28 * z, 0, 0, 7); c.fill(); c.imageSmoothingQuality = 'high'; c.drawImage(im, x - w / 2, 207 - h, w, h); };
+  put(old, 95, 5); put(cut, 260, 5); put(old, 400, 2); put(cut, 450, 2);
+  c.fillStyle = '#2b1d12'; c.font = '700 20px system-ui,sans-serif'; c.textAlign = 'center'; c.fillText('Now', 95, 258); c.fillText('New', 260, 258); c.fillText('Real size', 425, 258);
+}
+async function show(url, title) {
+  const im = await pic(url), s = Math.min(1, 768 / Math.max(im.width, im.height)), cv = canvas(Math.round(im.width * s), Math.round(im.height * s)); cv.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0, cv.width, cv.height);
+  clearWhite(cv, border(cv)); const k = cur(), div = document.createElement('div'), rd = canvas(500, 270); div.className = 'pic'; cv.className = 'cut'; rd.className = 'road';
+  const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<button>Pick this one</button><button class="alt">Download</button><small>White left between the arms? Tap it to clear it.</small>';
+  const draw = async () => { const t = trimmed(cv); if (t) await road(rd, t); return t; };
+  if (!await draw()) { say('That picture is empty after removing the white background.'); return; }
+  const blob = () => new Promise(ok => trimmed(cv).toBlob(ok, 'image/png'));
+  cv.onclick = async e => { const b = cv.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / b.width * cv.width), y = Math.floor((e.clientY - b.top) / b.height * cv.height), keep = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); if (clearWhite(cv, [[x, y]]) && !await draw()) cv.getContext('2d').putImageData(keep, 0, 0); };
+  const [b1, b2] = row.querySelectorAll('button');
+  b1.onclick = async () => { await setPick(k, await blob()); for (const b of $('out').querySelectorAll('.row button:first-child')) b.textContent = 'Pick this one'; b1.textContent = 'Picked ✓'; };
+  b2.onclick = async () => save(await blob(), k + '.png');
+  if (title) { const h = document.createElement('h2'); h.textContent = title; div.append(h); }
+  div.append(cv, rd, row); $('out').prepend(div);
+}
+function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
+$('own').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = URL.createObjectURL(f); try { await show(u); say('Your picture is below.'); } catch (x) { say('That file could not be opened as a picture.'); } URL.revokeObjectURL(u); };
+$('go').onclick = async () => {
+  busy = true; $('go').disabled = true; $('idea').disabled = true; const list = all() ? IDEAS.map((d, i) => i) : own() ? ['own', 'own'] : [+$('idea').value, +$('idea').value], tpl = $('prompt').value;
+  try {
+    const refs = [await toPng(bossOf(look))];
+    for (let k = 0; k < list.length; k++) {
+      say('Making picture ' + (k + 1) + ' of ' + list.length + '. This can take up to a minute each.');
+      const d = await api('gen', { prompt: fill(tpl, list[k]), refs, seed: Math.floor(Math.random() * 1e9) });
+      if (!d.ok) { say(d.error || 'Something went wrong. Try again.'); break; }
+      await show('data:image/' + (d.image.startsWith('/9j/') ? 'jpeg' : 'png') + ';base64,' + d.image, idea(list[k]).n); if (k === list.length - 1) say('Done. Pick the one you like, or make more.');
+    }
+  } catch (e) { say('Something went wrong: ' + e.message); }
+  busy = false; $('idea').disabled = false; me();
+};
+// ---- one .zip with every pick (stored, not packed: PNG is packed already)
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function zip(files) {
+  const parts = [], dir = []; let off = 0, dl = 0; const te = new TextEncoder();
+  for (const [name, b] of files) { let c = ~0; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); c = ~c >>> 0; const n = te.encode(name);
+    const head = (sig, extra) => { const u = new DataView(new ArrayBuffer(extra ? 46 : 30)), o = extra ? 2 : 0; u.setUint32(0, sig, true); if (extra) u.setUint16(4, 20, true); u.setUint16(4 + o, 20, true); u.setUint16(12 + o, 33, true); u.setUint32(14 + o, c, true); u.setUint32(18 + o, b.length, true); u.setUint32(22 + o, b.length, true); u.setUint16(26 + o, n.length, true); if (extra) u.setUint32(42, off, true); return new Uint8Array(u.buffer); };
+    dir.push(head(0x02014b50, 1), n); dl += 46 + n.length; parts.push(head(0x04034b50), n, b); off += 30 + n.length + b.length; }
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, dl, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...dir, new Uint8Array(e.buffer)], { type: 'application/zip' });
+}
+$('zip').onclick = async () => { const f = []; for (const [k, p] of picks) f.push([k + '.png', new Uint8Array(await p.blob.arrayBuffer())]); save(zip(f), 'raider-pictures.zip'); };
+open(); loadPicks(); me();
+</script>
+</body></html>

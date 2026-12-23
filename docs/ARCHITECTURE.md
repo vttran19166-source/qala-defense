@@ -93,6 +93,13 @@ public samples page). Chosen pictures live in the `ArtStore` Durable Object (SQL
 binding only works against Cloudflare, so local `wrangler dev` and the browser tests use `wrangler.local.jsonc`
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
 
+**Raider Lab** (`public/raiderlab.html`, linked from the Art Lab): new designs for the 24 raiders and 5 boulders, with the same
+`/api/art/gen` endpoint. One press makes one picture per design direction; the boss of the same look goes along as the style.
+It cuts out the white background, shows the picture at game size, keeps the picks in the browser and gives them as one .zip.
+File names are the ones `Sprites.foeKey` looks for: `public/assets/enemies/foe_t<look>_<kind><a|b>.png|webp` and
+`foe_t<look>_stone`; a raider without a picture stays drawn by code. `public/foe-ref/` (made by `tools/foe-refs.mjs`) shows
+the raiders as they are drawn by code. `tools/raider-designs.js` draws the sheet with the four directions.
+
 ## Roster economy
 Stars are spent only on Armory levels. New accounts start with a limited roster of Common, Rare, Epic and Legendary
 defenders; clearing Oasis Gate unlocks the rest of the non-Mythic roster. Each of the 20 directly purchasable regular
@@ -386,4 +393,29 @@ Limit Break art & animations, 23 Dec 2026:
 - Merged `ronin-skill-animations` (`UNIT_SKILL`, `keeper_lb_skill.webp`, `keeper_lb_swords.webp`, `Cell.actPoseT`).
 - First-pass procedural Limit Break attack, special, ultimate and tap-skill effects in `src/render/classic/lbfx.js` (wired through `Combat.ts`, `Upgrades.ts`, `art.js`, `art2.js`, `hd.js`); purely visual, no `rnd()` or balance changes (`golden.test.ts` unchanged). Owner note: the procedural Limit Break skill/attack animations in `lbfx.js` need a proper rework later.
 
+## Performance (22 Dec 2026)
 
+Measured first, then changed; no rule, number, picture or enemy count was touched. Tools:
+- `tools/perf` (real browser, seeded, fixed scenes): `npm run build`, then `npx playwright test -c tools/perf/perf.config.ts perf.spec`
+  (env `SC=late,team`, `PROFILE=1`, `CPU=4`, `DPR=2`); `net.spec` = what a host sends; `look.spec` = a frozen moment to compare two builds.
+- `tools/sim-perf.test.ts`: the simulation alone, with a fingerprint of each battle (health, places, damage, kills) for every defender in
+  the game. Two builds with the same fingerprints play the same battle. Run it before and after any change to the core.
+
+What was slow and what was done:
+- Texture pages (`TextureAtlas.ts`): every new pose sent its whole 2048 px page (16 MB) to the GPU. Now only the picture itself, and its
+  empty border is cut off (`orig`/`trim`).
+- New poses (`hd.js` `texUnit`, `prebake`): at most 2 are drawn per frame; a defender already on screen keeps its last picture for that
+  moment. Quiet frames draw the poses that are still missing ahead of time. Art that loads later replaces the old pictures one by one.
+- Slowed and stunned marks (`status.js` `slowQuick`, `stunQuick`): drawn once per size and placed as pictures. Bosses keep the drawn version.
+  Name plates (`pillText`) are kept as pictures too.
+- Page work: `hud()` 16 times a second and only text that changed; the boss layer (`headroom.js`) measures the page only when the board moved.
+- Simulation: `near`, `fire` and `chain` work out a raider's place once per step (`locate`: `_qd`, `_qx`, `_qy`) without temporary lists;
+  the auras are only worked out again when a tile changed (`Stats.ts` `changed`). Something new that an aura depends on must be added there.
+
+Before -> after on a machine without a graphics card (compare the ratios, not the frame rates). Script time per frame, mean / 95%:
+early 1.5 / 3.2 -> 1.0 / 2.2 ms; mid 3.3 / 5.9 -> 3.3 / 6.6; late 9.9 / 15.9 -> 6.2 / 9.9; heavy 15.6 / 31.6 -> 13.1 / 19.3; 3 players 36.0 / 58.9 ->
+19.7 / 32.8. Frames per second: 60 -> 60, 56 -> 59, 22 -> 40, 15 -> 20, 7 -> 13. 18 defenders appearing at once: worst frame 234 -> 67 ms, 84 -> 4 MB of
+pictures a second. Garbage per frame: late 810 -> 541 KB, 3 players 4,303 -> 2,003 KB. Simulation: 1.0 to 3.1 times faster.
+Nine battles in one page: 10.0 -> 10.1 MB, about 0.2 MB more per battle before and after, page elements and listeners constant.
+Network: a host sends about 38 KB/s with 200 raiders in a 3-player battle; left as it is.
+Left over: what remains is mostly the browser painting the overlay canvas (effects, bars), which moving into PixiJS would solve (a bigger job).
