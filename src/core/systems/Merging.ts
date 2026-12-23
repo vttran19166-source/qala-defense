@@ -1,6 +1,6 @@
 /* Merging: three of a kind into a higher tier, Mythic crafting from recipes, ink merges, selling, moving, gifting in teams.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { MAX_MYTHIC, MYTH, NEXT_TIER, TIERS, TRI_DRAGONS, UIDX, UNITS, cellCenter, modOf, perchTile, zoneCells } from '../data';
+import { MAX_MYTHIC, MYTH, NEXT_TIER, TIERS, UIDX, UNITS, cellCenter, modOf, perchTile, teamMerges, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 
 export function createMerging(X: GameCtx) {
@@ -44,52 +44,60 @@ export function createMerging(X: GameCtx) {
   g.giftLeft = p => TEAM && !g.over && g.giftUsed[p == null ? X.cp : p] !== g.nBrk;
   g.canGift = (i, to) => { const c = g.cells[i]; if (!TEAM || !c || g.over || X.busy(c)) return false; const p = modOf(i), u = UNITS[c.u]; if (!g.giftLeft(p) || to === p || to < 0 || to >= NP || u.tier >= MYTH || u.summon || u.grow) return false; return withP(to, () => X.hasRoom(c.u)); };
   g.gift = (i, to) => { if (!g.canGift(i, to)) return -1; const p = modOf(i), c = g.cells[i], u = c!.u; if (--c!.n <= 0) g.cells[i] = null; g.giftUsed[p] = g.nBrk; const j = withP(to, () => X.placeUnit(u)); const [x1, y1] = cellCenter(i), [x2, y2] = cellCenter(j); g.fx.push({ k: 'gift', x1, y1, x2, y2, u: UNITS[u].id, t: 1.2, d: 1.2 }); g.events.push('gift:' + p + ':' + to + ':' + UNITS[u].id); return j; };
-  // reinforcements (team): twice in every stretch of 20 waves a player may lend one tile's defenders to a teammate for
-  // 20 seconds. They fight on an empty tile in the teammate's field with their owner's levels; at home the tile waits (away).
-  const RF_USES = 2, RF_TIME = 20;
-  g.rfLeft = p => { const q = p == null ? X.cp : p; if (!TEAM || g.over) return 0; const u = g.rfUsed[q]; return RF_USES - (u && u[0] === g.nBrk ? u[1] : 0); };
+  // reinforcements (team): a few times in every stretch of 20 waves (data.ts TEAMWORK) a player may lend one tile's defenders to a
+  // teammate for a while. They hit much harder there and fight on an empty tile in the teammate's field with their owner's levels; at home the tile waits (away).
+  // A full field can still be helped: its weakest defender (never a Mythic) steps aside for that time (rf.hold) and comes back after.
+  const stepAside = (to: number) => { let j = -1, low = Infinity; g.cells.forEach((c, k) => { if (!c || modOf(k) !== to || X.busy(c) || c.bond || UNITS[c.u].tier >= MYTH) return; const u = UNITS[c.u], d = withP(to, () => u.dmg * g.cellMult(c, u) * g.cellRate(c, u)); if (d < low) { low = d; j = k; } }); return j; };
+  g.rfLeft = p => { const q = p == null ? X.cp : p; if (!TEAM || g.over) return 0; const u = g.rfUsed[q]; return g.tw.rfUses - (u && u[0] === g.nBrk ? u[1] : 0); };
   g.canSend = (i, to) => { const c = g.cells[i]; if (!TEAM || !c || g.over || X.busy(c)) return false; const p = modOf(i), u = UNITS[c.u];
-    if (g.rfLeft(p) <= 0 || to === p || to < 0 || to >= NP || u.summon || u.grow) return false; return withP(to, () => X.zoneHasEmpty()); };
+    if (p >= NP || g.rfLeft(p) <= 0 || to === p || to < 0 || to >= NP || u.summon || u.grow) return false; return withP(to, () => X.zoneHasEmpty()) || stepAside(to) >= 0; };
   g.send = (i, to) => {
     if (!g.canSend(i, to)) return -1;
-    const p = modOf(i), c = g.cells[i]!, j = g.cells.findIndex((d, k) => !d && modOf(k) === to);
+    const p = modOf(i), c = g.cells[i]!, free = g.cells.findIndex((d, k) => !d && modOf(k) === to), j = free >= 0 ? free : stepAside(to), hold = g.cells[j];
     const u = g.rfUsed[p]; g.rfUsed[p] = [g.nBrk, (u && u[0] === g.nBrk ? u[1] : 0) + 1];
-    g.cells[j] = { ...c, mana: 0, cd: 0.3, atkT: 0, ultT: 0, actCd: 0, away: 0, rf: { p, t: RF_TIME, from: i } };
-    c.away = RF_TIME;
+    g.cells[j] = { ...c, mana: 0, cd: 0.3, atkT: 0, ultT: 0, actCd: 0, away: 0, rf: { p, t: g.tw.rfTime, from: i, ...(hold ? { hold } : {}) } };
+    c.away = g.tw.rfTime;
     const [x1, y1] = cellCenter(i), [x2, y2] = cellCenter(j); g.fx.push({ k: 'gift', x1, y1, x2, y2, u: UNITS[c.u].id, t: 1.2, d: 1.2 });
     g.events.push('rf:' + p + ':' + to + ':' + UNITS[c.u].id); return j;
   };
-  // Triple Bond (3 players): when each player has a different one of the Sun, Crystal and Storm Dragon, each taps Bond on
-  // their dragon. Once all three are bonded they fuse into one Tri-Crown Dragon on the Dragon Perch, the tile in the middle of the
-  // triangle (a team raid has the stacked board without a perch: there he stands on the tile of the last dragon bonded).
-  const triKind = (c: any) => c ? TRI_DRAGONS.indexOf(UNITS[c.u].id) : -1;
-  const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-  /** [tile of each player's dragon] when the three players can bring the three different dragons, else null. A dragon already bonded
-      stays in; `via`: only a set with the dragon on this tile. Among equals the least grown one is used. */
-  g.triCells = via => {
-    if (NP !== 3) return null;
-    const have = [0, 1, 2].map(p => {
-      const all = zoneCells(p).filter(k => triKind(g.cells[k]) >= 0 && !X.busy(g.cells[k])), bonded = all.filter(k => g.cells[k]!.bond), L = bonded.length ? bonded : all;
+  // Team merges (data.ts TEAM_MERGES; so far the Triple Bond of three players): when every player has a different one of the units a
+  // merge needs, each taps Bond on theirs. All bonded, they fuse into one unit on the team tile (the Dragon Perch), which takes no
+  // tile, unit or Mythic place from anyone. (A team raid has the stacked board without that tile: there the unit stands on the tile
+  // of the last piece bonded.)
+  const merges = teamMerges(NP);
+  type Merge = (typeof merges)[number];
+  /** the merge a unit is a piece of in this team, or null (a Limit Break form never is) */
+  g.mergeOf = i => { const c = g.cells[i]; return TEAM && c && modOf(i) < NP ? merges.find(r => r.need.includes(UNITS[c.u].id)) || null : null; };
+  /** [tile of each player's piece] when the players can bring all different pieces of merge r, else null. A piece already bonded
+      stays in; `via`: only a set with the piece on this tile. Among equals the least grown one is used. */
+  const bondSet = (r: Merge, via?: number): number[] | null => {
+    const kind = (k: number) => r.need.indexOf(UNITS[g.cells[k]!.u].id);
+    const have = Array.from({ length: NP }, (_, p) => {
+      const all = zoneCells(p).filter(k => g.cells[k] && kind(k) >= 0 && !X.busy(g.cells[k])), bonded = all.filter(k => g.cells[k]!.bond), L = bonded.length ? bonded : all;
       return via != null && modOf(via) === p ? L.filter(k => k === via) : L;
     });
-    for (const o of ORDERS) {
-      const pick = o.map((kind, p) => have[p].filter(k => triKind(g.cells[k]) === kind).sort((a, b) => (g.cells[a]!.pw || 0) - (g.cells[b]!.pw || 0))[0]);
-      if (pick.every(k => k != null)) return pick;
-    }
-    return null;
+    const go = (p: number, used: number[], pick: number[]): number[] | null => {   // player by player, every piece once
+      if (p === NP) return pick;
+      for (let q = 0; q < r.need.length; q++) { if (used.includes(q)) continue;
+        const k = have[p].filter(t => kind(t) === q).sort((a, b) => (g.cells[a]!.pw || 0) - (g.cells[b]!.pw || 0))[0];
+        const T = k == null ? null : go(p + 1, used.concat(q), pick.concat(k)); if (T) return T; }
+      return null;
+    };
+    return go(0, [], []);
   };
+  g.triCells = via => { if (via != null) { const r = g.mergeOf(via); return r ? bondSet(r, via) : null; } for (const r of merges) { const T = bondSet(r); if (T) return T; } return null; };
   const perchFree = () => perchTile() < 0 || !g.cells[perchTile()];
-  g.canBond = i => { const c = g.cells[i]; return TEAM && NP === 3 && !g.over && !!c && !c.bond && !X.busy(c) && triKind(c) >= 0 && perchFree() && !!g.triCells(i); };
+  g.canBond = i => { const c = g.cells[i]; return TEAM && !g.over && !!c && !c.bond && !X.busy(c) && perchFree() && !!g.triCells(i); };
   g.bond = i => {
     if (!g.canBond(i)) return -1;
-    const by = modOf(i), T = g.triCells(i)!;
+    const by = modOf(i), r = g.mergeOf(i)!, T = g.triCells(i)!;
     g.cells[i]!.bond = 1; g.events.push('bond:' + by);
     if (!T.every(j => g.cells[j]!.bond)) return i;
     const to = perchTile() >= 0 ? perchTile() : i, [x2, y2] = cellCenter(to);
-    g.triLv = Math.max(1, Math.round(T.reduce((a, j, p) => a + g.ulv(UNITS[g.cells[j]!.u], p), 0) / 3));   // the average Armory level of the three
+    g.triLv = Math.max(1, Math.round(T.reduce((a, j, p) => a + g.ulv(UNITS[g.cells[j]!.u], p), 0) / NP));   // the average Armory level of the pieces
     for (const j of T) { const [x, y] = cellCenter(j); g.fx.push({ k: 'gift', x1: x, y1: y, x2, y2, u: UNITS[g.cells[j]!.u].id, t: 1.2, d: 1.2 }); g.cells[j] = null; }
-    g.cells[to] = { u: UIDX('tridragon'), n: 1, cd: 0.5, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, by };
-    for (const S of g.pl as any[]) (S.fg = S.fg || {}).tridragon = (S.fg.tridragon || 0) + 1;   // every bonded player forged it (signature items)
+    g.cells[to] = { u: UIDX(r.m), n: 1, cd: 0.5, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, by };
+    for (const S of g.pl as any[]) (S.fg = S.fg || {})[r.m] = (S.fg[r.m] || 0) + 1;   // every bonded player forged it (signature items)
     g.flash = Math.max(g.flash, 0.6); g.shake = Math.max(g.shake, 0.6); g.events.push('tribond:' + by); X.refreshAuras();
     return to;
   };

@@ -1,5 +1,5 @@
 /* Team battles with 1 to 6 players: every player is a sensible bot on his own field (as in swarm-sim), all on one road.
-   Env: SW='{"n":3,"hp":0.85}' swarm setting, MAPS, LVS, SEEDS, NPS, THP=4.1 (raider health for the team size tried, see TEAM_HP in game.ts). Run: npx vitest run -c tools/vitest.tools.config.ts tools/team-swarm-sim.test.ts */
+   Env: SW='{"n":3,"hp":0.85}' swarm setting, MAPS, LVS, SEEDS, NPS, THP=4.1 (raider health for the team size tried, see TEAM_LIFE in game.ts; is the team balance right: team-balance-sim.test.ts). Run: npx vitest run -c tools/vitest.tools.config.ts tools/team-swarm-sim.test.ts */
 import { it } from 'vitest';
 import { makeGame, setLayout, UNITS, RECIPES, LEVELS, SWARM, isSwarm } from '../src/core/game';
 import { modOf } from '../src/core/data';

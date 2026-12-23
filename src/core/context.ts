@@ -10,7 +10,7 @@ export interface MetaState { lv: Record<string, number>; pk: Record<string, numb
 export interface GameCtx {
   /** Ronin: draws an awakened sword he does not hold yet (Upgrades.ts) */
   drawAwake: (c: Cell, u: Unit, cx: number, cy: number) => void;
-  g: Game; rnd: Rnd; li: number; L: Level; NP: number; TEAM: boolean; TH: number;
+  g: Game; rnd: Rnd; li: number; L: Level; NP: number; TEAM: boolean; TH: number; /** boss health against normal raiders' for this team size (game.ts TEAM_LIFE) */ TB: number;
   metas: MetaState[]; opts: GameOptions;
   cp: number; curM: number;
   /** does the current player own this Mythic line's signature item (data.ts SIGS)? */

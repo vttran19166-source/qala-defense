@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { makeGame, UIDX, UNITS, setLayout, cellCenter, cellAt, pathPos, LOOP, rowStart, fieldPassAt, modOf, NCELLS, H, W, SWARM, MAX_TEAM, QB, cornerD, prog, fieldAt, roadSpans, perchTile, TRI_HEADS } from '../../src/core/game';
+import { makeGame, UIDX, UNITS, setLayout, cellCenter, cellAt, pathPos, LOOP, rowStart, fieldPassAt, modOf, NCELLS, H, W, LEVELS, SQUARE, siegeGate, TEAM_MERGES, MAX_TEAM, QB, cornerD, prog, fieldAt, roadSpans, perchTile, TRI_HEADS } from '../../src/core/game';
 import { MAX_SEATS } from '../../src/net/team-start';
 import { decodeTeamMeta, packTeamMeta } from '../../src/net/team-sync';
 const cell = (id: string, n = 1) => ({ u: UIDX(id), n, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 });
@@ -71,7 +71,7 @@ describe('stacked team map', () => {
     for (let i = 0; i < 18 * np; i++) { const [x, y] = cellCenter(i); expect(cellAt(x, y)).toBe(i); }
     for (let d = 0; d + 3 < LOOP; d += 3) { const [x1, y1] = pathPos(d), [x2, y2] = pathPos(d + 3); expect(Math.hypot(x2 - x1, y2 - y1)).toBeLessThan(3.01); }
     expect(new Set(Array.from({ length: np }, (_, k) => { g.nBrk = k; return g.spawnRow(); })).size).toBe(np);
-    expect(SWARM.gates[np - 1]).toHaveLength(np); expect(MAX_TEAM).toBe(MAX_SEATS);
+    expect(MAX_TEAM).toBe(MAX_SEATS);
     g.nBrk = 0; for (let k = 0; k < 400; k++) g.update(0.05); expect(Number.isFinite(g.enemies[0].hp)).toBe(true);
   });
   describe('4 players: the square', () => {
@@ -126,14 +126,14 @@ describe('stacked team map', () => {
       const met = new Set<number>(); for (let d = 0; d < LOOP; d += 4) { const [x, y] = pathPos(d); for (let p = 0; p < 3; p++) if (Math.abs(x - 256) < 200 && Math.abs(y - (154 + p * 256)) <= 129) met.add(p); } expect(met.size).toBe(3);
       setLayout(3); expect([W, H]).toEqual([972, 564]);
     });
-    it('the gates take turns, in siege waves too', () => {
+    it('the gates take turns', () => {
       const g = team(3); for (let k = 0; k < 200; k++) g.update(0.05);
       const n = [0, 0, 0]; g.enemies.forEach((e: any) => n[Math.floor(e.d / QB)]++); expect(Math.min(...n)).toBeGreaterThan(0); expect(Math.max(...n) - Math.min(...n)).toBeLessThanOrEqual(1);
     });
   });
-  it('a perfect volley never hits harder with more than three players', () => {
+  it('a perfect volley is equally strong at every team size', () => {
     const left = (np: number) => { const g = team(np); g.update(0.001); g.cbar = 999; g.fireCannon(0); g.enemies = [{ id: 9, d: 100, hp: 1000, max: 1000, spd: 60, boss: false, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }]; for (let p = 0; p < np; p++) g.cannonTap(p, 1); g.update(0.01); return g.enemies[0].hp; };
-    for (const np of [4, 5, 6]) expect(left(np)).toBeCloseTo(left(3), 3);
+    for (const np of [2, 4, 5, 6]) expect(left(np)).toBeCloseTo(left(3), 3);
   });
   it('solo layout is unchanged', () => {
     setLayout(1); expect(pathPos(0)).toEqual([26, 26]); expect(NCELLS()).toBe(18); expect(cellCenter(17)).toEqual([58 + 5 * 66 + 33, 58 + 2 * 64 + 32]);
@@ -149,19 +149,50 @@ describe('stacked team map', () => {
   });
 });
 
+describe('siege waves in team play', () => {
+  it.each([2, 3, 4, 5])('%i players: a siege wave attacks one gate, the next wave the next player', np => {
+    const g = team(np), L = LEVELS[1], w0 = L.waves - 13, seen: number[] = [];   // the first siege: three waves before the second-to-last boss
+    expect(siegeGate(L, w0 - 1, np)).toBe(-1);
+    for (const w of [w0, w0 + 1, w0 + 2, L.waves - 3, L.waves - 2, L.waves - 1]) { const q = siegeGate(L, w, np); expect(q).toBeGreaterThanOrEqual(0); expect(q).toBeLessThan(np); seen.push(q); }
+    expect(new Set(seen).size).toBe(Math.min(np, 6));                           // over a battle everybody gets a turn
+    const h = makeGame(1, () => 0.3, {}, { metas: Array.from({ length: np }, () => ({})) }) as any; h.wave = w0 - 1; h.enemies = []; h.update(0.001); h.breakT = 0; h.waveT = 999; h.spawnLeft = 0; h.update(0.01);
+    expect(h.wave).toBe(w0); for (let k = 0; k < 30; k++) h.update(0.05);
+    const first = SQUARE ? cornerD(seen[0]) : rowStart(seen[0]); expect(h.enemies.length).toBeGreaterThan(3);
+    for (const e of h.enemies) { expect(e.d).toBeGreaterThanOrEqual(first); expect(e.d).toBeLessThan(first + 400); }
+    expect(h.events).toContain('siege:' + seen[0]);
+  });
+  it('the longer team road holds more raiders; the Monthly Raid keeps its own numbers', () => {
+    expect(team(3).cap).toBeGreaterThan(LEVELS[0].cap); setLayout(1); expect((makeGame(0, () => 0.3) as any).cap).toBe(LEVELS[0].cap);
+    setLayout(3, true); const r = makeGame(0, () => 0.3, {}, { metas: [{}, {}, {}], raid: { trait: 'jug' } } as any) as any; expect(r.cap).toBe(r.L.cap);
+    r.update(0.001); r.cells[0] = cell('lion'); const j = r.send(0, 1); expect(r.cells[0].away).toBe(20); expect(r.rfLeft(0)).toBe(1);   // the raid boss is shared by all groups: help stays as it was
+    const u = UNITS[r.cells[j].u]; expect(r.cellMult(r.cells[j], u)).toBeCloseTo(r.cellMult({ ...r.cells[j], rf: null }, u), 6);
+    r.enemies = [{ id: 9, d: 100, hp: 1000, max: 1000, spd: 60, boss: true, raid: 1, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }]; r.cbar = 999; r.fireCannon(0); for (let p = 0; p < 3; p++) r.cannonTap(p, 1); r.update(0.01); expect(r.enemies[0].hp).toBeCloseTo(1000 - 1000 * 0.22 * 0.25 * 3, 3); setLayout(1);
+  });
+});
+
 describe('reinforcements', () => {
-  it('lends a tile to a teammate for 20 seconds, twice per 20 waves', () => {
+  it('lends a tile to a teammate for 30 seconds, three times per 20 waves, and it hits three times as hard there', () => {
     const g = team(2); g.update(0.001);
-    g.cells[0] = cell('fox', 3); g.cells[1] = cell('lion'); g.cells[2] = cell('tiger');
+    g.cells[0] = cell('fox', 3); g.cells[1] = cell('lion'); g.cells[2] = cell('tiger'); g.cells[3] = cell('tiger');
     expect(g.canSend(0, 1)).toBe(true); expect(g.canSend(0, 0)).toBe(false);
     const j = g.send(0, 1); expect(modOf(j)).toBe(1);
-    expect(g.cells[j].rf.p).toBe(0); expect(g.cells[j].n).toBe(3); expect(g.cells[0].away).toBe(20);
+    expect(g.cells[j].rf.p).toBe(0); expect(g.cells[j].n).toBe(3); expect(g.cells[0].away).toBe(30);
+    const u = UNITS[g.cells[j].u]; expect(g.cellMult(g.cells[j], u) / g.cellMult({ ...g.cells[j], rf: null }, u)).toBeCloseTo(3, 6);
     expect(g.canMerge(0)).toBe(false); expect(g.canSend(0, 1)).toBe(false);   // away: no merging, no second trip
     g.sell(j); expect(g.cells[j]).toBeTruthy();                                 // the teammate can't sell it
-    g.send(1, 1); expect(g.rfLeft(0)).toBe(0); expect(g.canSend(2, 1)).toBe(false);
-    for (let k = 0; k < 220; k++) g.update(0.1);
+    g.send(1, 1); expect(g.rfLeft(0)).toBe(1); g.send(2, 1); expect(g.rfLeft(0)).toBe(0); expect(g.canSend(3, 1)).toBe(false);
+    for (let k = 0; k < 320; k++) g.update(0.1);
     expect(g.cells[j]).toBeNull(); expect(g.cells[0].away).toBeLessThanOrEqual(0);
-    g.nBrk = 1; expect(g.rfLeft(0)).toBe(2);
+    g.nBrk = 1; expect(g.rfLeft(0)).toBe(3);
+  });
+  it('a full field can be helped too: its weakest defender (never a Mythic) steps aside and comes back', () => {
+    const g = team(2); g.update(0.001); g.cells[0] = cell('lion');
+    for (let i = 18; i < 36; i++) g.cells[i] = cell('sundragon');
+    expect(g.canSend(0, 1)).toBe(false);                                        // only Mythics: nobody steps aside
+    g.cells[20] = cell('lion'); g.cells[25] = cell('fox', 2); const n = g.unitCount(1);
+    const j = g.send(0, 1); expect(j).toBe(25); expect(g.cells[25].u).toBe(UIDX('lion')); expect(g.unitCount(1)).toBe(n + 1);   // the fox makes room, and still counts
+    for (let k = 0; k < 320; k++) g.update(0.1);
+    expect(g.cells[25].u).toBe(UIDX('fox')); expect(g.cells[25].n).toBe(2); expect(g.unitCount(1)).toBe(n);
   });
 });
 
@@ -177,6 +208,11 @@ describe("Qal'a Cannon", () => {
     g.cannonTap(2, 0.2); g.update(0.01);
     expect(g.cannon).toBeNull();
     const pw = 1 + 0.25 + 0.04; expect(g.enemies[0].hp).toBeCloseTo(1000 - 1000 * 0.22 * pw, 3);
+  });
+  it('a full volley (nobody misses) hits a boss three times as hard as the same shots with one miss would add up to', () => {
+    const left = (taps: number[]) => { const g = team(3); g.update(0.001); g.cbar = 999; g.fireCannon(0); g.enemies = [{ id: 9, d: 100, hp: 1000, max: 1000, spd: 60, boss: true, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }]; taps.forEach((a, p) => g.cannonTap(p, a)); g.update(0.01); return 1000 - g.enemies[0].hp; };
+    expect(left([1, 1, 1])).toBeCloseTo(1000 * 0.22 * 0.25 * 3 * 3, 3); expect(left([1, 1, 0])).toBeCloseTo(1000 * 0.22 * 0.25 * 2, 3);
+    expect(left([1, 0.8, 0.5])).toBeGreaterThan(left([1, 1, 0.4]) * 2);
   });
   it('fires with whatever taps came in when time runs out', () => {
     const g = team(2); g.update(0.001); g.cbar = 999; g.fireCannon(0); g.cannonTap(0, 0.96);
@@ -234,5 +270,17 @@ describe('Storm Dragon and the Triple Bond', () => {
   it('the Tri-Crown Dragon never comes from a roulette or a rarity pick', () => {
     const g = team(3); g.update(0.001);
     for (let t = 0; t < 5; t++) expect(g.pickPool(5).map((i: number) => UNITS[i].id)).not.toContain('tridragon');
+  });
+  it('a future team merge only needs a row in TEAM_MERGES: its team size gets the tile, the bond and the average level', () => {
+    setLayout(4); expect(perchTile()).toBe(-1);                                  // four players have no team merge yet
+    TEAM_MERGES.push({ m: 'tridragon', n: 'Test Bond', tile: 'Test tile', need: ['roc', 'clock', 'storm', 'astro'] });
+    try {
+      setLayout(4); expect(perchTile()).toBe(72); expect(cellAt(...cellCenter(72) as [number, number])).toBe(72);
+      const g = makeGame(0, () => 0.3, {}, { metas: [2, 4, 6, 8].map(l => ({ lv: { roc: l, clock: l, storm: l, astro: l } })) } as any) as any; g.update(0.001);
+      const at = [3, 18 + 5, 36, 54 + 9]; ['clock', 'roc', 'astro', 'storm'].forEach((id, p) => { g.cells[at[p]] = cell(id); });   // any order: each player a different one
+      expect(g.triCells()).toEqual(at); expect(g.mergeOf(3).n).toBe('Test Bond');
+      for (const i of at.slice(0, 3)) expect(g.bond(i)).toBe(i); expect(g.bond(at[3])).toBe(72);
+      expect(g.triLv).toBe(5); expect(at.map(i => g.cells[i])).toEqual([null, null, null, null]); expect(g.canBond(3)).toBe(false);
+    } finally { TEAM_MERGES.pop(); setLayout(1); }
   });
 });

@@ -2,7 +2,7 @@ import { loadAiArt, PICS as AIPICS, cutOut, splitWeapon } from '../render/classi
 import { storePrev, drawD } from '../render/interp';
 const NO_HEAD = { noHead: true };
 import { $, cv, ctx, rr, srand, toast } from './dom.js';
-import { gatePts, SQUARE, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, perchTile, TRI_DRAGONS, pathPos, setLayout, unitLvMult, inkBonus } from '../core/game';
+import { gatePts, siegeGate, teamMerges, SQUARE, QB, fieldAt, prog as roadProg, roadSpans, FH, LOOP, roadLines, LB_UNIT, CFG, CH, COLS, CW, DT_NAME, FAMILIES, FOE_CLASS, GX, GY, H, LEVELS, MAX_MYTHIC, MYTH, P0, P1x, PERIM, RECIPES, STARTER, SWORDS, TEAMN, TIERS, UIDX, UNITS, W, cellAt, cellCenter, bossTraits, isBoss, isStoneWave, isSwarm, SPLIT, glStage, makeGame, modOf, perchTile, pathPos, setLayout, unitLvMult, inkBonus } from '../core/game';
 import { traitLine } from '../render/boss.js';
 import { Shared } from '../state/shared';
 import { HD, HD_PROJ, drawEnemyOverlay, gfxLabels } from '../render/hd/hd.js';
@@ -1262,25 +1262,30 @@ $('brkGo').onclick = $('brkMini').onclick = () => { if (!Shared.G || !(Shared.G.
 // the BOSS banner that pops up over the board when a boss arrives
 function bossBanner() {
   const el = $('bossIn'), G = Shared.G, fin = G.wave === G.L.waves;
-  $('bossInW').textContent = G.L.raid ? 'Monthly Raid' : 'Wave ' + G.wave + (fin ? ' · final' : '');
+  $('bossInW').textContent = G.L.raid ? 'Monthly Raid' : 'Wave ' + G.wave + (fin ? ' · final' : '') + bossAt(G);
   $('bossInN').textContent = G.L.raid ? 'RAID BOSS' : G.L.doom ? 'DOOM BOSS' : fin ? 'FINAL BOSS' : 'BOSS';
   $('bossInT').innerHTML = traitLine(bossTraits(G.L, G.wave));
   el.style.setProperty('--bc', G.L.doom ? '#d8402c' : fin ? '#8a5ad8' : '#ff6a3d');
   el.style.setProperty('--boardH', $('cv').getBoundingClientRect().height + 'px');
   el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
 }
+// how long a lent defender helps and how hard it hits there
+const helpTx = G => G.tw.rfTime + ' seconds' + (G.tw.rfX > 1 ? ' with ' + G.tw.rfX + '× damage' : '');
+// boards with a gate per player: whose field the boss walks around, so the others know whom to help
+function bossAt(G) { const b = G.team && SQUARE && G.enemies.find(e => e.boss), q = b ? Math.floor(b.d / QB) : -1; return q < 0 || !G.names[q] ? '' : q === G.me ? ' · YOUR gate' : ' · ' + G.names[q] + '’s gate'; }
 // a red full-screen flash for a Limit Break transformation
 function flashLB() {
   if (Shared.fxOff) return;   // the toast still says it
   const el = document.createElement('div'); el.className = 'lbflash'; el.innerHTML = '<b>LIMIT BREAK</b>'; document.body.appendChild(el); setTimeout(() => el.remove(), 1500); }
 function onEvent(ev) {
   if (ev.startsWith('limitbreak:')) { const [, i] = ev.split(':'); const c = Shared.G.cells[+i]; if (c) toast('LIMIT BREAK: ' + UNITS[c.u].name + '!'); flashLB(); return; }
-  if (ev.startsWith('bond:')) { const p = +ev.split(':')[1]; toast(Shared.G.names[p] + "'s dragon is bonded! Triple Bond " + ((Shared.G.triCells() || []).filter(j => Shared.G.cells[j] && Shared.G.cells[j].bond).length) + '/3'); return; }
-  if (ev.startsWith('rf:')) { const [, p, to, id] = ev.split(':'); if (+to === Shared.G.me) toast(Shared.G.names[+p] + ' sent you ' + UNITS[UIDX(id)].name + ' for 20 seconds!'); return; }
+  if (ev.startsWith('bond:')) { const p = +ev.split(':')[1]; const T = Shared.G.triCells() || [], n = T.filter(j => Shared.G.cells[j] && Shared.G.cells[j].bond).length, M = T.length ? Shared.G.mergeOf(T[0]) : null; if (M) toast(Shared.G.names[p] + ' is bonded! ' + M.n + ' ' + n + '/' + M.need.length + (p === Shared.G.me ? '' : ': bond yours too')); return; }
+  if (ev.startsWith('rf:')) { const [, p, to, id] = ev.split(':'); if (+to === Shared.G.me) toast(Shared.G.names[+p] + ' sent you ' + UNITS[UIDX(id)].name + ' for ' + helpTx(Shared.G) + '!'); return; }
+  if (ev.startsWith('siege:')) { const q = +ev.slice(6), G = Shared.G; toast(q === G.me ? 'Siege at YOUR gate! Ask your team for help' : 'Siege at ' + G.names[q] + '’s gate! Send a defender ➜'); buzz(60); return; }   // team play: every siege wave attacks one player
   if (ev === 'boss') { if (Shared.G.L.doom) toast('Doom boss! Move defenders off red tiles'); bossBanner(); }
   else if (ev === 'bossdown') { buzz([80, 50, 80]); toast('Boss down! Gems earned'); }
   else if (ev === 'stones') toast('Stone wave! Slow, but they resist every type');
-  else if (ev === 'swarm') { toast('Siege! 3 fast waves of many raiders: clear each one before the next comes. Splash and area skills are key'); buzz(60); }
+  else if (ev === 'swarm') { if (!Shared.G.team) toast('Siege! 3 fast waves of many raiders: clear each one before the next comes. Splash and area skills are key'); buzz(60); }
   else if (ev.startsWith('glup:') || ev.startsWith('glfail:')) { const [k, i, lv] = ev.split(':'); glAnim(+i, +lv, k === 'glup'); }
   else if (ev === 'crowntrial') toast('Crown Trial! The Sand Wanderer must land ' + CROWN.hits + ' hits on bosses. Drag him close to the boss, boosters help');
   else if (ev === 'transform') toast('The Sand Wanderer became the Sand King! All allies +5% damage');
@@ -1524,16 +1529,16 @@ function openSel(i) {
   const busy = c.away > 0 || !!c.rf;
   if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sGemAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
     $('sI').innerHTML += esc(c.rf ? ' · sent by ' + Shared.G.names[c.rf.p] + ', back home in ' + Math.ceil(c.rf.t) + 's' : ' · helping a teammate, back in ' + Math.ceil(c.away) + 's'); }
-  // Triple Bond: each of the three players taps Bond on their dragon; all three bonded -> Tri-Crown Dragon
-  const triD = TRI_DRAGONS.includes(u.id), TC = Shared.G.team && Shared.G.NP === 3 && triD ? Shared.G.triCells(i) : null;
-  $('sTB').style.display = Shared.G.team && Shared.G.NP === 3 && triD && mineCell && !busy ? '' : 'none';
+  // team merge (Triple Bond): every player taps Bond on their piece; all bonded -> the team's unit on the Dragon Perch
+  const TM = Shared.G.mergeOf(i), TC = TM ? Shared.G.triCells(i) : null, bondN = TC ? TC.filter(j => Shared.G.cells[j].bond).length : c.bond ? 1 : 0;
+  $('sTB').style.display = TM && mineCell && !busy ? '' : 'none';
   $('sTB').disabled = !Shared.G.canBond(i);
-  $('sTB').textContent = c.bond ? '⛓ Bonded ' + (TC ? TC.filter(j => Shared.G.cells[j].bond).length : 1) + '/3' : TC ? '⛓ Triple Bond ' + TC.filter(j => Shared.G.cells[j].bond).length + '/3' : '⛓ Triple Bond';
+  if (TM) $('sTB').textContent = c.bond ? '⛓ Bonded ' + bondN + '/' + TM.need.length : '⛓ ' + TM.n + (TC ? ' ' + bondN + '/' + TM.need.length : '');
   if (bondArm === i && performance.now() - bondArmT < 4000) $('sTB').textContent = 'Uses your Lv ' + ((c.pw || 0) + 1) + ' dragon. Sure?';
-  $('sTB').title = 'Triple Bond: Sun, Crystal and Storm Dragon, one per player. All three tap Bond to make the Tri-Crown Dragon';
-  // teammates: 🎁 gift (1 per 20 waves, not Mythics) and ➜ send for 20 s (2 per 20 waves); every one needs a second tap
+  if (TM) $('sTB').title = TM.n + ': ' + TM.need.map(id => UNITS[UIDX(id)].name).join(', ') + ', one per player. Everyone taps Bond to make the ' + UNITS[UIDX(TM.m)].name;
+  // teammates: 🎁 gift (1 per 20 waves, not Mythics) and ➜ send for a while (data.ts TEAMWORK); every one needs a second tap
   { const G = Shared.G, canG = G.team && mineCell && !busy && G.giftLeft(G.me) && u.tier < MYTH, canR = G.team && mineCell && !busy && !u.summon && !u.grow, rfl = G.team ? G.rfLeft(G.me) : 0;
-    $('sGift').innerHTML = canG || canR ? G.names.map((n, p) => p === G.me ? '' : `<span class="tmate" style="--zc:${ZONECOL[p]}"><span class="tmn"><i></i>${esc(n)}</span>${canG ? `<button class="ic gift" data-to="${p}" title="Gift this defender to ${esc(n)} (1 per 20 waves)" ${G.canGift(i, p) ? '' : 'disabled'}>🎁</button>` : ''}${canR ? `<button class="ic send" data-rf="${p}" title="Send to help ${esc(n)} for 20 seconds (${rfl} left)" ${G.canSend(i, p) ? '' : 'disabled'}>➜<sup>${rfl}</sup></button>` : ''}</span>`).join('') + '<small class="tmh" id="tmH"></small>' : '';
+    $('sGift').innerHTML = canG || canR ? G.names.map((n, p) => p === G.me ? '' : `<span class="tmate" style="--zc:${ZONECOL[p]}"><span class="tmn"><i></i>${esc(n)}</span>${canG ? `<button class="ic gift" data-to="${p}" title="Gift this defender to ${esc(n)} (1 per 20 waves)" ${G.canGift(i, p) ? '' : 'disabled'}>🎁</button>` : ''}${canR ? `<button class="ic send" data-rf="${p}" title="Send to help ${esc(n)} for ${helpTx(G)} (${rfl} left)" ${G.canSend(i, p) ? '' : 'disabled'}>➜<sup>${rfl}</sup></button>` : ''}</span>`).join('') + '<small class="tmh" id="tmH"></small>' : '';
     $('sRf').innerHTML = ''; }
   if (!(Shared.G.team && busy)) $('sSell').style.display = T.sell ? '' : 'none';
   if (T.sell) $('sSell').textContent = 'Sell +' + (T.sell.coins ? T.sell.coins + ' 🪙' : T.sell.gems + ' 💎');   // the refund, on the button
@@ -1562,7 +1567,7 @@ $('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Sha
 let bondArm = -1, bondArmT = 0;
 $('sTB').onclick = () => { if (Shared.sel < 0) return;
   { const c = Shared.G.cells[Shared.sel]; if (c && (c.pw || 0) > 0 && !(bondArm === Shared.sel && performance.now() - bondArmT < 4000)) { bondArm = Shared.sel; bondArmT = performance.now(); openSel(Shared.sel); return; } bondArm = -1; }   // a fed Crystal Dragon would be used up: ask once more
-  const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
+  const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for your team'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].team ? closeSheets() : openSel(Shared.sel); } };
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 /* Beacon Tower: after its button, the next tap on an ally moves the light there (lampArm: its tile, for 8 seconds) */
 let lampArm = -1, lampT = 0;
@@ -1633,10 +1638,10 @@ $('sGift').addEventListener('click', e => { const b = e.target.closest('button[d
   if (teamArm !== key || performance.now() - teamArmT > 3000) {
     teamArm = key; teamArmT = performance.now(); buzz(15);
     for (const o of $('sGift').querySelectorAll('.arm')) o.classList.remove('arm'); b.classList.add('arm');
-    $('tmH').textContent = (gift ? '🎁 Gift to ' : '➜ Send to ') + Shared.G.names[to] + '? Tap again'; return; }
+    $('tmH').textContent = (gift ? '🎁 Gift to ' : '➜ ' + helpTx(Shared.G) + ', to ') + Shared.G.names[to] + '? Tap again'; return; }
   teamArm = '';
   if (gift) { const r = doAct('g', Shared.sel, to); closeSheets(); const ok = r === RES_PENDING || r >= 0; toast(ok ? '🎁 Gift sent to ' + Shared.G.names[to] + '!' : 'Could not send that gift'); if (ok) award('gift'); }
-  else { const r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? '➜ Helping ' + Shared.G.names[to] + ' for 20 seconds' : 'No empty tile in that field'); } });
+  else { const r = doAct('rf', Shared.sel, to); closeSheets(); toast(r === RES_PENDING || r >= 0 ? '➜ Helping ' + Shared.G.names[to] + ' for ' + helpTx(Shared.G) : 'That field has no place for help right now'); } });
 // DRAG TO MOVE. Press one of your own defenders and drag: it follows the finger and, dropped on another tile of your field,
 // swaps places with it. That is the same 'w' action as selecting it and tapping that tile, so no rule changes. A press that
 // does not move is a tap and opens the defender's info when the finger lifts.
@@ -1662,7 +1667,8 @@ cv.addEventListener('pointerup', e => {
   if (!DRAG.on) { dragStop(false); if (held) { if (qaHas(from)) qaOpen(from); else openSel(from); } return; }   // a tap: quick buttons when something is ready, otherwise its info
   const [x, y] = boardXY(e), to = cellAt(x, y), at = a._drag;
   if (!held || to < 0 || to === from) return dragStop(true);
-  if (to === perchTile()) { dragStop(true); toast('Only the Tri-Crown Dragon stands on the Dragon Perch'); return; }
+  if (to === perchTile()) {   // a piece dropped on the team tile bonds, as its button does (which asks first when it would use up a grown one)
+    dragStop(true); if (Shared.G.canBond(from)) { openSel(from); $('sTB').click(); } else perchInfo(); return; }
   if (modOf(to) !== modOf(from)) { dragStop(true); if (Shared.G.team) toast('That zone belongs to ' + Shared.G.names[modOf(to)]); return; }
   const b = Shared.G.cells[to]; dragStop(false); doAct('w', from, to);
   const ia = Shared.G.cells.indexOf(a);
@@ -1828,7 +1834,10 @@ function teamFrame(t) {
   const G = Shared.G, c = ctx;
   // the gate raiders come in by now: a pulsing ring and arrow
   const row = G.spawnRow(), q = 0.5 + 0.5 * Math.sin(t * 5);
-  const gates = SQUARE ? gatePts() : [[row % 2 ? P1x : P0, P0 + row * FH, row % 2 ? -1 : 1]];   // square: every corner sends raiders
+  // square: every corner sends raiders; a siege wave attacks one gate only, marked bigger
+  const sg = G.breakT > 0 ? -1 : siegeGate(G.L, G.wave, G.NP), at = r => [r % 2 ? P1x : P0, P0 + r * FH, r % 2 ? -1 : 1];
+  const gates = sg >= 0 ? [SQUARE ? gatePts()[sg] : at(sg)] : SQUARE ? gatePts() : [at(row)];
+  if (sg >= 0) { const [gx, gy] = gates[0]; c.save(); c.fillStyle = 'rgba(255,60,40,' + (0.12 + 0.14 * q) + ')'; c.beginPath(); c.arc(gx, gy, 40 + 8 * q, 0, 7); c.fill(); c.restore(); }
   for (const [gx, gy, dir] of gates) { c.save(); c.strokeStyle = 'rgba(255,80,60,' + (0.5 + 0.4 * q) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(gx, gy, 22 + 4 * q, 0, 7); c.stroke();
   c.fillStyle = '#ff5a3c'; c.beginPath(); c.moveTo(gx + dir * 30, gy - 7); c.lineTo(gx + dir * 42, gy); c.lineTo(gx + dir * 30, gy + 7); c.closePath(); c.fill(); c.restore(); }
   // lent defenders: the empty home tile shows where they went, the visitor shows its owner's colour and time left
@@ -1847,19 +1856,20 @@ function teamFrame(t) {
     if (teamFrame.row !== row) { if (teamFrame.row != null && row >= 0) toast('Raiders now come in at ' + (G.names[row] || 'the top') + "'s field"); teamFrame.row = row; }
   }
   drawPerch(t);
-  // Triple Bond: bonded dragons glow gold; everyone hears when the Tri-Crown Dragon rises
+  // team merges: bonded pieces glow gold; everyone hears when the team's unit rises
   G.cells.forEach((cl, i) => { if (!cl || !cl.bond) return; const [x, y] = cellCenter(i); c.save(); c.strokeStyle = 'rgba(255,215,90,' + (0.6 + 0.35 * Math.sin(t * 6)) + ')'; c.lineWidth = 3; c.beginPath(); c.arc(x, y - 6, 27, 0, 7); c.stroke(); c.restore(); });
-  const tri = G.cells.some(cl => cl && UNITS[cl.u].id === 'tridragon');
-  if (tri && !teamFrame.tri) { toast('TRIPLE BOND! The Tri-Crown Dragon rises!'); G.flash = Math.max(G.flash, 0.6); Shared.uiShake = 0.8; }
+  const triC = G.cells.find(cl => cl && teamMerges().some(r => r.m === UNITS[cl.u].id)), tri = !!triC;
+  if (tri && !teamFrame.tri) { toast(teamMerges().find(r => r.m === UNITS[triC.u].id).n.toUpperCase() + '! The ' + UNITS[triC.u].name + ' rises!'); G.flash = Math.max(G.flash, 0.6); Shared.uiShake = 0.8; }
   teamFrame.tri = tri;
   cannonGame(t);
 }
 function cannonGame(t) {
   const G = Shared.G, C = G.cannon, el = $('cnGame');
-  if (!C) { if (!el.hidden) { el.hidden = true; const taps = cannonGame.last || [], pw = taps.reduce((a, x) => a + G.cannonPower(x), 0);
-      toast("Cannon fired! " + Math.round(pw * 100) + '% power · ' + G.names.map((n, p) => n + ' ' + CN_RATE(taps[p]).replace('!', '')).join(', ')); G.flash = Math.max(G.flash, 0.5); Shared.uiShake = 0.6; } return; }
+  if (!C) { if (!el.hidden) { el.hidden = true; const taps = G.cannonLast || cannonGame.last || [], pw = taps.reduce((a, x) => a + G.cannonPower(x), 0);
+      const volley = taps.length === G.NP && taps.every(x => x != null && x >= G.tw.volleyAt);   // nobody missed
+      toast((volley ? 'FULL VOLLEY! ' + (G.tw.volleyX > 1 ? 'Bosses take ' + G.tw.volleyX + '× · ' : '') : 'Cannon fired! ' + Math.round(pw * 100) + '% power · ') + G.names.map((n, p) => n + ' ' + CN_RATE(taps[p]).replace('!', '')).join(', ')); G.flash = Math.max(G.flash, 0.5); Shared.uiShake = 0.6; } return; }
   cannonGame.last = C.taps.slice();
-  if (el.hidden) { el.hidden = false; cannonGame.t0 = t; cannonGame.mine = null; cannonGame.ph = Math.random() * 2; $('cnRate').textContent = ''; }
+  if (el.hidden) { el.hidden = false; $('cnTip').hidden = G.tw.volleyX <= 1; cannonGame.t0 = t; cannonGame.mine = null; cannonGame.ph = Math.random() * 2; $('cnRate').textContent = ''; }
   const mine = C.taps[G.me] != null ? C.taps[G.me] : cannonGame.mine;
   const pos = mine != null && cannonGame.pos != null ? cannonGame.pos : Math.abs(((t - cannonGame.t0) / 0.9 + cannonGame.ph) % 2 - 1);
   if (mine == null) cannonGame.pos = pos;
@@ -1876,7 +1886,8 @@ document.addEventListener('click', e => { if (!e.target.closest || !e.target.clo
   if (!G.canCannon(G.me) && NET.role !== 'guest') return toast(G.cbar < G.cannonNeed ? 'Defeat more raiders to fill the cannon' : 'Not now');
   if (G.cbar < G.cannonNeed) return toast('Defeat more raiders to fill the cannon');
   doAct('cf'); });
-/* Dragon Perch: the round stone platform on the crossing in the middle of the 3-player map. Only the Tri-Crown Dragon stands here. */
+/* Dragon Perch: the round stone platform in the middle of the map, for the unit the whole team makes together
+   (data.ts TEAM_MERGES; so far the Tri-Crown Dragon of three players). */
 function perchGround(c) {
   const i = perchTile(); if (i < 0) return;
   const [x, y] = cellCenter(i), R = 31;
@@ -1885,32 +1896,34 @@ function perchGround(c) {
   disc(8, R + 3, 'rgba(20,10,4,.35)'); disc(5, R, '#4a3420'); disc(3, R - 1, '#8a6a3b');
   const tg = c.createRadialGradient(x - 8, y - 10, 4, x, y, R); tg.addColorStop(0, '#fff3d0'); tg.addColorStop(1, '#d3b27a'); disc(0, R, '#4a3420'); disc(0, R - 1.6, tg);
   c.strokeStyle = '#b8862f'; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, R - 6, (R - 6) * 0.88, 0, 0, 7); c.stroke();
-  TRI_COL.forEach((col, k) => { const a = -Math.PI / 2 + k * Math.PI * 2 / 3; c.fillStyle = '#4a3420'; c.beginPath(); c.arc(x + Math.cos(a) * (R - 6), y + Math.sin(a) * (R - 6) * 0.88, 4.2, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x + Math.cos(a) * (R - 6), y + Math.sin(a) * (R - 6) * 0.88, 2.9, 0, 7); c.fill(); });
+  TRI_COL.slice(0, TEAMN).forEach((col, k) => { const a = -Math.PI / 2 + k * Math.PI * 2 / TEAMN; c.fillStyle = '#4a3420'; c.beginPath(); c.arc(x + Math.cos(a) * (R - 6), y + Math.sin(a) * (R - 6) * 0.88, 4.2, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x + Math.cos(a) * (R - 6), y + Math.sin(a) * (R - 6) * 0.88, 2.9, 0, 7); c.fill(); });
   c.restore();
 }
-const TRI_COL = ['#ffb31f', '#6fd3ff', '#a98bff'];   // sun, crystal, storm (the order of TRI_DRAGONS)
-/** who holds each of the three dragons (a Limit Break form does not count): [player numbers] per dragon */
-const triOwners = () => TRI_DRAGONS.map(id => [0, 1, 2].filter(p => Shared.G.zone(p).some(i => { const c = Shared.G.cells[i]; return c && !(c.away > 0) && !c.rf && UNITS[c.u].id === id; })));
-/** the empty perch shows the three dragons: lit once somebody holds it, with a gold ring once it is bonded */
+const TRI_COL = ['#ffb31f', '#6fd3ff', '#a98bff', '#7fd36b', '#ff8f6b', '#f2e6b8'];   // one gem per piece: sun, crystal, storm (the order of TRI_DRAGONS), and more for bigger teams
+/** who holds each piece of a merge (a Limit Break form does not count): [player numbers] per piece */
+const pieceOwners = M => M.need.map(id => Shared.G.names.map((_, p) => p).filter(p => Shared.G.zone(p).some(i => { const c = Shared.G.cells[i]; return c && !(c.away > 0) && !c.rf && UNITS[c.u].id === id; })));
+/** the merge the empty tile shows: the one this team has the most pieces of */
+const perchMerge = () => teamMerges().map(M => ({ M, own: pieceOwners(M) })).sort((a, b) => b.own.filter(o => o.length).length - a.own.filter(o => o.length).length)[0];
+/** the empty perch shows the pieces (the three dragons): lit once somebody holds it, with a gold ring once it is bonded */
 const perchPic = {};
 function drawPerch(t) {
-  const G = Shared.G, i = perchTile(); if (i < 0 || !G || G.NP !== 3 || G.cells[i]) return;
-  const [x, y] = cellCenter(i), ready = !!G.triCells(), q = 0.5 + 0.5 * Math.sin(t * 5), own = triOwners();
+  const G = Shared.G, i = perchTile(); if (i < 0 || !G || G.NP !== TEAMN || G.cells[i]) return;
+  const [x, y] = cellCenter(i), ready = !!G.triCells(), q = 0.5 + 0.5 * Math.sin(t * 5), { M, own } = perchMerge();
   if (ready) { ctx.save(); ctx.strokeStyle = 'rgba(255,215,90,' + (0.5 + 0.5 * q) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 33, 29, 0, 0, 7); ctx.stroke(); ctx.restore(); }
-  TRI_DRAGONS.forEach((id, k) => {
+  M.need.forEach((id, k) => {
     const P = perchPic[id] || (perchPic[id] = { cv: Object.assign(document.createElement('canvas'), { width: 88, height: 88 }), at: -9 });
     if (t - P.at > 3 || t < P.at) { P.at = t; portrait(P.cv, UNITS[UIDX(id)], 0.8); }   // again now and then: its picture may still have been loading
-    const a = -Math.PI / 2 + k * Math.PI * 2 / 3, px = x + Math.cos(a) * 14, py = y + Math.sin(a) * 13, has = own[k].length > 0;
+    const a = -Math.PI / 2 + k * Math.PI * 2 / M.need.length, px = x + Math.cos(a) * 14, py = y + Math.sin(a) * 13, has = own[k].length > 0;
     ctx.save(); ctx.globalAlpha = has ? 1 : 0.28; ctx.drawImage(P.cv, px - 12, py - 12, 24, 24); ctx.restore();
     if (G.cells.some(c => c && c.bond && UNITS[c.u].id === id)) { ctx.save(); ctx.strokeStyle = '#ffd75a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 12, 0, 7); ctx.stroke(); ctx.restore(); }
   });
 }
 /** a tap on the empty perch: what the team still needs */
 function perchInfo() {
-  const G = Shared.G, own = triOwners(), nm = p => p === G.me ? 'you' : G.names[p];
-  if (G.triCells()) return toast('Dragon Perch: all three dragons are here! Each of you taps your dragon, then Triple Bond');
-  const miss = TRI_DRAGONS.filter((_, k) => !own[k].length).map(id => UNITS[UIDX(id)].name), have = TRI_DRAGONS.map((id, k) => own[k].length ? UNITS[UIDX(id)].name + ' (' + own[k].map(nm).join(', ') + ')' : '').filter(Boolean);
-  toast('Dragon Perch, for the Tri-Crown Dragon. ' + (miss.length ? 'Still needed: ' + miss.join(', ') : 'Each player needs a different one of the three dragons') + (have.length ? '. Here: ' + have.join(', ') : ''));
+  const G = Shared.G, { M, own } = perchMerge(), nm = p => p === G.me ? 'you' : G.names[p];
+  if (G.triCells()) return toast(M.tile + ': everything is here! Each of you taps ⛓ ' + M.n + ' on yours, or drags it here');
+  const miss = M.need.filter((_, k) => !own[k].length).map(id => UNITS[UIDX(id)].name), have = M.need.map((id, k) => own[k].length ? UNITS[UIDX(id)].name + ' (' + own[k].map(nm).join(', ') + ')' : '').filter(Boolean);
+  toast(M.tile + ', for the ' + UNITS[UIDX(M.m)].name + '. ' + (miss.length ? 'Still needed: ' + miss.join(', ') : 'Each player needs a different one') + (have.length ? '. Here: ' + have.join(', ') : ''));
 }
 function teamOverlay(c) {
   perchGround(c);
@@ -1967,7 +1980,7 @@ function dangerFx(t) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.font = '900 26px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', 0, 3);
   ctx.font = '800 12px Rubik,sans-serif'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#7a0d0d';
-  const txt = 'DANGER · ' + Shared.G.enemies.length + ' / ' + Shared.G.L.cap;
+  const txt = 'DANGER · ' + Shared.G.enemies.length + ' / ' + Shared.G.cap;
   ctx.strokeText(txt, 0, 33); ctx.fillText(txt, 0, 33);
   ctx.restore();
   return true;
@@ -2147,9 +2160,9 @@ function hud() {
   }
   { const urg = !!boss && Shared.G.breakT <= 0 && Shared.G.bossT <= 10;
     $('hTm').style.color = urg ? '#ff4b3b' : boss ? '#ffb199' : ''; $('hTm').classList.toggle('urgent', urg); }
-  { const f = Shared.G.enemies.length / L.cap; $('hEn').classList.toggle('warn', f >= 0.7 && f < 0.9); $('hEn').classList.toggle('crit', f >= 0.9); }   // danger colours on the enemy counter
-  $('barI').style.width = Math.min(100, Shared.G.enemies.length / L.cap * 100) + '%';
-  say($('hEn'), Shared.G.enemies.length + ' / ' + L.cap);
+  { const f = Shared.G.enemies.length / Shared.G.cap; $('hEn').classList.toggle('warn', f >= 0.7 && f < 0.9); $('hEn').classList.toggle('crit', f >= 0.9); }   // danger colours on the enemy counter
+  $('barI').style.width = Math.min(100, Shared.G.enemies.length / Shared.G.cap * 100) + '%';
+  say($('hEn'), Shared.G.enemies.length + ' / ' + Shared.G.cap);
   { const n = Shared.G.unitCount(), mx = Shared.G.unitMax(), full = n >= mx;   // unit limit: every defender counts as 1
     say($('rCost'), full ? 'Full: merge or sell' : 'cost ' + Shared.G.cost); say($('rUnits'), 'Units ' + n + ' / ' + mx);
     $('rUnits').classList.toggle('full', full); $('bRec').classList.toggle('full', full); }
