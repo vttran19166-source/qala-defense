@@ -23,7 +23,9 @@ let SQUARE = false;
 const QB = 1e6;
 let UIDX_MAP: Map<string, number> | null = null;
 /** n: players; oneRoad: keep the stacked board with one road past everybody (Monthly Raid: its single boss must meet every field) */
+let PERCH: number | null = null;   // perchTile, worked out once per board
 function setLayout(n: number, oneRoad = false) {
+  PERCH = null;
   TEAMN = Math.max(1, n || 1); SQUARE = !oneRoad && (TEAMN === 3 || TEAMN === 4);
   COLS = 6; ROWS = 3 * TEAMN; GX = 58; GY = 58;
   W = COLS * CW + 2 * GX; H = 308 + FH * (TEAMN - 1); P0 = 26; P1x = W - 26; P1y = 282;   // P1x, P1y: the ring of one field
@@ -46,9 +48,12 @@ const roadSpans = (): [number, number][] => SQUARE ? Array.from({ length: TEAMN 
 const gatePts = (): [number, number, number][] => Array.from({ length: TEAMN }, (_, q) => { const [x, y] = squarePos(cornerD(q)); return [x, y, q % 2 ? -1 : 1] as [number, number, number]; });
 const modOf = (i: number) => TEAMN === 1 ? 0 : Math.floor(i / ZONE);
 const zoneCells = (p: number) => Array.from({ length: COLS * ROWS }, (_, i) => i).filter(i => modOf(i) === p);
-/** Dragon Perch: the tile in the exact middle of the 3-player triangle, on the crossing where the three loops meet. It comes after
-    every player's tiles, belongs to no field (modOf gives 3, no player) and only the Tri-Crown Dragon stands on it. -1: no such tile. */
-const perchTile = () => SQUARE && TEAMN === 3 ? COLS * ROWS : -1;
+/** The team tile (the Dragon Perch on the 3-player map): only a unit the whole team makes together stands on it (TEAM_MERGES). It comes
+    after every player's tiles and belongs to no field (modOf gives the number of players, so no player). -1: no such tile, because
+    this team size has no team merge or it is the 3-player raid on the stacked board. */
+const perchTile = () => PERCH ?? (PERCH = TEAMN > 1 && (SQUARE || TEAMN !== 3) && teamMerges().length ? COLS * ROWS : -1);
+/** where it lies: three and four players on the crossing between the fields, stacked boards on the road halfway down */
+const perchAt = (): [number, number] => SQUARE ? [P0 + RL, P0 + FH] : [W / 2, P0 + Math.floor(TEAMN / 2) * FH];
 const isMid = (i: number) => false;   // every team field is the same size now, so no centre bonus
 /** team: where along the road row k starts (raiders entering there hit that row's fields first) */
 const rowStart = (k: number) => k * (RL + FH);
@@ -264,6 +269,24 @@ const UNITS: Unit[] = [
 ];
 // the three dragons of a Triple Bond (never a Limit Break form: it is too precious to be fused away)
 const TRI_DRAGONS = ['sundragon', 'jewel', 'stormdrg'];
+/** Team merges: a unit the whole team makes together. Every player holds a different one of `need` (so the list is as long as the
+    team) and taps Bond on it; all bonded, they fuse into `m` on the team tile, at the average Armory level of the pieces. To add
+    one: define the unit in UNITS with team: 1 (no recipe, no price) and add a row here. Teams of that size then have the tile, its
+    pictures and the button by themselves. `tile`: what the players call the tile. */
+const TEAM_MERGES: { m: string; n: string; tile: string; need: string[] }[] = [
+  { m: 'tridragon', n: 'Triple Bond', tile: 'Dragon Perch', need: TRI_DRAGONS },
+];
+/** the team merges a team of this size can make */
+const teamMerges = (np = TEAMN) => TEAM_MERGES.filter(r => np > 1 && r.need.length === np);
+/** What players can do for each other in a team battle (Merging.ts gift and send, game.ts resolveCannon). A team is balanced as
+ *  if it uses these: without them a battle is clearly harder than alone (docs/ARCHITECTURE.md, Team balance). */
+const TEAMWORK = {
+  rfUses: 3, rfTime: 30, rfX: 3,          // reinforcements: times per 20 waves, seconds, and damage while helping (3 = triple)
+  cannonBoss: 0.25,                       // Qal'a Cannon: a shot does this part of its damage to a boss
+  volleyAt: 0.5, volleyX: 3,              // full volley: every player's shot at least this good, then the boss takes this many times as much
+};
+/** the Monthly Raid keeps its own, smaller help: every group's damage there counts for one shared boss (raid.ts) */
+const RAID_TEAMWORK: typeof TEAMWORK = { ...TEAMWORK, rfUses: 2, rfTime: 20, rfX: 1, volleyX: 1 };
 /** the Tri-Crown Dragon's crystal and storm heads (the sun head is his own attack): every share is of his damage per hit */
 const TRI_HEADS = { ice: { r: 80, m: 0.6, slow: 0.5, slowT: 2, every: 6, frz: 1, frzBoss: 0.5 }, storm: { m: 1.4, boss: 2, jumps: 5, jm: 0.6 } };
 // every recipe mixes three different families
@@ -531,9 +554,9 @@ function snakePos(d: number) {
   if (q < RL || k === TEAMN) return [l2r ? P0 + q : P1x - q, y];
   return [l2r ? P1x : P0, y + (q - RL)];
 }
-function cellCenter(i: number) { if (i === perchTile()) return [P0 + RL, P0 + FH]; const r = Math.floor(i / COLS), [ox, oy] = fieldAt(Math.floor(r / 3)); return [GX + ox + (i % COLS) * CW + CW / 2, GY + oy + (r % 3) * CH + CH / 2]; }
+function cellCenter(i: number) { if (i === perchTile()) return perchAt(); const r = Math.floor(i / COLS), [ox, oy] = fieldAt(Math.floor(r / 3)); return [GX + ox + (i % COLS) * CW + CW / 2, GY + oy + (r % 3) * CH + CH / 2]; }
 function cellAt(x: number, y: number) {
-  if (perchTile() >= 0 && Math.abs(x - P0 - RL) <= CW / 2 && Math.abs(y - P0 - FH) <= CH / 2) return perchTile();
+  if (perchTile() >= 0) { const [px, py] = perchAt(); if (Math.abs(x - px) <= CW / 2 && Math.abs(y - py) <= CH / 2) return perchTile(); }
   for (let f = 0; f < TEAMN; f++) {
     const [ox, oy] = fieldAt(f), col = Math.floor((x - GX - ox) / CW), row = Math.floor((y - GY - oy) / CH);
     if (col >= 0 && col < COLS && row >= 0 && row < 3) return (f * 3 + row) * COLS + col;
@@ -586,15 +609,23 @@ const LATE = { from: 30, per: 0.02, max: 0.4 };
 const lateHp = (w: number) => 1 + Math.min(LATE.max, LATE.per * Math.max(0, w - LATE.from + 1));
 /** Siege waves (the 3 waves before each of the last two bosses, isSwarm): `n`x the raiders at `hp` health, coming in steadily
  *  over `spread` of the wave (not as one block), and the next wave starts after `wave` seconds instead of CFG.waveTime, so what
- *  is not cleared piles up. In team play they enter at every gate, most at the middle one (`gates`, weights per field). Tuned
+ *  is not cleared piles up. In team play every siege wave attacks one player's gate (siegeGate), the next wave another's: his
+ *  field alone can barely hold it, so the others send reinforcements and the team keeps its cannon for it. Tuned
  *  with tools/swarm-sim.test.ts and tools/team-swarm-sim.test.ts (18 Dec: the old 6x in 10 s was over in seconds). */
-const SWARM = { n: 5, hp: 0.8, spread: 0.85, wave: 16, gates: [[1], [1, 1], [1, 2, 1], [1, 2, 2, 1], [1, 2, 2, 2, 1], [1, 2, 2, 2, 2, 1]] as number[][] };
+const SWARM = { n: 5, hp: 0.8, spread: 0.85, wave: 16 };
 /** the gap between two siege raiders */
 const swarmGap = () => SWARM.spread * SWARM.wave / Math.max(1, Math.round(CFG.perWave * SWARM.n));
 function isSwarm(L: Level, w: number) {
   if (L.raid || L.endless || L.waves < 30) return false;
   const a = L.waves - 10, b = L.waves;   // the second-to-last boss and the final boss
   return (w >= a - 3 && w < a) || (w >= b - 3 && w < b);
+}
+/** team play: whose gate siege wave w attacks (-1: not a siege). They take turns, over both sieges of a battle; worked out from
+ *  the wave alone, so host and guests always agree */
+function siegeGate(L: Level, w: number, np = TEAMN) {
+  if (np < 2 || !isSwarm(L, w)) return -1;
+  const b = L.waves, k = w >= b - 3 ? 3 + w - (b - 3) : w - (b - 13);
+  return k % np;
 }
 function isBoss(L: Level, w: number) { return L.raid ? w === L.waves : w % 10 === 0 || w === L.waves; }   // a raid battle: only the Raid Boss
 /** Boss types: every boss wave has one trait (none for the first boss at wave 10 and the Stone Golem at 30, 60, 90…); each map's final boss has two.
@@ -634,4 +665,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
 }
 /** Orbital Lockdown: how long the battle stands still, and when in it the beam strikes (seconds) */
 export const LOCK = { t: 3, hit: 1.88 };
-export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, gatePts, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, TRI_HEADS, SOON_RECIPES, WEAPON, weaponOf, perchTile, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, AWAKE, heldSwords, armySize, roadNear, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, gatePts, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, siegeGate, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, TRI_HEADS, TEAM_MERGES, teamMerges, TEAMWORK, RAID_TEAMWORK, SOON_RECIPES, WEAPON, weaponOf, perchTile, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, AWAKE, heldSwords, armySize, roadNear, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

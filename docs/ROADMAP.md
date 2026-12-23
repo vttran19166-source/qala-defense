@@ -60,8 +60,10 @@
 
 ## Phase 6: Expansion
 - [x] Team map: one full 6x3 field per player, stacked, one snaking road with shared rows, entry rotates every break;
-      reinforcements (lend a tile for 20s, twice per 20 waves); Qal'a Cannon (shared bar, frozen timing shot per player);
-      raiders past each field shown after the battle. Team health ×1.9 (2 players), ×3.2 (3 players)
+      reinforcements (lend a tile for 30s with 3× damage, three times per 20 waves); Qal'a Cannon (shared bar, frozen timing
+      shot per player, 3× on a boss when nobody misses); raiders past each field shown after the battle
+- [x] Team as hard as solo, but only with teamwork (23 Dec 2026): TEAM_LIFE and SQUARE_LIFE, one-gate sieges, stronger help
+- [x] The Dragon Perch works for future team merges too: a row in TEAM_MERGES gives that team size the tile, pictures and button
 - [x] Storm Dragon (third dragon Mythic: musket + lion + Fire Dragon) and the Tri-Crown Dragon: 3-player Triple Bond of
       Sun, Crystal and Storm Dragon (one per player, all three tap Bond), three heads that each attack
 - More team modes on Durable Objects, leaderboards, new modes; AI art if a provider is chosen (R2 storage)

@@ -1,12 +1,12 @@
 /* Waves: starting waves, raider movement along the road, doom-map tile marks, team mirror step.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_BOSS_HP, RAID_BOSS_TIME } from '../raid';
-import { QB, SQUARE, cornerD, BOSS, BURN, CFG, FOE_CLASS, SWARM, lateHp, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, modOf, pathPos, zoneCells } from '../data';
+import { QB, SQUARE, cornerD, BOSS, BURN, CFG, FOE_CLASS, SWARM, lateHp, bossTraits, LOOP, STONE, UNITS, cellCenter, fieldPassAt, isBoss, isStoneWave, isSwarm, siegeGate, modOf, pathPos, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 import { rsMods } from '../redsands';
 
 export function createWaves(X: GameCtx) {
-  const { L, NP, Pmax, each, g, hpFor, li, rnd } = X;
+  const { L, NP, TB, Pmax, each, g, hpFor, li, rnd } = X;
   function startWave() {
     g.wave++;
     g.waveT = 0;
@@ -15,7 +15,7 @@ export function createWaves(X: GameCtx) {
     if (g.wave > 1) g.cells.forEach((c, i) => { const pas = c && UNITS[c.u].pas; if (!pas || pas.k !== 'dividend') return;
       let pay = 0; X.withP(modOf(i), () => { pay = Math.floor(Math.max(0, g.coins) * (pas.v || 0)); g.coins += pay; }); if (pay <= 0) return; const [x, y] = cellCenter(i); g.fx.push({ k: 'ulttxt', n: '+' + pay + ' coins', u: 'caravan', x, y: y - 30, t: 1.2, d: 1.2, c: '#f2c14e' }); });
     if (isBoss(L, g.wave)) {
-      const hp = hpFor(g.wave) * (CFG.bossMult + g.wave * 0.08) * (L.bossX || 1);
+      const hp = hpFor(g.wave) * (CFG.bossMult + g.wave * 0.08) * (L.bossX || 1) * TB;
       { const rock = g.wave % 30 === 0 && g.wave < L.waves, kind = rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4; const bt = bossTraits(L, g.wave), run = bt.includes('run'), bhp = hp * bt.reduce((a, k) => a * BOSS.hpX[k], 1) * (bt.length > 1 ? BOSS.duoHp : 1);
         const rhp = L.raid ? RAID_BOSS_HP : bhp;   // the Raid Boss can't die inside a battle: its real health is the shared total
         g.enemies.push({ id: g.eidN = (g.eidN || 0) + 1, d: X.spawnD(), hp: rhp, max: rhp, boss: true, raid: L.raid ? 1 : 0, spd: 38 * L.spd * (rock ? 0.75 : 1) * (run ? BOSS.runSpd : 1), slowT: 0, slowF: 1, stunT: 0, kind, v: 0, cls: rock ? 'r' : FOE_CLASS[li][kind][0], hitT: 0, bt, callT: BOSS.callEvery, shCd: BOSS.shFirst }); }
@@ -26,6 +26,7 @@ export function createWaves(X: GameCtx) {
       const sw = isSwarm(L, g.wave);
       g.spawnLeft = sw ? Math.round(CFG.perWave * SWARM.n) : CFG.perWave;
       g.spawnT = 0;
+      if (sw && NP > 1) g.events.push('siege:' + siegeGate(L, g.wave, NP));   // team play: whose gate it attacks
       if (sw && !isSwarm(L, g.wave - 1)) g.events.push('swarm');   // the first of the three: warn the players
       else if (isStoneWave(g.wave)) g.events.push('stones');
     }
@@ -44,7 +45,7 @@ export function createWaves(X: GameCtx) {
     for (const m of g.marks) {
       m.t -= dt; if (m.t > 0) continue;
       const c = g.cells[m.i], [x, y] = cellCenter(m.i);
-      if (c) { g.events.push('doom:' + modOf(m.i) + ':' + UNITS[c.u].id); g.cells[m.i] = null; g.fx.push({ k: 'doomblast', x, y, t: 0.8, d: 0.8 }); g.shake = Math.max(g.shake, 0.35); }
+      if (c) { g.events.push('doom:' + modOf(m.i) + ':' + UNITS[c.u].id); g.cells[m.i] = c.rf && c.rf.hold || null; g.fx.push({ k: 'doomblast', x, y, t: 0.8, d: 0.8 }); g.shake = Math.max(g.shake, 0.35); }
       else { g.fx.push({ k: 'doommiss', x, y, t: 0.5, d: 0.5 }); g.events.push('dodge:' + modOf(m.i)); }
     }
     g.marks = g.marks.filter(m => m.t > 0);

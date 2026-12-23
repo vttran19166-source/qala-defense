@@ -25,7 +25,7 @@ export function createSummoning(X: GameCtx) {
   }
   // unit limit: every defender counts as 1 (a stack of 3 is 3), Mythics too. Merging and selling free spots.
   const unitMax = () => X.L.units || 54;
-  const unitCount = () => g.cells.reduce((n, c, j) => n + (c && inZone(j) ? c.n : 0), 0);
+  const unitCount = () => g.cells.reduce((n, c, j) => n + (c && inZone(j) ? c.n + (c.rf && c.rf.hold ? c.rf.hold.n : 0) : 0), 0);   // the defender that stepped aside for a helper still counts
   g.unitCount = (p) => withP(p == null ? X.cp : p, unitCount);
   g.unitMax = () => unitMax();
   const full = () => unitCount() >= unitMax();

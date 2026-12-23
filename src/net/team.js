@@ -1,6 +1,6 @@
 import { LOCK } from '../core/data';
 import { packDmg } from '../core/battlelog';
-import { LEVELS, RECIPES, UNITS, bossTraits, cellCenter, isBoss, makeGame, modOf, setLayout } from '../core/game';
+import { LEVELS, RECIPES, UNITS, bossTraits, cellCenter, isBoss, makeGame, modOf, setLayout, siegeGate } from '../core/game';
 import { RAID_BASE, RAID_TRAITS } from '../core/raid';
 import { NETSRV } from './netroom';
 import { ACCT } from './account';
@@ -534,7 +534,7 @@ const NET = {
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
     const head = { gid: this.gid, sx: Shared.speed, ...(Shared.G.raidDmgP ? { rdm: Shared.G.raidDmgP.map(v => Math.round(v)) } : {}),   /* rd is the Ready flags */ fg: Shared.G.pl.map(S => S.fg || {}), wk: Shared.G.pl.map(S => S.wk || {}), s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
-      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10), S.orb || 0]), ol: Shared.G.lock ? [Shared.G.lock.n, +Shared.G.lock.t.toFixed(2), Shared.G.lock.p, Shared.G.lock.i, Shared.G.lock.e] : 0, c: packCells(Shared.G), ca: packCasts(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), ...(Shared.G.over ? { dl: packDmg(Shared.G) } : {}), lk: Shared.G.leaks, fm: Shared.G.formT > 0 ? +Shared.G.formT.toFixed(1) : 0, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
+      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10), S.orb || 0]), ol: Shared.G.lock ? [Shared.G.lock.n, +Shared.G.lock.t.toFixed(2), Shared.G.lock.p, Shared.G.lock.i, Shared.G.lock.e] : 0, c: packCells(Shared.G), ca: packCasts(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), ...(Shared.G.over ? { dl: packDmg(Shared.G) } : {}), lk: Shared.G.leaks, fm: Shared.G.formT > 0 ? +Shared.G.formT.toFixed(1) : 0, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ...(Shared.G.cannonLast ? { cl: Shared.G.cannonLast.map(a => a == null ? -1 : Math.round(a * 1000)) } : {}), ru: Shared.G.rfUsed };
     if (withStart) this.lastStIn = now;
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
@@ -626,19 +626,23 @@ function applySnap(h, E) {
   Shared.G.wave = h.w; Shared.G.waveT = h.wt; Shared.G.spawnLeft = h.sl; Shared.G.spawnT = h.sp; Shared.G.spawnIdx = h.si; Shared.G.breakAt = h.ba; Shared.G.bossT = h.bt; Shared.G.breakT = h.br; Shared.G.nBrk = h.nb || 0; Shared.G.giftUsed = (h.gu || []).map(x => x < 0 ? undefined : x); Shared.G.picked = (h.pk || []).map(Boolean); Shared.G.ready = (h.rd || []).map(Boolean); Shared.G.t = h.t;
   if (h.lk) Shared.G.leaks = h.lk; Shared.G.cbar = h.cb || 0; Shared.G.formT = h.fm || 0; Shared.G.rfUsed = h.ru || [];
   Shared.G.cannon = h.cn ? { t: h.cn[0], taps: h.cn[1].map(a => a < 0 ? null : a / 1000), by: -1 } : null;
+  if (h.cl) Shared.G.cannonLast = h.cl.map(a => a < 0 ? null : a / 1000);
   Shared.G.marks = (h.mk || []).map(([i, t]) => { const o = Shared.G.marks.find(m => m.i === i); if (o) { if (!o.fired) o.t = t; return o; } return { i, t, d: 4.5 }; });
   (h.fg || []).forEach((f, p) => { const S = Shared.G.pl[p]; if (S && f && typeof f === 'object') S.fg = f; });   // forges this battle (signature items)
   (h.wk || []).forEach((w, p) => { const S = Shared.G.pl[p]; if (S && w && typeof w === 'object') S.wk = w; });   // Weekly Challenge counts this battle
   (h.pl || []).forEach((a, p) => { const S = Shared.G.pl[p]; if (!S) return; [S.coins, S.gems, S.cost, S.rl, S.up[0], S.up[1]] = a; S.boostT = a[6] / 10; S.boostCd = a[7] / 10; S.orb = a[8] || 0; });
   if (h.ol && h.ol[0] !== Shared.G.lockN) { const [n, t, p, i, e] = h.ol; Shared.G.lockN = n; Shared.G.lock = { n, t: LOCK.t - t < 0.8 ? LOCK.t : t, p, i, e, hit: 0 }; }   // Orbital Lockdown: seen from the start, or from the middle by someone who just came back
   const prevC = Shared.G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
+  const bonded = [];
   (h.c || []).forEach((v, i) => {
     if (!v) { Shared.G.cells[i] = null; return; }
-    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft, bd, serveWave, cr, flk, ab, sws, pk, tn, tk, tz, tl, by] = v, c = Shared.G.cells[i];
+    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft, bd, serveWave, cr, flk, ab, sws, pk, tn, tk, tz, tl, by] = v, c = Shared.G.cells[i], hadHelp = !!(c && c.rf), hadBond = !!(c && c.bond);
     if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.serveWave = serveWave >= 0 ? serveWave : undefined; c.sword = sw; c.pw = pw || 0; c.st = st || 0; c.cr = cr || 0; c.flk = flk || 0; c.absorbed = ab || 0; c.sws = sws || 0; c.pk = pk || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
     else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, serveWave: serveWave >= 0 ? serveWave : undefined, sword: sw, pw: pw || 0, st: st || 0, cr: cr || 0, flk: flk || 0, absorbed: ab || 0, sws: sws || 0, pk: pk || 0, tf: tf || 0 };
     const C = Shared.G.cells[i]; if (((tn || 0) && !C.tn || (tz || 0) > (C.tz || 0)) && C === c) { const [x, y] = cellCenter(i); Shared.G.surge(x, y, UNITS[u].range); C.ultT = 1.2; }   // the pool opens, or Abyssal Convergence
     C.tn = tn || 0; C.tk = tk || 0; C.tz = tz || 0; C.away = aw || 0; C.rf = rfp ? { p: rfp - 1, t: rft, from: -1 } : null; C.bond = bd & 1; C.lit = bd & 2 ? 1 : 0; if (UNITS[u] && UNITS[u].heads) { Shared.G.triLv = tl || 1; C.by = by || 0; }
+    if (C.rf && !hadHelp && modOf(i) === Shared.G.me) Shared.G.events.push('rf:' + C.rf.p + ':' + Shared.G.me + ':' + UNITS[u].id);   // the host's battle events stay with the host: the guest sees help arrive,
+    if (C.bond && !hadBond) bonded.push(modOf(i));                                                                             // a teammate bond, and (below) the gate a siege or a boss comes to
     if (UNITS[u] && UNITS[u].lbOf) Shared.G.cells[i].lb = 1;   // a Limit Break form keeps its red glow on a teammate's screen
   });
   relayPending(h.res && h.res[Shared.G.me] && h.res[Shared.G.me].a || 0);   // before animDiff: what the guest already sees stays put
@@ -652,7 +656,9 @@ function applySnap(h, E) {
     if (e.boss && !e.bt) e.bt = bossTraits(Shared.G.L, h.w);
     return e; });
   applyCasts(Shared.G, h.ca);
-  if (h.w !== oldWave && isBoss(Shared.G.L, h.w)) toast('Boss wave! Beat it together in time');
+  for (const p of bonded) Shared.G.events.push('bond:' + p);
+  if (h.w !== oldWave && isBoss(Shared.G.L, h.w)) Shared.G.events.push('boss');
+  { const q = h.w !== oldWave ? siegeGate(Shared.G.L, h.w, Shared.G.NP) : -1; if (q >= 0) Shared.G.events.push('siege:' + q); }
   if (!wasBreak && Shared.G.breakT > 0) { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
   const R = h.res && h.res[Shared.G.me]; NET._lastRes = R;   // (also read by the delay measurement)
   const ack = R && R.a || 0, nowP = performance.now();

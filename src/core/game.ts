@@ -1,7 +1,7 @@
 /* makeGame: builds one battle. The rules live in systems (./systems), each created once per battle with a
    shared context X (./context.ts). Data tables and helpers are in ./data.ts and re-exported from here. */
 import { LOCK } from './data';
-import { cornerD, SQUARE, CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, swarmGap, cellCenter, isBoss, isStoneWave, isSwarm, modOf, perchTile, pathPos, rowStart, zoneCells } from './data';
+import { cornerD, SQUARE, CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, swarmGap, cellCenter, isBoss, isStoneWave, isSwarm, siegeGate, modOf, perchTile, TEAM_MERGES, TEAMWORK, RAID_TEAMWORK, pathPos, rowStart, zoneCells } from './data';
 import type { Enemy, Game, GameOptions, Meta, PlayerState, Rnd, Unit } from './types';
 import type { GameCtx } from './context';
 import { createTargeting } from './systems/Targeting';
@@ -15,14 +15,15 @@ import { RED_SANDS, RS_START, rsGrowth, rsMods } from './redsands';
 import { RAID_LEVEL } from './raid';
 export * from './data';
 
-/** raider health by team size (index = players): one road for everybody, so more fields shoot at the same raiders.
-    5 and 6 players: set with tools/team-swarm-sim.test.ts on their own boards, so bots win about as often as three do (maps 1 and 3,
-    Lv 6 and 10, 16 battles a setting). Index 4 is not used: four players play on the square (SQUARE_HP). */
-export const TEAM_HP = [1, 1, 1.9, 3.2, 3.5, 4.5, 5];
-/** the 4-player square (its own setting: every corner's raiders mostly meet one field and the two neighbours) */
-export const SQUARE_HP = 3.5;
-/** the 3-player triangle (own gates, as on the square): set with team-swarm-sim so bots do as well as on the old stacked board (3.2 there) */
-export const TRIANGLE_HP = 2.8;
+/** How hard a team battle is, against one player alone, by team size: health of normal raiders, of a boss (own-gate boards: it
+    walks round one field, so only that player and helpers hit it) and of siege raiders (all at one player's gate), and how many
+    raiders the longer road holds. Tuned so a team that works together wins as often as a solo player (tools/team-balance-sim.test.ts). */
+export interface TeamLife { hp: number; boss: number; siege: number; cap: number }
+const SOLO_LIFE: TeamLife = { hp: 1, boss: 1, siege: 1, cap: 1 };
+/** the Monthly Raid (3 players, one road): its boss has its own shared health, so these stay as they were */
+const RAID_LIFE: TeamLife = { hp: 3.2, boss: 3.2, siege: 3.2, cap: 1 };
+export const TEAM_LIFE: Record<number, TeamLife> = { 2: { hp: 1.3, boss: 2.2, siege: 1.4, cap: 1.15 }, 5: { hp: 2.7, boss: 4.2, siege: 1.4, cap: 1.45 }, 6: { hp: 3, boss: 4.4, siege: 1.4, cap: 1.45 } };
+export const SQUARE_LIFE: Record<number, TeamLife> = { 3: { hp: 1.7, boss: 2.55, siege: 1.4, cap: 1.3 }, 4: { hp: 2.1, boss: 3.85, siege: 1.4, cap: 1.45 } };
 
 function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game {
 
@@ -40,12 +41,14 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const RS = !!opts.redSands;                 // Red Sands: endless survival map (./redsands.ts)
   const RAID = opts.raid as { trait?: string } | undefined;   // Monthly Raid battle (./raid.ts)
   const L = RAID ? { ...RAID_LEVEL, rt: RAID.trait } : RS ? RED_SANDS : LEVELS[li];
-  const CANNON_NEED = 150, CANNON_TIME = 9, CANNON_HIT = 0.22, CANNON_BOSS = 0.25;   // 9 game seconds = 6 real seconds
-  const TH = TEAM ? (opts.teamHp || (SQUARE ? (NP === 3 ? TRIANGLE_HP : SQUARE_HP) : TEAM_HP[NP])) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
+  const CANNON_NEED = 150, CANNON_TIME = 9, CANNON_HIT = 0.22;   // 9 game seconds = 6 real seconds
+  // raider health for this team size, against one player alone: normal raiders, bosses, siege raiders (TEAM_LIFE)
+  const t0 = opts.teamHp, TL = !TEAM ? SOLO_LIFE : t0 ? { hp: t0, boss: t0, siege: t0, cap: 1 } : RAID ? RAID_LIFE : (SQUARE ? SQUARE_LIFE : TEAM_LIFE)[NP] || SOLO_LIFE, tune = (opts.tune || {}) as Partial<TeamLife>;   // tune: the balance tools try other values
+  const TH = TL.hp * (tune.hp || 1), TB = TL.boss * (tune.boss || 1) / TH, TS = TL.siege * (tune.siege || 1) / TH;
   const g = ({
-    li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() + (NP === 3 && perchTile() >= 0 ? 1 : 0) }, () => null),   // + the Dragon Perch
+    li, L, NP, team: TEAM, tw: L.raid ? RAID_TEAMWORK : TEAMWORK, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() + (TEAM && perchTile() >= 0 ? 1 : 0) }, () => null),   // + the team tile (Dragon Perch)
    
-    fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: L.cap,
+    fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: Math.round(L.cap * TL.cap * (tune.cap || 1)),
     over: false, won: false, rs: RS ? 1 : 0, reason: '', kills: 0, ...(RAID ? { raidDmg: 0, raidDmgP: metas.map(() => 0) } : {}), leaks: metas.map(() => 0), rfUsed: [], cbar: 0, cannon: null, events: [], buffs: [], casts: [], shake: 0, flash: 0, tstopT: 0,
     aura: { fam: {}, famSpd: {}, all: 0, slowAll: 0, coin: 0, penP: 0, penS: 0, crit: 0, brk: 0, gauge: 0, allSpd: 0, exec: 0 },
   } as Partial<Game>) as Game;
@@ -58,7 +61,8 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const each = (f: () => void) => { for (let p = 0; p < NP; p++) withP(p, f); };
   /** the player a tile fights for: its field's player, or on the Dragon Perch the player who closed the Triple Bond */
   const own = (i: number) => i === perchTile() ? (g.cells[i] && g.cells[i]!.by) || 0 : modOf(i);
-  const ulv = (u: Unit) => u.id === 'tridragon' ? g.triLv || 1 : metas[cp].lv[u.lvId || u.id] || 1;   // he has the average level of the three dragons he was made of
+  const teamMade = new Set(TEAM_MERGES.map(r => r.m));
+  const ulv = (u: Unit) => teamMade.has(u.id) ? g.triLv || 1 : metas[cp].lv[u.lvId || u.id] || 1;   // a team merge has the average level of the pieces it was made of
   g.ulv = (u, p) => withP(p == null ? cp : p, () => ulv(u));
   const hpFor = (w: number) => {
     if (!RS) return CFG.baseHp * Math.pow(CFG.growth, Math.min(w, 30) - 1) * Math.pow(CFG.growth2, Math.max(0, w - 30)) * L.hp * TH;
@@ -74,7 +78,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
 
   // shared context for the systems; cp/curM stay live through accessors
   const X = {
-    g, rnd, li, L, NP, TEAM, TH, metas, opts, withP, owns, P, Pmax, pk, inZone, own, each, ulv, hpFor,
+    g, rnd, li, L, NP, TEAM, TH, TB, metas, opts, withP, owns, P, Pmax, pk, inZone, own, each, ulv, hpFor,
     get cp() { return cp; }, set cp(v: number) { cp = v; },
     sig: (id: string) => metas[cp].sig.has(id),   // signature item of this Mythic line for the current player
     tally: (key: string, n = 1, p?: number) => { const S: any = g.pl[p == null ? cp : p]; if (S) { const w = S.wk || (S.wk = {}); w[key] = (w[key] || 0) + n; } },   // Weekly Challenges
@@ -89,24 +93,25 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   g.spawnRow = () => TEAM && !SQUARE ? g.nBrk % NP : -1;
   const corner = () => cornerD((g.cornerN = ((g.cornerN || 0) + 1) % NP));   // square: the corners take turns, so every player meets the same raiders
   X.spawnD = () => SQUARE ? corner() : TEAM ? rowStart(g.spawnRow()) : 0;
-  // a siege raider in team play: every gate, most at the middle one (SWARM.gates: weights per field, top to bottom)
-  const siegeD = () => { if (SQUARE) return corner(); if (!TEAM) return 0; const w = SWARM.gates[NP - 1] || [1], tot = w.reduce((a, b) => a + b, 0); let k = (g.swN = (g.swN || 0) + 1) % tot, f = 0; while (k >= w[f]) { k -= w[f]; f++; } return rowStart(f); };
+  // a siege raider in team play comes in at the gate this wave attacks (data.ts siegeGate)
+  const siegeD = () => { const q = siegeGate(L, g.wave, NP); return q < 0 ? X.spawnD() : SQUARE ? cornerD(q) : rowStart(q); };
   Object.assign(X, createTargeting(X), createStats(X), createSummoning(X), createMerging(X), createUpgrades(X), createCombat(X), createWaves(X));
   g.surge = X.surge; g.bloomFx = X.bloomFx;   // a guest plays these when the host says so (net/team.js)
 
   // Qal'a Cannon (team): every defeated raider fills a shared bar. When it is full anyone can fire it: the battle freezes,
   // every player stops a moving marker on a target, and each player's shot hits every raider on the road.
   // The closer to the centre, the harder it hits; the shots add up
-  // (from four players on each shot is smaller, so a full team still does not wipe the road with one volley).
+  // (a volley of the whole team is equally strong at every team size). When nobody misses it is a full volley: the boss takes
+  // three times as much, so firing it together, with a boss on the road, is worth far more than firing it alone.
   g.cannonNeed = CANNON_NEED;
   g.canCannon = p => TEAM && !g.over && !g.cannon && g.breakT <= 0 && g.cbar >= CANNON_NEED && p != null && p >= 0 && p < NP;
   g.fireCannon = p => { if (!g.canCannon(p)) return -1; g.cbar = 0; g.cannon = { t: CANNON_TIME, taps: metas.map(() => null), by: p }; g.events.push('cannon:' + p); return 1; };
   g.cannonTap = (p, acc) => { const C = g.cannon; if (!C || !(p >= 0 && p < NP) || C.taps[p] != null || !Number.isFinite(acc)) return -1; C.taps[p] = Math.max(0, Math.min(1, acc)); g.events.push('ctap:' + p); return 1; };
   g.cannonPower = acc => acc == null ? 0 : acc >= 0.95 ? 1 : acc * acc;
   function resolveCannon() {
-    const C = g.cannon!; g.cannon = null;
-    const pw = C.taps.map(g.cannonPower), tot = pw.reduce((a: number, b: number) => a + b, 0);
-    for (const e of g.enemies) if (e.hp > 0) e.hp -= e.max * CANNON_HIT * tot * Math.min(1, 3 / NP) * (e.boss ? CANNON_BOSS : 1);
+    const C = g.cannon!; g.cannon = null; g.cannonLast = C.taps.slice();   // the last shot ends the volley at once, so the screens read the result here
+    const pw = C.taps.map(g.cannonPower), full = C.taps.every((a: number | null) => a != null && a >= g.tw.volleyAt), tot = pw.reduce((a: number, b: number) => a + b, 0) * 3 / NP;   // full volley: nobody missed
+    for (const e of g.enemies) if (e.hp > 0) e.hp -= e.max * CANNON_HIT * tot * (e.boss ? g.tw.cannonBoss * (full ? g.tw.volleyX : 1) : 1);
     g.flash = Math.max(g.flash, 0.6); g.shake = Math.max(g.shake, 0.8);
     for (const e of g.enemies) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 30, c: '#ffcf6a', u: 'cannon', t: 0.6, d: 0.6 }); if (g.fx.length > 150) break; }
     g.events.push('cannonfire:' + C.taps.map((a: number | null) => a == null ? -1 : Math.round(a * 100)).join(','));
@@ -146,7 +151,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
         g.spawnT -= dt;
         const sw = isSwarm(L, g.wave);   // a swarm wave: many weaker raiders close together, nothing special among them
         while (g.spawnLeft > 0 && g.spawnT <= 0) {
-          const hp = hpFor(g.wave) * (sw ? SWARM.hp : 1) * (RS || sw ? 1 : lateHp(g.wave));   // normal raiders: tougher from wave 30 (LATE); not in a swarm, its size is the danger
+          const hp = hpFor(g.wave) * (sw ? SWARM.hp * TS : 1) * (RS || sw ? 1 : lateHp(g.wave));   // normal raiders: tougher from wave 30 (LATE); not in a swarm, its size is the danger
           const rock = !sw && g.wave >= 4 && rnd() < (isStoneWave(g.wave) ? STONE.wave : STONE.p[li]);
           const e: Enemy = { id: g.eidN = (g.eidN || 0) + 1, d: sw ? siegeD() : X.spawnD(), hp, max: hp, boss: false, spd: (52 + Math.min(g.wave, 30) * 0.6) * L.spd * (rock ? STONE.spd : 1), slowT: 0, slowF: 1, stunT: 0, kind: rock ? STONE.kind : Math.floor((g.wave - 1) / 10) % 4, v: rnd() < 0.5 ? 0 : 1, hitT: 0 };
           e.cls = rock ? 'r' : FOE_CLASS[li][e.kind][e.v];
@@ -165,7 +170,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     if (L.doom || (RS && rsMods(g.wave).doom)) X.doomTick(dt);
     g.cells.forEach((c, i) => {
       if (!c) return;
-      if (c.rf) { c.rf.t -= dt; if (c.rf.t <= 0) { const [rx, ry] = cellCenter(i); g.fx.push({ k: 'pop', x: rx, y: ry, t: 0.35, d: 0.35 }); g.events.push('rfback:' + c.rf.p); g.cells[i] = null; return; } }
+      if (c.rf) { c.rf.t -= dt; if (c.rf.t <= 0) { const [rx, ry] = cellCenter(i); g.fx.push({ k: 'pop', x: rx, y: ry, t: 0.35, d: 0.35 }); g.events.push('rfback:' + c.rf.p); g.cells[i] = c.rf.hold || null; return; } }
       if (c.away! > 0) { c.away! -= dt; return; }
       if (c.rushT > 0) { c.rushT -= dt; if (c.actCd! > 0) c.actCd! -= dt; return; }   // Feast Master: out on the road (Royal Kitchen Rush)
       if (c.ultT > 0) c.ultT -= dt;
