@@ -7,6 +7,12 @@
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "ACCOUNTS", "class_name": "Account" }, { "name": "ARTS", "class_name": "ArtStore" }, { "name": "RAIDS", "class_name": "RaidStore" }, { "name": "DIRECTORY", "class_name": "Directory" }] },
   // Workers AI (free daily allowance): pictures for the Art Lab, see src/server/art.ts
   "ai": { "binding": "AI" },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }, { "tag": "v3", "new_sqlite_classes": ["ArtStore"] }, { "tag": "v4", "new_sqlite_classes": ["RaidStore"] }, { "tag": "v5", "new_sqlite_classes": ["Directory"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }, { "tag": "v3", "new_sqlite_classes": ["ArtStore"] }, { "tag": "v4", "new_sqlite_classes": ["RaidStore"] }, { "tag": "v5", "new_sqlite_classes": ["Directory"] }],
+  // Test copy of every branch except main (`npx wrangler preview`, run by Workers Builds): its own link and its own, empty storage,
+  // never the live accounts. Bindings are not inherited, so list them here too when one is added above. "ai" is left out on
+  // purpose: the Art Lab stays off there, so a test link can't use up the live site's daily pictures.
+  "previews": {
+    "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "ACCOUNTS", "class_name": "Account" }, { "name": "ARTS", "class_name": "ArtStore" }, { "name": "RAIDS", "class_name": "RaidStore" }, { "name": "DIRECTORY", "class_name": "Directory" }] }
+  }
   // Accounts and saves live in the Account Durable Object (SQLite storage, free plan). Later: "r2_buckets" (art files).
 }
