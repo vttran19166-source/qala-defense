@@ -1,6 +1,6 @@
 /* Merging: three of a kind into a higher tier, Mythic crafting from recipes, ink merges, selling, moving, gifting in teams.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { MAX_MYTHIC, MYTH, NEXT_TIER, TIERS, TRI_DRAGONS, UIDX, UNITS, cellCenter, modOf } from '../data';
+import { MAX_MYTHIC, MYTH, NEXT_TIER, TIERS, TRI_DRAGONS, UIDX, UNITS, cellCenter, modOf, perchTile, zoneCells } from '../data';
 import type { GameCtx } from '../context';
 
 export function createMerging(X: GameCtx) {
@@ -60,25 +60,38 @@ export function createMerging(X: GameCtx) {
     g.events.push('rf:' + p + ':' + to + ':' + UNITS[c.u].id); return j;
   };
   // Triple Bond (3 players): when each player has a different one of the Sun, Crystal and Storm Dragon, each taps Bond on
-  // their dragon. Once all three are bonded they fuse into one Tri-Crown Dragon on the tile of the last dragon bonded.
-  const triKind = (c: any) => { if (!c) return -1; const u = UNITS[c.u]; return TRI_DRAGONS.indexOf(u.lbOf || u.id); };
-  g.triCells = () => {   // [tile of each player's dragon] when the three players hold the three different dragons, else null
+  // their dragon. Once all three are bonded they fuse into one Tri-Crown Dragon on the Dragon Perch, the tile in the middle of the
+  // triangle (a team raid has the stacked board without a perch: there he stands on the tile of the last dragon bonded).
+  const triKind = (c: any) => c ? TRI_DRAGONS.indexOf(UNITS[c.u].id) : -1;
+  const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  /** [tile of each player's dragon] when the three players can bring the three different dragons, else null. A dragon already bonded
+      stays in; `via`: only a set with the dragon on this tile. Among equals the least grown one is used. */
+  g.triCells = via => {
     if (NP !== 3) return null;
-    const pick: number[] = [];
-    for (let p = 0; p < 3; p++) { const j = g.cells.findIndex((c, k) => modOf(k) === p && triKind(c) >= 0 && !X.busy(c)); if (j < 0) return null; pick.push(j); }
-    const kinds = pick.map(j => triKind(g.cells[j])); return new Set(kinds).size === 3 ? pick : null;
+    const have = [0, 1, 2].map(p => {
+      const all = zoneCells(p).filter(k => triKind(g.cells[k]) >= 0 && !X.busy(g.cells[k])), bonded = all.filter(k => g.cells[k]!.bond), L = bonded.length ? bonded : all;
+      return via != null && modOf(via) === p ? L.filter(k => k === via) : L;
+    });
+    for (const o of ORDERS) {
+      const pick = o.map((kind, p) => have[p].filter(k => triKind(g.cells[k]) === kind).sort((a, b) => (g.cells[a]!.pw || 0) - (g.cells[b]!.pw || 0))[0]);
+      if (pick.every(k => k != null)) return pick;
+    }
+    return null;
   };
-  g.canBond = i => { const c = g.cells[i]; if (!TEAM || NP !== 3 || g.over || !c || c.bond || triKind(c) < 0) return false; const T = g.triCells(); return !!T && T.includes(i); };
+  const perchFree = () => perchTile() < 0 || !g.cells[perchTile()];
+  g.canBond = i => { const c = g.cells[i]; return TEAM && NP === 3 && !g.over && !!c && !c.bond && !X.busy(c) && triKind(c) >= 0 && perchFree() && !!g.triCells(i); };
   g.bond = i => {
     if (!g.canBond(i)) return -1;
-    g.cells[i]!.bond = 1; g.events.push('bond:' + modOf(i));
-    const T = g.triCells()!;
+    const by = modOf(i), T = g.triCells(i)!;
+    g.cells[i]!.bond = 1; g.events.push('bond:' + by);
     if (!T.every(j => g.cells[j]!.bond)) return i;
-    for (const j of T) { const [x, y] = cellCenter(j); g.fx.push({ k: 'gift', x1: x, y1: y, x2: cellCenter(i)[0], y2: cellCenter(i)[1], u: UNITS[g.cells[j]!.u].id, t: 1.2, d: 1.2 }); if (j !== i) g.cells[j] = null; }
-    g.cells[i] = { u: UIDX('tridragon'), n: 1, cd: 0.5, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 };
+    const to = perchTile() >= 0 ? perchTile() : i, [x2, y2] = cellCenter(to);
+    g.triLv = Math.max(1, Math.round(T.reduce((a, j, p) => a + g.ulv(UNITS[g.cells[j]!.u], p), 0) / 3));   // the average Armory level of the three
+    for (const j of T) { const [x, y] = cellCenter(j); g.fx.push({ k: 'gift', x1: x, y1: y, x2, y2, u: UNITS[g.cells[j]!.u].id, t: 1.2, d: 1.2 }); g.cells[j] = null; }
+    g.cells[to] = { u: UIDX('tridragon'), n: 1, cd: 0.5, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, by };
     for (const S of g.pl as any[]) (S.fg = S.fg || {}).tridragon = (S.fg.tridragon || 0) + 1;   // every bonded player forged it (signature items)
-    g.flash = Math.max(g.flash, 0.6); g.shake = Math.max(g.shake, 0.6); g.events.push('tribond:' + modOf(i)); X.refreshAuras();
-    return i;
+    g.flash = Math.max(g.flash, 0.6); g.shake = Math.max(g.shake, 0.6); g.events.push('tribond:' + by); X.refreshAuras();
+    return to;
   };
   return {  };
 }

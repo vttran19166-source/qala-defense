@@ -2,7 +2,7 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
 import { sigKey , prog } from '../data';
-import { AWAKE, BOSS, CROWN, EXT, LOCK, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UIDX, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos } from '../data';
+import { AWAKE, BOSS, CROWN, EXT, LOCK, MYTH, PSTAGE, ROLE, SWORDS, TIERS, TRI_HEADS, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos, weaponOf, UIDX } from '../data';
 import { locate } from './Targeting';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
@@ -33,6 +33,28 @@ export function createCombat(X: GameCtx) {
     c.kc = (c.kc || 0) + 1;
     if (c.kc % T.every === 0 && rnd() < T.c + (X.sig('chef') ? 0.1 : 0)) { g.gems += T.gems; const [x, y] = pathPos(e.d); g.fx.push({ k: 'ulttxt', n: '+' + T.gems + ' gem', u: 'chef', x, y: y - 16, t: 1.2, d: 1.2, c: '#7fd8ff' }); g.events.push('tip'); }
   }
+  let echo = false;   // a second strike (Sword Captain): a plain hit that counts for nothing but its damage
+  /* Rope Archer: raiders tied together share the damage of defenders who strike one raider at a time (splash and chain attacks
+     already reach the others). Shared damage is what the first raider really lost, is not shared again, and stops at a shield. */
+  function shareRope(e: Enemy, lost: number, su: Unit) {
+    if ((su.splash && su.splashF == null) || su.chain || su.heads) return;
+    for (const o of g.enemies) {
+      if (o === e || o.ropeId !== e.ropeId || !(o.ropeT > 0) || o.hp <= 0 || o.sh) continue;
+      const v = lost * e.ropeF, had = o.hp; o.hp -= v; o.hitT = 0.12; X.dealt('rope', Math.min(v, o.raid ? v : had), o.hp <= 0, e.ropeP);
+      if (o.raid) { const r = v * (g.team ? RAID_TEAM_BONUS : 1); g.raidDmg = (g.raidDmg || 0) + r; if (g.raidDmgP) g.raidDmgP[e.ropeP] = (g.raidDmgP[e.ropeP] || 0) + r; }
+      if (o.hp <= 0) creditWandererMarks(o);
+    }
+  }
+  /** ties the raider and the ones nearest to it together (n in all) */
+  function tie(first: Enemy, n: number, t: number, r: number) {
+    const [x, y] = pathPos(first.d), f = UNITS.find(q => q.id === 'rope')!.rope!.f, id = g.ropeN = (g.ropeN || 0) + 1;
+    const list = X.near(x, y, r).filter(e => e !== first).map(e => { const [a, b] = pathPos(e.d); return { e, q: (a - x) ** 2 + (b - y) ** 2 }; }).sort((a, b) => a.q - b.q).slice(0, n - 1).map(k => k.e);
+    if (!list.length) return 0;
+    let [px, py] = [x, y];
+    for (const e of [first].concat(list)) { e.ropeId = id; e.ropeT = t; e.ropeF = f; e.ropeP = X.cp; const [a, b] = pathPos(e.d); if (e !== first && g.fx.length < 160) g.fx.push({ k: 'arc', x1: px, y1: py, x2: a, y2: b, c: '#d9b06a', t: 0.5, d: 0.5 }); px = a; py = b; }
+    return list.length + 1;
+  }
+  X.tie = tie;
   function hit(e: Enemy, dmg: number, u: Unit | Partial<Unit>, st?: any, hpPct = 0) {
     const hpBefore = e.hp;
     const raw = (u as any).raw;   // Orbital Lockdown: a fixed share of the boss's health, no boosts, no critical hits
@@ -95,6 +117,7 @@ export function createCombat(X: GameCtx) {
     }
     e.hp -= dmg; e.hitT = 0.12;
     const who = g.src ? UNITS[g.src.u].id : u.id || '';
+    if (e.ropeT > 0 && hpBefore > 0 && dmg > 0 && g.src) shareRope(e, Math.min(dmg, hpBefore), UNITS[g.src.u]);
     if (hpBefore > 0 && dmg > 0) X.dealt(who, Math.min(dmg, e.raid ? dmg : hpBefore), e.hp <= 0);
     if (u.stack && g.src && dmg > 0) {
       e.wMark = g.t + 3;
@@ -103,7 +126,7 @@ export function createCombat(X: GameCtx) {
       if (ex) ex.until = g.t + 3; else marks.push({ c: g.src, until: g.t + 3 });
     }
     // Crown Trial: every hit the Sand Wanderer lands on a boss after his 100 marked takedowns
-    if (e.boss && g.src && dmg > 0 && !g.src.tf) { const su = UNITS[g.src.u]; if (su.stack && !su.lbOf && (g.src.st || 0) >= su.stack.n && (g.src.cr = (g.src.cr || 0) + 1) >= CROWN.hits) crown(g.src, su); }
+    if (e.boss && g.src && dmg > 0 && !g.src.tf && !echo) { const su = UNITS[g.src.u]; if (su.stack && !su.lbOf && (g.src.st || 0) >= su.stack.n && (g.src.cr = (g.src.cr || 0) + 1) >= CROWN.hits) crown(g.src, su); }
     if (e.hp <= 0 && e.hp + dmg > 0) creditWandererMarks(e);
     if (g.src && e.hp <= 0 && e.hp + dmg > 0) { chefTip(g.src, e); if (UNITS[g.src.u].stack) g.src.pk = (g.src.pk || 0) + 1; }   // pk: raiders the Sand Wanderer line defeated itself (King's Dominion); never reset in a battle
     const B = u.burn || (u.pas && u.pas.k === 'burn' ? [u.pas.v, u.pas.t] : null);
@@ -480,7 +503,7 @@ export function createCombat(X: GameCtx) {
   function runCasts(dt: number) {
     for (const e of g.enemies) if (e.hp <= 0 && !e.wDone && e.wMarks) creditWandererMarks(e);
     const op = X.cp, om = X.curM;
-    for (let i = 0; i < g.cells.length; i++) { const c = g.cells[i]; if (c && c.tn && !(c.away! > 0)) { X.cp = X.curM = c.rf ? c.rf.p : modOf(i); abyssStep(c, i, dt); } }
+    for (let i = 0; i < g.cells.length; i++) { const c = g.cells[i]; if (c && c.tn && !(c.away! > 0)) { X.cp = X.curM = c.rf ? c.rf.p : X.own(i); abyssStep(c, i, dt); } }
     X.cp = op; X.curM = om;
     for (const s of g.casts) {
       if (s.p != null) { X.cp = s.p; X.curM = s.m; }
@@ -571,17 +594,33 @@ export function createCombat(X: GameCtx) {
     if (P2 && P2.k === 'coinhit') { const st = PSTAGE(ulv(u0) - 1); if (c.hits % P2.every[st] === 0) { const v = P2.v[st]; g.coins += v; c.earned = (c.earned || 0) + v; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); g.fx.push({ k: 'sptxt', n: '+' + v, u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); } }
     if (P2 && P2.k === 'crackhit') { const st = PSTAGE(ulv(u0) - 1); if (c.hits % P2.every[st] === 0) { best.chipV = Math.max(best.chipT! > 0 ? best.chipV || 0 : 0, P2.v[st]); best.chipT = P2.t; g.fx.push({ k: 'burst', x: tx, y: ty, r: 30, c: '#ffb070', t: 0.4, d: 0.4 }); g.fx.push({ k: 'sptxt', n: 'Cracked!', u: u.id, x: tx, y: ty - 26, t: 0.6, d: 0.6, c: '#ffb070' }); } }
     shot(u, cx, cy, best, false);
-    if (u.splash && u.splashF != null) {
-      weakArea(best, tx, ty, u.splash, dmg, u.splashF, u);   // Boss Breakers: 100% on the target, splashF (30%) to the others
-    } else if (u.splash) {
-      area(tx, ty, u.splash, dmg * 0.6, u); hit(best, dmg * 0.4, u);
-    } else if (u.chain) {
-      hit(best, dmg, u); chain(best, u.chain, dmg, 0.85, u, u.id === 'clock' || u.id === 'astro' ? '#f2b705' : '#bfe9ff');
-    } else hit(best, dmg, u);
-    if (u.heads) {   // Tri-Crown Dragon: the crystal and storm heads pick their own targets
-      const others = X.near(cx, cy, u.range).filter(e => e !== best).sort((a, b) => prog(b.d) - prog(a.d)), e2 = others[0] || best, e3 = others[1] || others[0] || best;
-      shot(HEAD_ICE, cx, cy, e2, false); hit(e2, dmg * 0.8, HEAD_ICE); slowE(e2, 0.6, 1.5);
-      shot(HEAD_STORM, cx, cy, e3, false); hit(e3, dmg * 0.8, HEAD_STORM); chain(e3, 3, dmg * 0.6, 0.85, HEAD_STORM, '#ffe14d');
+    const strike = (dmg: number) => {
+      if (u.splash && u.splashF != null) {
+        weakArea(best!, tx, ty, u.splash, dmg, u.splashF, u);   // Boss Breakers: 100% on the target, splashF (30%) to the others
+      } else if (u.splash) {
+        area(tx, ty, u.splash, dmg * 0.6, u); hit(best!, dmg * 0.4, u);
+      } else if (u.chain) {
+        hit(best!, dmg, u); chain(best!, u.chain, dmg, 0.85, u, u.id === 'clock' || u.id === 'astro' ? '#f2b705' : '#bfe9ff');
+      } else hit(best!, dmg, u);
+    };
+    if (u.rope && !(best.ropeT > 0)) tie(best, u.rope.n, u.rope.t, u.rope.r);
+    strike(dmg);
+    // Sword Captain: Drill (35% beside him) or Battle Formation (always): a second, plain strike without crits, gauge or counted hits
+    if ((g.formT! > 0 && weaponOf(u0) === 'sword' && u0.id !== 'captain') || (c.drill! > 0 && rnd() < c.drill!)) {
+      echo = true; strike(u.dmg * g.cellMult(c, u)); echo = false;
+      if (g.fx.length < 160) g.fx.push({ k: 'slash', u: u.id, tier: 0, x: tx, y: ty, x0: cx, y0: cy, ang: Math.atan2(ty - cy, tx - cx) + 0.9, t: 0.34, d: 0.34 });
+    }
+    if (u.heads) {   // Tri-Crown Dragon, one job per head: the sun head swept the crowd above, the crystal head controls, the storm head kills the toughest
+      const I = TRI_HEADS.ice, S = TRI_HEADS.storm, frz = c.hits % I.every === 0, list = X.near(cx, cy, u.range);
+      let e2 = best, d2 = -1, e3 = best;
+      for (const e of list) {
+        if (e !== best && prog(e.d) > d2) { d2 = prog(e.d); e2 = e; }          // the crystal head: the next raider furthest along
+        if (!!e.boss === !!e3.boss ? e.hp > e3.hp : e.boss) e3 = e;          // the storm head: a boss first, else the most health
+      }
+      shot(HEAD_ICE, cx, cy, e2, false); const [ix, iy] = pathPos(e2.d);
+      for (const e of X.near(ix, iy, I.r)) { hit(e, dmg * I.m, HEAD_ICE); slowE(e, I.slow, I.slowT); if (frz) stunE(e, e.boss ? I.frzBoss : I.frz); }
+      if (frz) g.fx.push({ k: 'burst', x: ix, y: iy, r: I.r, t: 0.5, d: 0.5, c: '#8fe3ff' });
+      shot(HEAD_STORM, cx, cy, e3, false); hit(e3, dmg * (e3.boss ? S.boss : S.m), HEAD_STORM); chain(e3, S.jumps, dmg * S.jm, 0.85, HEAD_STORM, '#ffe14d');
     }
     if (c.sws) {   // awakened swords: the Tempest combo and the coins of the Jade Sword
       const T = AWAKE[2], J = AWAKE[4];
@@ -604,7 +643,7 @@ export function createCombat(X: GameCtx) {
       if (c.sp > 0) c.sp -= dt;
       if (c.actPoseT! > 0) c.actPoseT! -= dt;   // tap-skill pose (picture only)
       c.cd -= dt;
-      const u = UNITS[c.u], op = X.cp, om = X.curM; X.cp = X.curM = c.rf ? c.rf.p : modOf(i);
+      const u = UNITS[c.u], op = X.cp, om = X.curM; X.cp = X.curM = c.rf ? c.rf.p : X.own(i);
       g.src = c; while (c.cd <= 0) { if (!fire(c, i)) { c.cd = 0; break; } c.cd += 1 / g.cellRate(c, u); } g.src = null;
       X.cp = op; X.curM = om;
     });

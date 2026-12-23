@@ -14,5 +14,6 @@ export function botStep(g: any, p: number): void {
   if (g.canUp(1, p)) g.upgrade(1, p);
   if (g.canUp(0, p) && g.pl[p].coins > g.upCost(0, p).coins + g.pl[p].cost * 2) g.upgrade(0, p);
   for (let k = 0; k < 6 && g.canRecruit(p); k++) g.recruit(p);
+  if (g.cells.some((c: any) => c && c.bond)) for (const i of mine) if (g.cells[i] && g.canBond(i)) { g.bond(i); break; }   // a teammate started a Triple Bond: join in
   for (const i of mine) if (g.cells[i] && g.canAct(i)) g.act(i);
 }

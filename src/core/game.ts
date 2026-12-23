@@ -1,7 +1,7 @@
 /* makeGame: builds one battle. The rules live in systems (./systems), each created once per battle with a
    shared context X (./context.ts). Data tables and helpers are in ./data.ts and re-exported from here. */
 import { LOCK } from './data';
-import { cornerD, SQUARE, CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, swarmGap, cellCenter, isBoss, isStoneWave, isSwarm, modOf, pathPos, rowStart, zoneCells } from './data';
+import { cornerD, SQUARE, CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, swarmGap, cellCenter, isBoss, isStoneWave, isSwarm, modOf, perchTile, pathPos, rowStart, zoneCells } from './data';
 import type { Enemy, Game, GameOptions, Meta, PlayerState, Rnd, Unit } from './types';
 import type { GameCtx } from './context';
 import { createTargeting } from './systems/Targeting';
@@ -43,7 +43,8 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   const CANNON_NEED = 150, CANNON_TIME = 9, CANNON_HIT = 0.22, CANNON_BOSS = 0.25;   // 9 game seconds = 6 real seconds
   const TH = TEAM ? (opts.teamHp || (SQUARE ? (NP === 3 ? TRIANGLE_HP : SQUARE_HP) : TEAM_HP[NP])) : 1;   // tuned for the stacked team map (each player has a full 6x3 field)
   const g = ({
-    li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() }, () => null),
+    li, L, NP, team: TEAM, me: 0, wave: 0, t: 0, waveT: 0, enemies: [], cells: Array.from({ length: NCELLS() + (NP === 3 && perchTile() >= 0 ? 1 : 0) }, () => null),   // + the Dragon Perch
+   
     fx: [], spawnLeft: 0, spawnT: 0, bossT: 0, breakT: 0, breakAt: 0, nBrk: 0, giftUsed: [], picked: [], ready: [], marks: [], markT: 2.5, names: metas.map(m => m.name), cap: L.cap,
     over: false, won: false, rs: RS ? 1 : 0, reason: '', kills: 0, ...(RAID ? { raidDmg: 0, raidDmgP: metas.map(() => 0) } : {}), leaks: metas.map(() => 0), rfUsed: [], cbar: 0, cannon: null, events: [], buffs: [], casts: [], shake: 0, flash: 0, tstopT: 0,
     aura: { fam: {}, famSpd: {}, all: 0, slowAll: 0, coin: 0, penP: 0, penS: 0, crit: 0, brk: 0, gauge: 0, allSpd: 0, exec: 0 },
@@ -55,7 +56,9 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   g.zone = p => zoneCells(p == null ? cp : p);
   const inZone = (i: number) => modOf(i) === cp;
   const each = (f: () => void) => { for (let p = 0; p < NP; p++) withP(p, f); };
-  const ulv = (u: Unit) => metas[cp].lv[u.lvId || u.id] || 1;
+  /** the player a tile fights for: its field's player, or on the Dragon Perch the player who closed the Triple Bond */
+  const own = (i: number) => i === perchTile() ? (g.cells[i] && g.cells[i]!.by) || 0 : modOf(i);
+  const ulv = (u: Unit) => u.id === 'tridragon' ? g.triLv || 1 : metas[cp].lv[u.lvId || u.id] || 1;   // he has the average level of the three dragons he was made of
   g.ulv = (u, p) => withP(p == null ? cp : p, () => ulv(u));
   const hpFor = (w: number) => {
     if (!RS) return CFG.baseHp * Math.pow(CFG.growth, Math.min(w, 30) - 1) * Math.pow(CFG.growth2, Math.max(0, w - 30)) * L.hp * TH;
@@ -71,7 +74,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
 
   // shared context for the systems; cp/curM stay live through accessors
   const X = {
-    g, rnd, li, L, NP, TEAM, TH, metas, opts, withP, owns, P, Pmax, pk, inZone, each, ulv, hpFor,
+    g, rnd, li, L, NP, TEAM, TH, metas, opts, withP, owns, P, Pmax, pk, inZone, own, each, ulv, hpFor,
     get cp() { return cp; }, set cp(v: number) { cp = v; },
     sig: (id: string) => metas[cp].sig.has(id),   // signature item of this Mythic line for the current player
     tally: (key: string, n = 1, p?: number) => { const S: any = g.pl[p == null ? cp : p]; if (S) { const w = S.wk || (S.wk = {}); w[key] = (w[key] || 0) + n; } },   // Weekly Challenges
@@ -122,7 +125,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     g.t += dt;
     if (g.breakT > 0) { g.breakT -= dt; if (g.mirror) g.breakT = Math.max(0.01, g.breakT); else if (g.breakT <= 0 || (g.ready.length && g.ready.every(Boolean))) { g.breakT = 0; X.startWave(); } for (const f of g.fx) f.t! -= dt; g.fx = g.fx.filter(f => f.t! > 0); return; }
     for (const S of g.pl) { if (S.boostT > 0) S.boostT -= dt; if (S.boostCd > 0) S.boostCd -= dt; }
-    if (g.shake > 0) g.shake -= dt; if (g.flash > 0) g.flash -= dt; if (g.tstopT > 0) g.tstopT -= dt;
+    if (g.shake > 0) g.shake -= dt; if (g.flash > 0) g.flash -= dt; if (g.tstopT > 0) g.tstopT -= dt; if (g.formT! > 0) g.formT! -= dt;
     for (const b of g.buffs) b.t -= dt; g.buffs = g.buffs.filter(b => b.t > 0);
     X.refreshAuras();
     if (g.mirror) { X.mirrorStep(dt); return; }
@@ -173,11 +176,12 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (uq) { c.qs = (c.qs == null ? uq.every : c.qs) - dt; if (c.qs <= 0) { c.qs += uq.every; c.qsT = uq.dur; const [qx, qy] = cellCenter(i); g.fx.push({ k: 'sptxt', n: uq.n, u: UNITS[c.u].id, x: qx, y: qy - 30, t: 1, d: 1, c: '#7cff9b' }); } if (c.qsT > 0) c.qsT -= dt; }
       if (c.atkT > 0) c.atkT -= dt;
       if (c.hasteT > 0) c.hasteT -= dt;
+      if (c.shpT! > 0) c.shpT! -= dt;
       if (c.fzT > 0) { c.fzT -= dt; if (c.fzT <= 0) c.fz = 0; }   // Ink Frenzy calms down
       if (c.sp > 0) c.sp -= dt;
       if (c.actPoseT! > 0) c.actPoseT! -= dt;   // tap-skill pose (picture only)
       c.cd -= dt;
-      const u = UNITS[c.u], op = cp, om = curM; cp = curM = c.rf ? c.rf.p : modOf(i);
+      const u = UNITS[c.u], op = cp, om = curM; cp = curM = c.rf ? c.rf.p : own(i);
       g.src = c;
       while (c.cd <= 0) {
         if (!X.fire(c, i)) { c.cd = 0; break; }

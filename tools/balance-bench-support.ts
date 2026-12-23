@@ -99,6 +99,7 @@ export function simulateUnit(id: string, cls: 'f' | 'v' | 'r', crowd: number, co
   let damage = 0, coins = 0, controlTicks = 0, totalTicks = 0;
   for (const seed of SEEDS) {
     const g = makeGame(0, rng(seed), { lv: levels });
+    if (id === 'tridragon') (g as any).triLv = options.armoryLevel || 1;   // his level is the average of his three dragons
     for (const placement of placements) g.cells[placement.index] = { u: placement.unit, n: placement.copies, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, actCd: 0, sword: options.sword || 0, ...(options.pw != null ? { pw: options.pw } : {}), ...(placement.unit === entries[0].index ? options.cell || {} : {}) };
     g.wave = 1; g.spawnLeft = 0; g.waveT = 0;
     const foes = targetDistances.map((distance, k) => target(seed * 100 + k, distance, cls, !!options.boss));

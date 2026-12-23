@@ -66,6 +66,10 @@ function passive(u: Unit, a: Ab): string[] {
   const team = BOOST[a.k] && a.v != null;   // 'crit' is also a defender's own every-nth critical hit
   if (team) o.push(BOOST[a.k](a.v));
   switch (a.k) {
+    case 'drill': o.push(`${pct(a.v)} chance of a second, plain strike (no crit, no gauge)`, 'Sword fighters only, also Mythics', NEAR); break;
+    case 'penp': o.push(`Whole team: ignores ${pct(a.v)} of Physical resistance`, STACK, 'Does nothing while a shield is up'); break;
+    case 'rope': o.push(`${u.rope!.n} raiders at most, within ${tiles(u.rope!.r)} of each other, for ${sec(u.rope!.t)}`, `The others take ${pct(u.rope!.f)} of the health the first one loses`, 'Only from defenders who strike 1 raider at a time', 'Shared damage is not shared again and stops at a shield'); break;
+    case 'lamp': o.push(`1 ally: +${pct(a.v)} attack speed`, '1 light per player: a second Beacon Tower adds nothing'); break;
     case 'aura': o.push(`+${pct(a.v)} damage${a.fams ? ', Ranged and Tech only' : ''}`, NEAR); break;
     case 'auraspd': o.push('+10% attack speed', NEAR); break;
     case 'ntech': o.push(`+${pct(a.v)} damage, Tech only`, NEAR); break;
@@ -100,6 +104,7 @@ function ultimate(u: Unit, a: Ab): string[] {
     case 'volley': return [`${a.cnt} shots at random raiders in reach`, '1 raider per shot'];
     case 'spikes': return [inReach(u, 40) + ', no maximum number', ...stunHit(a.s)];
     case 'roar': return [inReach(u, 20) + ', no maximum number', slow(0.4, a.s), `Team +${pct(a.buff)} damage for ${sec(a.dur)}`];
+    case 'beam': return ['Every raider on a line across the board through his target, no maximum number'];
     case 'bluescreen': case 'stomp': return [inReach(u, 30) + ', no maximum number', ...stunHit(a.s)];
     case 'crescent': return [around(a.r), `Also ${pct(a.p)} of current health, bosses ${pct(a.p / 2)}`];
     case 'deadeye': return ['1 raider: the one with the most health', inReach(u, 60)];
@@ -141,6 +146,10 @@ function tap(u: Unit, a: Ab): string[] {
     case 'chainsurge': return [...o, `${many(a.cnt)} at most, the ones furthest along`, ...stunHit(a.s)];
     case 'ionbarrage': return [...o, `${a.cnt} blasts at the toughest raiders`, `Area ${tiles(a.r)} around each`, ...stunHit(a.s)];
     case 'mark': return [...o, '1 raider: the one furthest along', `+${pct(a.v)} damage taken for ${sec(a.t)}`];
+    case 'formation': return [...o, `Every sword ally of the whole team for ${sec(a.t)}`, 'Never himself, and only one Formation at a time', 'Second strike: no crit, no gauge, not a counted hit'];
+    case 'sharpen': return [...o, `1 neighbour, the strongest one: +${pct(a.v)} damage for ${sec(a.t)}`, 'Never a Supporter'];
+    case 'net': return [...o, `${a.cnt} raiders at most, for ${sec(a.t)}`, `Each takes ${pct(u.rope!.f)} of the damage to another`];
+    case 'lamp': return [...o, '1 ally of your own, on any tile'];
     case 'haste': return [...o, `Itself and the 4 tiles touching it: +${pct(a.v)} speed for ${sec(a.t)}`, 'Two speed boosts: the last one counts'];
     case 'dawncall': return [...o, `Itself and the 4 tiles touching it: +${pct(a.v)}, your other defenders +${pct(a.teamV)}`, `For ${sec(a.t)}. Two speed boosts: the strongest counts`];
     case 'fracture': return [...o, '1 boss, only inside his reach', `Held ${sec(a.t)}, a Runner ${sec(a.t / 2)}`, `${a.cnt} pieces at most, 1 per blow`, 'All shields on the road'];

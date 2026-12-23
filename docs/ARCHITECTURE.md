@@ -210,6 +210,35 @@ strongest neighbour once; different kinds add up. Signature items changed with t
 (Target Lock +35% instead of +25%, Aegis Network +40% instead of +35%), Thunder Scale (Charged Air +35% instead of +25%,
 Tempest +40% instead of +30%). Team play sends the reabsorbed Inkling count (cell field 15).
 
+### Patch 2026-12-23: Tri-Crown Dragon, and four Supporters that wait for their pictures
+
+**Tri-Crown Dragon.** He always fought at level 1 (nobody can own or train him), so from Armory level 3-4 on the fusion made a team
+weaker. Now `g.triLv` is the average Armory level of the three dragons used. One job per head (`TRI_HEADS`): the sun head sweeps
+(splash 70 -> 110), the crystal head slows a group 50% for 2 s and freezes it every 6th attack (1 s, bosses 0.5 s), the storm head
+takes a boss or the toughest raider (1.4x, bosses 2x) and jumps to 5. Damage 1,650 -> 2,640, team bonus +20% damage and +10% speed.
+He stands on the **Dragon Perch** (`perchTile()`), a tile after all fields in the middle of the 3-player map; `X.own(i)` gives the
+player a tile fights for. Without a perch (team raid) he takes the last dragon's tile. Limit Break dragons are never used.
+
+| Damage per second | Single | Dense 12 | Spread 30 | Boss |
+| --- | --- | --- | --- | --- |
+| before (always level 1) | 6.6k | 46k | 55k | 7.3k |
+| level 1 | 12.0k | 96k | 100k | 13.6k |
+| level 10 | 60k | 546k | 551k | 71k |
+| Prism Crystal Dragon, level 10 | 97k | 942k | 561k | 89k |
+
+**Supporters** (`soon: 1`, recipes in `SOON_RECIPES`: no player can get them; the admin panel can place them). To release one: add
+the picture, move its recipe to `RECIPES`, drop `soon`, add a price and gate in `progression.ts`. Mythics are all of the family
+'myth', so family boosts never reach them; `WEAPON` / `weaponOf` tags (sword, archer, tech) do, Limit Breaks included.
+
+| Unit | Team effect | Added damage at level 1, best team (single / dense / spread / boss) |
+| --- | --- | --- |
+| Sword Captain | sword neighbours 35% second strike; tap: all sword allies strike twice for 8 s | +37 / 22 / 26 / 35% |
+| Swordsmith | team ignores 20% of Physical resistance; tap: strongest neighbour +50% for 10 s | +43 / 41 / 38 / 44% |
+| Rope Archer | ties 4 raiders for 4 s, the others take 40% of single-target damage; tap: 10 raiders | +35 / 61 / 49 / 18% |
+| Beacon Tower | one chosen ally +50% attack speed | +32 / 26 / 18 / 51% |
+
+Yardstick: the Star Astronomer adds 30-85% in every team (`tools/support-bench.test.ts`, `LV`, `SUP`).
+
 ### Limit Break redesigns, first three (22 Dec 2026)
 
 New ultimates from docs/LIMIT_BREAK_BACKLOG.md; specials, passives and tap skills are unchanged (Tempest's speed passive is now

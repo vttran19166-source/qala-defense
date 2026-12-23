@@ -2,7 +2,7 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts).
    These run hundreds of times per step in a late wave, so they make no temporary lists: a raider's place on the board is worked
    out once per road distance and kept on the raider (_qd, _qx, _qy). */
-import { COLS, ROWS, pathPos } from '../data';
+import { COLS, ROWS, pathPos, perchTile } from '../data';
 import type { GameCtx } from '../context';
 import type { Enemy } from '../types';
 
@@ -19,6 +19,7 @@ export function createTargeting(X: GameCtx) {
   };
   const NB: number[][] = []; let nbKey = 0;   // the neighbours of every tile, worked out once per board
   const neigh = (i: number) => {
+    if (i === perchTile()) return [];   // the Dragon Perch touches no field
     const key = COLS * 1000 + ROWS; if (key !== nbKey) { nbKey = key; NB.length = 0; }
     if (NB[i]) return NB[i];
     const r = Math.floor(i / COLS), q = i % COLS, out: number[] = []; if (q > 0) out.push(i - 1); if (q < COLS - 1) out.push(i + 1); if (r % 3 > 0) out.push(i - COLS); if (r % 3 < 2 && r < ROWS - 1) out.push(i + COLS); return NB[i] = out;

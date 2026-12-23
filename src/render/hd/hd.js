@@ -1,4 +1,4 @@
-import { gatePts, SQUARE, fieldAt, roadSpans, CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, pathPos, roadLines } from '../../core/game';
+import { gatePts, SQUARE, fieldAt, roadSpans, CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, perchTile, pathPos, roadLines } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { CD_STAGE } from '../classic/creatures.js';
 import { defShield, inkPool, drawEnvImage, drawGroup, groupScale, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
@@ -510,7 +510,7 @@ HD.render = function (t, dt, sx, sy) {
     const M = !lab && Sprites.has(base) ? Sprites.motion(artKey, t, i, v.at) : null;
     // the scale its picture stands at on the tile (art.js): its movements follow that size
     const fs = M ? groupScale(u, c.n, { lb: c.lb, tf: c.tf, lv: u.gl ? [1, 3, 6, 9, 10][CD_STAGE((c.pw || 0) + 1)] : 1 }) || 1 : 1;
-    v.body.x = A.x + (M ? M.dx * flip * A.sc * fs : 0); v.body.y = A.y + 18 + (M ? M.dy * A.sc * fs : 0); v.body.zIndex = A.y + 18 + (c._drag ? 5000 : 0); v.body.rotation = M ? M.rot * flip : 0;
+    v.body.x = A.x + (M ? M.dx * flip * A.sc * fs : 0); v.body.y = A.y + 18 + (M ? M.dy * A.sc * fs : 0); v.body.zIndex = A.y + 18 + (c._drag ? 5000 : i === perchTile() ? 40 : 0);   /* the Dragon Perch: raiders pass behind him */ v.body.rotation = M ? M.rot * flip : 0;
     const sw2 = lab ? 0 : swing;
     if (M) v.body.scale.set(sc * flip * (M.turn || 1) * M.sx * (1 + 0.06 * v.special), sc * M.sy * (1 + 0.06 * v.special));
     else v.body.scale.set(sc * flip * (1 + 0.05 * sw2 + 0.06 * v.special), sc * br * (1 - 0.04 * sw2 + 0.06 * v.special));
