@@ -1049,7 +1049,7 @@ function drawCasts(c, G, t) {
       for (let i = 0; i < 4; i++) { c.strokeStyle = ['#fff1cf', '#ffc46b', '#c98436', 'rgba(110,70,30,.6)'][i]; c.lineWidth = [4, 7, 8, 9][i]; c.globalAlpha = q * (1 - i * 0.2); c.beginPath(); c.arc(-22 - i * 9, 0, 32, -0.95, 0.95); c.stroke(); }
       for (let i = 0; i < 9; i++) { const ph = (t * 3 + i * 0.31) % 1; c.globalAlpha = q * (1 - ph) * 0.9; c.fillStyle = i % 2 ? '#8a6a45' : '#e9ddc8'; const yy = ((i * 37) % 60) - 30; c.beginPath(); c.arc(6 - ph * 46, yy - ph * 10, 3 + ph * 4, 0, 7); c.fill(); }
       c.restore(); c.globalAlpha = 1; }
-    if (s.k === 'corona') {   // Solar Corona: the burning road, then the rolling ring
+    if (s.k === 'corona' && !s._gl) {   // Solar Corona without WebGL (starfx.js draws it otherwise): the burning road, then the rolling ring
       for (const f of s.fire) { const [x, y] = pathPos(f.d), q = Math.min(1, f.t * 1.2); c.save(); c.translate(x, y); c.globalAlpha = q * 0.45; c.fillStyle = '#ff7a1c'; c.beginPath(); c.ellipse(0, 4, 20, 13, 0, 0, 7); c.fill();
         for (let i = 0; i < 4; i++) { const ph = (t * 1.9 + i * 0.27 + f.d * 0.013) % 1; c.globalAlpha = q * (1 - ph) * 0.9; c.fillStyle = ph < 0.3 ? '#fff0b0' : ph < 0.65 ? '#ffb02e' : '#f0561d'; c.beginPath(); c.arc(((i * 11 + f.d) % 26) - 13, 6 - ph * 20, 4.6 - ph * 3.2, 0, 7); c.fill(); }
         c.restore(); }

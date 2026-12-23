@@ -339,7 +339,7 @@ export function createCombat(X: GameCtx) {
       case 'cascade':    // Piston Cascade: rolls from the raider furthest along back through the ones that follow
         g.casts.push({ k: 'cascade', t: U.len / U.v, d: U.len / U.v, tick: 0, pos: best.d + 30, hitN: new Map(), dmg, u }); g.fx.push({ k: 'ult_stomp', x: cx, y: cy, r: 70, t: 0.7, d: 0.7 }); g.shake = Math.max(g.shake, 0.6); break;
       case 'corona':     // Solar Corona: a rolling ring of fire that leaves the road burning
-        g.casts.push({ k: 'corona', t: U.dur + U.trail, d: U.dur + U.trail, tick: 0.1, tick2: 0.4, drop: 0, pos: best.d + 20, fire: [], dmg, u }); g.flash = Math.max(g.flash, 0.3); break;
+        g.casts.push({ k: 'corona', t: U.dur + U.trail, d: U.dur + U.trail, tick: 0.1, tick2: 0.4, drop: 0, pos: best.d + 20, fire: [], dmg, u, x0: cx, y0: cy }); g.flash = Math.max(g.flash, 0.3); break;
       case 'inferno': { for (const e of X.near(tx, ty, U.r)) hit(e, dmg * U.m, u); g.fx.push({ k: u.id === 'keeper_x' ? 'ult_sunfall' : 'ult_inferno', u: u.id, x: tx, y: ty, x0: cx, y0: cy, r: U.r, t: 1.2, d: 1.2 }); break; }   // keeper_x: Sunfall, the Sun Greatsword drops from the sky
       case 'tribreath': for (const e of X.live()) { hit(e, dmg * U.m, u, 1); slowE(e, 0.5, 3); e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * 0.5); e.burnT = 3; }
         if (X.metas.some(m => m.sig.has('tridragon'))) { X.each(() => { g.gems += 1; }); g.fx.push({ k: 'ulttxt', n: '+1 gem each', u: 'tridragon', x: cx, y: cy - 40, t: 1.4, d: 1.4, c: '#7fd8ff' }); }   // Crown Jewel
