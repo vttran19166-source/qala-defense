@@ -14,3 +14,11 @@ describe('ultimate effects', () => {
   });
   it('a full road never gets more than 14 boulders', () => { expect(ultFx('breaker', 90).get('myth_landslide').ds.length).toBeLessThanOrEqual(14); });
 });
+describe('area specials', () => {
+  it.each([['sundragon', 'solar_flare'], ['stormdrg', 'thunderclap'], ['tridragon', 'three_roars'], ['blaze', 'flame_cut'], ['colossus', 'piston_punch'], ['ink3', 'ink_flood']])('%s shows %s with a place on the road', (id, k) => {
+    const g: any = makeGame(0, rng(5)); g.cells[2] = cell(id, 1); let hit: any;
+    const L = Array.from({ length: 40 }, (_, n) => ({ id: n + 1, d: 60 + n * 30, hp: 1e12, max: 1e12, spd: 0, boss: false, kind: 0, cls: 'f', v: 0, slowT: 0, slowF: 1, stunT: 0, hitT: 0 }));
+    for (let t = 0; t < 1600 && !hit; t++) { g.wave = 1; g.spawnLeft = 0; g.waveT = 0; g.enemies = L; g.update(0.025); hit = g.fx.find((f: any) => f.k === k); }
+    expect(hit).toBeTruthy(); for (const v of [hit.x, hit.y, hit.d0, hit.ang, hit.r]) expect(Number.isFinite(v)).toBe(true);
+  });
+});

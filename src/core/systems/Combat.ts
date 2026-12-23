@@ -188,6 +188,8 @@ export function createCombat(X: GameCtx) {
   }
   const LB_PROJ: Record<string, string> = { jewel_x: 'prismfire', sundragon_x: 'dwarfstar', stormdrg_x: 'stormjav', falcon_x: 'apexbolt', sat_x: 'aegisbeam', sunarch_x: 'dawnarrow' };
   const LB_AREA_FX: Record<string, string> = { ink3_x: 'kraken_tide', blaze_x: 'blaze_cleave', colossus_x: 'citadel_piston', sundragon_x: 'coronal_burst', stormdrg_x: 'tempest_clap', breaker_x: 'tectonic_rift' };
+  /** normal Mythics with their own area special */
+  const MYTH_AREA_FX: Record<string, string> = { sundragon: 'solar_flare', stormdrg: 'thunderclap', tridragon: 'three_roars', blaze: 'flame_cut', colossus: 'piston_punch', ink3: 'ink_flood' };
   function shot(u: Unit, cx: number, cy: number, e: Enemy, big?: boolean) {
     const [x, y] = pathPos(e.d);
     if (u.melee) g.fx.push({ k: 'slash', u: u.id, tier: u.tier, x, y, x0: cx, y0: cy, ang: Math.atan2(y - cy, x - cx), t: u.tier >= 3 ? 0.3 : 0.22, d: u.tier >= 3 ? 0.3 : 0.22, big });
@@ -238,6 +240,7 @@ export function createCombat(X: GameCtx) {
         break;
       case 'area': if (u.splashF != null) weakArea(best, tx, ty, s.r!, dmg * m, u.splashF, u, s.s); else area(tx, ty, s.r!, dmg * m, u, s.s);
         if (LB_AREA_FX[u.id]) g.fx.push({ k: LB_AREA_FX[u.id], u: u.id, x0: cx, y0: cy, x: tx, y: ty, ang: Math.atan2(ty - cy, tx - cx), r: s.r!, t: 0.65, d: 0.65 });
+        else if (MYTH_AREA_FX[u.id]) g.fx.push({ k: MYTH_AREA_FX[u.id], x: tx, y: ty, d0: best.d, ang: Math.atan2(ty - cy, tx - cx), r: s.r!, t: 0.7, d: 0.7 });   // render/classic/mythfx.js
         else g.fx.push({ k: 'burst', x: tx, y: ty, r: s.r!, c: TIERS[u.tier].color, u: u.id, t: 0.45, d: 0.45 });
         break;
       case 'flurry': for (let k = 0; k < s.cnt; k++) hit(best, dmg * m, u);
