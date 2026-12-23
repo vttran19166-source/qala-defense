@@ -16,7 +16,7 @@ import { renderRaid } from './raid.js';
 const num = (id, label, act, btn = 'Set') => `<div class="arow"><span>${label}</span><input id="${id}" type="number" inputmode="numeric" min="0" step="1"><button data-a="${act}">${btn}</button></div>`;
 /** an editor row: label and amount (the Save button below saves them all) */
 const field = (id, label) => `<div class="arow"><span>${label}</span><input id="${id}" type="number" inputmode="numeric" min="0" step="1"></div>`;
-const MYTH_IDS = UNITS.filter(u => u.tier === MYTH && !u.lbOf).map(u => u.id);
+const MYTH_IDS = UNITS.filter(u => u.tier === MYTH && !u.lbOf && !u.soon).map(u => u.id);
 const unitName = id => { const u = UNITS.find(x => x.id === id); return u ? u.name : id; };
 const el = document.createElement('div');
 el.className = 'ov'; el.id = 'adm';
@@ -80,7 +80,7 @@ $('admEMaps').innerHTML = LEVELS.map((L, i) => `<option value="${i + 1}">${i + 1
 let editing = null;   // the player whose progress is open in the editor
 // the defenders to place: every unit, strongest first, Limit Break forms and team-only Mythics included
 const unitSel = $('admUnit');
-unitSel.innerHTML = [...TIERS.keys()].reverse().map(t => `<optgroup label="${esc(TIERS[t].name)}">${UNITS.map((u, i) => u.tier === t ? `<option value="${i}">${esc(u.name)}${u.lbOf ? ' (Limit Break)' : ''}</option>` : '').join('')}</optgroup>`).join('');
+unitSel.innerHTML = [...TIERS.keys()].reverse().map(t => `<optgroup label="${esc(TIERS[t].name)}">${UNITS.map((u, i) => u.tier === t ? `<option value="${i}">${esc(u.name)}${u.lbOf ? ' (Limit Break)' : u.soon ? ' (not out yet)' : ''}</option>` : '').join('')}</optgroup>`).join('');
 
 let freeze = false, tab = 'prog';
 setInterval(() => { const g = G(); if (freeze && g && !g.over && ownBattle()) for (const e of g.enemies) e.stunT = Math.max(e.stunT || 0, 0.3); }, 100);
@@ -153,7 +153,7 @@ const ACTS = {
   orbs() { const v = val('admOrbs', 1e7); if (v == null) return toast('Type an amount'); prog.gems = v; saved('Orbs: ' + fmt(v)); },
   async red() { const v = val('admRed', 1e6); if (v == null) return toast('Type an amount'); const r = await ACCT.adminCall('POST', 'grant', { setRed: v }); toast(r.ok ? 'Red orbs: ' + fmt(r.red) : r.error || 'Not allowed'); },
   maps() { prog.unlocked = 8; saved('All maps unlocked'); },
-  mythics() { const own = new Set(prog.own || []); for (const u of UNITS) if (u.tier === MYTH && !u.lbOf) own.add(u.id); prog.own = [...own]; saved('You own every Mythic'); },
+  mythics() { const own = new Set(prog.own || []); for (const u of UNITS) if (u.tier === MYTH && !u.lbOf && !u.soon) own.add(u.id); prog.own = [...own]; saved('You own every Mythic'); },
   levels() { prog.lv = prog.lv || {}; for (const u of UNITS) if (!u.lvId) prog.lv[u.id] = 10; saved('Every defender is Lv 10'); },
   perks() { prog.pk = prog.pk || {}; for (const b of TREE) for (const n of b.nodes) prog.pk[n.k] = n.max; saved('Every fort perk is maxed'); },
   async lb() { const r = await ACCT.adminCall('POST', 'grant', { lbu: 'all' }); if (r.ok) ACCT.lbu = r.lbu; toast(r.ok ? 'Every Limit Break unlocked' : r.error || 'Not allowed'); },

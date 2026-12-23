@@ -1337,7 +1337,7 @@ function qaSync() {
   el.style.left = Math.round(r.left + x * cv._s) + 'px'; el.style.top = Math.round(r.top + (y - CH / 2) * cv._s) + 'px';
 }
 $('qaM').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], prev = cellsSnap(), j = doAct('m', i0); closeSheets(); if (j >= 0) { buzz(40); if (u0) animMerge(i0, u0, j, prev); newUnitToast(j, 1); Tutorial.onAction('merge', Shared.G); } };
-$('qaA').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], j = doAct('a', i0, u0 && u0.lbAct ? 1 : undefined); closeSheets(); if (j >= 0) pulse(j); };
+$('qaA').onclick = () => { const i0 = QA.i; if (i0 < 0) return; if (armLamp(i0)) return; const u0 = Shared.G.cells[i0] && UNITS[Shared.G.cells[i0].u], j = doAct('a', i0, u0 && u0.lbAct ? 1 : undefined); closeSheets(); if (j >= 0) pulse(j); };
 $('qaL').onclick = () => { const i0 = QA.i; if (i0 < 0) return; const j = doAct('a', i0, 2); closeSheets(); if (j >= 0) pulse(j); };
 $('qaI').onclick = () => { const i0 = QA.i; if (i0 < 0) return; qaClose(); openSel(i0); };
 for (const [id, t0] of [['sel', () => openSel.at || 0], ['qa', () => QA.at]]) $(id).addEventListener('click', e => { if (performance.now() - t0() < 450 && e.target.closest('button')) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -1561,7 +1561,16 @@ $('sTB').onclick = () => { if (Shared.sel < 0) return;
   { const c = Shared.G.cells[Shared.sel]; if (c && (c.pw || 0) > 0 && !(bondArm === Shared.sel && performance.now() - bondArmT < 4000)) { bondArm = Shared.sel; bondArmT = performance.now(); openSel(Shared.sel); return; } bondArm = -1; }   // a fed Crystal Dragon would be used up: ask once more
   const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
-$('sAct').onclick = () => { if (Shared.sel < 0) return; const u0 = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u], j = doAct('a', Shared.sel, u0 && u0.lbAct ? 1 : undefined); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
+/* Beacon Tower: after its button, the next tap on an ally moves the light there (lampArm: its tile, for 8 seconds) */
+let lampArm = -1, lampT = 0;
+function armLamp(i) { const c = Shared.G.cells[i], u = c && UNITS[c.u]; if (!u || !u.act || u.act.k !== 'lamp') return false; closeSheets(); lampArm = i; lampT = performance.now(); toast('Tap the ally who should stand in the light'); return true; }
+function lampTap(i) {
+  const from = lampArm; lampArm = -1; if (from < 0 || performance.now() - lampT > 8000 || i < 0 || i === from) return false;
+  const G = Shared.G, c = G.cells[i]; if (!c || (G.team && modOf(i) !== G.me)) { toast('The light only shines on your own defenders'); return true; }
+  if (c.lit) { toast(UNITS[c.u].name + ' already stands in the light'); return true; }
+  const j = doAct('a', from, 100 + i); if (j >= 0 || j === RES_PENDING) { pulse(i); toast(UNITS[c.u].name + ' attacks 50% faster'); } else toast('The light can not go there'); return true;
+}
+$('sAct').onclick = () => { if (Shared.sel < 0) return; if (armLamp(Shared.sel)) return; const u0 = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u], j = doAct('a', Shared.sel, u0 && u0.lbAct ? 1 : undefined); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sGemAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel, 3); if (j === RES_PENDING) return; if (j >= 0) { pulse(j); openSel(Shared.sel); } };   // stays open: draw again at once
 let sheathArm = -1, sheathT = 0;   // Sheathe Swords asks once: a wrong tap would cost him all his swords
 $('sLbAct').onclick = () => { if (Shared.sel < 0) return; const uS = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u];
@@ -1676,6 +1685,7 @@ function tapDown(e) {
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / cv._s, y = (e.clientY - r.top) / cv._s;
   const i = cellAt(x, y);
+  if (lampArm >= 0 && lampTap(i)) return;
   if (i < 0) return closeSheets();
   if (QA.i >= 0) { const was = QA.i; closeSheets(); if (was === i) return; }   // quick buttons open: a tap elsewhere is a fresh tap, never a move
   if (i === perchTile()) { if (Shared.G.cells[i]) openSel(i); else { closeSheets(); perchInfo(); } return; }   // the middle tile belongs to the whole team
@@ -1965,6 +1975,8 @@ function boostBadges(c, u, x, y, t) {
   const marks = [];
   if (c.ward > 0) marks.push(['drop', '#4aa8ff']);
   if (c.techB > 0) marks.push(['signal', '#7fd8ff']);
+  if (c.lit && Shared.G.aura.lamp && Shared.G.aura.lamp[Shared.G.team ? Math.max(0, modOf(Shared.G.cells.indexOf(c))) : 0]) marks.push(['lamp', '#ffd75a']);
+  if (c.shpT > 0) marks.push(['blade', '#ffb070', c.shpT / 10]);
   if (c.hasteT > 0) marks.push(['sun', '#f2c14e', c.hasteT / 8]);
   let bx = x - CW / 2 + 9; const by = y - CH / 2 + 9;
   for (const [k, col, left] of marks) {
@@ -1974,6 +1986,8 @@ function boostBadges(c, u, x, y, t) {
     ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.1;
     if (k === 'drop') { ctx.beginPath(); ctx.moveTo(0, -3.6); ctx.quadraticCurveTo(3.2, 0.4, 0, 3.2); ctx.quadraticCurveTo(-3.2, 0.4, 0, -3.6); ctx.fill(); }
     if (k === 'signal') { ctx.beginPath(); ctx.arc(-1.6, 1.6, 1, 0, 7); ctx.fill(); for (const r of [2.6, 4.2]) { ctx.beginPath(); ctx.arc(-1.6, 1.6, r, -Math.PI / 2, 0); ctx.stroke(); } }
+    if (k === 'lamp') { ctx.beginPath(); ctx.moveTo(-3.6, -1); ctx.lineTo(3.4, -3.6); ctx.lineTo(3.4, 3.6); ctx.lineTo(-3.6, 1); ctx.closePath(); ctx.fill(); }   // Beacon Tower's light
+    if (k === 'blade') { ctx.save(); ctx.rotate(-0.8); ctx.fillRect(-0.9, -4.2, 1.8, 6.2); ctx.fillRect(-2.4, 1.6, 4.8, 1.1); ctx.fillRect(-0.7, 2.6, 1.4, 1.6); ctx.restore(); }   // Swordsmith's Sharpen
     if (k === 'sun') { ctx.beginPath(); ctx.arc(0, 0, 2, 0, 7); ctx.fill(); for (let a = 0; a < 8; a++) { const q = a * Math.PI / 4 + t; ctx.beginPath(); ctx.moveTo(Math.cos(q) * 2.9, Math.sin(q) * 2.9); ctx.lineTo(Math.cos(q) * 4.1, Math.sin(q) * 4.1); ctx.stroke(); } }
     ctx.restore(); bx += 13;
   }

@@ -46,6 +46,11 @@
 - [ ] Password reset or recovery code
 - Leaderboard groundwork
 
+### Supporters waiting for their pictures (rules and tests done, hidden from players)
+- [ ] Later, when Vuong asks: pictures for the Sword Captain, Swordsmith, Rope Archer and Beacon Tower, designed in the Art Lab in the style of the existing characters (never drawn in code)
+- [ ] Release them: recipe to `RECIPES`, drop `soon`, price and gate in `progression.ts`
+- [ ] Longbow Captain and Clockwork Workshop (designed, not built)
+
 ## Phase 5: Polish
 - Effects, UI refinement, real-device mobile profiling, browser compatibility
 - Optional app-store build with Capacitor

@@ -1,6 +1,6 @@
 /* Upgrades: in-battle upgrades (coins/gems), tap skills, Crystal Dragon gem levels, boost.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { AWAKE, BOSS, CFG, EXT, armySize, heldSwords, roadNear, FLOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, isMid, modOf, pathPos , prog } from '../data';
+import { AWAKE, BOSS, CFG, EXT, armySize, heldSwords, roadNear, FLOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, isMid, modOf, pathPos , prog, weaponOf } from '../data';
 import type { GameCtx } from '../context';
 
 export function createUpgrades(X: GameCtx) {
@@ -32,13 +32,22 @@ export function createUpgrades(X: GameCtx) {
     if (A.k === 'fuseStorm') return X.metas[X.cp].lbu.has('stormdrg') && !c.lb && !c.stormFused && stormPick(i) >= 0;
     if (A.k === 'uplink') return X.metas[X.cp].lbu.has('sat') && !c.lb && !c.synced && uplinkReady(i);
     if (A.k === 'serve') return g.gems >= A.gems;
+    if (A.k === 'formation') return !(g.formT! > 0);                            // two Captains take turns
+    if (A.k === 'sharpen') return X.strongest(X.cp, X.neigh(i)) >= 0;
+    if (A.k === 'net') return !!netTarget(i, u);
+    if (A.k === 'lamp') return mode != null && mode >= 100 ? lampAt(i, mode) >= 0 : g.zone(X.cp).some(j => lampAt(i, 100 + j) >= 0);   // the button works while there is another ally to light
     if (A.k === 'fracture') return !!bossIn(i, u);
     return A.k !== 'spawn' || X.zoneHasEmpty(); });
+  /** Rope Archer: the raider furthest along in his reach, with somebody near it to tie to */
+  const netTarget = (i: number, u: any) => { const [x, y] = cellCenter(i), L = X.near(x, y, u.range).sort((a, b) => prog(b.d) - prog(a.d)); return L.length > 1 ? L[0] : null; };
+  /** Beacon Tower: the ally the light moves to. mode 100 + tile: the one the player tapped; otherwise the strongest. -1: already there, or nobody */
+  const lampAt = (i: number, mode?: number) => { const j = mode != null && mode >= 100 ? mode - 100 : X.strongest(X.cp), d = g.cells[j]; return d && j !== i && inZone(j) && !X.busy(d) && UNITS[d.u].id !== 'beacon' && !d.lit ? j : -1; };
   /** Worldbreaker: the boss in his reach that the ground can still swallow */
   const bossIn = (i: number, u: any) => { const [x, y] = cellCenter(i); return X.near(x, y, u.range * (isMid(i) ? 1.3 : 1)).find(e => e.boss); };
   g.act = (i, mode) => withP(modOf(i), () => {
     if (!g.canAct(i, mode)) return -1;
     const c = g.cells[i], u = UNITS[c!.u], useLb = mode === 2 || (mode !== 1 && canLbAct(i, c!, u)), A = mode === 3 ? u.gemAct : useLb ? u.lbAct : u.act, [cx, cy] = cellCenter(i);
+    const lampTo = A!.k === 'lamp' ? lampAt(i, mode) : 0; if (lampTo < 0) return -1;   // no ally tapped and the strongest already has the light: nothing to do
     X.tally('tap');   // Weekly Challenges: a tap skill used
     if (A!.k === 'serve') c!.serveWave = g.wave;
     if (EXT.acts[A!.k]) { if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd; EXT.acts[A!.k]({ g, u, c: c!, U: A!, A, i, dmg: u.dmg * g.cellMult(c!, u), cx, cy, near: X.near, hit: X.hit, live: () => g.enemies.filter(e => e.hp > 0), pathPos, rnd }); return i; }
@@ -55,6 +64,15 @@ export function createUpgrades(X: GameCtx) {
       return i;
     }
     if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd * (A!.k === 'spawn' && X.sig('ink1') ? 0.75 : 1);   // Ink Well: Inklings 25% sooner
+    if (A!.k === 'formation' || A!.k === 'sharpen' || A!.k === 'net' || A!.k === 'lamp') {   // the four Supporters of 23 Dec
+      let at = i, n = A!.n + '!';
+      if (A!.k === 'formation') { g.formT = A!.t; g.flash = Math.max(g.flash, 0.2); g.cells.forEach((d, j) => { if (d && d !== c && weaponOf(UNITS[d.u]) === 'sword') { const [x, y] = cellCenter(j); g.fx.push({ k: 'burst', x, y, r: 26, c: '#ffe9b0', t: 0.5, d: 0.5 }); } }); }
+      if (A!.k === 'sharpen') { at = X.strongest(X.cp, X.neigh(i)); const d = g.cells[at]!; d.shpT = A!.t; d.shpV = A!.v; n = 'Sharpened!'; }
+      if (A!.k === 'net') X.tie(netTarget(i, u)!, A!.cnt, A!.t, u.range * 2);
+      if (A!.k === 'lamp') { for (const j of g.zone(X.cp)) if (g.cells[j]) g.cells[j]!.lit = 0; at = lampTo; g.cells[at]!.lit = 1; n = 'In the light!'; }
+      const [x, y] = cellCenter(at); g.fx.push({ k: 'ulttxt', n, u: u.id, x, y: y - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color });
+      return i;
+    }
     if (A!.k === 'haste') {   // Sunrise Call: itself and the 4 touching tiles attack faster for a while
       for (const j of [i].concat(X.neigh(i))) { const d = g.cells[j]; if (d && inZone(j)) { d.hasteT = A!.t; d.hasteV = A!.v; } }
       g.fx.push({ k: 'ulttxt', n: A!.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color }); g.flash = Math.max(g.flash, 0.15);

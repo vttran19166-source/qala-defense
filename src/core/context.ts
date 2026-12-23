@@ -26,8 +26,11 @@ export interface GameCtx {
   P(k: string): number; Pmax(k: string): number; pk: Record<string, number>;
   /** the player a tile fights for (the Dragon Perch: who closed the Triple Bond) */
   own(i: number): number;
+  /** tile of this player's strongest defender (Stats), or the strongest of the tiles given; -1: none */
+  strongest(p: number, among?: number[]): number;
   inZone(i: number): boolean; each(f: () => void): void; ulv(u: Unit): number; hpFor(w: number): number;
 
+  /** Rope Archer (Combat): ties a raider and its nearest ones together, n in all */ tie(first: Enemy, n: number, t: number, r: number): number;
   // Targeting
   live(): Enemy[];
   near(x: number, y: number, r: number): Enemy[];

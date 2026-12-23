@@ -82,6 +82,7 @@ export function createWaves(X: GameCtx) {
       if (e.chipT! > 0) e.chipT! -= dt;
       if (e.soakT > 0) e.soakT -= dt;
       if (e.markT > 0) e.markT -= dt;   // Mark Prey
+      if (e.ropeT > 0) e.ropeT -= dt;   // Rope Archer
       if (e.bfT > 0 && e.hp > 0) e.bfT -= dt;   // blue flames
       if (e.burnT! > 0) {
         { const had = e.hp, b = e.burnD * dt; e.burnT! -= dt; e.hp -= b; if (had > 0 && b > 0 && e.burnU) X.dealt(e.burnU, Math.min(b, e.raid ? b : had), e.hp <= 0, e.burnP); }

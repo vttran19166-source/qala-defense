@@ -59,6 +59,7 @@ export interface Cell {
   /** Ink Titan / Ink Kraken: Inklings reabsorbed (damage multiplier 1 + inkBonus(n)) */ absorbed?: number;
   /** Ink Kraken's Abyssal Evolution: tentacles (0 before his first ultimate), raiders fallen since the last one, Convergences so far, seconds until the next may come, until the next strikes */ tn?: number; tk?: number; tz?: number; tcd?: number; ttk?: number;
   /** neighbour damage auras (Stats): rally from a plain aura, famB from a family aura, techB from Target Lock */ rally?: number; famB?: number; techB?: number;
+  /** Swordsmith's Sharpen: seconds left and bonus */ shpT?: number; shpV?: number; /** stands in the Beacon Tower's light */ lit?: number; /** chance to strike twice (Sword Captain beside it) */ drill?: number;
   /** seconds left on the tap-skill pose (a picture only, the simulation never reads it) */ actPoseT?: number;
   [extra: string]: any;
 }
@@ -74,7 +75,7 @@ export interface Fx { k: string; t?: number; [extra: string]: any }
 
 export interface Aura {
   fam: Record<string, number>; famSpd: Record<string, number>;
-  all: number; slowAll: number; coin: number; penP: number; penS: number; crit: number; brk: number; gauge: number; allSpd: number; exec?: number; execHp?: number;
+  all: number; slowAll: number; coin: number; penP: number; penS: number; crit: number; brk: number; gauge: number; allSpd: number; exec?: number; execHp?: number; /** per player: a Beacon Tower's light shines */ lamp?: boolean[];
 }
 
 export interface DamageTrace {
@@ -101,6 +102,7 @@ export interface Game extends PlayerState {
   giftUsed: number[]; picked: unknown[]; ready: unknown[]; marks: any[]; markT: number; names: string[];
   over: boolean; won: boolean; reason: string; kills: number; raidDmg?: number; raidDmgP?: number[]; /** battle log: per player, unit id -> [damage, defeated] */ dlog?: Record<string, [number, number]>[]; /** battle log: fullest road per wave, % */ roadPk?: number[]; leaks: number[]; spawnRow(): number; cornerN?: number; rfUsed: number[][]; rfLeft(p?: number): number; canSend(i: number, to: number): boolean; send(i: number, to: number): number; cbar: number; cannonNeed: number; cannon: { t: number; taps: (number | null)[]; by: number } | null; canCannon(p: number): boolean; fireCannon(p: number): number; cannonTap(p: number, acc: number): number; cannonPower(acc: number | null): number; triCells(via?: number): number[] | null; /** Armory level of the Tri-Crown Dragon on the board: the average of the three dragons bonded */ triLv?: number; canBond(i: number): boolean; bond(i: number): number;
   buffs: any[]; casts: any[]; shake: number; flash: number; tstopT: number;
+  /** Battle Formation: seconds in which every sword ally strikes twice */ formT?: number; /** last group number of raiders tied together (Rope Archer) */ ropeN?: number;
   aura: Aura; pl: PlayerState[]; eidN?: number; /** siege raiders spawned (picks their gate in team play) */ swN?: number; splitSeen?: boolean | number; shieldSeen?: boolean | number; src?: Cell | null;
 
   update(dt: number): void;
