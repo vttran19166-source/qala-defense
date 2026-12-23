@@ -65,7 +65,7 @@ void main(){vec2 p=vec2(v.x*S.x,(1.-v.y)*S.y);vec3 c=vec3(0.);float M=S.x;
  gl_FragColor=vec4(1.-exp(-c*1.05),0.);}`;
 const BRIGHT = HEAD + 'uniform sampler2D s;uniform vec2 px;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i<2?-1.:1.,(i==0||i==2)?-1.:1.);c+=texture2D(s,v+o*px).rgb;}c*=.25;float m=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.72,1.2,m),1.);}';
 const BLUR = HEAD + 'uniform sampler2D s;uniform vec2 px;void main(){vec3 c=texture2D(s,v).rgb*.227;c+=(texture2D(s,v+px*1.385).rgb+texture2D(s,v-px*1.385).rgb)*.316;c+=(texture2D(s,v+px*3.231).rgb+texture2D(s,v-px*3.231).rgb)*.0703;gl_FragColor=vec4(c,1.);}';
-const FINAL = HEAD + `uniform sampler2D s,b1,b2;uniform vec2 S,H;uniform float I,N,F,Q,BAR,E;
+export const FINAL = HEAD + `uniform sampler2D s,b1,b2;uniform vec2 S,H;uniform float I,N,F,Q,BAR,E;
 void main(){vec2 p=vec2(v.x*S.x,(1.-v.y)*S.y);vec2 d=(p-H)*vec2(1.,1.5);float l=length(d)+.01;vec2 off=vec2(0.);
  if(I>0.){for(int i=0;i<2;i++){float t=I-float(i)*.16;if(t>0.){float r=S.x*1.25*(1.-exp(-t*2.5)),w=S.x*(.035+.10*t),k=(l-r)/w;off+=d/l*exp(-k*k)*S.x*.050*exp(-t*3.2);}}}
  vec2 u=v-vec2(off.x,-off.y)/S;vec2 ca=(v-.5)*Q+vec2(off.x,-off.y)/S*.35;
@@ -117,10 +117,20 @@ function build() {
   return o;
 }
 function stop() { if (run) { run = null; if (R) { R.el.remove(); if (R.snap) { R.gl.deleteTexture(R.snap); R.snap = null; } } } }
-function nameTex() {   // the name of the move, drawn once
+/** a photo of the board as it stands on the screen, frame and all, for a scene that moves a camera over it. layers: canvases back to front; above: the strip over the board where a tall boss's head shows */
+export function photograph(stage, layers, board, above) {
+  const W = stage.clientWidth, H = stage.clientHeight, box = stage.getBoundingClientRect(), k = Math.min(2, Math.max(1, window.devicePixelRatio || 1), 1500 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const g = c.getContext('2d'); g.scale(k, k);
+  const main = board.getBoundingClientRect(), rr = (e, q) => { g.beginPath(); g.roundRect(main.left - box.left - e, main.top - box.top - e, main.width + e * 2, main.height + e * 2, q); };
+  g.fillStyle = '#8a6a3b'; rr(8, 24); g.fill(); g.fillStyle = '#c9a66b'; rr(4, 21); g.fill(); rr(0, 18); g.save(); g.clip();
+  const lay = l => { const b = l.getBoundingClientRect(); if (b.width) try { g.drawImage(l, b.left - box.left, b.top - box.top, b.width, b.height); } catch (e) { console.warn('[lockdown] photo of the board', e); } };
+  layers.forEach(lay); g.restore(); if (above) lay(above);   // above: the strip over the board where a tall boss's head shows
+  return c;
+}
+export function nameTex(s = 'ORBITAL LOCKDOWN', cols = ['#ffffff', '#a9ecff', '#5cc4ff', '#9a6bff'], at = [0, .45, .55, 1], side = 0) {   // the name of the move, drawn once
   const c = document.createElement('canvas'); c.width = 1024; c.height = 160; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = '900 88px Rubik, sans-serif';
-  const s = 'ORBITAL LOCKDOWN', k = Math.min(1, 960 / g.measureText(s).width); g.translate(512, 80); g.scale(k, k); g.lineWidth = 22; g.strokeStyle = '#150b2b'; g.strokeText(s, 0, 0);
-  const f = g.createLinearGradient(0, -40, 0, 44); f.addColorStop(0, '#ffffff'); f.addColorStop(0.45, '#a9ecff'); f.addColorStop(0.55, '#5cc4ff'); f.addColorStop(1, '#9a6bff'); g.fillStyle = f; g.fillText(s, 0, 0); return c;
+  const k = Math.min(1, 960 / g.measureText(s).width); g.translate(512, 80); g.scale(k, k); g.lineWidth = 22; g.strokeStyle = '#150b2b'; g.strokeText(s, 0, 0);
+  const f = side ? g.createLinearGradient(-side, 0, side, 0) : g.createLinearGradient(0, -40, 0, 44); cols.forEach((q, i) => f.addColorStop(at[i], q)); g.fillStyle = f; g.fillText(s, 0, 0); return c;
 }
 function linkTex() { const c = document.createElement('canvas'); c.width = 8; c.height = 64; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, 'rgba(120,120,255,0)'); f.addColorStop(.38, 'rgba(110,190,255,.35)'); f.addColorStop(.5, 'rgba(255,255,255,1)'); f.addColorStop(.62, 'rgba(110,190,255,.35)'); f.addColorStop(1, 'rgba(120,120,255,0)'); g.fillStyle = f; g.fillRect(0, 0, 8, 64); return c; }
 
@@ -141,12 +151,7 @@ export const Lockdown = {
   play({ stage, layers, main: board, above, boss, r, now, from = 0, calm = false }) {
     if (!this.warm()) return false; stop();
     const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return false;
-    const box = stage.getBoundingClientRect(), k = Math.min(2, Math.max(1, window.devicePixelRatio || 1), 1500 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
-    const g = c.getContext('2d'); g.scale(k, k);
-    const main = board.getBoundingClientRect(), rr = (e, q) => { g.beginPath(); g.roundRect(main.left - box.left - e, main.top - box.top - e, main.width + e * 2, main.height + e * 2, q); };
-    g.fillStyle = '#8a6a3b'; rr(8, 24); g.fill(); g.fillStyle = '#c9a66b'; rr(4, 21); g.fill(); rr(0, 18); g.save(); g.clip();
-    const lay = l => { const b = l.getBoundingClientRect(); if (b.width) try { g.drawImage(l, b.left - box.left, b.top - box.top, b.width, b.height); } catch (e) { console.warn('[lockdown] photo of the board', e); } };
-    layers.forEach(lay); g.restore(); if (above) lay(above);   // above: the strip over the board where a tall boss's head shows
+    const c = photograph(stage, layers, board, above);
     const q = Math.min(1.5, window.devicePixelRatio || 1, 1150 / Math.max(W, H));
     R.size(Math.round(W * q), Math.round(H * q)); R.snap = R.tex(c);
     R.el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;border-radius:18px'; stage.appendChild(R.el);

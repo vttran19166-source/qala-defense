@@ -39,7 +39,11 @@ describe('Prism Crystal Dragon: Prismatic Bloom', () => {
   });
   it('bursts by itself after 5s, one after another, the empty ones too', () => { const { g, s } = start(); run(g, 4.8); expect(s.pop).toBe(0); run(g, 0.3); expect(s.pop).toBe(1); expect(s.sp).toBe(0); run(g, 1); expect(s.pop).toBe(5); run(g, 1); expect(g.casts).not.toContain(s); });
   it('Perfect Spectrum: 4 at three quarters burst together, harder', () => {
-    const hurt = (fill: number[]) => { const { g, s } = start(); g.enemies.push(foe(50, s.list[2].d)); s.list.forEach((p: any, k: number) => { p.ch = fill[k]; }); run(g, 5.1); const now = s.pop; run(g, 1.5); return [s.sp, now, 1e10 - g.enemies.find((e: any) => e.id === 50).hp]; };
+    const hurt = (fill: number[]) => { const { g, s } = start(); g.enemies.push(foe(50, s.list[2].d)); s.list.forEach((p: any, k: number) => { p.ch = fill[k]; }); run(g, 5.1); const now = s.pop; run(g, 4); return [s.sp, now, 1e10 - g.enemies.find((e: any) => e.id === 50).hp]; };
     const a = hurt([0.75, 0.75, 0.75, 0.75, 0]), b = hurt([1, 1, 1, 0.5, 0.5]); expect(a.slice(0, 2)).toEqual([1, 5]); expect(b.slice(0, 2)).toEqual([0, 1]); expect(a[2]).toBeGreaterThan(b[2]);
+  });
+  it('Perfect Spectrum stands still for 3s once a wave; the next one in that wave bursts while the battle goes on', () => {
+    const { g, s } = start([foe(1, 100, { spd: 40 })]); g.wave = 1; s.list.forEach((p: any) => { p.ch = 1; }); s.due = 0; run(g, 0.05); expect(g.lock.pts.length).toBe(5); const d = g.enemies[0].d, near = foe(50, s.list[2].d); g.enemies.push(near); run(g, 1.8); expect(near.hp).toBe(1e10); run(g, 1); expect(near.hp).toBeLessThan(1e10); expect(g.enemies[0].d).toBe(d); run(g, 0.5); expect(g.lock).toBeNull();
+    g.cells[1].mana = 99.9; g.cells[1].cd = 0; run(g, 0.025); const s2 = g.casts.find((q: any) => q.k === 'bloom'); s2.list.forEach((p: any) => { p.ch = 1; }); s2.due = 0; const hp = near.hp; run(g, 0.05); expect(g.lock).toBeNull(); expect(s2.pop).toBe(5); expect(near.hp).toBeLessThan(hp);
   });
 });

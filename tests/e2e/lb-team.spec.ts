@@ -61,3 +61,17 @@ test('Orbital Lockdown: a guest fires it, both battles stand still, both see the
   await A.waitForTimeout(1500); for (const p of [A, B]) expect(await p.evaluate(() => (window as any)._seen)).toEqual([1]);
   expect(errs.flat()).toEqual([]);
 });
+
+test('Perfect Spectrum: both battles stand still and both see the scene once', async ({ browser }) => {
+  test.setTimeout(180_000); const errs: string[][] = [];
+  const open = async (nm: string) => { const p = await (await browser.newContext({ viewport: { width: 400, height: 860 } })).newPage(); errs.push(watchErrors(p, nm + ' ')); await p.addInitScript(() => localStorage.setItem('qala.tut.v1', '1')); await p.goto('/', { waitUntil: 'domcontentloaded' }); await expect(p.locator('#openTeam')).toBeVisible({ timeout: 10000 }); await p.click('#openTeam'); await p.fill('#tmName', nm); await p.dispatchEvent('#tmName', 'change'); return p; };
+  const A = await open('Vuong'), B = await open('Ali'); await expect(A.locator('#tmStat')).toContainText('other player');
+  await A.click('#tmCreate'); const code = await A.locator('#tmCodeShow').innerText(); await B.bringToFront(); await B.fill('#tmCode', code); await B.click('#tmJoin'); await expect(B.locator('#tmMsg')).toContainText('Joined');
+  await A.bringToFront(); await expect(A.locator('#tmGo')).toBeEnabled(); await A.click('#tmGo'); await expect.poll(() => B.evaluate(() => !!(window as any).__qala.G?.team), { timeout: 20_000 }).toBe(true);
+  for (const p of [A, B]) await p.evaluate(() => { const Q = (window as any).__qala; (window as any)._seen = 0; const f = Q.Prism.play; Q.Prism.play = function (...a: any[]) { (window as any)._seen++; return f.apply(this, a); }; });
+  await A.evaluate(() => { const Q = (window as any).__qala, G = Q.G; G.cells[4] = { u: Q.UIDX('jewel_x'), n: 1, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 99.9, hits: 0, ultT: 0, lb: 1 }; for (let k = 0; k < 40; k++) G.enemies.push({ id: 99100 + k, d: k * 90, hp: 1e10, max: 1e10, spd: 0, boss: false, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }); });
+  await A.waitForFunction(() => { const s = (window as any).__qala.G.casts.find((q: any) => q.k === 'bloom'); if (!s) return false; s.list.forEach((p: any) => { p.ch = 1; }); s.due = 0; return true; });
+  for (const p of [B, A]) { await p.bringToFront(); await expect.poll(() => p.evaluate(() => (window as any)._seen), { timeout: 15_000 }).toBe(1); }
+  for (const p of [A, B]) await expect.poll(() => p.evaluate(() => (window as any).__qala.G.lock), { timeout: 15_000 }).toBeFalsy();
+  expect(await A.evaluate(() => (window as any).__qala.G.enemies.filter((e: any) => e.max === 1e10 && e.hp < 1e10).length)).toBeGreaterThan(0); expect(errs.flat()).toEqual([]);
+});

@@ -2,7 +2,7 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
 import { sigKey , prog } from '../data';
-import { AWAKE, BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UIDX, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos } from '../data';
+import { AWAKE, BOSS, CROWN, EXT, LOCK, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UIDX, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos } from '../data';
 import { locate } from './Targeting';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
@@ -371,7 +371,12 @@ export function createCombat(X: GameCtx) {
   /** Prismatic Bloom: wait for the raiders to fill the crystals, then burst (s.pop: how many have burst, s.sp: Perfect Spectrum) */
   function bloom(s: any, dt: number) {
     const U = s.u.ult!; s.age += dt; if (g.mirror || s.age < s.due || s.pop >= U.cnt) return;
-    if (!s.pop) { s.sp = s.list.filter((p: any) => p.ch >= 0.7).length >= U.cnt - 1 ? 1 : 0; if (s.sp) { const [x, y] = pathPos(s.list[2].d); g.fx.push({ k: 'ulttxt', n: 'Perfect Spectrum', u: s.u.id, x, y: y - 30, t: 1.4, d: 1.4, c: '#d8f6ff' }); g.flash = Math.max(g.flash, 0.35); g.shake = Math.max(g.shake, 0.5); } }
+    if (!s.pop) { s.sp = s.list.filter((p: any) => p.ch >= 0.7).length >= U.cnt - 1 ? 1 : 0; 
+      if (s.sp && !g.lock && g.specW !== g.wave) {   // the scene, once a wave: the battle stands still and all five burst in the middle of it (lockHit)
+        g.specW = g.wave; g.lock = { n: g.lockN = (g.lockN || 0) + 1, t: LOCK.t, p: X.cp, i: g.cells.indexOf(s.cell), e: 0, hit: 0, dmg: s.dmg * U.sm, pts: s.list.map((p: any) => [Math.round(p.d), Math.round(p.ch * 4)]) };
+        for (const p of s.list) p.gone = p.quiet = 1; s.pop = U.cnt; s.t = Math.min(s.t, 0.3); return;
+      }
+      if (s.sp) { const [x, y] = pathPos(s.list[2].d); g.fx.push({ k: 'ulttxt', n: 'Perfect Spectrum', u: s.u.id, x, y: y - 30, t: 1.4, d: 1.4, c: '#d8f6ff' }); g.flash = Math.max(g.flash, 0.35); g.shake = Math.max(g.shake, 0.5); } }
     do {
       const p = s.list[s.pop++], m = s.sp ? U.sm : U.m + (U.mf - U.m) * p.ch; bloomFx(p, s.pop - 1, s.sp); p.gone = 1;
       const [x, y] = pathPos(p.d); for (const e of X.near(x, y, U.r)) hit(e, s.dmg * m, s.u);
@@ -381,7 +386,10 @@ export function createCombat(X: GameCtx) {
   const bloomFx = (p: any, k: number, big: number) => { const [x, y] = pathPos(p.d); g.fx.push({ k: 'prismburst', x, y, r: 100 * (big ? 1 : 0.7 + 0.3 * p.ch), n: k, big, t: 0.6, d: 0.6 }); };
   /** Orbital Lockdown: everything waits while g.lock runs (game.ts); the beam strikes once */
   function lockHit(L: any) {
-    L.hit = 1; const e = g.enemies.find(q => q.id === L.e), c = g.cells[L.i]; if (!e || !(e.hp > 0)) return;
+    L.hit = 1; if (L.pts) {   // Perfect Spectrum: the five crystals
+      const u = UNITS[UIDX('jewel_x')], op = X.cp, om = X.curM; X.cp = X.curM = L.p; for (const [d] of L.pts) { const [x, y] = pathPos(d); for (const e of X.near(x, y, u.ult!.r)) hit(e, L.dmg, u); } X.cp = op; X.curM = om; return;
+    }
+    const e = g.enemies.find(q => q.id === L.e), c = g.cells[L.i]; if (!e || !(e.hp > 0)) return;
     const u = UNITS[UIDX('sat_x')], A = u.act as any, op = X.cp, om = X.curM; X.cp = X.curM = L.p; g.src = c && c.u === UIDX('sat_x') ? c : null;
     hit(e, (e.raid ? RAID_REF_HP : e.max) * A.p, { id: u.id, dt: u.dt, penS: A.penS, raw: 1 } as any); g.src = null; X.cp = op; X.curM = om; g.events.push('lockhit');
   }

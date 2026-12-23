@@ -24,6 +24,8 @@
 > whatever the speed (src/core/game.ts), the scene is src/render/lockdown.js (WebGL, on a photo of the board). The attack stays Special:
 > 80% of that resistance is ignored, a Special shield stops it completely. No boosts or critical hits count, so it is never more than 10%.
 > All Limit Break redesigns are done.
+> Perfect Spectrum (Prism Crystal Dragon) has a scene of 3 seconds too (owner), src/render/prismfx.js: it uses the same `g.lock`, at most once
+> a wave, because it can come every few seconds; the other bursts play while the battle goes on. Crystals are painted in 2D (tools/art/prism-crystals.mjs).
 >
 > **Ronin, the owner's words (22 December):** "ronin, has 5 stages. and he can hold 3 swords at once. untill you reset".
 > Reading to confirm before building: five swords can be drawn (20% each); every ultimate draws one; he keeps up to three

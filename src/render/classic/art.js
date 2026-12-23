@@ -1,3 +1,4 @@
+import { Prism } from '../prismfx.js';
 import { drawLBForm, hasLB } from './limitbreak.js';
 import { drawD } from '../interp';
 import { fieldAt, CH, COLS, CW, FH, GX, GY, H, MYTH, P0, P1x, P1y, TEAMN, UIDX, UNITS, W, pathPos } from '../../core/game';
@@ -1029,7 +1030,7 @@ function drawCasts(c, G, t) {
       c.save(); c.translate(x, y + 16); c.globalAlpha = q; c.strokeStyle = '#2a1608'; c.lineWidth = 1.8; c.lineJoin = 'round';
       [[-34, 2, 9], [-19, 9, 12], [0, 12, 10], [18, 9, 13], [35, 2, 9]].forEach(([px, py, h], i) => { if (i % 5 < s.n) return; c.fillStyle = i % 2 ? '#b98a55' : '#9c6f40'; c.beginPath(); c.moveTo(px - 7, py + 3); c.lineTo(px - 3 - px * 0.05, py - h); c.lineTo(px + 3 - px * 0.08, py - h * 0.75); c.lineTo(px + 7, py + 3); c.closePath(); c.fill(); c.stroke(); });   // the slabs still standing round it
       c.restore(); c.globalAlpha = 1; }
-    if (s.k === 'bloom') { s._a = (s._a || 0) + 1 / 60; s.list.forEach((p, k) => { if (p.gone) return; const q = Math.max(0, Math.min(1, s._a * 3 - k * 0.2)); if (!q) return; p._c = p._c == null ? p.ch : p._c + (p.ch - p._c) * 0.15; const [x, y] = pathPos(p.d); drawBloom(c, x, y, k, p._c, q * (2 - q), t); }); }
+    if (s.k === 'bloom') { s._a = (s._a || 0) + 1 / 60; s.list.forEach((p, k) => { if (p.gone) return; const q = Math.max(0, Math.min(1, s._a * 3 - k * 0.2)); if (!q) return; p._c = p._c == null ? p.ch : p._c + (p.ch - p._c) * 0.15; const [x, y] = pathPos(p.d); if (!Prism.stand(c, x, y, k, p._c, q * (2 - q), t)) drawBloom(c, x, y, k, p._c, q * (2 - q), t); }); }
     if (s.k === 'army') {   // King's Dominion: human desert warriors, faces wrapped (no eyes), marching in from outside the map
       const into = Math.min(1, (s.d - s.t) / 0.9), out = Math.min(1, s.t * 2);
       s.list.slice().sort((p, w) => pathPos(p.d)[1] - pathPos(w.d)[1]).forEach(w => { const [x, y] = pathPos(w.d), [x2, y2] = pathPos(w.d + 4), nx = y2 - y, ny = -(x2 - x), nl = Math.hypot(nx, ny) || 1, off = (1 - into) * 110;   // the road runs clockwise: its left side is outside
