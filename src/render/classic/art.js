@@ -13,6 +13,7 @@ import { iconCanvas } from './icons.js';
 import { Sprites } from '../sprites.js';
 import { unitSwordsPath } from '../../assets/AssetManifest';
 import { Head } from '../headroom.js';
+import { drawMythFx } from './mythfx.js';
 import { drawLbSlash, drawLbProj, drawLbFx } from './lbfx.js';
 import { bossAbove, bossAt, bossBar, bossGeo, bossKey, bossRing, bossSeen, bossWalk, drawBoss } from '../boss.js';
 
@@ -1328,7 +1329,7 @@ function drawFx(c, f, t, opt) {
     case 'coins': for (let i = 0; i < f.n; i++) { const a = -1.57 + (i - (f.n - 1) / 2) * 0.5; circ(c, f.x + Math.cos(a) * k * 26, f.y - 20 + Math.sin(a) * k * 26 + k * k * 20, 3.4, '#f2b705'); } break;
     case 'pop': c.globalAlpha = 1 - k; { const col = CLS_HEX[f.cls] || CLS_HEX.f, fleck = f.cls === 'v' ? '#b1e989' : f.cls === 'r' ? '#89857e' : '#3a2418'; for (let i = 0; i < (f.boss ? 14 : 7); i++) { const a = i * (6.283 / (f.boss ? 14 : 7)), d = k * (f.boss ? 50 : 18); circ(c, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, f.boss ? 4 : 2.4, i % 2 ? col : fleck); } } break;
     case 'sptxt': { c.globalAlpha = Math.min(1, (1 - k) * 2); const ic = f.u && typeof iconCanvas === 'function' ? iconCanvas(f.u, 'sp') : null; pillText(c, f.n + '!', f.x + (ic ? 7 : 0), f.y - k * 16, f.c, 11, ic); break; }
-    default: if (!drawLbFx(c, f, t, k) && !fx3(c, f, t, k)) fx2(c, f, t, k);
+    default: if (!drawMythFx(c, f, k) && !drawLbFx(c, f, t, k) && !fx3(c, f, t, k)) fx2(c, f, t, k);
   }
   c.restore();
 }

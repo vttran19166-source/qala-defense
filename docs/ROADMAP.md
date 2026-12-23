@@ -51,6 +51,11 @@
 - [ ] Release them: recipe to `RECIPES`, drop `soon`, price and gate in `progression.ts`
 - [ ] Longbow Captain and Clockwork Workshop (designed, not built)
 
+### Mythic effects (src/render/classic/mythfx.js: flat cel shapes, no gradients or blur, limited numbers)
+- [x] Batch 1: ultimates that borrowed another effect: Mountain Breaker, Crystal Dragon, Sand Wanderer, Ink Brute
+- [ ] Batch 2: own specials instead of the shared ring: Sun Dragon, Storm Dragon, Tri-Crown Dragon, Flame Sword Master, Iron Colossus, Ink Titan
+- [ ] Batch 3: specials that look like the attack: Orbital Tower, Star Astronomer, Storm Archer, Sun Archer, Crystal Dragon, Fortress Tortoise
+
 ## Phase 5: Polish
 - Effects, UI refinement, real-device mobile profiling, browser compatibility
 - Optional app-store build with Capacitor
