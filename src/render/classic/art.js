@@ -1058,7 +1058,7 @@ function drawCasts(c, G, t) {
         for (let i = 0; i < 12; i++) { const a = -t * 5 + i * 0.5236, R = 31 + Math.sin(t * 9 + i * 1.7) * 3; c.strokeStyle = i % 2 ? '#fff3bd' : '#ffab2e'; c.lineWidth = i % 2 ? 4 : 7; c.beginPath(); c.arc(0, 0, R, a, a + 0.36); c.stroke(); c.lineWidth = 3; c.beginPath(); c.moveTo(Math.cos(a) * (R + 3), Math.sin(a) * (R + 3)); c.lineTo(Math.cos(a - 0.25) * (R + 12), Math.sin(a - 0.25) * (R + 12)); c.stroke(); }
         c.restore(); }
       c.globalAlpha = 1; }
-    if (s.k === 'eyestorm') {   // Eye of the Storm: turning cloud arms around a calm centre
+    if (s.k === 'eyestorm' && !s._gl) {   // Eye of the Storm without WebGL (stormfx.js draws it otherwise): turning cloud arms around a calm centre
       const [x, y] = pathPos(s.pos), q = Math.min(1, (s.d - s.t) * 3, s.t * 3), R = s.r;
       c.save(); c.translate(x, y); c.scale(1, 0.62); c.globalAlpha = q;
       const g0 = c.createRadialGradient(0, 0, 14, 0, 0, R); g0.addColorStop(0, 'rgba(190,235,255,.05)'); g0.addColorStop(0.3, 'rgba(70,100,150,.45)'); g0.addColorStop(1, 'rgba(40,60,100,0)');
@@ -1236,6 +1236,7 @@ function roninRain(c, f, k) {
   });
 }
 function drawFx(c, f, t, opt) {
+  if (f._gl || f.eye && f._gl == null && f.t > f.d - 0.03) return;   // the light engine draws this one (its first frame comes a moment later)
   const k = 1 - f.t / f.d; // progress 0..1
   c.save();
   switch (f.k) {

@@ -291,7 +291,7 @@ export function createCombat(X: GameCtx) {
         c.rushT = U.dur;
         g.cells.forEach((d, j) => { if (d && X.inZone(j)) { d.hasteT = U.t; d.hasteV = U.v; } }); g.flash = Math.max(g.flash, 0.25); break; }
       case 'eyestorm':   // Eye of the Storm: a turning storm that drags every raider in it to its centre and keeps them there
-        g.casts.push({ k: 'eyestorm', t: U.dur, d: U.dur, tick: 0.5, pos: best.d, r: U.r, dmg: dmg * U.m, u }); g.fx.push({ k: 'ult_cloud', x: tx, y: ty, t: 1.6, d: 1.6 }); break;
+        g.casts.push({ k: 'eyestorm', t: U.dur, d: U.dur, tick: 0.5, pos: best.d, r: U.r, dmg: dmg * U.m, u }); g.fx.push({ k: 'ult_cloud', x: tx, y: ty, t: 1.6, d: 1.6, eye: 1 }); break;
       case 'allhit': { const livePts: number[][] = [];
         if (u.id === 'breaker') { const L = X.live(), st = Math.max(1, Math.ceil(L.length / 14)); g.fx.push({ k: 'myth_landslide', ds: L.filter((_, i) => i % st === 0).map(e => e.d), t: 1.25, d: 1.25 }); }   // 14 boulders at most, spread over the whole road
         for (const e of g.enemies) if (e.hp > 0) { if (U.sh && e.boss && e.sh && !g.mirror) e.shN -= Math.round(U.sh * e.shM);   /* World Landslide: 60% of a boss's shield at once (hit shatters it when nothing is left) */ hit(e, dmg * U.m, u); if (u.id === 'breaker_x' && livePts.length < 24) livePts.push(pathPos(e.d)); } if (u.id === 'breaker_x' && livePts.length) g.fx.push({ k: 'ult_landslide', x: cx, y: cy, pts: livePts, t: 1.2, d: 1.2 }); g.shake = 0.6; g.flash = Math.max(g.flash, 0.3); break; }
@@ -502,7 +502,7 @@ export function createCombat(X: GameCtx) {
       const step = Math.min(now - keep, (e.spd * 1.3 + 90) * dt), up = away(e.d + step), down = away(e.d - step);
       if (Math.min(up, down) < now) e.d = up < down ? e.d + step : Math.max(0, e.d - step);
     }
-    if (s.tick <= 0) { s.tick += 0.5; area(x0, y0, 55, s.dmg, s.u, 0.3); g.fx.push({ k: 'sky', x: x0, y: y0, t: 0.4, d: 0.4, big: 1 }); g.shake = Math.max(g.shake, 0.12); }
+    if (s.tick <= 0) { s.tick += 0.5; area(x0, y0, 55, s.dmg, s.u, 0.3); g.fx.push({ k: 'sky', x: x0, y: y0, t: 0.4, d: 0.4, big: 1, eye: 1 }); g.shake = Math.max(g.shake, 0.12); }
   }
   function runCasts(dt: number) {
     for (const e of g.enemies) if (e.hp <= 0 && !e.wDone && e.wMarks) creditWandererMarks(e);
