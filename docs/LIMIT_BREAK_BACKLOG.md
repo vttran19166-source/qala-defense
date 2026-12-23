@@ -20,7 +20,10 @@
 > Ink Kraken (Abyssal Evolution) and Prism Crystal Dragon (Prismatic Bloom) are built too. The Kraken's own picture starts without
 > tentacles and grows them one by one as he gains them (owner; src/render/kraken.js, tools/art/kraken-parts.py). Each tentacle has its own
 > raider, no extra slow. A full crystal passes the light on to the next one, otherwise Perfect Spectrum never came (raiders fall near the gate).
-> Only the Aegis Orbital Array (Orbital Lockdown) is left; it comes last.
+> Aegis Orbital Array (Orbital Lockdown) is built as designed in 4.1 C, 60s cooldown: `g.lock` in core stops every rule for 3 real seconds (owner; no magic circles in the scene)
+> whatever the speed (src/core/game.ts), the scene is src/render/lockdown.js (WebGL, on a photo of the board). The attack stays Special:
+> 80% of that resistance is ignored, a Special shield stops it completely. No boosts or critical hits count, so it is never more than 10%.
+> All Limit Break redesigns are done.
 >
 > **Ronin, the owner's words (22 December):** "ronin, has 5 stages. and he can hold 3 swords at once. untill you reset".
 > Reading to confirm before building: five swords can be drawn (20% each); every ultimate draws one; he keeps up to three

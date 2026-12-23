@@ -19,6 +19,8 @@ import { markScale } from '../render/classic/status.js';
 import { inkPool, drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { Sprites } from '../render/sprites.js';
 import { krakenLook } from '../render/kraken.js';
+import { Lockdown } from '../render/lockdown.js';
+import { LOCK } from '../core/data';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
 import { finishRaid, renderRaid } from './raid.js';
 import { addWeekly, renderWeekly } from './weekly.js';
@@ -1579,6 +1581,7 @@ function actLabel(c, u, A = u.act) {
   if (A.k === 'swreset') return sheathArm >= 0 && sheathArm === Shared.sel && performance.now() - sheathT < 3000 ? 'Sure? Tap again' : 'Sheathe swords (' + heldSwords(c.sws).length + ')';
   if (A.k === 'dominion' && !((c.actCd || 0) > 0)) return A.n + ' · ' + armySize(A, c.pk) + ' warriors';
   if (A.k === 'fracture' && !((c.actCd || 0) > 0) && !Shared.G.canAct(Shared.sel, 1)) return A.n + ' · needs a boss in reach';
+  if (A.k === 'lockdown' && !((c.actCd || 0) > 0)) { const G = Shared.G, n = G.lockCost(G.me); return A.n + ' · ' + n + ' gems' + (G.gems < n ? ' · not enough' : G.canAct(Shared.sel, 1) ? '' : ' · needs a boss in reach'); }
   if (A.k === 'uplink') return c.synced ? 'Orbital Synced · ready!' : A.n + ' · 4 Tech';
   if (A.k === 'drawArrow') { const s = c.sarr || 0; return s >= 3 ? 'Solar Arrows 3/3 · ready!' : A.n + ' · ' + s + '/3 (120c)'; }
   if (A.k === 'serve' && c.serveWave === Shared.G.wave) return 'Used this wave';
@@ -2134,6 +2137,30 @@ function hud() {
   }
   Tutorial.sync(Shared.G);
 }
+/** Orbital Lockdown (render/lockdown.js): starts the scene once per firing, on every player's screen, and brings a zoomed board to the boss first */
+const lockSeen = { G: null, n: 0, pan: null };
+function lockScene(t) {
+  const G = Shared.G; if (!G) return;
+  if (lockSeen.G !== G) { lockSeen.G = G; lockSeen.n = 0; lockSeen.pan = null; Lockdown.stop(); }
+  if (!lockSeen.warm && G.cells.some(c => c && UNITS[c.u].id === 'sat_x')) { lockSeen.warm = 1; Lockdown.warm(); }
+  const L = G.lock;
+  if (L && L.n !== lockSeen.n) {
+    const e = G.enemies.find(q => q.id === L.e); if (!e) { lockSeen.n = L.n; return; }
+    const [x, y] = pathPos(e.d), st = $('stage');
+    if (PAN.on && !lockSeen.pan) { lockSeen.pan = [PAN.x, PAN.y]; PAN.x = x * cv._s - st.clientWidth / 2; PAN.y = y * cv._s - st.clientHeight * 0.6; applyPan(); return; }   // drawn there in the next frame, then photographed
+    lockSeen.n = L.n; const from = Math.max(0, LOCK.t - L.t), late = from > 0.8 ? from : 0;
+    if (!Shared.fxOff) { const a = st.getBoundingClientRect(), b = cv.getBoundingClientRect(); Lockdown.play({ stage: st, layers: [HD.on && HD.el, cv].filter(Boolean), main: cv, above: Head.units > 0 ? Head.el : null, boss: [b.left - a.left + x * cv._s, b.top - a.top + (y - 4) * cv._s], r: 26 * cv._s, now: t, from: late, calm: RM }); }
+    if (!late) { SFX.play('lock'); buzz([20, 900, 90]); }
+  }
+  if (!L && lockSeen.pan) { [PAN.x, PAN.y] = lockSeen.pan; lockSeen.pan = null; applyPan(); }
+  Lockdown.frame(t);
+  if (L && !Lockdown.on) lockPlain(L, t);
+}
+/** without WebGL, or with effects off: a plain beam on the board */
+function lockPlain(L) {
+  const e = Shared.G.enemies.find(q => q.id === L.e); if (!e) return; const T = LOCK.t - L.t, [x, y] = pathPos(e.d), k = T < LOCK.hit ? 0.12 * Math.min(1, T * 2) : Math.max(0, 1 - (T - LOCK.hit) / 0.8);
+  ctx.save(); ctx.fillStyle = 'rgba(8,10,36,.45)'; ctx.fillRect(0, 0, W, H); for (const [w, c] of [[34, 'rgba(140,90,255,.5)'], [20, 'rgba(90,210,255,.8)'], [9, '#ffffff']]) { ctx.fillStyle = c; ctx.fillRect(x - w * k / 2, -20, w * k, y + 28); } ctx.restore();
+}
 const esBuf = [], byY = (a, b) => a._sy - b._sy;
 let hudAt = 0, hudFor = null;
 function loop(now) {
@@ -2143,7 +2170,7 @@ function loop(now) {
     // fixed simulation ticks (1/60 s): the same battle plays out the same way at 30, 60 or 120 fps, and slow frames catch up
     simAcc = Math.min(simAcc + raw, 0.25);
     let ticks = 0;
-    while (simAcc >= SIM_STEP && ticks < 15) { storePrev(Shared.G.enemies); spdAcc += Shared.speed; while (spdAcc >= 1) { Shared.G.update(SIM_STEP * BASE_SPEED); spdAcc -= 1; } simAcc -= SIM_STEP; ticks++; }
+    while (simAcc >= SIM_STEP && ticks < 15) { storePrev(Shared.G.enemies); spdAcc += Shared.speed; while (spdAcc >= 1) { if (Shared.G.lock) { Shared.G.update(SIM_STEP); spdAcc = 0; break; } Shared.G.update(SIM_STEP * BASE_SPEED); spdAcc -= 1; } simAcc -= SIM_STEP; ticks++; }
     Shared.alpha = simAcc / SIM_STEP;
     trackDeaths(); trackWave();
     if (Shared.G.team && NET.role === 'host') NET.hostTick(now);
@@ -2154,7 +2181,7 @@ function loop(now) {
     while (pulses.length && pulses[0].t <= 0) pulses.shift();
     if (Shared.G.over) finish();
   }
-  if (Shared.G) {
+  if (Shared.G && !(Lockdown.on && Lockdown.covers(t))) {
     const s = cv._s * dpr; ctx.setTransform(s, 0, 0, s, 0, 0);
     Shared.uiShake = Math.max(0, Shared.uiShake - dt);
     const sh = Shared.fxOff ? 0 : (Shared.G.shake > 0 && !Shared.paused ? Shared.G.shake * 7 : 0) + (RM ? 0 : Shared.uiShake * 9);   // Effects off: no shaking
@@ -2183,6 +2210,7 @@ function loop(now) {
     breakBar();
     if (now - hudAt > 60 || now < hudAt || hudFor !== Shared.G || Shared.paused) { hudAt = now; hudFor = Shared.G; hud(); }   // the panels 16 times a second: numbers don't need every frame
   }
+  lockScene(t);
   if ($('menu').classList.contains('on')) drawMenuArt(t);
   requestAnimationFrame(loop);
 }
@@ -2190,7 +2218,7 @@ fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Tutorial.init();
 requestAnimationFrame(() => Tutorial.sync(Shared.G));
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
+window.__qala = { get G() { return Shared.G; }, Lockdown, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
 export { ACH, portraitURL, renderLevelBar, BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };

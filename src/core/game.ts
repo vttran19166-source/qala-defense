@@ -1,5 +1,6 @@
 /* makeGame: builds one battle. The rules live in systems (./systems), each created once per battle with a
    shared context X (./context.ts). Data tables and helpers are in ./data.ts and re-exported from here. */
+import { LOCK } from './data';
 import { cornerD, SQUARE, CFG, FOE_CLASS, LEVELS, NCELLS, PERKS, SHIELD, SPLIT, STONE, SWARM, UNITS, lateHp, swarmGap, cellCenter, isBoss, isStoneWave, isSwarm, modOf, pathPos, rowStart, zoneCells } from './data';
 import type { Enemy, Game, GameOptions, Meta, PlayerState, Rnd, Unit } from './types';
 import type { GameCtx } from './context';
@@ -113,6 +114,10 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
       if (!g.mirror) { g.cannon.t -= dt; if (g.cannon.t <= 0 || g.cannon.taps.every((a: number | null) => a != null)) resolveCannon(); }
       for (const f of g.fx) f.t! -= dt; g.fx = g.fx.filter(f => f.t! > 0);
       return;
+    }
+    if (g.lock) {   // Orbital Lockdown: nothing moves, shoots, burns or counts down, except the beam itself (one step is real time here, see app.js loop)
+      const L = g.lock; L.t -= dt; if (!g.mirror && !L.hit && LOCK.t - L.t >= LOCK.hit) X.lockHit(L);
+      if (L.t <= 0) g.lock = null; return;
     }
     g.t += dt;
     if (g.breakT > 0) { g.breakT -= dt; if (g.mirror) g.breakT = Math.max(0.01, g.breakT); else if (g.breakT <= 0 || (g.ready.length && g.ready.every(Boolean))) { g.breakT = 0; X.startWave(); } for (const f of g.fx) f.t! -= dt; g.fx = g.fx.filter(f => f.t! > 0); return; }

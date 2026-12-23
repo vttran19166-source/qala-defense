@@ -1,3 +1,4 @@
+import { LOCK } from '../core/data';
 import { packDmg } from '../core/battlelog';
 import { LEVELS, RECIPES, UNITS, bossTraits, cellCenter, isBoss, makeGame, modOf, setLayout } from '../core/game';
 import { RAID_BASE, RAID_TRAITS } from '../core/raid';
@@ -533,7 +534,7 @@ const NET = {
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
     const head = { gid: this.gid, sx: Shared.speed, ...(Shared.G.raidDmgP ? { rdm: Shared.G.raidDmgP.map(v => Math.round(v)) } : {}),   /* rd is the Ready flags */ fg: Shared.G.pl.map(S => S.fg || {}), wk: Shared.G.pl.map(S => S.wk || {}), s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
-      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), ca: packCasts(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), ...(Shared.G.over ? { dl: packDmg(Shared.G) } : {}), lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
+      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10), S.orb || 0]), ol: Shared.G.lock ? [Shared.G.lock.n, +Shared.G.lock.t.toFixed(2), Shared.G.lock.p, Shared.G.lock.i, Shared.G.lock.e] : 0, c: packCells(Shared.G), ca: packCasts(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), ...(Shared.G.over ? { dl: packDmg(Shared.G) } : {}), lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
     if (withStart) this.lastStIn = now;
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
@@ -628,7 +629,8 @@ function applySnap(h, E) {
   Shared.G.marks = (h.mk || []).map(([i, t]) => { const o = Shared.G.marks.find(m => m.i === i); if (o) { if (!o.fired) o.t = t; return o; } return { i, t, d: 4.5 }; });
   (h.fg || []).forEach((f, p) => { const S = Shared.G.pl[p]; if (S && f && typeof f === 'object') S.fg = f; });   // forges this battle (signature items)
   (h.wk || []).forEach((w, p) => { const S = Shared.G.pl[p]; if (S && w && typeof w === 'object') S.wk = w; });   // Weekly Challenge counts this battle
-  (h.pl || []).forEach((a, p) => { const S = Shared.G.pl[p]; if (!S) return; [S.coins, S.gems, S.cost, S.rl, S.up[0], S.up[1]] = a; S.boostT = a[6] / 10; S.boostCd = a[7] / 10; });
+  (h.pl || []).forEach((a, p) => { const S = Shared.G.pl[p]; if (!S) return; [S.coins, S.gems, S.cost, S.rl, S.up[0], S.up[1]] = a; S.boostT = a[6] / 10; S.boostCd = a[7] / 10; S.orb = a[8] || 0; });
+  if (h.ol && h.ol[0] !== Shared.G.lockN) { const [n, t, p, i, e] = h.ol; Shared.G.lockN = n; Shared.G.lock = { n, t: LOCK.t - t < 0.8 ? LOCK.t : t, p, i, e, hit: 0 }; }   // Orbital Lockdown: seen from the start, or from the middle by someone who just came back
   const prevC = Shared.G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
   (h.c || []).forEach((v, i) => {
     if (!v) { Shared.G.cells[i] = null; return; }

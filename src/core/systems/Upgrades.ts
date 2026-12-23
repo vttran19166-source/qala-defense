@@ -1,6 +1,6 @@
 /* Upgrades: in-battle upgrades (coins/gems), tap skills, Crystal Dragon gem levels, boost.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { AWAKE, BOSS, CFG, EXT, armySize, heldSwords, roadNear, FLOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, isMid, modOf, pathPos , prog } from '../data';
+import { AWAKE, BOSS, CFG, EXT, armySize, heldSwords, roadNear, FLOCK, LOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, isMid, modOf, pathPos , prog } from '../data';
 import type { GameCtx } from '../context';
 
 export function createUpgrades(X: GameCtx) {
@@ -33,9 +33,12 @@ export function createUpgrades(X: GameCtx) {
     if (A.k === 'uplink') return X.metas[X.cp].lbu.has('sat') && !c.lb && !c.synced && uplinkReady(i);
     if (A.k === 'serve') return g.gems >= A.gems;
     if (A.k === 'fracture') return !!bossIn(i, u);
+    if (A.k === 'lockdown') return !g.lock && g.gems >= g.lockCost(modOf(i)) && !!bossIn(i, u);
     return A.k !== 'spawn' || X.zoneHasEmpty(); });
   /** Worldbreaker: the boss in his reach that the ground can still swallow */
   const bossIn = (i: number, u: any) => { const [x, y] = cellCenter(i); return X.near(x, y, u.range * (isMid(i) ? 1.3 : 1)).find(e => e.boss); };
+  /** Orbital Lockdown: 5 gems, 2 more after every one this player fired in this battle */
+  g.lockCost = p => { const A = UNITS[UIDX('sat_x')].act as any; return A.gems + A.more * ((g.pl[p ?? g.me] as any).orb || 0); };
   g.act = (i, mode) => withP(modOf(i), () => {
     if (!g.canAct(i, mode)) return -1;
     const c = g.cells[i], u = UNITS[c!.u], useLb = mode === 2 || (mode !== 1 && canLbAct(i, c!, u)), A = mode === 3 ? u.gemAct : useLb ? u.lbAct : u.act, [cx, cy] = cellCenter(i);
@@ -53,6 +56,10 @@ export function createUpgrades(X: GameCtx) {
       g.gems -= empCost(c!, A!); c!.pw = (c!.pw || 0) + 1;
       g.fx.push({ k: 'ulttxt', n: 'Empowered Lv ' + c!.pw, u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#c084ff' }); g.flash = Math.max(g.flash, 0.12);
       return i;
+    }
+    if (A!.k === 'lockdown') {   // the battle stands still from the next step on (game.ts)
+      const e = bossIn(i, u)!, p = modOf(i), S = g.pl[p] as any; g.gems -= g.lockCost(p); S.orb = (S.orb || 0) + 1; c!.actCd = A!.cd!;
+      g.lock = { n: g.lockN = (g.lockN || 0) + 1, t: LOCK.t, p, i, e: e.id, hit: 0 }; g.events.push('lock:' + i); return i;
     }
     if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd * (A!.k === 'spawn' && X.sig('ink1') ? 0.75 : 1);   // Ink Well: Inklings 25% sooner
     if (A!.k === 'haste') {   // Sunrise Call: itself and the 4 touching tiles attack faster for a while

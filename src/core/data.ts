@@ -229,7 +229,7 @@ const UNITS: Unit[] = [
     sp: { n: 'Aegis Uplink', c: 0.15, k: 'shower', cnt: 3, m: 2.2, r: 60, d: '3 extra orbital beams at 2.2×' },
     pas: { n: 'Aegis Network', d: 'Tech network: all Tech defenders on the board deal +35% damage', k: 'fams', fams: ['tech'], v: 0.35 },
     ult: { n: 'Aegis Strike', d: '6 beams from orbit at 5.5× splash with a 1.2s stun', g: 9, k: 'orbital', cnt: 6, m: 5.5, s: 1.2 },
-    act: { n: 'Ion Barrage', d: 'Tap: calls down 4 orbital ion blasts on the toughest raiders for 3× splash and a 1.2s stun. 45s cooldown', free: 1, cd: 45, k: 'ionbarrage', cnt: 4, m: 3, s: 1.2, r: 60 } },
+    act: { n: 'Orbital Lockdown', d: "Tap when a boss is in reach: the whole battle stands still for 3s while the Array fires from space and takes 10% of the boss's full health. It ignores 80% of Special resistance, but a shield still holds it back. Costs 5 gems, 2 more every time you use it in a battle. 60s cooldown", free: 1, cd: 60, k: 'lockdown', gems: 5, more: 2, p: 0.1, penS: 0.8 } },
   { id: 'sunarch_x', lbOf: 'sunarch', fam: 'myth', name: 'Dawn Sovereign', tier: 5, dmg: 1650, rate: 1.55, range: 250, proj: 'sunarrow', boss: 0.1, burn: [0.3, 2.5],
     info: 'Master of the solar bow, loosing volleys of dawnfire across the desert',
     sp: { n: 'Dawn Volley', c: 0.14, k: 'multi', cnt: 3, m: 2.2, d: '3 sun arrows at 2.2×' },
@@ -590,4 +590,6 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
+/** Orbital Lockdown: how long the battle stands still, and when in it the beam strikes (seconds) */
+export const LOCK = { t: 3, hit: 1.88 };
 export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, gatePts, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, AWAKE, heldSwords, armySize, roadNear, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
