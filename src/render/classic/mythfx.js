@@ -221,11 +221,109 @@ function inkFlood(c, f, k) {
   c.fillStyle = LITE; c.beginPath(); for (const [x, y, a, sd, i] of P) if (a > 0.55) { const px = x + sd * (13 + i % 2 * 5), py = y - 32 * a - (i % 3) * 5, r = 2.1; c.moveTo(px + r, py); c.arc(px, py, r, 0, TAU); } c.fill(); c.restore();
 }
 
+/* ================= Batch 3: specials that look like the attack itself. They come from the character's own weapon and follow the raiders. ================= */
+/** where target n is now; a fallen raider keeps his last place */
+const aim = (f, n) => { const e = f.es && f.es[n]; if (e && e.hp > 0) f.pts[n] = pathPos(e.d); return f.pts[n]; };
+const starP = (c, x, y, R, r, n, rot, sy = 1) => { for (let i = 0; i < n * 2; i++) { const a = rot + i * Math.PI / n, d = i % 2 ? r : R; i ? c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d * sy) : c.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d * sy); } c.closePath(); };
+const ring = (c, x, y, r, sy, col, lw) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.ellipse(x, y, r, r * sy, 0, 0, TAU); c.stroke(); };
+/** points of a shape made along the x axis, turned to angle a and moved to x, y */
+const turn = (p, x, y, a) => { const C = Math.cos(a), S = Math.sin(a), o = []; for (let i = 0; i < p.length; i += 2) o.push(x + p[i] * C - p[i + 1] * S, y + p[i] * S + p[i + 1] * C); return o; };
+
+// Orbital Tower, Uplink: narrow signal beams from above, with the tower's rings sliding down them
+function uplink(c, f, k) {
+  for (let i = 0; i < f.pts.length; i++) {
+    const q = c01((k - i * 0.15) / 0.68); if (q <= 0 || q >= 1) continue; const [x, y0] = aim(f, i), y = y0 + 7, H = 130, o = out(c01(q / 0.16)), w = 7.5 * o * (1 - c01((q - 0.5) / 0.4)), g1 = out(c01((q - 0.1) / 0.75)); c.save();
+    c.globalAlpha = 1 - q * q; ring(c, x, y, 7 + f.r * 0.62 * g1, 0.36, '#3b2a6e', 5 * (1 - q * 0.6)); ring(c, x, y, 7 + f.r * 0.62 * g1, 0.36, '#7fe6ff', 2.4 * (1 - q * 0.6)); c.globalAlpha = 1;
+    if (w > 0.4) {
+      layers(c, [[1.8, '#3b2a6e'], [0, '#8d63e8'], [-0.42, '#c9f5ff']], (g, n) => { const W = n === 2 ? w * 0.42 : w + g, top = y - H * o; c.moveTo(x - W * 0.3, top); c.lineTo(x + W * 0.3, top); c.lineTo(x + W, y); c.quadraticCurveTo(x, y + W * 0.7, x - W, y); c.closePath(); });
+      if (w > 4) for (let j = 0; j < 3; j++) { const v = (q * 2.1 + j / 3) % 1, R = w * (0.9 + v * 0.75) + 2; ring(c, x, y - H * (1 - v) * 0.92, R, 0.32, '#3b2a6e', 4); ring(c, x, y - H * (1 - v) * 0.92, R, 0.32, '#f0f4ff', 1.9); }
+    }
+    c.restore();
+  }
+}
+// Star Astronomer, Starfall: golden stars fall at a slant and break into small stars
+function starfall(c, f, k) {
+  for (let i = 0; i < f.pts.length; i++) {
+    const q = c01((k - i * 0.17) / 0.8); if (q <= 0 || q >= 1) continue; const [x, y0] = aim(f, i), y = y0 + 4, sd = i % 2 ? -1 : 1; c.save();
+    if (q < 0.42) {
+      const e = q / 0.42, u = 1 - e * e, px = x + sd * 62 * u, py = y - 6 - 128 * u, a = Math.atan2(-128, sd * 62), L = 46 * Math.min(1, e * 3);
+      for (const [W, l, col] of [[8.5, L + 3, '#5b3a86'], [6.4, L, '#ffb52e'], [3, L * 0.7, '#fff3b8']]) { const t = turn([0, -W, l, 0, 0, W], px, py, a); poly(c, t, col); }
+      layers(c, [[2.2, '#6b3d06'], [0, '#ffd23f']], g => starP(c, px, py, 13 + g, 6 + g * 0.8, 5, e * 5 - 1.57)); layers(c, [[0, '#fff6cf']], () => starP(c, px, py, 7, 3.4, 5, e * 5 - 1.57));
+    } else {
+      const b = (q - 0.42) / 0.58, o = out(b); c.globalAlpha = 1 - b * b; ring(c, x, y + 4, 6 + f.r * 0.75 * o, 0.38, '#5b3a86', 4.6 * (1 - b * 0.5)); ring(c, x, y + 4, 6 + f.r * 0.75 * o, 0.38, '#ffd23f', 2.4 * (1 - b * 0.5));
+      if (b < 0.3) layers(c, [[2, '#6b3d06'], [0, '#fff3b8']], g => starP(c, x, y - 4, 21 * (1 - b) + g, 8 + g, 4, 0));
+      layers(c, [[1.6, '#6b3d06'], [0, '#ffd23f']], g => { for (let j = 0; j < 6; j++) { const a = j * TAU / 6 + 0.3 + i, d = 9 + o * (22 + rnd(j + i) * 10), z = (6.2 - (j % 3)) * (1 - b * 0.5); starP(c, x + Math.cos(a) * d, y - 6 + Math.sin(a) * d * 0.7 - o * 7 + b * b * 12, z + g, z * 0.46 + g * 0.8, 5, b * 4 + j); } });
+    }
+    c.restore();
+  }
+}
+// Storm Archer, Thunder Arrows: arrows made of lightning, they stick and spark
+const ZAP = [14, 0, 4, -6.5, 5.5, -2.4, -4, -4.4, -2.5, -0.4, -13, -3.2, -23, 2.2, -11, 1.4, -12.5, 4.6, -1, 2.2, -2, 5, 5, 2.4, 4, 6.5];
+function thunderArrows(c, f, k) {
+  const n = f.pts.length;
+  for (let i = 0; i < n; i++) {
+    const q = c01((k - i * 0.07) / 0.84); if (q <= 0 || q >= 1) continue; const [x, y] = aim(f, i), dx = x - f.x0, dy = y - 3 - f.y0, L = Math.hypot(dx, dy) || 1, bow = (i - (n - 1) / 2) * 26, a0 = Math.atan2(dy, dx); c.save();
+    const at = u => { const b = Math.sin(u * Math.PI) * bow; return [f.x0 + dx * u - dy / L * b, f.y0 + dy * u + dx / L * b]; };
+    const fly = c01(q / 0.38), [ax, ay] = at(fly), [bx, by] = at(Math.max(0, fly - 0.05)), a = fly < 1 ? Math.atan2(ay - by, ax - bx) : a0 - bow / L * 2.6;
+    if (fly < 1) { c.lineCap = 'round'; for (const [lw, col] of [[3.4, 'rgba(60,50,110,.55)'], [1.5, '#ffe14d']]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (let j = 0; j < 6; j++) { const [px, py] = at(Math.max(0, fly - 0.08 - j * 0.05)), z = (j % 2 ? 1 : -1) * 3.2; j ? c.lineTo(px - dy / L * z, py + dx / L * z) : c.moveTo(px, py); } c.stroke(); } }
+    c.globalAlpha = 1 - c01((q - 0.75) / 0.25); const z = turn(ZAP, ax, ay, a); poly(c, z, '#ffe14d', 3); poly(c, turn([9, 0, 3, -2.6, -6, -1.6, 3, 1.6], ax, ay, a), '#fffbe0');
+    if (fly >= 1) { const b = (q - 0.38) / 0.62, o = out(b); c.globalAlpha = 1 - b * b;
+      if (b < 0.28) layers(c, [[2, '#2a2350'], [0, '#fff3a0']], g => starP(c, x, y - 2, 19 + g, 7 + g, 6, i));
+      for (const [lw, col] of [[4.4, '#2a2350'], [2, '#ffe14d']]) { c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'miter'; c.beginPath(); for (let j = 0; j < 5; j++) { const A = j * TAU / 5 + i * 0.7 + 0.5, r0 = 9 + o * 12, C = Math.cos(A), S = Math.sin(A) * 0.8; c.moveTo(x + C * r0, y + S * r0); c.lineTo(x + C * (r0 + 5) - S * 4, y + S * (r0 + 5) + C * 4); c.lineTo(x + C * (r0 + 7) + S * 3, y + S * (r0 + 7) - C * 3); c.lineTo(x + C * (r0 + 13), y + S * (r0 + 13)); } c.stroke(); } }
+    c.restore();
+  }
+}
+// Sun Archer, Sun Lance: one long golden lance that goes straight through the target, with a sun opening where it hits
+function sunLance(c, f, k) {
+  const [x, y0] = aim(f, 0), y = y0 - 2, dx = x - f.x0, dy = y - f.y0, D = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx), C = dx / D, S = dy / D, hitK = 0.26, head = k < hitK ? D * (k / hitK) : D + 74 * out(c01((k - hitK) / 0.34)); c.save();
+  if (k > hitK) { const b = (k - hitK) / (1 - hitK), o = out(c01(b / 0.5)), R = 12 + 19 * o; c.globalAlpha = 1 - c01((b - 0.45) / 0.55);
+    layers(c, [[2.2, '#8a4a06'], [0, '#ffb01f']], g => starP(c, x, y, R + g, R * 0.6 + g, 12, b * 1.1)); layers(c, [[0, '#ffe58a']], g => starP(c, x, y, R * 0.66, R * 0.44, 12, b * 1.1)); }   // a second, lighter sun and no round middle: circles inside each other look like an eye
+  const len = Math.min(78, head), al = 1 - c01((k - 0.46) / 0.2);
+  if (al > 0) { c.globalAlpha = al; const hx = f.x0 + C * head, hy = f.y0 + S * head, l = len;
+    if (k < 0.5) for (const [W, m, col] of [[6.5, 1.75, 'rgba(255,190,60,.55)']]) poly(c, turn([-l * 0.5, -W, -l * m, 0, -l * 0.5, W], hx, hy, a), col);
+    poly(c, turn([16, 0, -2, -8.5, 1, -3, -l, -1.6, -l, 1.6, 1, 3, -2, 8.5], hx, hy, a), '#ffc227', 3.2); poly(c, turn([11, 0, 1.5, -3.6, -l * 0.8, -0.6, -l * 0.8, 0.6, 1.5, 1.2], hx, hy, a), '#fff6cf'); }
+  if (k < 0.24) { const q = k / 0.24; c.globalAlpha = 1 - q; c.strokeStyle = '#8a4a06'; c.lineWidth = 4.4; c.beginPath(); c.ellipse(f.x0 + C * 10, f.y0 + S * 10, 4 + q * 4, 9 + q * 13, a, 0, TAU); c.stroke(); c.strokeStyle = '#ffd24f'; c.lineWidth = 2.2; c.stroke(); }
+  c.restore();
+}
+// Crystal Dragon, Shard Spray: a fan of ice shards, and small crystals where they hit
+function shardSpray(c, f, k) {
+  const n = f.pts.length;
+  for (let i = 0; i < n; i++) {
+    const q = c01((k - i * 0.06) / 0.86); if (q <= 0 || q >= 1) continue; const [x, y] = aim(f, i), dx = x - f.x0, dy = y - 2 - f.y0, L = Math.hypot(dx, dy) || 1, bow = (i - (n - 1) / 2) * 20; c.save();
+    if (q < 0.36) { const e = q / 0.36;
+      for (let j = 2; j >= 0; j--) { const u = e - j * 0.11; if (u <= 0) continue; const b = Math.sin(u * Math.PI) * bow + (j ? (j === 1 ? 5 : -5) : 0), px = f.x0 + dx * u - dy / L * b, py = f.y0 + dy * u + dx / L * b, a = Math.atan2(dy, dx) + Math.cos(u * Math.PI) * bow * Math.PI / L, z = j ? 0.5 : 1;
+        poly(c, turn([15 * z, 0, 1, -5.6 * z, -13 * z, 0, 1, 5.6 * z], px, py, a), '#59b8ec', j ? 2 : 2.6); poly(c, turn([15 * z, 0, 1, -5.6 * z, -13 * z, 0], px, py, a), '#dcf6ff'); }
+    } else { const b = (q - 0.36) / 0.64, g = out(c01(b / 0.22)), y1 = y + 9;
+      if (b < 0.6) { c.globalAlpha = 1 - c01((b - 0.48) / 0.12); crystal(c, x - 9, y1, 15 * g, 3.8, -6); crystal(c, x + 9, y1, 17 * g, 3.8, 6); crystal(c, x, y1 + 2, 25 * g, 5, 0); }
+      const o = out(c01((b - 0.42) / 0.58)); if (o > 0) { c.globalAlpha = 1 - o * o; for (let j = 0; j < 7; j++) { const A = -0.25 - j * 0.44, d = 8 + o * (17 + rnd(i + j) * 12), z = 4.6 - (j % 3); poly(c, turn([z * 1.7, 0, 0, -z * 0.7, -z * 1.3, 0, 0, z * 0.7], x + Math.cos(A) * d, y1 - 9 + Math.sin(A) * d * 0.9 + o * o * 12, A), j % 2 ? '#dcf6ff' : '#7fd0f5', 1.6); } } }
+    c.restore();
+  }
+}
+// Fortress Tortoise, Shell Shot: the cannon on his shell lobs heavy balls over the board
+function shellShot(c, f, k) {
+  for (let i = 0; i < f.pts.length; i++) {
+    const q = c01((k - i * 0.16) / 0.82); if (q <= 0 || q >= 1) continue; const [x, y0] = aim(f, i), y = y0 + 6, sx = f.x0 + 10, sy = f.y0 - 16; c.save();
+    if (q < 0.3) { const b = q / 0.3; c.globalAlpha = 1 - b * b; layers(c, [[1.6, '#5b5f66'], [0, '#e2e6ea']], g => { for (let j = 0; j < 4; j++) { const r = (4.5 + j * 1.3) * (0.6 + b * 0.7) + g, px = sx + (j - 1.5) * 6 * b + 3, py = sy - 4 - j * 4 * b; c.moveTo(px + r, py); c.arc(px, py, r, 0, TAU); } }); c.globalAlpha = 1; }
+    if (q < 0.46) { const e = q / 0.46, arc = Math.sin(e * Math.PI), px = sx + (x - sx) * e, py = sy + (y - 6 - sy) * e - arc * 52, r = 7.4 + arc * 2.2;
+      blob(c, px, sy + (y - sy) * e + 10 * (1 - e), 7 - arc * 2, 2.8, 'rgba(25,20,15,.3)');
+      layers(c, [[0, 'rgba(235,238,242,.7)']], () => { for (let j = 1; j < 4; j++) { const u = e - j * 0.075; if (u < 0) continue; const w = 4.6 - j, bx = sx + (x - sx) * u, by = sy + (y - 6 - sy) * u - Math.sin(u * Math.PI) * 52; c.moveTo(bx + w, by); c.arc(bx, by, w, 0, TAU); } });
+      blob(c, px, py, r, r, '#4a4f5a', 2.6); c.strokeStyle = '#9aa2b0'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.arc(px, py, r * 0.62, 3.5, 4.9); c.stroke();
+    } else { const b = (q - 0.46) / 0.54, o = out(b); c.globalAlpha = 1 - b * b;
+      layers(c, [[1.5, '#7d6340'], [0, '#d9c19a'], [-2.4, '#f1e2c6']], (g, n) => { for (let j = 0; j < 9; j++) { const a = j * TAU / 9 + 0.3, d = f.r * 0.5 * o, r = (5.5 + rnd(j + i) * 4) * (0.6 + 0.5 * o) + g, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.34 - o * 3 - (n === 2 ? 1.4 : 0); if (r > 0.5) { c.moveTo(px + r * 1.2, py); c.ellipse(px, py, r * 1.2, r * 0.8, 0, 0, TAU); } } });
+      if (b < 0.34) layers(c, [[2.2, '#7a2607'], [0, '#ff9a2b']], g => starP(c, x, y - 5, 23 * (1 - b * 0.6) + g, 11 + g, 8, 0.2 + i, 0.85)), layers(c, [[0, '#ffe9a0']], () => starP(c, x, y - 5, 12, 6, 8, 0.2 + i, 0.85));
+      for (let j = 0; j < 5; j++) { const A = -0.5 - j * 0.54, d = 8 + o * (22 + rnd(j + i * 3) * 10), z = 3.8 - (j % 2); poly(c, turn([-z, -z * 0.4, 0, -z, z, 0, z * 0.2, z], x + Math.cos(A) * d, y - 4 + Math.sin(A) * d + b * b * 24, j + b * 5), j % 2 ? '#8d745a' : '#b89d7c', 1.5); } }
+    c.restore();
+  }
+}
+
 const DRAW = { myth_landslide: landslide, crystal_breath: crystalBreath, sand_vortex: sandVortex, ink_geyser: inkGeyser,
-  solar_flare: solarFlare, thunderclap, three_roars: threeRoars, flame_cut: flameCut, piston_punch: pistonPunch, ink_flood: inkFlood };
+  solar_flare: solarFlare, thunderclap, three_roars: threeRoars, flame_cut: flameCut, piston_punch: pistonPunch, ink_flood: inkFlood,
+  uplink, starfall, thunder_arrows: thunderArrows, sun_lance: sunLance, shard_spray: shardSpray, shell_shot: shellShot };
+const topOf = f => Math.min(...f.pts.map(p => p[1]));
 /** tall ones are drawn on the strip above the board too, so they are not cut off on the top road */
 const TALL = { sand_vortex: f => Math.min(...f.pts.map(p => p[1])) < 75, ink_geyser: f => f.y < 100, crystal_breath: f => Math.min(...f.pts.map(p => p[1])) < 40,
-  solar_flare: f => f.y < 60, thunderclap: f => f.y < 85, three_roars: f => f.y < 90, flame_cut: f => f.y < f.r, piston_punch: f => f.y < 60, ink_flood: f => f.y < 60 };
+  solar_flare: f => f.y < 60, thunderclap: f => f.y < 85, three_roars: f => f.y < 90, flame_cut: f => f.y < f.r, piston_punch: f => f.y < 60, ink_flood: f => f.y < 60,
+  uplink: f => topOf(f) < 160, starfall: f => topOf(f) < 160, thunder_arrows: f => topOf(f) < 45, sun_lance: f => topOf(f) < 85, shard_spray: f => topOf(f) < 45, shell_shot: f => topOf(f) < 80 };
 export function drawMythFx(c, f, k) {
   const d = DRAW[f.k]; if (!d) return false;
   d(c, f, k); if (TALL[f.k] && (f.pts ? f.pts.length : 1) && TALL[f.k](f)) Head.draw(c2 => d(c2, f, k));

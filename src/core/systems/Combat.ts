@@ -190,6 +190,9 @@ export function createCombat(X: GameCtx) {
   const LB_AREA_FX: Record<string, string> = { ink3_x: 'kraken_tide', blaze_x: 'blaze_cleave', colossus_x: 'citadel_piston', sundragon_x: 'coronal_burst', stormdrg_x: 'tempest_clap', breaker_x: 'tectonic_rift' };
   /** normal Mythics with their own area special */
   const MYTH_AREA_FX: Record<string, string> = { sundragon: 'solar_flare', stormdrg: 'thunderclap', tridragon: 'three_roars', blaze: 'flame_cut', colossus: 'piston_punch', ink3: 'ink_flood' };
+  /** normal Mythics whose special is drawn as their own weapon (mythfx.js), in place of the plain shots */
+  const MYTH_SHOT_FX: Record<string, string> = { sat: 'uplink', astro: 'starfall', storm: 'thunder_arrows', sunarch: 'sun_lance', jewel: 'shard_spray', tortoise: 'shell_shot' };
+  const mythShot = (u: Unit, cx: number, cy: number, es: Enemy[], r?: number) => { if (es.length) g.fx.push({ k: MYTH_SHOT_FX[u.id], x0: cx, y0: cy - 12, pts: es.map(e => pathPos(e.d)), es, r, t: 0.75, d: 0.75 }); };
   function shot(u: Unit, cx: number, cy: number, e: Enemy, big?: boolean) {
     const [x, y] = pathPos(e.d);
     if (u.melee) g.fx.push({ k: 'slash', u: u.id, tier: u.tier, x, y, x0: cx, y0: cy, ang: Math.atan2(y - cy, x - cx), t: u.tier >= 3 ? 0.3 : 0.22, d: u.tier >= 3 ? 0.3 : 0.22, big });
@@ -209,10 +212,11 @@ export function createCombat(X: GameCtx) {
       }
       case 'multi': {
         const list = X.near(cx, cy, u.range).sort((a, b) => prog(b.d) - prog(a.d)).slice(0, s.cnt);
-        const custom = u.id === 'wanderer_x' || u.id === 'jewel_x' || u.id === 'sunarch_x';
+        const custom = u.id === 'wanderer_x' || u.id === 'jewel_x' || u.id === 'sunarch_x' || !!MYTH_SHOT_FX[u.id];
         for (const e of list) { hit(e, dmg * m, u); if (!custom) shot(u, cx, cy, e, true); }
         if (list.length) {
-          if (u.id === 'wanderer_x') g.fx.push({ k: 'emperor_blades', x0: cx, y0: cy, pts: list.map(e => pathPos(e.d)), es: list, t: 0.65, d: 0.65 });
+          if (MYTH_SHOT_FX[u.id]) mythShot(u, cx, cy, list);
+          else if (u.id === 'wanderer_x') g.fx.push({ k: 'emperor_blades', x0: cx, y0: cy, pts: list.map(e => pathPos(e.d)), es: list, t: 0.65, d: 0.65 });
           else if (u.id === 'jewel_x') g.fx.push({ k: 'prism_beams', x0: cx, y0: cy - 16, pts: list.map(e => pathPos(e.d)), es: list, t: 0.6, d: 0.6 });
           else if (u.id === 'sunarch_x') g.fx.push({ k: 'dawn_volley', x0: cx, y0: cy - 12, pts: list.map(e => pathPos(e.d)), es: list, t: 0.58, d: 0.58 });
         }
@@ -235,7 +239,7 @@ export function createCombat(X: GameCtx) {
         if (u.id === 'keeper_x') g.fx.push({ k: 'ronin_edges', n: s.cnt, x0: cx, y0: cy, x: tx, y: ty, e: best, t: 0.8, d: 0.8 });   // Thousand Edges: the swords rise, then plunge one after another
         break;
       }
-      case 'big': hit(best, dmg * m, u, s.s); shot(u, cx, cy, best, true);
+      case 'big': hit(best, dmg * m, u, s.s); if (MYTH_SHOT_FX[u.id]) mythShot(u, cx, cy, [best]); else shot(u, cx, cy, best, true);
         if (u.id === 'storm') g.fx.push({ k: 'sky', x: tx, y: ty, t: 0.35, d: 0.35 });
         break;
       case 'area': if (u.splashF != null) weakArea(best, tx, ty, s.r!, dmg * m, u.splashF, u, s.s); else area(tx, ty, s.r!, dmg * m, u, s.s);
@@ -252,12 +256,13 @@ export function createCombat(X: GameCtx) {
       case 'slowzone': for (const e of X.near(tx, ty, s.r!)) { if (s.m) hit(e, dmg * m, u); slowE(e, s.f, s.t * g.spPower(u)); } g.fx.push({ k: u.id === 'lion' ? 'roar' : u.id === 'camel' ? 'sandstorm' : 'slowwave', x: tx, y: ty, r: s.r!, t: 0.6, d: 0.6 }); if (u.id === 'lion' || u.id === 'camel') g.fx.push({ k: 'slowwave', x: tx, y: ty, r: s.r!, t: 0.6, d: 0.6 }); break;
       case 'freeze': for (const e of X.near(tx, ty, s.r!)) hit(e, 0, u, s.s * g.spPower(u)); g.fx.push({ k: u.id === 'lion' ? 'roar' : u.id === 'clock' ? 'chime' : u.id === 'speaker' ? 'sonicring' : 'sandstorm', x: tx, y: ty, r: s.r!, t: 0.6, d: 0.6 }); break;
       case 'shower': {
-        const list = X.near(cx, cy, u.range), pts: number[][] = [];
+        const list = X.near(cx, cy, u.range), pts: number[][] = [], es: Enemy[] = [];
         for (let k = 0; k < s.cnt && list.length; k++) {
           const e = list[Math.floor(rnd() * list.length)], [x, y] = pathPos(e.d);
           if (u.splashF != null) weakArea(e, x, y, s.r!, dmg * m, u.splashF, u, s.s); else area(x, y, s.r!, dmg * m, u, s.s);
-          if (u.id === 'sat_x') pts.push([x, y]); else shot(u, cx, cy, e, true);
+          if (u.id === 'sat_x') pts.push([x, y]); else if (MYTH_SHOT_FX[u.id]) es.push(e); else shot(u, cx, cy, e, true);
         }
+        mythShot(u, cx, cy, es, s.r);
         if (u.id === 'sat_x' && pts.length) g.fx.push({ k: 'aegis_uplink', x0: cx, y0: cy - 18, pts, r: s.r!, t: 0.7, d: 0.7 });
         break;
       }
