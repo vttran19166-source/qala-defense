@@ -110,7 +110,7 @@ function ultimate(u: Unit, a: Ab): string[] {
     case 'salvo': return [`${a.cnt} shots at the toughest raider in reach`, `Area ${tiles(55)} around each`];
     case 'inferno': return [around(a.r)];
     case 'stars': return [`${a.cnt} impacts at random raiders`, `Area ${tiles(35)} around each`, inReach(u, 40)];
-    case 'nova': case 'allhit': return ['Every raider on the board'];
+    case 'nova': case 'allhit': return ['Every raider on the board', ...(a.sh ? [`Boss shield: ${pct(a.sh)} of a full shield each time`, 'Two in a row always break it'] : [])];
     case 'orbital': return [`${a.cnt} beams at the 2 toughest raiders in reach`, `Area ${tiles(55)} around each${u.splashF != null ? ', the others take ' + pct(u.splashF) : ''}`, ...stunHit(a.s)];
     case 'inkgeyser': return [around(a.r), slow(0.5, 3)];
     case 'skyhunt': return [`${many(a.cnt)} at most, the weakest on the whole board`];

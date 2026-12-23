@@ -19,6 +19,10 @@ describe('Worldbreaker: World Fracture', () => {
     const g = game('breaker_x', [foe(1, 100, { boss: true })]); g.act(1); const s = cast(g, 'fracture'), c = g.cells[1]; let last = 0; g.cellRate = () => 2;
     run(g, 5, () => { expect(s.n).toBeLessThanOrEqual(c.hits); expect(s.n - last).toBeLessThanOrEqual(1); last = s.n; }); expect(c.hits).toBeGreaterThan(5); expect(s.n).toBe(4);
   });
+  it('World Landslide breaks 60% of a boss shield, twice in a row all of it; other raiders keep theirs', () => {
+    const g = game('breaker_x', [foe(1, 100, { boss: true, sh: 'p', shN: 20, shM: 20 }), foe(2, 700, { sh: 's', shN: 10, shM: 10 })]), c = g.cells[1], [b, r] = g.enemies; g.spChance = () => 0;
+    const ult = () => { c.mana = 99.9; c.cd = 0; run(g, 0.025); }; ult(); expect(b.sh).toBe('p'); expect(b.shN).toBeGreaterThanOrEqual(5); expect(b.shN).toBeLessThanOrEqual(7); expect(r.shN).toBe(9); ult(); expect(b.sh).toBe(''); expect(r.sh).toBe('s');
+  });
   it('ends with the boss', () => { const g = game('breaker_x', [foe(1, 100, { boss: true })]); g.act(1); g.enemies[0].hp = 0; run(g, 0.5); expect(cast(g, 'fracture')).toBeUndefined(); });
 });
 

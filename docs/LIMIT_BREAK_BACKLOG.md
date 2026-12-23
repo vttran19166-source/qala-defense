@@ -15,6 +15,7 @@
 > (King's Dominion) and Ronin (Awakened Sword Draw). Choices made: World Fracture also shatters all shields (owner); Ronin keeps up to
 > 3 different swords until a Sheathe button clears them (owner), and with 3 his ultimate strikes with all of them. The falcons' dives
 > take no share of the boss's health, the Hunter's own shots still do: without them he did far less to bosses than before (tools/lb2-bench).
+> Worldbreaker's World Landslide breaks 60% of a boss's shield (owner).
 > Ronin can also draw a sword for 1 battle gem, no cooldown (owner).
 > Ink Kraken and Prism Crystal Dragon wait for their new looks; Aegis Orbital Array comes last.
 >

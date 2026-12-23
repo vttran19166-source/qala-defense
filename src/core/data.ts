@@ -215,7 +215,7 @@ const UNITS: Unit[] = [
     info: 'A colossus of living stone whose blows split the desert floor',
     sp: { n: 'Tectonic Rift', c: 0.26, k: 'area', r: 130, m: 1.35, d: '1.35× quake on the target; raiders around it take 30%' },
     pas: { n: 'Crushing Weight', d: '+150% damage to bosses. Never misses slowed or stunned raiders, and halves miss rate against freely walking raiders' },
-    ult: { n: 'World Landslide', d: 'Every raider on the road takes 3.5× damage', g: 25, k: 'allhit', m: 3.5 },
+    ult: { n: 'World Landslide', d: 'Every raider on the road takes 3.5× damage. On a boss it also breaks 60% of a full shield', g: 25, k: 'allhit', m: 3.5, sh: 0.6 },
     act: { n: 'World Fracture', d: 'Tap when a boss is in reach: the ground splits under it and holds it in place for 10s. Each of his blows breaks off another piece, 4 at most, for 1.5× extra damage. Also shatters all shields on the road. 60s cooldown', free: 1, cd: 60, k: 'fracture', t: 10, cnt: 4, m: 1.5 } },
   { id: 'falcon_x', lbOf: 'falcon', fam: 'myth', name: 'Apex Hunter', tier: 5, dmg: 2400, rate: 1.4, range: 245, proj: 'bolt', bossPct: [0.025, 0.003],
     info: 'Master of the full falcon cast, tearing bosses apart and executing wounded raiders',
