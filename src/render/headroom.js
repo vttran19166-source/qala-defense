@@ -4,7 +4,7 @@
    inside #stage. A tall figure is drawn on both: the board shows it up to its top edge, this canvas shows the
    rest, so it towers over the wall. Nothing here takes input (pointer-events: none).
    When the window leaves no room above the board, units is 0 and callers keep tall figures inside the board. */
-const NEED = 104;   // board units of room a boss can use: its head on the top road, plus its health bar
+const NEED = 220;   // board units of room: a boss's head on the top road plus its health bar, and the Ronin's Sunfall sword falling onto the top road
 
 export const Head = {
   el: null, c: null, units: 0, _k: '', _dirty: false, _s: 1, _sx: 0, _sy: 0,

@@ -79,12 +79,11 @@ const PARTS = {
       plantedSword(c, -48, 64, 42, -0.24, 3, t + 7); plantedSword(c, 50, 66, 40, 0.26, 2, t + 9);
     },
   },
-  // Ink Kraken: six waving tentacles behind, orbiting ink drops in front
+  // Ink Kraken: golden sparks and midnight-cyan ink droplets around the base
   kraken: {
-    behind() {},   // its tentacles are part of its body now
+    behind() {},
     front(c, t) {
-      // (no orbiting drops in front of the body: dark dots on the chest would read like eyes)
-      for (let k = 0; k < 4; k++) { const q = (t * 0.9 + k / 4) % 1; c.fillStyle = `rgba(59,29,99,${1 - q})`; c.beginPath(); c.arc(-14 + k * 9, 30 + q * 10, 2 * (1 - q) + 0.6, 0, TAU); c.fill(); }
+      for (let k = 0; k < 4; k++) { const q = (t * 0.9 + k / 4) % 1; c.fillStyle = k % 2 ? `rgba(74,212,245,${1 - q})` : `rgba(255,212,90,${1 - q})`; c.beginPath(); c.arc(-16 + k * 11, 28 - q * 18, 1.9 * (1 - q) + 0.6, 0, TAU); c.fill(); }
     },
   },
   // Dune Emperor: a sandstorm ring around him and three floating sand blades
@@ -396,29 +395,45 @@ function tentacle(root, dir, len, curl, t, ph) {
   return pts;
 }
 const BODIES = {
-  // Ink Kraken: a great ink mantle, eight tentacles (four rising behind, four curling on the ground), an ink pool
+  // Ink Kraken (Option B Leviathan): muscular midnight-navy ink titan torso, smooth faceless orb head, cyan highlights, golden diamond core & kintsugi cracks, whip arms and kraken tentacles
   kraken(c, t, st) {
-    const bob = Math.sin(t * 2) * 1.5, lunge = st.a > 0 ? Math.sin(st.a * Math.PI) * 4 : 0;
-    c.fillStyle = 'rgba(30,12,50,.55)'; c.beginPath(); c.ellipse(0, 30, 72, 13, 0, 0, TAU); c.fill();   // ink pool
-    const ink = lg(c, 0, -80, 0, 40, ['#9a63e0', '#5a2c99', '#2a1446']);
-    // back tentacles rising behind the mantle
-    [[-22, -4, -2.75, 86, 2.1, 0], [22, -4, -0.39, 86, -2.1, 1], [-16, -14, -2.35, 70, 1.7, 2], [16, -14, -0.79, 70, -1.7, 3]].forEach(([x, y, d, l, cu, ph]) => {
-      const P = tentacle([x, y + bob], d, l, cu, t, ph); const U = limb(c, P, 8.5, 1.8, ink);
-      c.fillStyle = 'rgba(220,190,255,.85)'; for (let k = 3; k < 13; k += 2) { c.beginPath(); c.arc(U[k][0], U[k][1], 1.4 * (1 - k / 16), 0, TAU); c.fill(); } });
-    // the mantle: a tall rounded ink dome
-    c.save(); c.translate(0, bob - lunge * 0.3);
-    c.beginPath(); c.moveTo(-28, 12); c.bezierCurveTo(-46, -4, -40, -50, -12, -64); c.quadraticCurveTo(0, -70, 12, -64); c.bezierCurveTo(40, -50, 46, -4, 28, 12); c.quadraticCurveTo(14, 4, 0, 14); c.quadraticCurveTo(-14, 4, -28, 12); c.closePath();
-    c.fillStyle = lg(c, -30, -80, 30, 10, ['#b07cf0', '#6b3fb0', '#3a1d63']); c.fill(); c.strokeStyle = '#1e0c33'; c.lineWidth = 1.6; c.stroke();
-    c.save(); c.clip();
-    c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 2; for (let k = 0; k < 4; k++) { c.beginPath(); c.ellipse(0, -36 + k * 11, 40 - k * 3, 9, 0, Math.PI * 0.1, Math.PI * 0.9); c.stroke(); }   // ink ripples
-    for (const [x, y, r] of [[-22, -40, 3], [16, -50, 2.2], [28, -24, 3.4], [-30, -12, 2.4], [8, -4, 2], [-6, -56, 1.8]]) { c.fillStyle = 'rgba(214,186,255,.5)'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }   // spots, never paired
+    const bob = Math.sin(t * 2) * 1.5, lunge = st.a > 0 ? Math.sin(st.a * Math.PI) * 5 : 0;
+    c.fillStyle = 'rgba(14,22,48,.5)'; c.beginPath(); c.ellipse(0, 32, 70, 12, 0, 0, TAU); c.fill();
+    const ink = lg(c, 0, -70, 0, 40, ['#2f497e', '#1c2b52', '#0f1730']);
+    // upper back tentacles rearing behind shoulders
+    [[-18, -22, -2.15, 64, 1.9, 0], [18, -22, -0.99, 64, -1.9, 1]].forEach(([x, y, d, l, cu, ph]) => {
+      const P = tentacle([x, y + bob], d, l, cu, t, ph); const U = limb(c, P, 7.5, 1.8, ink);
+      c.fillStyle = 'rgba(84,212,240,.85)'; for (let k = 3; k < 13; k += 2) { c.beginPath(); c.arc(U[k][0], U[k][1], 1.4 * (1 - k / 16), 0, TAU); c.fill(); }
+    });
+    // lower coiled kraken tentacles at the base
+    [[-18, 14, 2.85, 62, 2.5, 2], [18, 14, 0.29, 62, -2.5, 3], [-8, 18, 2.35, 50, 2.3, 4], [8, 18, 0.79, 50, -2.3, 5]].forEach(([x, y, d, l, cu, ph]) => {
+      const P = tentacle([x, y + bob], d, l + lunge * 0.4, cu, t, ph); const U = limb(c, P, 8.2, 1.8, ink);
+      c.fillStyle = 'rgba(84,212,240,.9)'; for (let k = 2; k < 13; k += 2) { c.beginPath(); c.arc(U[k][0], U[k][1], 1.5 * (1 - k / 16), 0, TAU); c.fill(); }
+    });
+    // massive tentacle-whip arms on left and right
+    [[-30, -18, 2.55, 68, -2.8, 6], [30, -18, 0.59, 68, 2.8, 7]].forEach(([x, y, d, l, cu, ph], sd) => {
+      const P = tentacle([x, y + bob - lunge * 0.3], d + (sd ? 1 : -1) * lunge * 0.04, l + lunge, cu, t, ph);
+      const U = limb(c, P, 10.5, 2.2, ink);
+      c.fillStyle = 'rgba(84,212,240,.9)'; for (let k = 3; k < 13; k += 2) { c.beginPath(); c.arc(U[k][0], U[k][1], 1.6 * (1 - k / 16), 0, TAU); c.fill(); }
+    });
+    // muscular ink titan torso + smooth faceless orb head
+    c.save(); c.translate(0, bob - lunge * 0.25);
+    c.beginPath(); c.moveTo(-22, 16); c.quadraticCurveTo(-26, -2, -36, -16); c.bezierCurveTo(-40, -34, -22, -44, -12, -40);
+    c.lineTo(12, -40); c.bezierCurveTo(22, -44, 40, -34, 36, -16); c.quadraticCurveTo(26, -2, 22, 16); c.quadraticCurveTo(0, 22, -22, 16); c.closePath();
+    c.fillStyle = ink; c.fill(); c.strokeStyle = '#0a1022'; c.lineWidth = 1.8; c.stroke();
+    // cyan shoulder gloss
+    c.fillStyle = 'rgba(82,224,250,.55)'; c.beginPath(); c.ellipse(-25, -32, 8, 3.2, -0.45, 0, TAU); c.fill(); c.beginPath(); c.ellipse(25, -32, 8, 3.2, 0.45, 0, TAU); c.fill();
+    // smooth featureless ink dome head sunk between shoulders (strictly no eyes)
+    c.beginPath(); c.arc(0, -44, 15.5, 0, TAU); c.fillStyle = lg(c, -12, -60, 12, -28, ['#36558f', '#1c2c54', '#101935']); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(95,232,255,.65)'; c.beginPath(); c.ellipse(-6, -52, 5.5, 2.5, -0.55, 0, TAU); c.fill();
+    // golden kintsugi lightning cracks & faceted chest diamond core
+    c.strokeStyle = '#ffd55a'; c.lineWidth = 1.7; c.lineCap = 'round';
+    for (const seg of [[[0, -14], [-14, -20], [-26, -28]], [[0, -14], [14, -20], [26, -28]], [[0, -14], [-11, 2], [-16, 14]], [[0, -14], [11, 2], [16, 14]]]) {
+      c.beginPath(); seg.forEach(([px, py], j) => j ? c.lineTo(px, py) : c.moveTo(px, py)); c.stroke();
+    }
+    c.beginPath(); c.moveTo(0, -25); c.lineTo(8, -14); c.lineTo(0, -3); c.lineTo(-8, -14); c.closePath();
+    c.fillStyle = lg(c, -8, -25, 8, -3, ['#fff7bf', '#ffd23f', '#e09612']); c.fill(); c.strokeStyle = '#4a2c06'; c.lineWidth = 1.2; c.stroke();
     c.restore();
-    c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(-16, -46, 5, 12, -0.5, 0, TAU); c.fill(); c.beginPath(); c.arc(-6, -60, 2, 0, TAU); c.fill();   // gloss
-    c.restore();
-    // front tentacles curling on the ground, suckers up
-    [[-18, 12, 2.95, 66, 2.6, 4], [18, 12, 0.19, 66, -2.6, 5], [-8, 16, 2.4, 52, 2.4, 6], [8, 16, 0.74, 52, -2.4, 7]].forEach(([x, y, d, l, cu, ph]) => {
-      const P = tentacle([x, y + bob], d, l + lunge, cu, t, ph); const U = limb(c, P, 8, 1.6, ink);
-      c.fillStyle = 'rgba(230,205,255,.9)'; for (let k = 2; k < 13; k += 2) { c.beginPath(); c.arc(U[k][0], U[k][1], 1.5 * (1 - k / 16), 0, TAU); c.fill(); } });
   },
   // Prism Crystal Dragon, facing the viewer: faceted gem body, neck and head straight at you, wide stance
   prismFront(c, t, st) {

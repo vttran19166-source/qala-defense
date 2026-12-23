@@ -61,8 +61,10 @@ export function createUpgrades(X: GameCtx) {
       return i;
     }
     if (A!.k === 'dawncall') {   // Dawn Sovereign: +65% to self/neighbours, +20% to all other allies
-      const nb = new Set([i].concat(X.neigh(i)));
-      g.cells.forEach((d, j) => { if (!d || !inZone(j)) return; const v = nb.has(j) ? A!.v : A!.teamV; d.hasteT = Math.max(d.hasteT || 0, A!.t); d.hasteV = Math.max(d.hasteV || 0, v); });
+      const nbList = [i].concat(X.neigh(i)), nb = new Set(nbList), nbPts: number[][] = [];
+      g.cells.forEach((d, j) => { if (!d || !inZone(j)) return; const v = nb.has(j) ? A!.v : A!.teamV; d.hasteT = Math.max(d.hasteT || 0, A!.t); d.hasteV = Math.max(d.hasteV || 0, v); if (nb.has(j)) nbPts.push(cellCenter(j)); });
+      c!.actPoseT = 0.8;
+      g.fx.push({ k: 'dawn_call', x: cx, y: cy, pts: nbPts, t: 0.95, d: 0.95 });
       g.fx.push({ k: 'ulttxt', n: A!.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color }); g.flash = Math.max(g.flash, 0.2);
       return i;
     }
@@ -170,45 +172,51 @@ export function createUpgrades(X: GameCtx) {
       }
       return i;
     }
-    if (A!.k === 'swgem') { g.gems -= A!.gems!; X.drawAwake(c!, u, cx, cy); return i; }
+    if (A!.k === 'swgem') { c!.actPoseT = 0.8; g.gems -= A!.gems!; X.drawAwake(c!, u, cx, cy); return i; }
     if (A!.k === 'swreset') {   // Ronin: all swords back in their sheaths
       c!.sws = 0; g.fx.push({ k: 'ulttxt', n: 'Swords sheathed', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#dfe6ee' }); g.events.push('sheathe');
       return i;
     }
     if (A!.free && A!.k !== 'spawn') {
-      if (A!.k === 'rally') g.buffs.push({ v: A!.v, t: A!.t });
-      if (A!.k === 'mark') { const live = g.enemies.filter(e => e.hp > 0); if (live.length) { const t = live.reduce((a, b) => prog(b.d) > prog(a.d) ? b : a); t.markT = A!.t; t.markV = A!.v; const [x, y] = pathPos(t.d); g.fx.push({ k: 'crit', x, y, t: 0.8, d: 0.8, c: '#ff8a3a' }); } }
-      if (A!.k === 'serve') { g.gems -= A!.gems; g.cells.forEach((d, j) => { if (d && inZone(j)) d.mana = Math.min(100, d.mana + A!.v); }); }
+      if (u.lbOf) c!.actPoseT = 0.8;
+      if (A!.k === 'rally') { g.buffs.push({ v: A!.v, t: A!.t }); const pts: number[][] = []; g.cells.forEach((d, j) => { if (d && inZone(j)) pts.push(cellCenter(j)); }); g.fx.push({ k: 'diamond_hide', x: cx, y: cy, pts, t: 0.95, d: 0.95 }); }
+      if (A!.k === 'mark') { const live = g.enemies.filter(e => e.hp > 0); if (live.length) { const t = live.reduce((a, b) => prog(b.d) > prog(a.d) ? b : a); t.markT = A!.t; t.markV = A!.v; const [x, y] = pathPos(t.d); if (u.id === 'falcon_x') g.fx.push({ k: 'apex_mark', x, y, e: t, t: 0.9, d: 0.9 }); else g.fx.push({ k: 'crit', x, y, t: 0.8, d: 0.8, c: '#ff8a3a' }); } }
+      if (A!.k === 'serve') { g.gems -= A!.gems; const pts: number[][] = []; g.cells.forEach((d, j) => { if (d && inZone(j)) { d.mana = Math.min(100, d.mana + A!.v); pts.push(cellCenter(j)); } }); g.fx.push({ k: 'feast_serve', x: cx, y: cy, pts, t: 0.95, d: 0.95 }); }
       const dmg = u.dmg * g.cellMult(c!, u), live = g.enemies.filter(e => e.hp > 0);
       if (A!.k === 'dive') { const st = X.sig('roc'); for (const e of live) { if (!e.boss) e.d = Math.max(0, e.d - A!.push); X.slowE(e, A!.f, A!.t); if (st) X.stunE(e, 1); } }   // Storm Feather: Dive also stuns 1s
       if (A!.k === 'freeze') for (const e of live) e.stunT = Math.max(e.stunT || 0, e.boss ? A!.s / 2 : A!.s);
-      if (A!.k === 'flare') for (const e of live) X.hit(e, dmg * A!.m, u);
-      if (A!.k === 'detonate') for (const e of live) { const burning = (e.burnT || 0) > 0; X.hit(e, dmg * (burning ? A!.m : A!.m0), u); if (burning) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'burst', x, y, r: 50, c: '#ff7a1a', u: u.id, t: 0.5, d: 0.5 }); } }
-      if (A!.k === 'steamvent') for (const e of live) { X.hit(e, dmg * A!.m, u); X.stunE(e, e.boss ? A!.s * 0.5 : A!.s); }
-      if (A!.k === 'eclipse') { for (const e of live) X.hit(e, dmg * A!.m, u); g.buffs.push({ v: A!.v, t: A!.t }); }
+      if (A!.k === 'flare') {
+        for (const e of live) X.hit(e, dmg * A!.m, u);
+        if (u.id === 'keeper_x') { c!.actPoseT = 0.85; g.fx.push({ k: 'rain_blades', pts: live.slice(0, 28).map(e => pathPos(e.d)), t: 0.85, d: 0.85 }); }   // Rain of Blades: a sword falls on each raider (28 at most, for phones)
+      }
+      if (A!.k === 'detonate') { const bPts: number[][] = []; for (const e of live) { const burning = (e.burnT || 0) > 0; X.hit(e, dmg * (burning ? A!.m : A!.m0), u); if (burning && bPts.length < 24) bPts.push(pathPos(e.d)); } if (bPts.length) g.fx.push({ k: 'cinder_detonate', pts: bPts, t: 0.85, d: 0.85 }); }
+      if (A!.k === 'steamvent') { for (const e of live) { X.hit(e, dmg * A!.m, u); X.stunE(e, e.boss ? A!.s * 0.5 : A!.s); } if (live.length) g.fx.push({ k: 'steam_vent', x: cx, y: cy, pts: live.slice(0, 22).map(e => pathPos(e.d)), t: 0.9, d: 0.9 }); }
+      if (A!.k === 'eclipse') { for (const e of live) X.hit(e, dmg * A!.m, u); g.buffs.push({ v: A!.v, t: A!.t }); g.fx.push({ k: 'solar_eclipse', x: cx, y: cy, pts: live.slice(0, 20).map(e => pathPos(e.d)), t: 1.1, d: 1.1 }); }
       if (A!.k === 'chainsurge') { const targets = live.slice().sort((a, b) => prog(b.d) - prog(a.d)).slice(0, A!.cnt); const pts = [[cx, cy - 14]]; for (const e of targets) { X.hit(e, dmg * A!.m, u, A!.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); }
       if (A!.k === 'fracture') {   // World Fracture: every shield breaks, and the boss is held where it stands (a Runner tears free sooner)
         for (const e of live) if (e.sh) { const sh = e.sh; e.sh = ''; e.shN = 0; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: sh }); g.events.push('shbreak'); }
         const b = bossIn(i, u)!, t = A!.t! * (b.bt && b.bt.includes('run') ? BOSS.runCC : 1); b.trapT = t;
+        g.fx.push({ k: 'fault_line', x: cx, y: cy, pts: [pathPos(b.d)], t: 0.95, d: 0.95 });
         g.casts.push({ k: 'fracture', t, d: t, tick: 0, e: b, pos: b.d, cell: c, left: A!.cnt, n: 0, u, p: X.cp, m: X.curM });
       }
       if (A!.k === 'dominion') {   // King's Dominion: warriors come in from outside the map onto the road beside him, one behind the other
         const n = armySize(A as any, c!.pk), d0 = roadNear(cx, cy);
         g.casts.push({ k: 'army', t: A!.t, d: A!.t, tick: 0.9, dmg: dmg * A!.m!, u, p: X.cp, m: X.curM, list: Array.from({ length: n }, (_, k) => ({ d: d0 + 60 - k * 22, cd: 0.9 + k * 0.13, a: 0 })) });
       }
-      if (A!.k === 'ionbarrage') { const sorted = live.slice().sort((a, b) => b.hp - a.hp); for (let k = 0; k < A!.cnt && sorted.length; k++) { const e = sorted[k % sorted.length], [x, y] = pathPos(e.d); X.area(x, y, A!.r, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_orbit', x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: A!.r, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); } }
+      if (A!.k === 'ionbarrage') { const sorted = live.slice().sort((a, b) => b.hp - a.hp); for (let k = 0; k < A!.cnt && sorted.length; k++) { const e = sorted[k % sorted.length], [x, y] = pathPos(e.d); X.area(x, y, A!.r, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_orbit', u: u.id, x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: A!.r, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); } }
       if (A!.k === 'strike' && live.length) { for (const t of live.slice().sort((a, b) => b.hp - a.hp).slice(0, X.sig('storm') ? 2 : 1)) { const [x, y] = pathPos(t.d); X.hit(t, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_cuts', pts: [[x - 10, y - 260], [x, y]], col: '150,215,255', bolt: 1, t: 0.8, d: 0.8 }); } }   // Copper Rod: 2 raiders
       g.fx.push({ k: 'ulttxt', n: A!.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color });
       g.shake = Math.max(g.shake || 0, A!.k === 'freeze' || A!.k === 'fracture' || A!.k === 'steamvent' ? 0.5 : 0.3); g.flash = Math.max(g.flash, A!.k === 'flare' || A!.k === 'eclipse' || A!.k === 'detonate' ? 0.35 : 0.2);
       return i;
     }
     if (A!.k === 'spawn') {
+      if (u.lbOf) c!.actPoseT = 0.8;
       let j = -1;
       for (let k = 0; k < (A!.cnt || 1) + (X.sig('ink1') ? 1 : 0); k++) {   // Ink Well: +1 Inkling
         const empty = g.cells.map((d, q) => d || !inZone(q) ? -1 : q).filter(q => q >= 0), nb = empty.filter(q => X.neigh(i).includes(q)); if (!empty.length) break;
         j = (nb.length ? nb : empty)[0];
         g.cells[j] = { u: UIDX('inkling'), n: 1, cd: 0.3, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0 };
-        const [x2, y2] = cellCenter(j); g.fx.push({ k: 'inkspawn', x1: cx, y1: cy, x2, y2, t: 1, d: 1 });
+        const [x2, y2] = cellCenter(j); g.fx.push({ k: 'inkspawn', u: u.id, x1: cx, y1: cy, x2, y2, t: 1, d: 1 });
       }
       g.fx.push({ k: 'ulttxt', n: A!.n, u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color }); g.shake = 0.3;
       return j;

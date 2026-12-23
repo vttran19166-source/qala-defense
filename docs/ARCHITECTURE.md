@@ -17,7 +17,7 @@ src/assets/                AssetManifest (typed keys -> files, frames, anchors, 
                            BodyX (where each body stands across its picture: a lone defender stands centred on it)
 src/utils/                 ObjectPool, AtlasPacker
 src/render/
-  classic/                 Canvas2D drawings: art, heroes, creatures, art2, foes, status, icons
+  classic/                 Canvas2D drawings: art, heroes, creatures, art2, lbfx, limitbreak, foes, status, icons
   hd/hd.js                 PixiJS battlefield: views, sync from game state, particles, bolts
   hd/TextureAtlas.ts       bakes unit/raider frames onto shared pages
   interp.ts                smooth movement between simulation steps
@@ -388,6 +388,10 @@ Balance, 18 Dec 2026 (owner's requests; tools/maps-compare.test.ts, tools/swarm-
   damage against crowds.
 - No Mythic limit any more (MAX_MYTHIC = Infinity; the field's unit limit still counts).
 
+Limit Break art & animations, 23 Dec 2026:
+- New 512 px sprites and 10-frame full motion strips (`UNIT_MOTION`) for **Ink Kraken** (`ink3/ink3_lb.webp`, `ink3_lb_act.webp`: midnight-navy/cyan/gold Ink Titan Leviathan) and **Prism Crystal Dragon** (`jewel/jewel_lb.webp`, `jewel_lb_act.webp`: four-winged prism dragon with blue wing flames), with measured `ART_BOX` and `BODY_X`; `limitbreak.js` fallback updated for Ink Kraken. All 13 Limit Break forms now have 10-frame full motion.
+- Merged `ronin-skill-animations` (`UNIT_SKILL`, `keeper_lb_skill.webp`, `keeper_lb_swords.webp`, `Cell.actPoseT`).
+- First-pass procedural Limit Break attack, special, ultimate and tap-skill effects in `src/render/classic/lbfx.js` (wired through `Combat.ts`, `Upgrades.ts`, `art.js`, `art2.js`, `hd.js`); purely visual, no `rnd()` or balance changes (`golden.test.ts` unchanged). Owner note: the procedural Limit Break skill/attack animations in `lbfx.js` need a proper rework later.
 
 ## Performance (22 Dec 2026)
 

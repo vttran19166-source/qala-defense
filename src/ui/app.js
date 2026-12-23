@@ -1984,7 +1984,7 @@ function units(t) {
     if (!HD.on) {   // Limit Break: a red glow traces the unit's own outline
       if (c.lb) { ctx.save(); ctx.shadowColor = 'rgba(255,40,40,' + (0.8 + 0.2 * Math.sin(t * 4 + i)) + ')'; ctx.shadowBlur = (9 + 3 * Math.sin(t * 4 + i)) * cv._s * dpr; }
       if (c.rushT > 0) ctx.globalAlpha = 0.28;   // the Feast Master is out on the road
-      drawGroup(ctx, u, c.n, x, y - 4, { lb: c.lb, tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, sword: c.sword || 0 });
+      drawGroup(ctx, u, c.n, x, y - 4, { lb: c.lb, tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, actp: c.actPoseT > 0 ? c.actPoseT : 0, sword: c.sword || 0 });
       ctx.globalAlpha = 1;
       if (c.lb) ctx.restore();
     }

@@ -347,12 +347,12 @@ class UnitView {
   hide() { this.glow.visible = this.shadow.visible = this.body.visible = this.aura.visible = false; }
   // read what the game just did and start the matching animation
   sense(c, u) {
-    if ((c.ultT || 0) > this.prevUlt + 0.01 || (c.sp || 0) > this.prevSp + 0.01) { this.anim.play('special', { restart: true }); this.special = 1; }
+    if ((c.ultT || 0) > this.prevUlt + 0.01 || (c.sp || 0) > this.prevSp + 0.01 || (c.actPoseT || 0) > (this.prevActP || 0) + 0.01) { this.anim.play('special', { restart: true }); this.special = 1; }
     else if ((c.atkT || 0) > this.prevAtk + 0.01) {
       const window = u.melee ? 0.25 : 0.18, clip = UNIT_ANIMS.clips.attack;   // finish the swing inside the attack window
       this.anim.play('attack', { restart: true, speed: (clip.frames.length / clip.fps) / window / 1.5 });
     }
-    this.prevAtk = c.atkT || 0; this.prevUlt = c.ultT || 0; this.prevSp = c.sp || 0;
+    this.prevAtk = c.atkT || 0; this.prevUlt = c.ultT || 0; this.prevSp = c.sp || 0; this.prevActP = c.actPoseT || 0;
     this.anim.face(Math.cos(c.ang || 0));
   }
 }
@@ -388,9 +388,10 @@ const PARTS = [];
 // ---------- attack and hit effects ----------
 // Shapes with an outline, like the characters: a star where a hit lands, a crescent for a blade, claw marks for a beast,
 // a small flash where a shot leaves, a ring for a pulse or a special, a dust puff. Sizes are in board units.
-const FXCOL = { blue: ['#e6f6ff', '#2f8cff'], cream: ['#fffbe9', '#ffd76a'], gold: ['#fff6c2', '#ffb31f'], cyan: ['#f0fdff', '#5fd2f5'], fire: ['#ffeeb0', '#ff7b2e'], white: ['#ffffff', '#f1e2c0'], dust: ['#f6ead0', '#dcc497'] };
+const FXCOL = { blue: ['#e6f6ff', '#2f8cff'], ink: ['#dff9ff', '#38b6ff'], jade: ['#dcffe8', '#35d47e'], violet: ['#efe6ff', '#8b6bff'], cream: ['#fffbe9', '#ffd76a'], gold: ['#fff6c2', '#ffb31f'], cyan: ['#f0fdff', '#5fd2f5'], fire: ['#ffeeb0', '#ff7b2e'], white: ['#ffffff', '#f1e2c0'], dust: ['#f6ead0', '#dcc497'] };
 const FAMFX = { blade: 'white', ranged: 'gold', beast: 'cream', tech: 'cyan', elem: 'fire', myth: 'gold' };
-const CHIP = { cream: 0xffd76a, gold: 0xffc23a, cyan: 0x7fdcff, fire: 0xff8a3d, white: 0xfff3d2, dust: 0xe3cfa2 };
+const LBFX = { keeper_x: 'fire', ink3_x: 'ink', wanderer_x: 'gold', jewel_x: 'cyan', chef_x: 'white', blaze_x: 'blue', colossus_x: 'fire', sundragon_x: 'violet', stormdrg_x: 'cyan', breaker_x: 'jade', falcon_x: 'gold', sat_x: 'cyan', sunarch_x: 'gold' };
+const CHIP = { blue: 0x4fb0ff, ink: 0x4ad4f5, jade: 0x6dffb0, violet: 0xa28bff, cream: 0xffd76a, gold: 0xffc23a, cyan: 0x7fdcff, fire: 0xff8a3d, white: 0xfff3d2, dust: 0xe3cfa2 };
 const FXS = [];
 /** one effect sprite: grows from d0 to d1 (diameters) over `life` seconds, then is reused.
     o.pop: overshoot and settle · o.rot, o.spin · o.flip: mirrored · o.vx, o.vy: drift · o.hold: share of its life at full strength */
@@ -417,7 +418,7 @@ function updateFx(dt) {
 }
 // when a defender strikes: each kind of fighter has its own mark
 function attackFx(u, x, y, flip, sc, special) {
-  const c = u.id === 'blaze_x' ? 'blue' : FAMFX[u.fam] || 'cream', fx = x + 19 * flip * sc, fy = y - 7 * sc, left = flip < 0;
+  const c = LBFX[u.id] || FAMFX[u.fam] || 'cream', fx = x + 19 * flip * sc, fy = y - 7 * sc, left = flip < 0;
   if (u.melee && u.fam === 'beast') spawnFx('cel.claw.' + c, fx, fy, 15 * sc, 27 * sc, 0.22, { flip: left, rot: flip * 0.25, vx: flip * 26, hold: 0.5 });
   else if (u.melee) spawnFx('cel.slash.' + c, fx - 4 * flip * sc, fy, 20 * sc, 36 * sc, 0.19, { flip: left, rot: -flip * 0.7, spin: flip * 8, hold: 0.5 });
   else if (u.fam === 'tech') { spawnFx('cel.ring.' + c, x, y - 6 * sc, 9 * sc, 38 * sc, 0.3, { hold: 0.35 }); spawnFx('cel.flash.' + c, fx, fy, 6 * sc, 14 * sc, 0.13, { pop: true, rot: Math.random() * 1.6 }); }
@@ -483,8 +484,9 @@ HD.render = function (t, dt, sx, sy) {
     // which picture this defender shows: its own, its Limit Break form or its transformed form; and which of its poses
     const base = u.lbOf || u.id, artKey = (c.lb || u.lbOf) && Sprites.has(base + '_lb') ? base + '_lb' : c.tf && Sprites.has(base + '_tf') ? base + '_tf' : base;
     const starts = (st === 'attack' || st === 'special') && (!v.wasAtk || v.anim.progress() < v.lastPr - 0.2);
+    const skp = Sprites.skillPose(artKey, { sp: c.sp, ult: c.ultT, actp: c.actPoseT });   // skill, ultimate or tap-skill pose while its timer runs
     const look = c.u + '|' + c.n + '|' + (c.lb ? 1 : 0) + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + (c.pw || 0);   // the same figure as last frame? (then its old picture may stay a moment)
-    const tx = texUnit(c, frame, Sprites.poseAt(artKey, t, i, starts ? 0 : v.at == null ? 9 : v.at), v.look === look && v.body.texture !== PIXI.Texture.EMPTY && !v.body.texture.destroyed);
+    const tx = texUnit(c, frame, skp || Sprites.poseAt(artKey, t, i, starts ? 0 : v.at == null ? 9 : v.at), v.look === look && v.body.texture !== PIXI.Texture.EMPTY && !v.body.texture.destroyed);
     if (tx) { v.body.texture = tx; v.look = look; }
     v.special = Math.max(0, v.special - dt * 1.6);
     const sc = A.sc * (p ? 1 + p.t * 0.5 : 1) / (v.body.texture._r || BK), flip = v.anim.facing, br = 1 + 0.018 * Math.sin(t * 3 + i);

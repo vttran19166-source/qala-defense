@@ -32,10 +32,10 @@ export const ART_BOX: Record<string, ArtBoxEntry> = {
   ink1: [0.679, 0.268],
   ink2: [0.807, 0.352],
   ink3: [0.672, 0.365],
-  ink3_lb: [0.656, 0.297],
+  ink3_lb: [0.55, 0.28, 0.691, 0.389],   // by hand: muscular torso bigger than the Ink Titan; outer tentacle-whips reach slightly past the tile
   inkling: [0.56, 0.24],
   jewel: [0.807, 0.273],
-  jewel_lb: [0.797, 0.273],
+  jewel_lb: [0.44, 0.26, 0.629, 0.41],   // by hand: clearly bigger than Crystal Dragon Lv 10; its four flaming prism wings reach past the tile
   jewel_3: [0.722, 0.396],
   jewel_6: [0.722, 0.395],
   jewel_9: [0.64, 0.402],
