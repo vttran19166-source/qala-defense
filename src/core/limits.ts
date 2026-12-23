@@ -2,7 +2,7 @@
    bosses feel. Worked out from the same numbers the battle uses, so they are right by themselves after a balance change.
    What a kind of ability does is in systems/Combat.ts and Upgrades.ts: when a rule changes there (a radius, a boss share), change it
    here too. tests/unit/limits.test.ts fails when an ability has no limits, so a new kind can't be forgotten. Pure: no DOM. */
-import { FLOCK, CROWN, CW, INK_FULL, inkBonus, LB_BEASTS, LB_HAMMER } from './data';
+import { AWAKE, FLOCK, CROWN, CW, INK_FULL, inkBonus, LB_BEASTS, LB_HAMMER } from './data';
 import type { Unit } from './types';
 
 const num = (v: number, d = 1) => String(+v.toFixed(d)), pct = (v: number) => num(v * 100) + '%', sec = (v: number) => num(v, 2) + 's';
@@ -121,6 +121,8 @@ function ultimate(u: Unit, a: Ab): string[] {
     case 'eyestorm': return [`${sec(a.dur)}, ${tiles(a.r)} around its centre`, 'No maximum number of raiders', `${Math.round(a.dur * 2)} lightning strikes, ${tiles(55)} around`, ...stunHit(0.3), 'Bosses are not dragged, only 25% slower'];
     case 'ricochet': return [`${a.cnt} leaps, ${tiles(a.r)} at most per leap`, `${a.sub} small arrows per leap`, 'A lone raider takes every leap'];
     case 'cascade': return [`Rolls ${tiles(a.len)} down the road`, 'Each raider is struck once', `${a.pmax} small waves at most per raider (${tiles(a.pr)} around)`, ...stunHit(a.s)];
+    case 'swdraw': return [`${a.max} swords at most, never the same one twice`, `${AWAKE.length} swords, each the same chance`, `With ${a.max}: ${a.max} strikes on 1 raider, ${pct(a.f)} within ${tiles(a.r)}`, 'Kept until you sheathe them or the battle ends'];
+    case 'predator': return [`${sec(a.dur)}: ${a.cnt} falcons, never more`, `Each dives every ${sec(a.gap)}`, '1 target: the boss, anywhere on the road', "His own shots keep Talons, the falcons' dives do not", 'The gauge waits until they are back'];
     case 'corona': return [`Ring: ${sec(a.dur)}, ${tiles(a.v * a.dur)} of road, ${tiles(a.r)} around`, `Road burns ${sec(a.trail)}, flames do not stack`, 'No maximum number of raiders'];
   }
   return [];
@@ -129,7 +131,7 @@ function tap(u: Unit, a: Ab): string[] {
   const o = cool(a), all = 'Every raider on the board';
   switch (a.k) {
     case 'dive': return [...o, all, `Pushes back ${tiles(a.push)}, never bosses`, slow(a.f, a.t)];
-    case 'freeze': case 'faultline': return [...o, all, stunHalf(a.s)];
+    case 'freeze': return [...o, all, stunHalf(a.s)];
     case 'steamvent': return [...o, all, stunHalf(a.s)];
     case 'flare': case 'detonate': return [...o, all];
     case 'eclipse': return [...o, all, `Team +${pct(a.v)} damage for ${sec(a.t)}`];
@@ -139,7 +141,10 @@ function tap(u: Unit, a: Ab): string[] {
     case 'mark': return [...o, '1 raider: the one furthest along', `+${pct(a.v)} damage taken for ${sec(a.t)}`];
     case 'haste': return [...o, `Itself and the 4 tiles touching it: +${pct(a.v)} speed for ${sec(a.t)}`, 'Two speed boosts: the last one counts'];
     case 'dawncall': return [...o, `Itself and the 4 tiles touching it: +${pct(a.v)}, your other defenders +${pct(a.teamV)}`, `For ${sec(a.t)}. Two speed boosts: the strongest counts`];
-    case 'mirage': return [...o, `${sec(a.t)}: every raider in reach`];
+    case 'fracture': return [...o, '1 boss, only inside his reach', `Held ${sec(a.t)}, a Runner ${sec(a.t / 2)}`, `${a.cnt} pieces at most, 1 per blow`, 'All shields on the road'];
+    case 'dominion': return [...o, `${a.cnt} warriors, ${a.max} at most`, `+1 per ${a.per} raiders he defeated himself`, `${sec(a.t)}, each strikes once every ${sec(a.gap)}`, '1 raider per strike', "The warriors' own takedowns do not count"];
+    case 'swgem': return [`${a.gems} gem each, no cooldown`, `Until he holds ${u.ult!.max}, then sheathe first`, 'Each sword he does not hold: the same chance'];
+    case 'swreset': return ['All his swords at once'];
     case 'rally': return [...o, `Team +${pct(a.v)} damage for ${sec(a.t)}`];
     case 'serve': return ['Once per wave', `${a.gems} gems`, `+${a.v}% gauge for your own defenders`];
     case 'spawn': return [...o, `${a.cnt || 1} Inkling${(a.cnt || 1) > 1 ? 's' : ''} each time, needs an empty tile`, ...(a.free ? [] : ['Only with a full gauge'])];

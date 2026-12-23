@@ -126,7 +126,24 @@ const teamPerkKeys = () => TREE.flatMap(b => b.nodes.map(n => n.k));
 function packMeta() { return packTeamMeta(prog, ACCT.lbu, TEAM_UNIT_IDS, teamPerkKeys(), sigOwned()); }
 function unpackMeta(m, name) { return decodeTeamMeta(m, name, TEAM_UNIT_IDS, teamPerkKeys()); }
 const metaReady = m => inspectTeamMeta(m, TEAM_UNIT_IDS.length, teamPerkKeys().length).state === 'ready';
-function packCells(g) { return g.cells.map(c => c ? [c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0, c.serveWave == null ? -1 : c.serveWave, c.cr || 0, c.flk || 0, c.absorbed || 0] : 0); }
+function packCells(g) { return g.cells.map(c => c ? trimZeros([c.u, c.n, c.mana | 0, Math.ceil(c.actCd || 0), c.sword || 0, c.pw || 0, c.st || 0, c.tf || 0, Math.ceil(c.away || 0), c.rf ? c.rf.p + 1 : 0, c.rf ? Math.ceil(c.rf.t) : 0, c.bond ? 1 : 0, c.serveWave == null ? -1 : c.serveWave, c.cr || 0, c.flk || 0, c.absorbed || 0, c.sws || 0, UNITS[c.u].stack ? c.pk || 0 : 0]) : 0); }
+/** zeros at the end of a list say nothing: leave them out of the message (the reader takes 0 for a missing value) */
+function trimZeros(a) { let n = a.length; while (n > 13 && !a[n - 1]) n--; return n === a.length ? a : a.slice(0, n); }
+/* Effects a tap starts on the host only: the Worldbreaker's fracture and the Dune Emperor's warriors. Teammates get their
+   place and time with every update and draw them; what they do to raiders is the host's business (damage 0). */
+const castUnit = id => UNITS.find(u => u.id === id);
+function packCasts(g) { return g.casts.filter(s => s.k === 'fracture' || s.k === 'army').slice(0, 6).map(s => s.k === 'army' ? [1, +s.t.toFixed(1), s.p, s.list.map(w => Math.round(w.d))] : [0, +s.t.toFixed(1), s.p, s.e.id, s.n]); }
+function applyCasts(G, list) {
+  const mine = G.casts.filter(s => s.net), keep = [];
+  for (const [army, t, p, x, n] of list || []) {
+    let s = mine.find(q => q.p === p && q.k === (army ? 'army' : 'fracture') && !keep.includes(q) && (!army || q.list.length === x.length));
+    if (!s) { const u = castUnit(army ? 'wanderer_x' : 'breaker_x'), d = u.act.t; s = army ? { k: 'army', d, u, dmg: 0, list: x.map(v => ({ d: v, cd: 0.5, a: 0 })) } : { k: 'fracture', d, u, left: 0, n: 0 }; Object.assign(s, { net: 1, p, m: p, tick: 0 }); G.casts.push(s); }
+    s.t = t + 0.3; if (army) x.forEach((v, k) => { const w = s.list[k]; w.d = Math.abs(v - w.d) < 40 ? w.d + (v - w.d) * 0.5 : v; });
+    else { s.n = n; s.e = G.enemies.find(e => e.id === x) || s.e; if (s.e) { s.pos = s.e.d; s.e.trapT = 0.5; } }
+    if (army || s.e) keep.push(s);
+  }
+  G.casts = G.casts.filter(s => !s.net || keep.includes(s));
+}
 function packEnemy(e) { return [e.id || 0, Math.round(e.d), sig(e.hp), sig(e.max), (e.boss ? 1 : 0) | ((e.kind & 3) << 1) | (e.v << 3) | (e.kind === 4 ? 512 : 0) | (e.stunT > 0 ? 16 : 0) | (e.slowT > 0 ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.brkT > 0 ? 128 : 0) | (e.cls === 'v' ? 256 : 0) | (e.split ? 1024 : 0) | (e.mini ? 2048 : 0) | (e.sh === 'p' ? 4096 : e.sh === 's' ? 8192 : 0), Math.round(e.spd)]; }
 
 // ---------- the platform room: asked for at load, so tapping Create or Join never waits on it ----------
@@ -507,7 +524,7 @@ const NET = {
     const E = Shared.G.enemies.filter(e => e.hp > 0).map(packEnemy), first = E.splice(0, 45), rest = [];
     while (E.length) rest.push(E.splice(0, 95));
     const head = { gid: this.gid, sx: Shared.speed, ...(Shared.G.raidDmgP ? { rdm: Shared.G.raidDmgP.map(v => Math.round(v)) } : {}),   /* rd is the Ready flags */ fg: Shared.G.pl.map(S => S.fg || {}), wk: Shared.G.pl.map(S => S.wk || {}), s: this.seq, n: 1 + rest.length, w: Shared.G.wave, wt: +Shared.G.waveT.toFixed(1), sl: Shared.G.spawnLeft, sp: +Shared.G.spawnT.toFixed(2), si: Shared.G.spawnIdx || 0, ba: Shared.G.breakAt || 0, bt: +Shared.G.bossT.toFixed(1), br: +Shared.G.breakT.toFixed(1), nb: Shared.G.nBrk || 0, gu: Shared.G.names.map((_, p) => Shared.G.giftUsed[p] == null ? -1 : Shared.G.giftUsed[p]), pk: Shared.G.names.map((_, p) => Shared.G.picked[p] ? 1 : 0), rd: Shared.G.names.map((_, p) => Shared.G.ready[p] ? 1 : 0), mk: Shared.G.marks.map(m => [m.i, +m.t.toFixed(2)]), o: Shared.G.over ? 1 : 0, wn: Shared.G.won ? 1 : 0, rs: Shared.G.reason || '', t: +Shared.G.t.toFixed(1),
-      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), ...(Shared.G.over ? { dl: packDmg(Shared.G) } : {}), lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
+      pl: Shared.G.pl.map(S => [S.coins | 0, S.gems, S.cost, S.rl, S.up[0], S.up[1], Math.ceil(S.boostT * 10), Math.ceil(S.boostCd * 10)]), c: packCells(Shared.G), ca: packCasts(Shared.G), e: first, res: this.res, ...(withStart ? { st: this.startMsg } : {}), ...(Shared.G.over ? { dl: packDmg(Shared.G) } : {}), lk: Shared.G.leaks, cb: Shared.G.cbar, cn: Shared.G.cannon ? [+Shared.G.cannon.t.toFixed(1), Shared.G.cannon.taps.map(a => a == null ? -1 : Math.round(a * 1000))] : 0, ru: Shared.G.rfUsed };
     if (withStart) this.lastStIn = now;
     this.room.emit('snap', head).catch(() => {});
     rest.forEach((e, k) => this.room.emit('snap', { gid: this.gid, s: this.seq, k: k + 1, e }).catch(() => {}));
@@ -606,9 +623,9 @@ function applySnap(h, E) {
   const prevC = Shared.G.cells.map(c => c ? { u: c.u, n: c.n, pw: c.pw || 0 } : null);
   (h.c || []).forEach((v, i) => {
     if (!v) { Shared.G.cells[i] = null; return; }
-    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft, bd, serveWave, cr, flk, ab] = v, c = Shared.G.cells[i];
-    if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.serveWave = serveWave >= 0 ? serveWave : undefined; c.sword = sw; c.pw = pw || 0; c.st = st || 0; c.cr = cr || 0; c.flk = flk || 0; c.absorbed = ab || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
-    else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, serveWave: serveWave >= 0 ? serveWave : undefined, sword: sw, pw: pw || 0, st: st || 0, cr: cr || 0, flk: flk || 0, absorbed: ab || 0, tf: tf || 0 };
+    const [u, n, mana, cd, sw, pw, st, tf, aw, rfp, rft, bd, serveWave, cr, flk, ab, sws, pk] = v, c = Shared.G.cells[i];
+    if (c && c.u === u) { c.n = n; c.mana = mana; c.actCd = cd; c.serveWave = serveWave >= 0 ? serveWave : undefined; c.sword = sw; c.pw = pw || 0; c.st = st || 0; c.cr = cr || 0; c.flk = flk || 0; c.absorbed = ab || 0; c.sws = sws || 0; c.pk = pk || 0; if (tf && !c.tf) Shared.G.refresh && Shared.G.refresh(); c.tf = tf || 0; }
+    else Shared.G.cells[i] = { u, n, cd: Math.random() * 0.4, atkT: 0, ang: 0, sp: 0, mana, hits: 0, ultT: 0, actCd: cd, serveWave: serveWave >= 0 ? serveWave : undefined, sword: sw, pw: pw || 0, st: st || 0, cr: cr || 0, flk: flk || 0, absorbed: ab || 0, sws: sws || 0, pk: pk || 0, tf: tf || 0 };
     const C = Shared.G.cells[i]; C.away = aw || 0; C.rf = rfp ? { p: rfp - 1, t: rft, from: -1 } : null; C.bond = bd ? 1 : 0;
     if (UNITS[u] && UNITS[u].lbOf) Shared.G.cells[i].lb = 1;   // a Limit Break form keeps its red glow on a teammate's screen
   });
@@ -622,6 +639,7 @@ function applySnap(h, E) {
     e.sh = f & 4096 ? 'p' : f & 8192 ? 's' : ''; if (e.sh) { e.shM = e.shM || 1; e.shN = e.shN || 1; }   // shields: the host decides, guests show the bubble
     if (e.boss && !e.bt) e.bt = bossTraits(Shared.G.L, h.w);
     return e; });
+  applyCasts(Shared.G, h.ca);
   if (h.w !== oldWave && isBoss(Shared.G.L, h.w)) toast('Boss wave! Beat it together in time');
   if (!wasBreak && Shared.G.breakT > 0) { Shared.brkRes = ''; toast('Strategy break! 4 minutes to re-organize'); }
   const R = h.res && h.res[Shared.G.me]; NET._lastRes = R;   // (also read by the delay measurement)

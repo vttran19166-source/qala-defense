@@ -142,8 +142,10 @@ const UNITS: Unit[] = [
   // Damage per hit is the doc's number at level 1; each form levels with its base Mythic in the Armory.
   { id: 'keeper_x', lbOf: 'keeper', fam: 'myth', name: 'Ronin of a Thousand Swords', tier: 5, dmg: 2700, rate: 1.7, range: 140, melee: 1, boss: 0.1, burn: [0.3, 2], swCrit: [0.3, 3], info: 'The Sword Keeper after years of wandering, the Sun Sword raised overhead',
     sp: { n: 'Thousand Edges', c: 0.15, k: 'swordfall', cnt: 8, m: 0.5, r: 65, f: 0.3, d: '8 flying swords plunge into one spot: 0.5× each on the target (30% chance for 3× more), raiders right next to it take 30%' },
-    pas: { n: "Ronin's Guard", d: 'Allies on neighbouring tiles deal +20% damage. His sword stays the Sun Sword', k: 'aura', v: 0.2 },
-    ult: { n: 'Sunfall', d: 'A giant blade falls: 5× damage with burn to everything near the target', g: 10, k: 'inferno', m: 5, r: 130 },
+    pas: { n: "Ronin's Guard", d: 'Allies on neighbouring tiles deal +20% damage. The swords he draws add their power to every attack', k: 'aura', v: 0.2 },
+    ult: { n: 'Awakened Sword Draw', d: 'Draws one of five swords he does not hold yet, each with the same chance (20% for the first). He keeps up to 3 swords at once, and their powers add up. With 3 swords, every ultimate strikes with all three: 3× each on the target, 40% around it', g: 10, k: 'swdraw', max: 3, m: 3, r: 65, f: 0.4 },
+    lbAct: { n: 'Sheathe Swords', d: 'Tap: puts all his swords away, so he can draw new ones', free: 1, cd: 0, k: 'swreset' },
+    gemAct: { n: 'Draw a Sword', d: 'Tap: spend 1 battle gem to draw one of the five swords at once, while he holds fewer than 3. No cooldown, as often as you like', free: 1, cd: 0, k: 'swgem', gems: 1 },
     act: { n: 'Rain of Blades', d: 'Tap: a sword falls on every raider on the road for 1.5×. 60s cooldown', free: 1, cd: 60, k: 'flare', m: 1.5 } },
   { id: 'ink3_x', lbOf: 'ink3', fam: 'myth', name: 'Ink Kraken', tier: 5, dmg: 2875, rate: 1.3, range: 200, melee: 1, splash: 70, slow: [0.4, 2], info: 'The Ink Titan reshaped as a great ink kraken',
     sp: { n: 'Ink Tide', c: 0.14, k: 'area', r: 90, m: 4, d: 'A 4× ink wave around the target' },
@@ -154,7 +156,7 @@ const UNITS: Unit[] = [
     sp: { n: 'Sand Blades', c: 0.14, k: 'multi', cnt: 6, m: 2, d: '6 sand cuts at 2× through the raiders closest to the gate' },
     pas: { n: 'Endless Hunt', d: 'Each marked takedown: +0.3% damage, up to +150% (500 raiders). Team: all allies deal +10% damage', k: 'all', v: 0.1 },
     ult: { n: 'Great Sandstorm', d: '2× damage to every raider on the board', g: 11, k: 'nova', m: 2 },
-    act: { n: 'Mirage Step', d: 'Tap: for 6s every blow hits every raider in reach. 45s cooldown', free: 1, cd: 45, k: 'mirage', t: 6 } },
+    act: { n: "King's Dominion", d: 'Tap: human desert warriors march in from outside and fight along the road for 12s. 2 warriors, and 1 more for every 100 raiders he defeated himself, up to 7. They hit as hard as he does. 45s cooldown', free: 1, cd: 45, k: 'dominion', t: 12, cnt: 2, per: 100, max: 7, m: 1, gap: 1, r: 46, v: 42 } },
   { id: 'jewel_x', lbOf: 'jewel', fam: 'myth', name: 'Prism Crystal Dragon', tier: 5, dmg: 5000, rate: 1.3, range: 225, proj: 'bluefire', splash: 55, burn: [0.6, 3], info: 'The Crystal Dragon past Level 10, splitting light into every colour',
     sp: { n: 'Prism Beam', c: 0.13, k: 'multi', cnt: 5, m: 3, d: '5 prism beams at 3×' },
     pas: { n: 'Unbreakable', d: 'It can never fall back a level. 25% chance to deal 3× damage', k: 'critc', c: 0.25, m: 3 },
@@ -214,12 +216,12 @@ const UNITS: Unit[] = [
     sp: { n: 'Tectonic Rift', c: 0.26, k: 'area', r: 130, m: 1.35, d: '1.35× quake on the target; raiders around it take 30%' },
     pas: { n: 'Crushing Weight', d: '+150% damage to bosses. Never misses slowed or stunned raiders, and halves miss rate against freely walking raiders' },
     ult: { n: 'World Landslide', d: 'Every raider on the road takes 3.5× damage', g: 25, k: 'allhit', m: 3.5 },
-    act: { n: 'Fault Line', d: 'Tap: shatters all shields on the road and stuns every raider for 2.5s (bosses 1.25s). 50s cooldown', free: 1, cd: 50, k: 'faultline', s: 2.5 } },
+    act: { n: 'World Fracture', d: 'Tap when a boss is in reach: the ground splits under it and holds it in place for 10s. Each of his blows breaks off another piece, 4 at most, for 1.5× extra damage. Also shatters all shields on the road. 60s cooldown', free: 1, cd: 60, k: 'fracture', t: 10, cnt: 4, m: 1.5 } },
   { id: 'falcon_x', lbOf: 'falcon', fam: 'myth', name: 'Apex Hunter', tier: 5, dmg: 2400, rate: 1.4, range: 245, proj: 'bolt', bossPct: [0.025, 0.003],
     info: 'Master of the full falcon cast, tearing bosses apart and executing wounded raiders',
     sp: { n: 'Apex Dive', c: 0.16, k: 'weakest', cnt: 1, m: 3, d: 'His falcons dive at the weakest raiders for 3×: one raider per falcon, plus one (6 with the 5 falcons he keeps)' },
     pas: { n: 'Apex Instinct', d: 'Team: raiders under 25% health take double damage from every defender. Talons: every hit on a boss also takes 2.5% of its current health, +0.3% per Armory level', k: 'execute', v: 1, hp: 0.25 },
-    ult: { n: 'Apex Hunt', d: 'The whole cast strikes the 12 weakest raiders for 6× each', g: 10, k: 'skyhunt', cnt: 12, m: 6 },
+    ult: { n: "Predator's Execution", d: 'For 10s five falcons circle the boss and dive at it again and again for his normal damage, wherever it walks. The other falcons stay with him. Without a boss they hunt the raider with the most health', g: 7, k: 'predator', dur: 10, cnt: 5, gap: 0.6, m: 1 },
     act: { n: 'Apex Mark', d: 'Tap: the raider furthest along the road takes +45% damage from every defender for 10s. 30s cooldown', free: 1, cd: 30, k: 'mark', v: 0.45, t: 10 },
     lbAct: { n: 'Expand the Flock', d: 'Spend 5 battle gems to add a falcon (+1 Apex Dive target), up to 10 falcons', free: 1, cd: 0, k: 'flock', gems: 5 } },
   { id: 'sat_x', lbOf: 'sat', fam: 'myth', name: 'Aegis Orbital Array', tier: 5, sup: 1, penS: 0.5, dmg: 1350, rate: 1.15, range: 260, proj: 'signal', splash: 75, splashF: 0.3, boss: 0.5, brk: [0.35, 3.5], stun: [0.2, 1.0],
@@ -264,6 +266,18 @@ const RECIPES: Recipe[] = [
   { m: 'falcon', need: ['xbow', 'tv', 'tiger'] },
   { m: 'stormdrg', need: ['musket', 'lion', 'dragon'] }
 ];
+/** the five awakened swords of the Ronin (Limit Break): he holds up to ult.max at once and their powers add up (Combat.ts roninUnit, fire; Stats cellMult, cellRate) */
+const AWAKE = [
+  { n: 'Sovereign Iron Sword', s: 'Iron', col: '#c3ccd4', d: '+35% damage, and 30% more against bosses', dmg: 0.35, boss: 0.3 },
+  { n: 'Eternal Frost Sword', s: 'Frost', col: '#4fb4f0', d: '+20% attack speed, hits slow raiders by 30%', spd: 0.2, slow: [0.7, 1.5] },
+  { n: 'Tempest Sword', s: 'Storm', col: '#b07bf0', d: 'every 4th attack is a combo: 3 more cuts of 0.6×', every: 4, cuts: 3, m: 0.6 },
+  { n: 'Celestial Sun Sword', s: 'Sun', col: '#ffc53d', d: 'hits reach the raiders around the target for 60%, and burn harder', splash: 60, burn: [0.5, 3] },
+  { n: 'Gilded Jade Sword', s: 'Jade', col: '#3ecf8e', d: '4 coins every 8 attacks, +15% damage', coins: 4, cEvery: 8, dmg: 0.15 }
+] as { n: string; s: string; col: string; d: string; dmg?: number; boss?: number; spd?: number; slow?: number[]; every?: number; cuts?: number; m?: number; splash?: number; burn?: number[]; coins?: number; cEvery?: number }[];
+/** which awakened swords a Ronin holds: the bits of Cell.sws */
+const heldSwords = (sws?: number) => AWAKE.map((_, k) => k).filter(k => (sws || 0) >> k & 1);
+/** Dune Emperor: how many warriors he calls after defeating `kills` raiders himself (as Sand Wanderer, Sand King and Emperor together) */
+const armySize = (A: { cnt?: number; per?: number; max?: number }, kills = 0) => Math.min(A.max!, A.cnt! + Math.floor(kills / A.per!));
 const SWORDS = [
   { n: 'Iron Sword', col: '#a7b0b8', p: 0.5, d: '+20% damage', dmg: 0.2 },
   { n: 'Frost Sword', col: '#2b8fd6', p: 0.3, d: '+30% damage, hits slow raiders by half', dmg: 0.3, slow: [0.5, 1.5] },
@@ -446,6 +460,12 @@ const PERKS: Record<string, number> = {
 };
 
 function pathPos(d: number) { return TEAMN === 1 ? ringPos(d) : SQUARE ? squarePos(d) : snakePos(d); }
+/** the spot on the road (as a distance along it) closest to a point of the board */
+function roadNear(x: number, y: number) {
+  let best = 0, bd = 1e18;
+  for (const [a, b] of roadSpans()) for (let d = a; d <= b; d += 8) { const [px, py] = pathPos(d), dd = (px - x) ** 2 + (py - y) ** 2; if (dd < bd) { bd = dd; best = d; } }
+  return best;
+}
 /** square: corner q's loop. Corner 0 (top left) goes right along the outside, down the middle, left along the middle and
     up the outside; the other corners are its mirror images, so every loop starts on its own outside edge */
 function squarePos(d: number) {
@@ -570,4 +590,4 @@ function defineUnit(def: Partial<Unit> & { dmgType?: string; cc?: string; price?
   if (u.gl) u.glU = u.gl.stages.map(st => ({ ...u, ...st }) as Unit);
   UIDX_MAP = null; return u;
 }
-export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, gatePts, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };
+export { INK_ABSORB, INK_FULL, INK_FADE, inkBonus, gatePts, SQUARE, QB, fieldAt, prog, cornerD, roadSpans, MAX_TEAM, CROWN, FLOCK, LATE, lateHp, SWARM, swarmGap, isSwarm, SIG_NEED, SIGS, sigKey, sigNeed, BOSS_TRAITS, BOSS, bossTraits, SHIELD, TRI_DRAGONS, FH, RL, rowStart, fieldPassAt, roadLines, snakePos, LB_UNIT, LB_BEASTS, LB_HAMMER, H, P0, P1x, P1y, SIDES, PERIM, ROWS, GX, GY, CH, ZONE, MH, LOOP, W, COLS, CW, TEAMN, setLayout, NCELLS, modOf, zoneCells, isMid, enemyMod, TIERS, MYTH, FAMILIES, UNITS, RECIPES, SWORDS, AWAKE, heldSwords, armySize, roadNear, ABIL, EXT, empCost, glStage, PSTAGE, glChance, DMGTYPE, DT_NAME, CC, STONE, isStoneWave, SPLIT, FOE_CLASS, DEF, dmgThrough, UIDX_MAP, UIDX, MAX_MYTHIC, NEXT_TIER, LV_STEP, unitLvMult, STARTER, PRICE, LEVELS, CFG, PERKS, pathPos, ringPos, cellCenter, cellAt, isBoss, defineUnit };

@@ -1,6 +1,6 @@
 /* Upgrades: in-battle upgrades (coins/gems), tap skills, Crystal Dragon gem levels, boost.
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
-import { CFG, EXT, FLOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, modOf, pathPos , prog } from '../data';
+import { AWAKE, BOSS, CFG, EXT, armySize, heldSwords, roadNear, FLOCK, LB_BEASTS, LB_HAMMER, LB_UNIT, SWORDS, TIERS, UIDX, UNITS, cellCenter, empCost, glChance, isMid, modOf, pathPos , prog } from '../data';
 import type { GameCtx } from '../context';
 
 export function createUpgrades(X: GameCtx) {
@@ -10,8 +10,14 @@ export function createUpgrades(X: GameCtx) {
   const hearthNeed = () => X.sig('sundragon') ? 1 : 2;   // Hearth Coal: 1 Fire Dragon is enough
   const sigGl = (c: any) => (c.pw || 0) >= 8 && X.sig('jewel') ? 0.75 : glChance(c);   // Dragon's Pearl: Lv 9 to 10 at 75%
   g.glChance = c => sigGl(c);
+  /** Ronin draws an awakened sword he does not hold yet, each of them with the same chance (his ultimate, or 1 gem) */
+  X.drawAwake = (c, u, cx, cy) => {
+    const free = AWAKE.map((_, k) => k).filter(k => !((c.sws || 0) >> k & 1)), k = free[Math.floor(rnd() * free.length)], S = AWAKE[k]; c.sws = (c.sws || 0) | 1 << k;
+    g.fx.push({ k: 'swordraw', x: cx, y: cy, col: S.col, tier: 3, t: 1.2, d: 1.2 }); g.fx.push({ k: 'sptxt', n: S.n, u: u.id, x: cx, y: cy - 50, t: 1.6, d: 1.6, c: S.col }); g.events.push('sword:3');
+  };
   g.canAct = (i, mode) => withP(modOf(i), () => { const c = g.cells[i]; if (!c || g.over || g.breakT || X.busy(c)) return false; const u = UNITS[c.u];
-    if (mode === 2) return canLbAct(i, c, u);
+    if (mode === 2) return canLbAct(i, c, u, true);
+    if (mode === 3) return !!u.gemAct && g.gems >= u.gemAct.gems! && heldSwords(c.sws).length < u.ult!.max;   // only its own button: never a quick tap or a bot
     if (mode !== 1 && canLbAct(i, c, u)) return true;
     const A = u.act; if (!A) return false;
     if (A.k === 'empower') return (c.pw || 0) < A.max && g.gems >= empCost(c, A);
@@ -26,10 +32,13 @@ export function createUpgrades(X: GameCtx) {
     if (A.k === 'fuseStorm') return X.metas[X.cp].lbu.has('stormdrg') && !c.lb && !c.stormFused && stormPick(i) >= 0;
     if (A.k === 'uplink') return X.metas[X.cp].lbu.has('sat') && !c.lb && !c.synced && uplinkReady(i);
     if (A.k === 'serve') return g.gems >= A.gems;
+    if (A.k === 'fracture') return !!bossIn(i, u);
     return A.k !== 'spawn' || X.zoneHasEmpty(); });
+  /** Worldbreaker: the boss in his reach that the ground can still swallow */
+  const bossIn = (i: number, u: any) => { const [x, y] = cellCenter(i); return X.near(x, y, u.range * (isMid(i) ? 1.3 : 1)).find(e => e.boss); };
   g.act = (i, mode) => withP(modOf(i), () => {
     if (!g.canAct(i, mode)) return -1;
-    const c = g.cells[i], u = UNITS[c!.u], useLb = mode === 2 || (mode !== 1 && canLbAct(i, c!, u)), A = useLb ? u.lbAct : u.act, [cx, cy] = cellCenter(i);
+    const c = g.cells[i], u = UNITS[c!.u], useLb = mode === 2 || (mode !== 1 && canLbAct(i, c!, u)), A = mode === 3 ? u.gemAct : useLb ? u.lbAct : u.act, [cx, cy] = cellCenter(i);
     X.tally('tap');   // Weekly Challenges: a tap skill used
     if (A!.k === 'serve') c!.serveWave = g.wave;
     if (EXT.acts[A!.k]) { if (!A!.free) c!.mana = 0; if (A!.cd) c!.actCd = A!.cd; EXT.acts[A!.k]({ g, u, c: c!, U: A!, A, i, dmg: u.dmg * g.cellMult(c!, u), cx, cy, near: X.near, hit: X.hit, live: () => g.enemies.filter(e => e.hp > 0), pathPos, rnd }); return i; }
@@ -161,8 +170,12 @@ export function createUpgrades(X: GameCtx) {
       }
       return i;
     }
+    if (A!.k === 'swgem') { g.gems -= A!.gems!; X.drawAwake(c!, u, cx, cy); return i; }
+    if (A!.k === 'swreset') {   // Ronin: all swords back in their sheaths
+      c!.sws = 0; g.fx.push({ k: 'ulttxt', n: 'Swords sheathed', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#dfe6ee' }); g.events.push('sheathe');
+      return i;
+    }
     if (A!.free && A!.k !== 'spawn') {
-      if (A!.k === 'mirage') { c!.mirT = A!.t; }
       if (A!.k === 'rally') g.buffs.push({ v: A!.v, t: A!.t });
       if (A!.k === 'mark') { const live = g.enemies.filter(e => e.hp > 0); if (live.length) { const t = live.reduce((a, b) => prog(b.d) > prog(a.d) ? b : a); t.markT = A!.t; t.markV = A!.v; const [x, y] = pathPos(t.d); g.fx.push({ k: 'crit', x, y, t: 0.8, d: 0.8, c: '#ff8a3a' }); } }
       if (A!.k === 'serve') { g.gems -= A!.gems; g.cells.forEach((d, j) => { if (d && inZone(j)) d.mana = Math.min(100, d.mana + A!.v); }); }
@@ -174,11 +187,19 @@ export function createUpgrades(X: GameCtx) {
       if (A!.k === 'steamvent') for (const e of live) { X.hit(e, dmg * A!.m, u); X.stunE(e, e.boss ? A!.s * 0.5 : A!.s); }
       if (A!.k === 'eclipse') { for (const e of live) X.hit(e, dmg * A!.m, u); g.buffs.push({ v: A!.v, t: A!.t }); }
       if (A!.k === 'chainsurge') { const targets = live.slice().sort((a, b) => prog(b.d) - prog(a.d)).slice(0, A!.cnt); const pts = [[cx, cy - 14]]; for (const e of targets) { X.hit(e, dmg * A!.m, u, A!.s); pts.push(pathPos(e.d)); } g.fx.push({ k: 'ult_cuts', pts, col: '150,215,255', bolt: 1, t: 0.9, d: 0.9 }); }
-      if (A!.k === 'faultline') for (const e of live) { if (e.sh) { const sh = e.sh; e.sh = ''; e.shN = 0; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: sh }); g.events.push('shbreak'); } X.stunE(e, e.boss ? A!.s * 0.5 : A!.s); }
+      if (A!.k === 'fracture') {   // World Fracture: every shield breaks, and the boss is held where it stands (a Runner tears free sooner)
+        for (const e of live) if (e.sh) { const sh = e.sh; e.sh = ''; e.shN = 0; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: sh }); g.events.push('shbreak'); }
+        const b = bossIn(i, u)!, t = A!.t! * (b.bt && b.bt.includes('run') ? BOSS.runCC : 1); b.trapT = t;
+        g.casts.push({ k: 'fracture', t, d: t, tick: 0, e: b, pos: b.d, cell: c, left: A!.cnt, n: 0, u, p: X.cp, m: X.curM });
+      }
+      if (A!.k === 'dominion') {   // King's Dominion: warriors come in from outside the map onto the road beside him, one behind the other
+        const n = armySize(A as any, c!.pk), d0 = roadNear(cx, cy);
+        g.casts.push({ k: 'army', t: A!.t, d: A!.t, tick: 0.9, dmg: dmg * A!.m!, u, p: X.cp, m: X.curM, list: Array.from({ length: n }, (_, k) => ({ d: d0 + 60 - k * 22, cd: 0.9 + k * 0.13, a: 0 })) });
+      }
       if (A!.k === 'ionbarrage') { const sorted = live.slice().sort((a, b) => b.hp - a.hp); for (let k = 0; k < A!.cnt && sorted.length; k++) { const e = sorted[k % sorted.length], [x, y] = pathPos(e.d); X.area(x, y, A!.r, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_orbit', x, y, t: 0.6, d: 0.6 }); g.fx.push({ k: 'burst', x, y, r: A!.r, c: '#8fe3ff', u: 'sat', t: 0.5, d: 0.5 }); } }
       if (A!.k === 'strike' && live.length) { for (const t of live.slice().sort((a, b) => b.hp - a.hp).slice(0, X.sig('storm') ? 2 : 1)) { const [x, y] = pathPos(t.d); X.hit(t, dmg * A!.m, u, A!.s); g.fx.push({ k: 'ult_cuts', pts: [[x - 10, y - 260], [x, y]], col: '150,215,255', bolt: 1, t: 0.8, d: 0.8 }); } }   // Copper Rod: 2 raiders
       g.fx.push({ k: 'ulttxt', n: A!.n + '!', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: TIERS[u.tier].color });
-      g.shake = Math.max(g.shake || 0, A!.k === 'freeze' || A!.k === 'faultline' || A!.k === 'steamvent' ? 0.5 : 0.3); g.flash = Math.max(g.flash, A!.k === 'flare' || A!.k === 'eclipse' || A!.k === 'detonate' ? 0.35 : 0.2);
+      g.shake = Math.max(g.shake || 0, A!.k === 'freeze' || A!.k === 'fracture' || A!.k === 'steamvent' ? 0.5 : 0.3); g.flash = Math.max(g.flash, A!.k === 'flare' || A!.k === 'eclipse' || A!.k === 'detonate' ? 0.35 : 0.2);
       return i;
     }
     if (A!.k === 'spawn') {
@@ -213,10 +234,11 @@ export function createUpgrades(X: GameCtx) {
   function hammerLeft(c: any) { const left = [...LB_HAMMER]; for (const h of c.ham || []) { const k = left.indexOf(h); if (k >= 0) left.splice(k, 1); } return left; }
   function hammerPick(i: number) { const left = hammerLeft(g.cells[i]!); return X.neigh(i).find(j => { const d = g.cells[j]; return !!d && inZone(j) && left.includes(UNITS[d.u].id); }) ?? -1; }
   function uplinkReady(i: number) { const nb = X.neigh(i).filter(j => inZone(j)); return nb.length === 4 && nb.every(j => { const d = g.cells[j]; return !!d && UNITS[d.u].fam === 'tech'; }); }
-  function canLbAct(i: number, c: any, u: any) {
+  function canLbAct(i: number, c: any, u: any, asked = false) {
     const LA = u.lbAct; if (!LA) return false;
     // every Falconer can grow his flock to 5 (also without the Limit Break); the Apex Hunter keeps his and grows it to 10
     if (LA.k === 'flock') return (c.flk || 0) < (c.lb ? FLOCK.apexMax : FLOCK.max) && g.gems >= (LA.gems || 5);
+    if (LA.k === 'swreset') return asked && (c.sws || 0) > 0;   // only when that very button is pressed, never as a quick action or by a bot
     if (c.lb) return false;
     if (!X.metas[X.cp].lbu.has(u.id) || g.lbReady(i)) return false;
     if (LA.k === 'hammer') return hammerPick(i) >= 0;

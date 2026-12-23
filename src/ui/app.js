@@ -12,7 +12,7 @@ import { ACCT } from '../net/account';
 import { battleXp, levelInfo, rewardFor, RED_SANDS_LEVEL } from '../core/levels';
 import { MYTHIC_GATE, MYTHIC_ORB_COST, mythicGateMap, normalizeRarityOwnership, orderMythicIds, purchaseMythic, mythicRefundInfo, refundMythic } from '../core/progression';
 import { RED_SANDS, RS_BASE, RS_THEME, RS_FIRST_DOOM, RS_MOD_LIST, redOrbsFor } from '../core/redsands';
-import { CROWN, FLOCK, LB_HAMMER, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
+import { AWAKE, armySize, heldSwords, CROWN, FLOCK, LB_HAMMER, SIGS, SIG_NEED, sigKey, sigNeed } from '../core/data';
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
 import { markScale } from '../render/classic/status.js';
@@ -939,6 +939,8 @@ function unitDetail(i) {
   // special mechanics
   if (u.swords) h += dd('swords', '⚔', 'The four swords', SWORDS.map(S => `<em class="dot" style="background:${S.col}"></em>`).join(''),
     `<div class="swl">${SWORDS.map(S => `<div class="sw"><em style="background:${S.col}"></em><b style="color:${S.col}">${S.n}</b><span class="pct">${Math.round(S.p * 100)}%</span><small>${S.d}</small></div>`).join('')}</div>`);
+  { const X = UNITS.find(q => q.lbOf === lbId); if (X && X.ult && X.ult.k === 'swdraw') h += dd('swords5', '⚔', 'The five awakened swords', AWAKE.map(S => `<em class="dot" style="background:${S.col}"></em>`).join(''),
+    `<small>Limit Break only. He holds up to ${X.ult.max} at once.</small><div class="swl">${AWAKE.map(S => `<div class="sw"><em style="background:${S.col}"></em><b style="color:${S.col}">${esc(S.n)}</b><small>${esc(S.d)}</small></div>`).join('')}</div>`); }
   if (u.grow) h += dd('grow', '◉', 'Grows when you merge', '4 forms', `<div class="grw">${['ink1', 'ink2', 'ink3', 'inkling'].map(id => `<div><canvas width="80" height="88" data-p="${UIDX(id)}"></canvas>${UNITS[UIDX(id)].name}<b>${fmtN(UNITS[UIDX(id)].dmg * unitLvMult(UNITS[UIDX(id)], lv))}</b></div>`).join('')}</div><small>Forge it again and tap Merge: Small + Small = Medium, Medium + Small = Large. The Large one can spawn Inklings.</small>`);
   { const F = formsOf(u); if (F.length) h += dd('forms', '◈', 'Forms', F.length + ' forms', `<div class="fsw">${F.map((f, k) => `<button data-fk="${k}" class="${k ? '' : 'on'} ${f.lb ? 'lbf' : ''}">${esc(f.n)}</button>`).join('')}</div><div id="udF">${formCard(F, 0, lv)}</div>`); }
   // recipe and what it is used for
@@ -948,7 +950,7 @@ function unitDetail(i) {
   let lbBtn = '';
   if (hasLB(lbId) && LB_UNIT[lbId] && UIDX(LB_UNIT[lbId]) >= 0) {
     const L = UNITS[UIDX(LB_UNIT[lbId])], have = ACCT.lbu.includes(lbId), lvNow = ulvl(u), red = ACCT.red;
-    const kit = [['sp', 'Skill', L.sp], ['pas', 'Passive', L.pas], ['ult', 'Ultimate', L.ult], ['act', 'Tap skill', L.act]].filter(r => r[2])
+    const kit = [['sp', 'Skill', L.sp], ['pas', 'Passive', L.pas], ['ult', 'Ultimate', L.ult], ['act', 'Tap skill', L.act], ['act', 'Tap skill', L.gemAct], ['act', 'Tap skill', L.lbAct && L.lbAct.k === 'swreset' ? L.lbAct : null]].filter(r => r[2])
       .map(([sl, tag, a]) => `<div class="lbk"><img src="${iconURL(L.id, sl)}" alt=""><div><i>${tag}</i> <b>${esc(a.n)}</b>: ${esc(a.d)}.${limTags(abilityLimits(L, sl, a))}</div></div>`).join('');
     lbBtn = have ? '<p class="lbok">Limit Break unlocked. In battle, tap this Mythic when its condition is met.</p>'
       : !ACCT.signedIn() ? '<button class="lbu" disabled>Limit Break: sign in to unlock (red orbs are kept on your account)</button>'
@@ -1325,7 +1327,7 @@ function qaSync() {
   const G = Shared.G, i = QA.i, c = G && G.cells[i];
   if (!c || G.over) { Shared.sel = -1; return qaClose(); }
   if (!NET.actionsAvailable()) { Shared.sel = -1; return qaClose(); }
-  const u = UNITS[c.u], m = G.canMerge(i), a1 = u.act ? G.canAct(i, u.lbAct ? 1 : undefined) : false, a2 = u.lbAct ? G.canAct(i, 2) : false;
+  const u = UNITS[c.u], m = G.canMerge(i), a1 = u.act ? G.canAct(i, u.lbAct ? 1 : undefined) : false, a2 = u.lbAct && u.lbAct.k !== 'swreset' ? G.canAct(i, 2) : false;
   if (!m && !a1 && !a2) { Shared.sel = -1; return qaClose(); }
   $('qaM').style.display = m ? '' : 'none'; $('qaA').style.display = a1 ? '' : 'none'; $('qaL').style.display = a2 ? '' : 'none';
   if (a1 && u.act) { const lb = isLBStep(u.act), t = (lb ? '✸ ' : '⚡ ') + u.act.n; $('qaA').classList.toggle('lbstep', lb); if ($('qaA').textContent !== t) $('qaA').textContent = t; }
@@ -1495,11 +1497,13 @@ function openSel(i) {
   if (u.ult) chips.push(['ult', u.ult.n, `<b>Ultimate · ${u.ult.n}</b>: ${u.ult.d}. Fires by itself when the gauge is full.${limTags(abilityLimits(u, 'ult', u.ult))}`]);
   if (u.act) chips.push(['act', u.act.n, `<b>Tap skill · ${u.act.n}</b>: ${u.act.d}.${limTags(abilityLimits(u, 'act', u.act))}`]);
   if (u.lbAct) chips.push(['lbact', u.lbAct.n, `<b>Tap skill · ${u.lbAct.n}</b>: ${u.lbAct.d}.${limTags(abilityLimits(u, 'act', u.lbAct))}`]);
+  if (u.gemAct) chips.push(['gact', u.gemAct.n, `<b>Tap skill · ${u.gemAct.n}</b>: ${u.gemAct.d}.${limTags(abilityLimits(u, 'act', u.gemAct))}`]);
   if (u.quick) chips.push(['sp', u.quick.n, `<b>Auto · ${u.quick.n}</b>: ${u.quick.d}.${limTags(abilityLimits(u, 'quick', u.quick))}`]);
   if (u.swords) chips.push(['sw', SWORDS[c.sword || 0].n, '']);
+  if (u.ult && u.ult.k === 'swdraw') chips.push(['sw5', 'Swords ' + heldSwords(c.sws).length + '/' + u.ult.max, '']);
   chips.push(['info', 'Info', u.info + '. ' + DT_NAME[u.dt] + ' attack: ' + dtHint(u.dt) + '.' + ccHint(u) + limTags(hitLimits(u))]);
   openSel.chips = chips;
-  $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s === 'lbact' ? 'act' : s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? (isLBStep(u.act) ? 'lb' : 'ac') : s === 'lbact' ? 'lb' : ''}" id="sG"></span>` : ''}</button>`).join('');
+  $('sAb').innerHTML = chips.map(([s, n], k) => s === 'info' ? `<button class="chip" data-ch="${k}">ⓘ Info</button>` : s === 'sw5' ? `<button class="chip" data-ch="${k}">⚔ ${n}</button>` : s === 'sw' ? `<button class="chip" data-ch="${k}" style="color:${SWORDS[c.sword || 0].col}"><span style="width:14px;height:14px;border-radius:4px;background:${SWORDS[c.sword || 0].col};margin-left:5px"></span>${n}</button>` : `<button class="chip" data-ch="${k}"><img src="${iconURL(u.id, s === 'lbact' || s === 'gact' ? 'act' : s)}" alt="">${n}${s === 'ult' || s === 'act' ? `<span class="gb ${s === 'act' ? (isLBStep(u.act) ? 'lb' : 'ac') : s === 'lbact' ? 'lb' : ''}" id="sG"></span>` : ''}</button>`).join('');
   const dk = openSel.open && openSel.open.u === c.u ? openSel.open.k : -1; showChip(dk);
   $('sMy').innerHTML = mythRows(u); for (const c of $('sMy').querySelectorAll('canvas[data-p]')) portrait(c, UNITS[+c.dataset.p], UNITS[+c.dataset.p].tier === MYTH ? 0.8 : 1);
   if ($('sMyD')) $('sMyD').addEventListener('toggle', () => { mythOpen = $('sMyD').open; try { localStorage.setItem('qala-sel-myth', mythOpen ? '1' : '0'); } catch (e) { console.warn('[sheet] could not remember the recipes fold', e); } });
@@ -1507,13 +1511,14 @@ function openSel(i) {
   $('sMerge').style.display = u.tier < 4 ? '' : 'none'; openSel.key = forgeKey();
   $('sInk').style.display = u.grow ? '' : 'none'; $('sInk').disabled = Shared.G.inkPartner(i) < 0; $('sInk').textContent = u.grow === 1 ? '⇪ Grow' : u.grow === 2 ? '⇪ Large' : 'Max size';
   $('sAct').style.display = u.act ? '' : 'none'; $('sAct').classList.toggle('lbstep', isLBStep(u.act));
-  $('sLbAct').style.display = u.lbAct && (!c.lb || u.lbAct.k === 'flock') ? '' : 'none';   // the Apex Hunter keeps growing his flock
+  $('sGemAct').style.display = u.gemAct ? '' : 'none';
+  $('sLbAct').style.display = u.lbAct && (!c.lb || u.lbAct.k === 'flock' || u.lbAct.k === 'swreset') ? '' : 'none';   // the Apex Hunter keeps growing his flock
   $('sLB').style.display = Shared.G.canLB(i) ? '' : 'none';
   const mineCell = !Shared.G.team || modOf(i) === Shared.G.me;
-  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
+  if (!mineCell) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sGemAct', 'sLB']) $(b).style.display = 'none'; $('sI').innerHTML += esc(' · ' + Shared.G.names[modOf(i)] + "'s zone"); }
   teamArm = '';
   const busy = c.away > 0 || !!c.rf;
-  if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
+  if (Shared.G.team && busy) { for (const b of ['sSell', 'sMerge', 'sInk', 'sAct', 'sLbAct', 'sGemAct', 'sLB']) $(b).style.display = 'none'; $('sGift').innerHTML = '';
     $('sI').innerHTML += esc(c.rf ? ' · sent by ' + Shared.G.names[c.rf.p] + ', back home in ' + Math.ceil(c.rf.t) + 's' : ' · helping a teammate, back in ' + Math.ceil(c.away) + 's'); }
   // Triple Bond: each of the three players taps Bond on their dragon; all three bonded -> Tri-Crown Dragon
   const triD = ['sundragon', 'jewel', 'stormdrg'].includes(u.lbOf || u.id), TC = Shared.G.team && Shared.G.NP === 3 && triD ? Shared.G.triCells() : null;
@@ -1544,6 +1549,7 @@ function showChip(k) {
   const ch = openSel.chips[k];
   let txt = ch ? ch[2] : '';
   if (ch && ch[0] === 'sw') txt = SWORDS.map((S, j) => `<span style="color:${S.col};font-weight:${j === (c.sword || 0) ? 900 : 600}">${j === (c.sword || 0) ? '▶ ' : ''}${S.n} (${Math.round(S.p * 100)}%)</span>: ${S.d}`).join('<br>');
+  if (ch && ch[0] === 'sw5') { const h = heldSwords(c.sws); txt = AWAKE.map((S, j) => `<span style="color:${S.col};font-weight:${h.includes(j) ? 900 : 600}">${h.includes(j) ? '▶ ' : ''}${S.n}${h.includes(j) ? ' (in hand)' : ''}</span>: ${S.d}`).join('<br>'); }
   $('sDet').innerHTML = txt; $('sDet').classList.toggle('on', !!txt);
 }
 $('sAb').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (!b) return; const k = +b.dataset.ch; showChip(openSel.open && openSel.open.k === k ? -1 : k); });
@@ -1551,7 +1557,11 @@ $('sInk').onclick = () => { if (Shared.sel < 0) return; const j = doAct('k', Sha
 $('sTB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('tb', Shared.sel); if (j === RES_PENDING) { toast('Bonded! Waiting for the other two dragons'); return closeSheets(); } if (j >= 0) { pulse(j); Shared.G.cells[j] && UNITS[Shared.G.cells[j].u].id === 'tridragon' ? closeSheets() : openSel(Shared.sel); } };
 $('sLB').onclick = () => { if (Shared.sel < 0) return; const j = doAct('lb', Shared.sel); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 $('sAct').onclick = () => { if (Shared.sel < 0) return; const u0 = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u], j = doAct('a', Shared.sel, u0 && u0.lbAct ? 1 : undefined); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
-$('sLbAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel, 2); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
+$('sGemAct').onclick = () => { if (Shared.sel < 0) return; const j = doAct('a', Shared.sel, 3); if (j === RES_PENDING) return; if (j >= 0) { pulse(j); openSel(Shared.sel); } };   // stays open: draw again at once
+let sheathArm = -1, sheathT = 0;   // Sheathe Swords asks once: a wrong tap would cost him all his swords
+$('sLbAct').onclick = () => { if (Shared.sel < 0) return; const uS = Shared.G.cells[Shared.sel] && UNITS[Shared.G.cells[Shared.sel].u];
+  if (uS && uS.lbAct && uS.lbAct.k === 'swreset' && !(sheathArm === Shared.sel && performance.now() - sheathT < 3000)) { sheathArm = Shared.sel; sheathT = performance.now(); buzz(15); return selLive(); }
+  sheathArm = -1; const j = doAct('a', Shared.sel, 2); if (j === RES_PENDING) return closeSheets(); if (j >= 0) { pulse(j); openSel(Shared.sel); } };
 // a tap skill that works toward a Limit Break (it only matters for the transformation) looks different from a battle tap skill
 const isLBStep = A => !!A && /^Limit Break only/.test(A.d || '');
 function actLabel(c, u, A = u.act) {
@@ -1564,6 +1574,10 @@ function actLabel(c, u, A = u.act) {
   if (A.k === 'fuseStorm') return (c.stormFused || (Shared.sel >= 0 && Shared.G && Shared.G.canLB && Shared.G.canLB(Shared.sel))) ? 'Storm Fused · ready!' : A.n + ' · Storm Archer';
   if (A.k === 'hammer') { const h = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); return h >= LB_HAMMER.length ? 'Hammer ' + LB_HAMMER.length + '/' + LB_HAMMER.length + ' · ready!' : A.n + ' · ' + h + '/' + LB_HAMMER.length + ' golems'; }
   if (A.k === 'flock') { const f = c.flk || 0, mx = c.lb ? FLOCK.apexMax : FLOCK.max; return f >= mx ? 'Flock ' + f + '/' + mx + ' · full' : A.n + ' · ' + f + '/' + mx + ' (5 gems)'; }
+  if (A.k === 'swgem') { const n = heldSwords(c.sws).length; return n >= u.ult.max ? 'Swords ' + n + '/' + u.ult.max + ' · full' : A.n + ' · ' + n + '/' + u.ult.max + ' (' + A.gems + ' gem)'; }
+  if (A.k === 'swreset') return sheathArm >= 0 && sheathArm === Shared.sel && performance.now() - sheathT < 3000 ? 'Sure? Tap again' : 'Sheathe swords (' + heldSwords(c.sws).length + ')';
+  if (A.k === 'dominion' && !((c.actCd || 0) > 0)) return A.n + ' · ' + armySize(A, c.pk) + ' warriors';
+  if (A.k === 'fracture' && !((c.actCd || 0) > 0) && !Shared.G.canAct(Shared.sel, 1)) return A.n + ' · needs a boss in reach';
   if (A.k === 'uplink') return c.synced ? 'Orbital Synced · ready!' : A.n + ' · 4 Tech';
   if (A.k === 'drawArrow') { const s = c.sarr || 0; return s >= 3 ? 'Solar Arrows 3/3 · ready!' : A.n + ' · ' + s + '/3 (120c)'; }
   if (A.k === 'serve' && c.serveWave === Shared.G.wave) return 'Used this wave';
@@ -1585,7 +1599,8 @@ function selLive() {
   if ($('sG')) $('sG').style.width = Math.min(100, c.mana) + '%';
   { const lbb = $('sLB'), ok = Shared.G.canLB(Shared.sel); lbb.style.display = ok ? '' : 'none'; }
   if (u.act) { const ok = Shared.G.canAct(Shared.sel, u.lbAct ? 1 : undefined); $('sAct').disabled = !ok; $('sAct').classList.toggle('rdy', ok); $('sAct').textContent = (isLBStep(u.act) ? '✸ ' : '⚡ ') + actLabel(c, u, u.act); }
-  if (u.lbAct && !c.lb) { const okL = Shared.G.canAct(Shared.sel, 2); $('sLbAct').disabled = !okL; $('sLbAct').classList.toggle('rdy', okL); $('sLbAct').textContent = '✸ ' + actLabel(c, u, u.lbAct); }
+  if (u.lbAct && (!c.lb || u.lbAct.k === 'flock' || u.lbAct.k === 'swreset')) { const okL = Shared.G.canAct(Shared.sel, 2); $('sLbAct').disabled = !okL; $('sLbAct').classList.toggle('rdy', okL); $('sLbAct').textContent = '✸ ' + actLabel(c, u, u.lbAct); }
+  if (u.gemAct) { const okG = Shared.G.canAct(Shared.sel, 3); $('sGemAct').disabled = !okG; $('sGemAct').classList.toggle('rdy', okG); $('sGemAct').textContent = '💎 ' + actLabel(c, u, u.gemAct); }
   if (u.grow) $('sInk').disabled = Shared.G.inkPartner(Shared.sel) < 0;
 }
 let sellArm = -1, sellArmT = 0;   // Epic and higher: the first tap on Sell asks, a second tap within 3 s sells
@@ -1930,6 +1945,11 @@ function boostBadges(c, u, x, y, t) {
   if (lbOn && u.id === 'sundragon' && (c.drg || 0) > 0) pillText(ctx, 'Hearth ' + Math.min(2, c.drg || 0) + '/2', x, y + CH / 2 - 4, '#ff9a5a', 7, null, true);
   if (lbOn && u.id === 'breaker' && c.ham) { const hm = Array.isArray(c.ham) ? c.ham.length : (c.ham || 0); if (hm > 0) pillText(ctx, 'Hammer ' + Math.min(LB_HAMMER.length, hm) + '/' + LB_HAMMER.length, x, y + CH / 2 - 4, '#e0c69a', 7, null, true); }
   if ((u.id === 'falcon' || u.id === 'falcon_x') && (c.flk || 0) > 0) pillText(ctx, 'Flock ' + (c.flk || 0) + '/' + (c.lb ? FLOCK.apexMax : FLOCK.max), x, y + CH / 2 - 4, '#ffe28a', 7, null, true);
+  if (c.sws) {   // the swords the Ronin holds, as little blades at the foot of his tile
+    const h = heldSwords(c.sws); ctx.save(); ctx.lineJoin = 'round';
+    h.forEach((k, q) => { ctx.save(); ctx.translate(x + (q - (h.length - 1) / 2) * 13, y + CH / 2 - 15); ctx.rotate(0.35); ctx.fillStyle = AWAKE[k].col; ctx.strokeStyle = '#1d1522'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(2.6, -8); ctx.lineTo(2.6, 1); ctx.lineTo(-2.6, 1); ctx.lineTo(-2.6, -8); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.fillStyle = '#d9a93a'; ctx.fillRect(-5, 1, 10, 2.4); ctx.fillStyle = '#5b3a1a'; ctx.fillRect(-1.3, 3.4, 2.6, 4.4); ctx.restore(); });
+    ctx.restore(); }
+  if (u.act && u.act.k === 'dominion') pillText(ctx, armySize(u.act, c.pk) + ' warriors', x, y - CH / 2 + 6, '#ffd98a', 7, null, true);
   if (lbOn && u.id === 'sunarch' && (c.sarr || 0) > 0) pillText(ctx, 'Arrows ' + Math.min(3, c.sarr || 0) + '/3', x, y + CH / 2 - 4, '#ffe066', 7, null, true);
   if (i >= 0 && Shared.G.canLB(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7); ctx.save(); ctx.globalAlpha = 0.75 + 0.25 * q; pillText(ctx, 'LIMIT BREAK!', x, y - CH / 2 + 2, '#ff6a4a', 8, null, true); ctx.restore(); }
 }

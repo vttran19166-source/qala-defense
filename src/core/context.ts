@@ -8,6 +8,8 @@ import type { Game, Level, Rnd, Unit, Enemy, Cell, GameOptions, Fx } from './typ
 export interface MetaState { lv: Record<string, number>; pk: Record<string, number>; own: Set<string> | null; name: string; lbu: Set<string>; sig: Set<string> }
 
 export interface GameCtx {
+  /** Ronin: draws an awakened sword he does not hold yet (Upgrades.ts) */
+  drawAwake: (c: Cell, u: Unit, cx: number, cy: number) => void;
   g: Game; rnd: Rnd; li: number; L: Level; NP: number; TEAM: boolean; TH: number;
   metas: MetaState[]; opts: GameOptions;
   cp: number; curM: number;

@@ -2,7 +2,7 @@
    Part of makeGame: created once per battle with the shared context X (see ../context.ts). */
 import { RAID_REF_HP, RAID_TEAM_BONUS } from '../raid';
 import { sigKey , prog } from '../data';
-import { BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, isMid, modOf, pathPos } from '../data';
+import { AWAKE, BOSS, CROWN, EXT, MYTH, PSTAGE, ROLE, SWORDS, TIERS, UNITS, cellCenter, dmgThrough, glStage, heldSwords, isMid, modOf, pathPos } from '../data';
 import { locate } from './Targeting';
 import type { GameCtx } from '../context';
 import type { Cell, DamageTrace, Enemy, Unit } from '../types';
@@ -102,7 +102,7 @@ export function createCombat(X: GameCtx) {
     // Crown Trial: every hit the Sand Wanderer lands on a boss after his 100 marked takedowns
     if (e.boss && g.src && dmg > 0 && !g.src.tf) { const su = UNITS[g.src.u]; if (su.stack && !su.lbOf && (g.src.st || 0) >= su.stack.n && (g.src.cr = (g.src.cr || 0) + 1) >= CROWN.hits) crown(g.src, su); }
     if (e.hp <= 0 && e.hp + dmg > 0) creditWandererMarks(e);
-    if (g.src && e.hp <= 0 && e.hp + dmg > 0) chefTip(g.src, e);
+    if (g.src && e.hp <= 0 && e.hp + dmg > 0) { chefTip(g.src, e); if (UNITS[g.src.u].stack) g.src.pk = (g.src.pk || 0) + 1; }   // pk: raiders the Sand Wanderer line defeated itself (King's Dominion); never reset in a battle
     const B = u.burn || (u.pas && u.pas.k === 'burn' ? [u.pas.v, u.pas.t] : null);
     if (B && dmg > 0) { if (!(e.burnT! > 0) || dmg * B[0] >= (e.burnD || 0)) { e.burnU = who; e.burnP = X.cp; } e.burnD = Math.max(e.burnT! > 0 ? e.burnD : 0, dmg * B[0]); e.burnT = B[1]; }
     // Blue Flame Chain Reaction: while his sword stands in the road, every raider the Blue Flame Sword Master hits is marked
@@ -263,6 +263,18 @@ export function createCombat(X: GameCtx) {
         g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, c: '#4fb6ff', u: u.id, t: 0.6, d: 0.6 }); g.shake = Math.max(g.shake, 0.5);
         break;
       }
+      case 'swdraw': {   // Awakened Sword Draw: a sword he does not hold yet; with U.max swords he strikes with all of them instead
+        const held = heldSwords(c.sws);
+        if (g.mirror) break;   // a guest gets his swords from the host
+        if (held.length < U.max) {
+          X.drawAwake(c, u, cx, cy); break;
+        }
+        held.forEach((k, q) => { weakArea(best, tx, ty, U.r, dmg * U.m, U.f, roninUnit(u, 1 << k)); g.fx.push({ k: 'proj', p: 'flysword', col: AWAKE[k].col, x1: cx + (q - 1) * 16, y1: cy - 22, x2: tx + (q - 1) * 9, y2: ty, e: best, t: 0.42, d: 0.42, big: true }); });
+        g.fx.push({ k: 'burst', x: tx, y: ty, r: U.r, c: '#ffe9b0', u: u.id, t: 0.5, d: 0.5 });
+        break;
+      }
+      case 'predator':   // Predator's Execution: the five hunt together; the gauge waits until they are back
+        g.casts.push({ k: 'predator', t: U.dur, d: U.dur, tick: 0.5, n: 0, e: null, cell: c, cx, cy, r: u.range, dmg: dmg * U.m, u: { ...u, bossPct: undefined }, free: Math.max(0, (c.flk || 0) - U.cnt) }); break;
       case 'ricochet':   // Solar Ricochet: the arrow leaps on (ricochet)
         g.casts.push({ k: 'ricochet', t: 0.12 * U.cnt + 0.6, tick: 0.05, left: U.cnt, x: cx, y: cy - 10, at: best, seen: new Set(), dmg, u }); break;
       case 'cascade':    // Piston Cascade: rolls from the raider furthest along back through the ones that follow
@@ -275,6 +287,35 @@ export function createCombat(X: GameCtx) {
         g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.8; g.flash = 0.6; break;
       case 'nova': for (const e of X.live()) hit(e, dmg * U.m, u); g.fx.push({ k: 'ult_nova', x: cx, y: cy - 20, t: 1.4, d: 1.4 }); g.shake = 0.7; g.flash = 0.6; break;
       default: if (EXT.ults[U.k]) EXT.ults[U.k]({ g, u, c, U, dmg, cx, cy, tx, ty, best, near: X.near, hit, area, live: X.live, pathPos, rnd });
+    }
+  }
+  /** Predator's Execution: one of the five falcons dives every U.gap / U.cnt seconds, at the boss wherever it is; without one at the toughest raider in reach */
+  function predator(s: any) {
+    if (!g.cells.includes(s.cell)) { s.t = 0; return; }
+    if (!s.e || !(s.e.hp > 0) || !s.e.boss) {   // the target fell, or a boss arrived meanwhile
+      const L = X.live(), b = L.find(e => e.boss); if (b) s.e = b; else if (!s.e || !(s.e.hp > 0)) s.e = X.near(s.cx, s.cy, s.r).sort((p, q) => q.hp - p.hp)[0] || null;
+    }
+    const U = s.u.ult!; if (s.tick > 0) return; s.tick += U.gap / U.cnt; if (s.tick < 0) s.tick = 0;
+    if (!s.e) return;
+    s.n++; hit(s.e, s.dmg, s.u);
+    if (g.fx.length < 170 && s.n % 2) { const [x, y] = pathPos(s.e.d); g.fx.push({ k: 'slash', u: 'falcon', tier: 5, x, y: y - 8, ang: s.n * 2.4, t: 0.2, d: 0.2 }); }
+  }
+  /** World Fracture: the crack stays under the boss; his blows break the pieces (fracturePiece, called from fire) */
+  function fracture(s: any) { if (!(s.e.hp > 0) || !(s.e.trapT > 0) && !g.mirror) s.t = Math.min(s.t, 0.3); }
+  function fracturePiece(c: Cell, u: Unit, dmg: number) {
+    const s = g.casts.find((q: any) => q.k === 'fracture' && q.cell === c && q.left > 0 && q.e.hp > 0 && q.t > 0.3); if (!s) return;
+    s.left--; s.n++; hit(s.e, dmg * u.act!.m!, u); const [x, y] = pathPos(s.e.d);
+    g.fx.push({ k: 'burst', x, y, r: 60, c: '#e0a050', u: 'breaker', t: 0.5, d: 0.5 }); g.fx.push({ k: 'sptxt', n: 'Fracture ' + s.n + '/' + u.act!.cnt, u: u.id, x, y: y - 40, t: 1, d: 1, c: '#ffcf8a' }); g.shake = Math.max(g.shake, 0.4);
+  }
+  /** King's Dominion: the warriors walk against the raiders, stop for the one in front of them and strike it. Their kills are nobody's own (no g.src) */
+  function army(s: any, dt: number) {
+    const A = s.u.act!, foot = { id: s.u.id, dt: 'p' };
+    for (const w of s.list) {
+      w.cd -= dt; if (w.a > 0) w.a -= dt; if (s.d - s.t < 0.9) continue;   // still marching in
+      const [x, y] = pathPos(w.d), L = X.near(x, y, A.r!); let e: Enemy | null = null, bd = 1e9;
+      for (const q of L) { locate(q); const dd = (q._qx - x) ** 2 + (q._qy - y) ** 2; if (dd < bd) { bd = dd; e = q; } }
+      if (!e) { w.d = Math.max(w.lo ?? 0, w.d - A.v! * dt); continue; }
+      if (w.cd <= 0) { w.cd = A.gap!; w.a = 0.3; hit(e, s.dmg, foot); if (g.fx.length < 150) { const [ex, ey] = pathPos(e.d); w.dir = ex >= x ? 1 : -1; g.fx.push({ k: 'slash', u: 'lance', tier: 2, x: ex, y: ey, ang: Math.atan2(ey - y, ex - x), t: 0.2, d: 0.2 }); } }
     }
   }
   /** Royal Kitchen Rush: one cleaver strike per tick; U.per strikes on a raider, or its fall, sends him to the nearest other one */
@@ -364,6 +405,9 @@ export function createCombat(X: GameCtx) {
         for (const e of X.near(x, y, s.r)) { hit(e, e.boss ? s.dmg * 0.5 : s.dmg, s.u); markFlame(e, s.u, s.dmg); }
         if (g.fx.length < 170) g.fx.push({ k: 'burst', x, y, r: s.r, c: '#4fb6ff', u: 'blaze_x', t: 0.4, d: 0.4 }); }
       if (s.k === 'rush') kitchenRush(s);
+      if (s.k === 'predator') predator(s);
+      if (s.k === 'fracture') fracture(s);
+      if (s.k === 'army') army(s, dt);
       if (s.k === 'ricochet') ricochet(s);
       if (s.k === 'cascade') cascade(s, dt);
       if (s.k === 'corona') corona(s, dt);
@@ -375,12 +419,19 @@ export function createCombat(X: GameCtx) {
   }
   const SWU: Record<number, Unit> = {};
   const swordUnit = (u: Unit, k: number) => SWU[k] || (SWU[k] = Object.assign({}, u, SWORDS[k].splash ? { splash: SWORDS[k].splash } : {}, SWORDS[k].slow ? { slow: SWORDS[k].slow } : {}, SWORDS[k].burn ? { burn: SWORDS[k].burn } : {}));
+  /** the Ronin with the powers of the swords he holds (bits of `sws`) in his blows */
+  const RONU: Record<number, Unit> = {};
+  function roninUnit(u: Unit, sws: number): Unit {
+    const key = sws * 2 + (u.range > UNITS.find(q => q.id === u.id)!.range ? 1 : 0); if (RONU[key]) return RONU[key];
+    const o: any = {}; for (const k of heldSwords(sws)) { const S = AWAKE[k]; if (S.boss) o.boss = (u.boss || 0) + S.boss; if (S.slow) o.slow = S.slow; if (S.splash) o.splash = S.splash; if (S.burn) o.burn = S.burn; }
+    return RONU[key] = Object.assign({}, u, o);
+  }
   const MIDU: Record<string, Unit> = {};
   const midUnit = (u: Unit) => MIDU[u.id + (u.slow ? 's' : '') + (u.splash || '')] || (MIDU[u.id + (u.slow ? 's' : '') + (u.splash || '')] = Object.assign({}, u, { range: Math.round(u.range * 1.3) }));
   const HEAD_ICE = { id: 'jewel', tier: 5, proj: 'icebreath', dt: 'b', dmg: 0, rate: 1, range: 0 } as unknown as Unit;
   const HEAD_STORM = { id: 'stormdrg', tier: 5, proj: 'zap', dt: 's', stun: [0.15, 0.6], dmg: 0, rate: 1, range: 0 } as unknown as Unit;
   function fire(c: Cell, i: number) {
-    const u0 = UNITS[c.u], u1 = u0.swords ? swordUnit(u0, c.sword || 0) : u0.stack && c.tf ? u0.tfU! : u0.gl ? u0.glU![glStage(c.pw)] : u0, u = isMid(i) ? midUnit(u1) : u1;
+    const u0 = UNITS[c.u], u1 = u0.swords ? swordUnit(u0, c.sword || 0) : u0.stack && c.tf ? u0.tfU! : u0.gl ? u0.glU![glStage(c.pw)] : u0, u2 = isMid(i) ? midUnit(u1) : u1, u = c.sws ? roninUnit(u2, c.sws) : u2;
     const [cx, cy] = cellCenter(i);
     let best: Enemy | null = null, bd = -1; const reach = u.range * u.range;
     for (const e of g.enemies) {
@@ -424,9 +475,7 @@ export function createCombat(X: GameCtx) {
     if (P2 && P2.k === 'coinhit') { const st = PSTAGE(ulv(u0) - 1); if (c.hits % P2.every[st] === 0) { const v = P2.v[st]; g.coins += v; c.earned = (c.earned || 0) + v; g.fx.push({ k: 'coins', x: cx, y: cy, t: 0.6, d: 0.6, n: 1 }); g.fx.push({ k: 'sptxt', n: '+' + v, u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); } }
     if (P2 && P2.k === 'crackhit') { const st = PSTAGE(ulv(u0) - 1); if (c.hits % P2.every[st] === 0) { best.chipV = Math.max(best.chipT! > 0 ? best.chipV || 0 : 0, P2.v[st]); best.chipT = P2.t; g.fx.push({ k: 'burst', x: tx, y: ty, r: 30, c: '#ffb070', t: 0.4, d: 0.4 }); g.fx.push({ k: 'sptxt', n: 'Cracked!', u: u.id, x: tx, y: ty - 26, t: 0.6, d: 0.6, c: '#ffb070' }); } }
     shot(u, cx, cy, best, false);
-    if (c.mirT > 0) {   // Mirage Step: every blow reaches every raider in range
-      area(cx, cy, u.range, dmg * 0.6, u); hit(best, dmg * 0.4, u);
-    } else if (u.splash && u.splashF != null) {
+    if (u.splash && u.splashF != null) {
       weakArea(best, tx, ty, u.splash, dmg, u.splashF, u);   // Boss Breakers: 100% on the target, splashF (30%) to the others
     } else if (u.splash) {
       area(tx, ty, u.splash, dmg * 0.6, u); hit(best, dmg * 0.4, u);
@@ -438,9 +487,15 @@ export function createCombat(X: GameCtx) {
       shot(HEAD_ICE, cx, cy, e2, false); hit(e2, dmg * 0.8, HEAD_ICE); slowE(e2, 0.6, 1.5);
       shot(HEAD_STORM, cx, cy, e3, false); hit(e3, dmg * 0.8, HEAD_STORM); chain(e3, 3, dmg * 0.6, 0.85, HEAD_STORM, '#ffe14d');
     }
+    if (c.sws) {   // awakened swords: the Tempest combo and the coins of the Jade Sword
+      const T = AWAKE[2], J = AWAKE[4];
+      if (c.sws & 4 && c.hits % T.every! === 0) { for (let k = 0; k < T.cuts!; k++) hit(best, dmg * T.m!, u); g.fx.push({ k: 'flurry', x: tx, y: ty, t: 0.4, d: 0.4 }); }
+      if (c.sws & 16 && c.hits % J.cEvery! === 0) { g.coins += J.coins!; c.earned = (c.earned || 0) + J.coins!; g.fx.push({ k: 'sptxt', n: '+' + J.coins, u: u.id, x: cx + 10, y: cy - 26, t: 0.8, d: 0.8, c: '#f2c14e' }); }
+    }
+    if (u0.act && u0.act.k === 'fracture') fracturePiece(c, u, dmg);
     if (rnd() < g.spChance(u)) special(u, c, cx, cy, best, dmg);
     if (u.act && !u.act.free && u.act.g) c.mana = Math.min(100, c.mana + u.act.g * (1 + P('gauge') + (g.aura.gauge || 0)));
-    if (u.ult) { c.mana += u.ult.g * (ulv(u) >= 10 ? 1.25 : 1) * (1 + P('gauge') + (g.aura.gauge || 0)); if (c.mana >= 100) { c.mana = 0; const nc = g.casts.length; ultimate(u, c, cx, cy, best, u.dmg * g.cellMult(c, u)); for (let k = nc; k < g.casts.length; k++) { g.casts[k].p = X.cp; g.casts[k].m = X.curM; } } }
+    if (u.ult && !(u.ult.k === 'predator' && g.casts.some((s: any) => s.k === 'predator' && s.cell === c))) { c.mana += u.ult.g * (ulv(u) >= 10 ? 1.25 : 1) * (1 + P('gauge') + (g.aura.gauge || 0)); if (c.mana >= 100) { c.mana = 0; const nc = g.casts.length; ultimate(u, c, cx, cy, best, u.dmg * g.cellMult(c, u)); for (let k = nc; k < g.casts.length; k++) { g.casts[k].p = X.cp; g.casts[k].m = X.curM; } } }
     return true;
   }
   function fireAll(dt: number) {

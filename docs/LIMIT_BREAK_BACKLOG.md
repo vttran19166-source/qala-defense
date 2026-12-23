@@ -11,6 +11,13 @@
 > Dawn Sovereign (Solar Ricochet), Citadel Engine (Piston Cascade) and Dwarf Star Dragon (Solar Corona). Everything else is still not approved.
 > Order: the rest a few at a time; Orbital Lockdown last.
 >
+> **23 December 2026.** Built on `ai-development`: Worldbreaker (World Fracture), Apex Hunter (Predator's Execution), Dune Emperor
+> (King's Dominion) and Ronin (Awakened Sword Draw). Choices made: World Fracture also shatters all shields (owner); Ronin keeps up to
+> 3 different swords until a Sheathe button clears them (owner), and with 3 his ultimate strikes with all of them. The falcons' dives
+> take no share of the boss's health, the Hunter's own shots still do: without them he did far less to bosses than before (tools/lb2-bench).
+> Ronin can also draw a sword for 1 battle gem, no cooldown (owner).
+> Ink Kraken and Prism Crystal Dragon wait for their new looks; Aegis Orbital Array comes last.
+>
 > **Ronin, the owner's words (22 December):** "ronin, has 5 stages. and he can hold 3 swords at once. untill you reset".
 > Reading to confirm before building: five swords can be drawn (20% each); every ultimate draws one; he keeps up to three
 > different swords active at the same time; "until you reset" still needs an exact meaning (until the battle ends, or a reset button).

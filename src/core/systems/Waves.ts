@@ -92,6 +92,7 @@ export function createWaves(X: GameCtx) {
         }
       }
       if (e.slowT > 0) e.slowT -= dt;
+      if (e.trapT > 0) { e.trapT -= dt; if (e.stunT > 0) e.stunT -= dt; continue; }   // World Fracture holds the boss
       if (e.stunT > 0) { e.stunT -= dt; continue; }
       let s = e.spd * drag * slow * fast;
       if (e.slowT > 0) s *= e.slowF; else e.slowF = 1;

@@ -924,6 +924,33 @@ function drawAtmosphere(c, t) {
 }
 
 // ---------- ongoing ultimate casts ----------
+/** a falcon in flight, wings spread, seen from above and behind; its head wears the falconer's hood (no eyes) */
+function drawFalcon(c, x, y, face, wing, alpha, dive, k = 1) {
+  c.save(); c.translate(x, y); c.rotate(face * (0.35 + dive * 0.9)); c.scale(1.05 * k, 1.05 * k); c.globalAlpha = alpha; c.lineJoin = 'round'; c.strokeStyle = '#24160c'; c.lineWidth = 1.7;
+  const f = 0.72 + 0.28 * Math.sin(wing), fold = 1 - dive * 0.45;
+  c.fillStyle = '#6d4728'; c.beginPath(); c.moveTo(-2.5, 5); c.lineTo(-5.5, 14); c.lineTo(0, 12.5); c.lineTo(5.5, 14); c.lineTo(2.5, 5); c.closePath(); c.fill(); c.stroke();   // tail
+  for (const m of [-1, 1]) { c.save(); c.scale(m * fold, f);
+    c.fillStyle = '#8a5c34'; c.beginPath(); c.moveTo(2, -5); c.quadraticCurveTo(10, -13, 21, -8); c.lineTo(17.5, -4.5); c.lineTo(17, -0.5); c.lineTo(12.5, -0.5); c.lineTo(11, 3.5); c.lineTo(6.5, 2.5); c.lineTo(2, 6); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#d9b27c'; c.beginPath(); c.moveTo(3, -4); c.quadraticCurveTo(9, -9.5, 15, -7); c.quadraticCurveTo(9, -5, 3, 0); c.closePath(); c.fill(); c.restore(); }
+  c.fillStyle = '#a87643'; c.beginPath(); c.ellipse(0, 0, 4.4, 8, 0, 0, 7); c.fill(); c.stroke();
+  c.fillStyle = '#f0b429'; c.beginPath(); c.moveTo(-1.6, -10.5); c.lineTo(0, -14.5); c.lineTo(1.6, -10.5); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#b3402f'; c.beginPath(); c.arc(0, -8.5, 3.6, 0, 7); c.fill(); c.stroke(); c.restore();
+}
+/** a desert warrior: helmet, face wrapped in cloth, round shield and curved sword */
+function drawWarrior(c, x, y, t, face, hit, alpha) {
+  const st = Math.sin(t * 9), bob = Math.abs(st) * 1.6; c.save(); c.translate(x, y + 11); c.scale(face * 0.78, 0.78); c.globalAlpha = alpha; c.lineJoin = 'round'; c.lineCap = 'round'; const O = '#1d1522';
+  const P = (d, f, w = 2) => { c.fillStyle = f; c.strokeStyle = O; c.lineWidth = w; const p = new Path2D(d); c.fill(p); c.stroke(p); };
+  c.save(); c.translate(-3 + st * 2.4, 0); P('M-3 -6L3 -6L3.500 0L-3.500 0Z', '#5b3a1a'); c.restore(); c.save(); c.translate(3.5 - st * 2.4, 0); P('M-3 -6L3 -6L4.500 0L-3 0Z', '#6e4824'); c.restore();
+  c.translate(0, -bob);
+  P('M-7 -17C-13 -14 -13 -8 -15 -3C-11 -4 -8 -4 -6 -5Z', '#8f2f2a');   // cloak
+  P('M-7 -18L7 -18L8.500 -4C3 -2.500 -3 -2.500 -8.500 -4Z', '#e8d6ae'); P('M-8 -10.500L8 -10.500L8.200 -7.500L-8.200 -7.500Z', '#b3402f', 1.6);   // tunic, sash
+  P('M-7 -25C-7 -16 7 -16 7.500 -25Z', '#e9c98f'); P('M-8 -26L8.500 -26L8 -19.500C3 -16.500 -3 -16.500 -7.500 -19.500Z', '#c94f3d');   // cloth over the whole face
+  c.strokeStyle = '#8f2f2a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-6, -22); c.quadraticCurveTo(1, -19.5, 7, -23); c.stroke();
+  P('M-9 -25C-9 -36 9 -36 9.500 -25C3 -27 -3 -27 -9 -25Z', '#aab4be'); P('M-9.500 -26.500C-3 -29 3 -29 10 -26.500L10 -23.800C3 -26 -3 -26 -9.500 -23.800Z', '#d9a93a', 1.6); P('M-1.200 -33L0 -39L1.500 -33Z', '#d9a93a', 1.4);   // helmet, rim, point
+  c.save(); c.translate(7, -14); c.rotate(hit ? 1.25 - hit * 1.7 : 0.35 + st * 0.06); P('M0 -2C5 -8 6 -15 2 -21C10 -17 11 -7 3.500 1Z', '#e6edf3', 1.8); P('M-2 -1L5 -1L5 1.500L-2 1.500Z', '#d9a93a', 1.4); c.restore();
+  c.fillStyle = '#3b6a8f'; c.strokeStyle = O; c.lineWidth = 2; c.beginPath(); c.arc(-5, -11, 6.2, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#d9a93a'; c.beginPath(); c.arc(-5, -11, 2.2, 0, 7); c.fill();
+  c.restore();
+}
 function fmtHp(n) { n = Math.max(0, n); return n < 1000 ? Math.ceil(n) + '' : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0) + 'K' : (n / 1e6).toFixed(1) + 'M'; }
 function drawCasts(c, G, t) {
   applyClassicEnvGround();
@@ -963,6 +990,25 @@ function drawCasts(c, G, t) {
       c.translate(s.x, s.y); c.lineCap = 'round';
       for (let i = 0; i < 3; i++) { const q = (beat + i / 3) % 1, a = -0.9 + i * 0.9 + (Math.floor(beat + i / 3) % 2) * 0.7; c.globalAlpha = 1 - q; c.strokeStyle = i % 2 ? '#fff6df' : '#ffcf6a'; c.lineWidth = 4 * (1 - q); c.beginPath(); c.arc(0, -6, 13 + q * 9, a - 0.7, a + 0.7); c.stroke(); }
       c.restore(); }
+    if (s.k === 'fracture' && s.e) {   // World Fracture: the road is split open under the boss; every piece he breaks off lets more of the glow out
+      const [x, y] = pathPos(s.e.d), q = Math.min(1, (s.d - s.t) * 5, s.t * 2.5), R0 = 40, hot = 0.75 + Math.sin(t * 6) * 0.25;
+      c.save(); c.beginPath(); c.rect(x - 90, y + 2, 180, 60); c.clip(); c.translate(x, y + 13); c.scale(1, 0.34); c.globalAlpha = q; c.lineJoin = 'round';   // only the ground in front of its feet: never over the boss itself
+      const ring = (r, col) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, rr = r * (i % 2 ? 1.22 : 0.86) * (1 + 0.08 * Math.sin(i * 5.1)); c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } c.closePath(); c.fill(); };
+      ring(R0 + 7, '#2a1608'); ring(R0 - 1, '#6b3d1c'); c.globalAlpha = q * hot; ring(R0 * (0.52 + 0.1 * s.n), '#ff8a2e'); ring(R0 * (0.3 + 0.1 * s.n), '#ffd98a'); c.restore();
+      c.save(); c.translate(x, y + 16); c.globalAlpha = q; c.strokeStyle = '#2a1608'; c.lineWidth = 1.8; c.lineJoin = 'round';
+      [[-34, 2, 9], [-19, 9, 12], [0, 12, 10], [18, 9, 13], [35, 2, 9]].forEach(([px, py, h], i) => { if (i % 5 < s.n) return; c.fillStyle = i % 2 ? '#b98a55' : '#9c6f40'; c.beginPath(); c.moveTo(px - 7, py + 3); c.lineTo(px - 3 - px * 0.05, py - h); c.lineTo(px + 3 - px * 0.08, py - h * 0.75); c.lineTo(px + 7, py + 3); c.closePath(); c.fill(); c.stroke(); });   // the slabs still standing round it
+      c.restore(); c.globalAlpha = 1; }
+    if (s.k === 'army') {   // King's Dominion: human desert warriors, faces wrapped (no eyes), marching in from outside the map
+      const into = Math.min(1, (s.d - s.t) / 0.9), out = Math.min(1, s.t * 2);
+      s.list.slice().sort((p, w) => pathPos(p.d)[1] - pathPos(w.d)[1]).forEach(w => { const [x, y] = pathPos(w.d), [x2, y2] = pathPos(w.d + 4), nx = y2 - y, ny = -(x2 - x), nl = Math.hypot(nx, ny) || 1, off = (1 - into) * 110;   // the road runs clockwise: its left side is outside
+        const k = s.list.indexOf(w), face = w.a > 0 && w.dir ? w.dir : x2 >= x + 0.1 ? 1 : x2 <= x - 0.1 ? -1 : 1; drawWarrior(c, x + nx / nl * off, y + ny / nl * off, t + k * 0.21, face, w.a > 0 ? w.a / 0.3 : 0, Math.min(out, into * 3)); }); }
+    if (s.k === 'predator') {   // Predator's Execution: five falcons round the target, the others round their master
+      const age = s.d - s.t, q = Math.min(1, age * 3, s.t * 3);
+      if (s.e && s.e.hp > 0) { const [x, y] = pathPos(s.e.d); s._x = s._x == null ? s.cx : s._x + (x - s._x) * 0.18; s._y = s._y == null ? s.cy : s._y + (y - s._y) * 0.18; }
+      const X0 = s._x == null ? s.cx : s._x, Y0 = s._y == null ? s.cy : s._y;
+      for (let i = 0; i < 5; i++) { const ph = ((age / 0.6 + i / 5) % 1), dive = ph > 0.7 ? Math.sin((ph - 0.7) / 0.3 * Math.PI) : 0, a = t * 3.2 + i * 1.2566, r = 44 * (1 - dive * 0.85), px = X0 + Math.cos(a) * r, py = Y0 - 26 + Math.sin(a) * r * 0.45 + dive * 20; drawFalcon(c, px, py, -Math.sin(a) >= 0 ? 1 : -1, t * 14 + i, q, dive); }
+      for (let i = 0; i < (s.free || 0); i++) { const a = t * 1.5 + i * 6.283 / s.free; drawFalcon(c, s.cx + Math.cos(a) * 30, s.cy - 30 + Math.sin(a) * 9, -Math.sin(a) >= 0 ? 1 : -1, t * 9 + i, q, 0, 0.75); }
+      c.globalAlpha = 1; }
     if (s.k === 'cascade') {   // Piston Cascade: a wall of cracked stone and steam rolling down the road
       const [x, y] = pathPos(s.pos), [x2, y2] = pathPos(s.pos - 6), a = Math.atan2(y2 - y, x2 - x), q = Math.min(1, s.t * 5);
       c.save(); c.translate(x, y); c.rotate(a); c.globalAlpha = q; c.lineCap = 'round';

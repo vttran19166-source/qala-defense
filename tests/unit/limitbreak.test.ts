@@ -139,10 +139,12 @@ describe('Limit Break', () => {
     expect(g.cells[ci]!.ham).toEqual(['golem', 'lava', 'crystal']);
     expect(g.canLB(ci)).toBe(true); g.limitBreak(ci);
     expect(UNITS[g.cells[ci]!.u].id).toBe('breaker_x');
-    // Fault Line shatters shields and stuns raiders
+    // World Fracture: only with a boss in reach; shatters every shield and holds the boss
     g.enemies = [raider(100, 1000, 1000, { sh: 'p', shN: 5 })];
-    g.act(ci);
-    expect(g.enemies[0].sh).toBe(''); expect(g.enemies[0].stunT).toBeGreaterThan(2);
+    expect(g.canAct(ci)).toBe(false);
+    g.enemies.push(raider(100, 1000, 1000, { boss: true }));
+    expect(g.canAct(ci)).toBe(true); g.act(ci);
+    expect(g.enemies[0].sh).toBe(''); expect(g.enemies[1].trapT).toBeGreaterThan(9); expect(g.enemies[0].trapT).toBeUndefined();
   });
   it('grows Falconer flock with 5 gems x 5 -> Apex Hunter with 25% execute threshold', () => {
     const g = makeGame(0, () => 0.5, { lv: lv10, lbu: ['falcon'] });
