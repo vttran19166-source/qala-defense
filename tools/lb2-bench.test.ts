@@ -1,13 +1,13 @@
 /* Damage of one Limit Break unit over 2 minutes, tap skill used whenever it is ready: against a boss that walks its road (share of its health
    as well as plain damage counts), a dense group of 12, and 30 raiders around the whole road.
-   env UNITS (ids), KILLS (Dune Emperor: raiders he already defeated), FLK (falcons). Prints thousands of damage per second. */
+   env UNITS (ids), KILLS (Dune Emperor: raiders he already defeated), FLK (falcons), TN (tentacles the Ink Kraken already has). Prints thousands of damage per second. */
 import { it } from 'vitest';
 import { UIDX, makeGame } from '../src/core/game';
 import { rng } from '../tests/unit/helpers';
-const IDS = (process.env.UNITS || 'breaker_x,falcon_x,keeper_x,wanderer_x').split(','), K = +(process.env.KILLS || 300), FLK = +(process.env.FLK || 5);
+const IDS = (process.env.UNITS || 'breaker_x,falcon_x,keeper_x,wanderer_x').split(','), K = +(process.env.KILLS || 300), FLK = +(process.env.FLK || 5), TN = +(process.env.TN || 0);
 function run(id: string, n: number, gap: number, boss: boolean, hp: number, seed: number) {
   const g: any = makeGame(0, rng(seed)); g.cap = 1e9; g.gems = 1e9; const T = 120;
-  g.cells[1] = { u: UIDX(id), n: 1, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, lb: 1, st: K, pk: K, flk: FLK };
+  g.cells[1] = { u: UIDX(id), n: 1, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, lb: 1, st: K, pk: K, flk: FLK, tn: TN };
   g.enemies = Array.from({ length: n }, (_, k) => ({ id: k + 1, d: 100 + k * gap, hp, max: hp, spd: boss ? 40 : 60, boss, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }));
   let dead = 0; g.bossT = 1e9; let done = 0;
   for (let t = 0; t < T; t += 0.05) { g.wave = 1; g.waveT = 0; g.spawnLeft = 0; g.bossT = 1e9; if (g.canAct(1, 1)) g.act(1, 1); g.update(0.05); g.fx.length = 0; g.events.length = 0;

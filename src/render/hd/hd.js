@@ -1,7 +1,7 @@
 import { gatePts, SQUARE, fieldAt, roadSpans, CH, COLS, CW, FH, H, LOOP, MYTH, P0, P1x, P1y, ROWS, TEAMN, UNITS, W, cellCenter, pathPos, roadLines } from '../../core/game';
 import { Shared } from '../../state/shared';
 import { CD_STAGE } from '../classic/creatures.js';
-import { defShield, drawEnvImage, drawGroup, groupScale, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
+import { defShield, inkPool, drawEnvImage, drawGroup, groupScale, ell, fmtHp, fruit, ln, shade, splitMark, projPose, projHead } from '../classic/art.js';
 import { STONE_COL, drawStone, slowOverlay, slowQuick, stoneShield, stunOverlay, stunQuick } from '../classic/status.js';
 import { drawFoe } from '../classic/foes.js';
 import { BOARDS, RGB, pulses, qalaGate, teamOverlay } from '../../ui/app.js';
@@ -10,6 +10,7 @@ import { $, cv, srand } from '../../ui/dom.js';
 import { unitAnim } from '../../ui/effects.js';
 import { MANIFEST, readyFiles } from '../../assets/AssetManifest';
 import { Sprites } from '../sprites.js';
+import { krakenLook, krakenPose } from '../kraken.js';
 import { Head } from '../headroom.js';
 import { BOSS_COL, bossAbove, bossAt, bossBar, bossFallPose, bossGeo, bossKey, bossSeen, bossWalk, drawBoss } from '../boss.js';
 import { loadImages } from '../../assets/AssetLoader';
@@ -70,14 +71,15 @@ let bakes = 0;   // drawn in this frame
 function texUnit(c, frame, pose, keep) {
   const u = UNITS[c.u], lv = (c.pw || 0) + 1, stg = u.gl ? CD_STAGE(lv) : 0;
   const art = Sprites.has(u.lbOf || u.id); if (art) frame = pose | 0;   // a picture has up to four poses, or 11 with full motion (sprites.js): each is baked once, the view picks one per frame
-  const key = 'unit.' + u.id + '|' + c.n + '|' + stg + '|' + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + frame + (c.lb ? '|lb' : '');
+  const kr = c._kl; if (kr) pose = frame = kr.g < 1 ? 0 : krakenPose(frame);   // the Ink Kraken before he has all his tentacles
+  const key = 'unit.' + u.id + '|' + (kr ? 'k' + kr.n + (kr.g < 1 ? '.' + kr.from + '.' + kr.g : '') + '|' : '') + c.n + '|' + stg + '|' + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + frame + (c.lb ? '|lb' : '');
   // A pose nobody has seen yet has to be drawn first, and that takes a few milliseconds: at most BAKE_MAX a frame. A defender
   // that is already on screen keeps its last picture for that moment (a frame or two), so a fight never freezes the game.
   if (keep && !HDA.tex.has(key) && bakes >= BAKE_MAX) return null;
   return HDA.get(key, () => (bakes++, HDA.bake(UB.w, UB.h, g => {
     const atk = !art && frame >= 4 ? [0.9, 0.7, 0.45][frame - 4] : 0;   // attack frames: 4 charging, 5 swing / shot, 6 hit (drawn characters; pictures use their poses)
     if (c.lb) { g.shadowColor = 'rgba(255,40,40,.95)'; g.shadowBlur = 10 * BK; }   // Limit Break: red glow along the outline
-    drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { lb: c.lb, t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, still: art, pose: art ? frame : undefined, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
+    drawGroup(g, u, c.n, UB.ox, UB.oy - 22, { lb: c.lb, t: frame < 4 ? frame * 0.42 : 0.3, ang: 0, a: atk, melee: u.melee, sp: 0, ult: 0, sword: c.sword || 0, tf: c.tf, still: art, pose: art ? frame : undefined, kraken: kr, lv: u.gl ? [1, 3, 6, 9, 10][stg] : 1 });
   }, 0, true)));
 }
 function enemyR(e) { const stone = e.kind === 4; return (e.boss ? 18 : stone ? 11.5 : [8.5, 9.5, 11, 12][e.kind]) * (1 + Shared.FTH * 0.05) * (e.mini ? 0.66 : e.split ? 1.1 : 1); }
@@ -111,6 +113,7 @@ function texEnemy(e, frame, pose) {
 function texSimple(key) {
   return HDA.get(key, () => {
     if (key === 'fx.shadow') return HDA.bake(64, 24, g => { const gr = g.createRadialGradient(32, 12, 2, 32, 12, 32); gr.addColorStop(0, 'rgba(30,18,8,.55)'); gr.addColorStop(0.6, 'rgba(30,18,8,.22)'); gr.addColorStop(1, 'rgba(30,18,8,0)'); g.fillStyle = gr; g.save(); g.scale(1, 0.375); g.beginPath(); g.arc(32, 32, 32, 0, 7); g.fill(); g.restore(); }, 2);
+    if (key === 'fx.inkpool') return HDA.bake(500, 500, g => { g.translate(250, 250); inkPool(g, 249); }, 1);
     if (key === 'fx.ring') return HDA.bake(64, 64, g => { g.strokeStyle = '#fff'; g.lineWidth = 4.5; g.shadowColor = '#fff'; g.shadowBlur = 4; g.beginPath(); g.arc(32, 32, 24, 0, 7); g.stroke(); }, 2);   // the soft ring a boss stands on
     // Attack and hit effects in the cel style of the characters: flat colour, a dark outline, no blur. Names are cel.<shape>.<colour>.
     if (key.startsWith('cel.')) {
@@ -343,8 +346,14 @@ class UnitView {
     this.anim = new AnimationController(UNIT_ANIMS, i * 0.217);   // offset so neighbours don't bob in sync
     this.prevAtk = 0; this.prevUlt = 0; this.prevSp = 0; this.special = 0;
   }
-  free() { this.glow.destroy(); this.shadow.destroy(); this.body.destroy(); this.aura.destroy(); }
-  hide() { this.glow.visible = this.shadow.visible = this.body.visible = this.aura.visible = false; }
+  free() { if (this.pool) this.pool.destroy(); this.glow.destroy(); this.shadow.destroy(); this.body.destroy(); this.aura.destroy(); }
+  /** the Ink Kraken's pool: on the ground, under every character and raider */
+  poolFor(c, u, x, y, t) {
+    if (!c.tn) { if (this.pool) this.pool.visible = false; return; }
+    if (!this.pool) { this.pool = mkSprite(HD.L.ground, texSimple('fx.inkpool')); HD.L.ground.addChildAt(this.pool, 0); }
+    const q = Math.min(1, (c._po = (c._po || 0) + 0.03)); this.pool.visible = true; this.pool.x = x; this.pool.y = y; this.pool.alpha = 0.62 * q; this.pool.scale.set(u.range / 250 * (0.3 + 0.7 * q) * (1 + 0.012 * Math.sin(t * 1.7))); this.pool.rotation = t * 0.05;
+  }
+  hide() { if (this.pool) this.pool.visible = false; this.glow.visible = this.shadow.visible = this.body.visible = this.aura.visible = false; }
   // read what the game just did and start the matching animation
   sense(c, u) {
     if ((c.ultT || 0) > this.prevUlt + 0.01 || (c.sp || 0) > this.prevSp + 0.01 || (c.actPoseT || 0) > (this.prevActP || 0) + 0.01) { this.anim.play('special', { restart: true }); this.special = 1; }
@@ -485,7 +494,9 @@ HD.render = function (t, dt, sx, sy) {
     const base = u.lbOf || u.id, artKey = (c.lb || u.lbOf) && Sprites.has(base + '_lb') ? base + '_lb' : c.tf && Sprites.has(base + '_tf') ? base + '_tf' : base;
     const starts = (st === 'attack' || st === 'special') && (!v.wasAtk || v.anim.progress() < v.lastPr - 0.2);
     const skp = Sprites.skillPose(artKey, { sp: c.sp, ult: c.ultT, actp: c.actPoseT });   // skill, ultimate or tap-skill pose while its timer runs
-    const look = c.u + '|' + c.n + '|' + (c.lb ? 1 : 0) + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + (c.pw || 0);   // the same figure as last frame? (then its old picture may stay a moment)
+    c._kl = krakenLook(c, u.id, t);
+    v.poolFor(c, u, x0, y0, t);
+    const look = (c._kl ? 'k' + c._kl.n : '') + c.u + '|' + c.n + '|' + (c.lb ? 1 : 0) + (c.tf ? 1 : 0) + '|' + (c.sword || 0) + '|' + (c.pw || 0);   // the same figure as last frame? (then its old picture may stay a moment)
     const tx = texUnit(c, frame, skp || Sprites.poseAt(artKey, t, i, starts ? 0 : v.at == null ? 9 : v.at), v.look === look && v.body.texture !== PIXI.Texture.EMPTY && !v.body.texture.destroyed);
     if (tx) { v.body.texture = tx; v.look = look; }
     v.special = Math.max(0, v.special - dt * 1.6);

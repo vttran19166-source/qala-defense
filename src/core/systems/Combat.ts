@@ -293,6 +293,14 @@ export function createCombat(X: GameCtx) {
       }
       case 'predator':   // Predator's Execution: the five hunt together; the gauge waits until they are back
         g.casts.push({ k: 'predator', t: U.dur, d: U.dur, tick: 0.5, n: 0, e: null, cell: c, cx, cy, r: u.range, dmg: dmg * U.m, u: { ...u, bossPct: undefined }, free: Math.max(0, (c.flk || 0) - U.cnt) }); break;
+      case 'abyss':   // Abyssal Evolution: the pool opens and stays; from then on kills in it fill the gauge (abyssFeed, abyssStep)
+        if (g.mirror || c.tn) break;   // a guest gets the tentacles from the host
+        for (const e of X.near(cx, cy, u.range)) hit(e, dmg * U.m, u);
+        c.tn = U.cnt; c.tk = 0; c.tcd = 0; c.ttk = 0.4; surge(cx, cy, u.range); break;
+      case 'bloom': {   // Prismatic Bloom: three crystals ahead of the target, where the crowd is walking, one beside it and one behind
+        if (g.mirror) break;   // a guest gets the crystals from the host
+        const d0 = Math.max(20 + U.gapD, best.d);
+        g.casts.push({ k: 'bloom', t: U.dur + 3, d: U.dur + 3, tick: 0, age: 0, due: U.dur, pop: 0, sp: 0, cell: c, dmg, u, list: Array.from({ length: U.cnt }, (_, k) => ({ d: d0 + (3 - k) * U.gapD, ch: 0 })) }); break; }
       case 'ricochet':   // Solar Ricochet: the arrow leaps on (ricochet)
         g.casts.push({ k: 'ricochet', t: 0.12 * U.cnt + 0.6, tick: 0.05, left: U.cnt, x: cx, y: cy - 10, at: best, seen: new Set(), dmg, u }); break;
       case 'cascade':    // Piston Cascade: rolls from the raider furthest along back through the ones that follow
@@ -322,6 +330,52 @@ export function createCombat(X: GameCtx) {
     s.n++; hit(s.e, s.dmg, s.u);
     if (g.fx.length < 170 && s.n % 2) { const [x, y] = pathPos(s.e.d); g.fx.push({ k: 'slash', u: 'falcon', tier: 5, x, y: y - 8, ang: s.n * 2.4, t: 0.2, d: 0.2 }); }
   }
+  // ---- Abyssal Evolution (Ink Kraken). On his cell: tn tentacles, tk raiders fallen since the last one, tz Convergences so far, tcd wait before the next
+  const surge = (x: number, y: number, r: number) => { g.fx.push({ k: 'ult_abyssal', x, y, r, pts: X.near(x, y, r).slice(0, 12).map(e => pathPos(e.d)), t: 1.25, d: 1.25 }); g.shake = Math.max(g.shake, 0.45); };
+  /** a raider fell: it feeds every pool it lay in and the crystal beside it (bosses feed nothing) */
+  function feed(e: Enemy) {
+    if (e.boss || g.mirror) return;
+    let x = 0, y = 0, at = false; const here = () => { if (!at) { [x, y] = pathPos(e.d); at = true; } };
+    for (let i = 0; i < g.cells.length; i++) {
+      const c = g.cells[i]; if (!c || !c.tn || c.away! > 0) continue; here();
+      const u = UNITS[c.u], [cx, cy] = cellCenter(i); if ((x - cx) ** 2 + (y - cy) ** 2 <= u.range * u.range) c.tk = Math.min(u.ult!.per, (c.tk || 0) + 1);
+    }
+    for (const s of g.casts) if (s.k === 'bloom' && !s.pop) {
+      const U = s.u.ult!; here(); let b: any = null, bd = 1e9, by = false;   // beside any crystal: the light goes to the closest one that is not full yet
+      for (const p of s.list) { const [px, py] = pathPos(p.d), dd = (px - x) ** 2 + (py - y) ** 2; if (dd <= U.cr * U.cr) by = true; if (p.ch < 1 && dd < bd) { bd = dd; b = p; } }
+      if (by && b) { b.ch = Math.min(1, b.ch + U.q); if (b.ch >= 1) s.due = Math.min(s.due, s.age + U.wait); }
+    }
+  }
+  const TENT: Record<string, Unit> = {}, tentUnit = (u: Unit) => TENT[u.id] || (TENT[u.id] = Object.assign({}, u, { slow: undefined, splash: undefined }));   // his tentacles do not slow
+  function abyssStep(c: Cell, i: number, dt: number) {
+    const u = UNITS[c.u], U = u.ult!, [cx, cy] = cellCenter(i);
+    if (c.tcd! > 0) c.tcd! -= dt;
+    if (!g.mirror) {
+      if ((c.tk || 0) >= U.per && c.tn! < U.max) { c.tk = 0; c.tn!++; g.fx.push({ k: 'sptxt', n: 'Tentacle ' + c.tn + '/' + U.max, u: u.id, x: cx, y: cy - 34, t: 1, d: 1, c: '#7fe6ff' }); }
+      else if ((c.tk || 0) >= U.per && !(c.tcd! > 0)) {   // Abyssal Convergence
+        c.tk = 0; c.tcd = U.cd; c.tz = (c.tz || 0) + 1; const m = u.dmg * g.cellMult(c, u) * U.cm;
+        g.fx.push({ k: 'ulttxt', n: 'Abyssal Convergence', u: u.id, x: cx, y: cy - 34, t: 1.4, d: 1.4, c: '#7fe6ff' }); surge(cx, cy, u.range); c.ultT = 1.2;
+        for (const e of X.near(cx, cy, u.range)) hit(e, m, tentUnit(u));
+      }
+      c.mana = Math.min(100, (c.tk || 0) / U.per * 100);
+    }
+    c.ttk = (c.ttk || 0) - dt; if (c.ttk > 0) return; c.ttk += U.gap;
+    // each tentacle takes its own raider, the ones furthest along first
+    const L = X.near(cx, cy, u.range); if (!L.length) { c.ttk = 0.15; return; }
+    L.sort((a, b) => prog(b.d) - prog(a.d)); const m = u.dmg * g.cellMult(c, u) * U.tm, n = Math.min(c.tn!, L.length);
+    for (let k = 0; k < n; k++) { const e = L[k]; hit(e, m, tentUnit(u)); if (g.fx.length < 130) { const [x, y] = pathPos(e.d); g.fx.push({ k: 'tentacle', x, y, s: (k + i) % 2 ? 1 : -1, t: 0.5, d: 0.5 }); } }
+  }
+  /** Prismatic Bloom: wait for the raiders to fill the crystals, then burst (s.pop: how many have burst, s.sp: Perfect Spectrum) */
+  function bloom(s: any, dt: number) {
+    const U = s.u.ult!; s.age += dt; if (g.mirror || s.age < s.due || s.pop >= U.cnt) return;
+    if (!s.pop) { s.sp = s.list.filter((p: any) => p.ch >= 0.7).length >= U.cnt - 1 ? 1 : 0; if (s.sp) { const [x, y] = pathPos(s.list[2].d); g.fx.push({ k: 'ulttxt', n: 'Perfect Spectrum', u: s.u.id, x, y: y - 30, t: 1.4, d: 1.4, c: '#d8f6ff' }); g.flash = Math.max(g.flash, 0.35); g.shake = Math.max(g.shake, 0.5); } }
+    do {
+      const p = s.list[s.pop++], m = s.sp ? U.sm : U.m + (U.mf - U.m) * p.ch; bloomFx(p, s.pop - 1, s.sp); p.gone = 1;
+      const [x, y] = pathPos(p.d); for (const e of X.near(x, y, U.r)) hit(e, s.dmg * m, s.u);
+    } while (s.sp && s.pop < U.cnt);
+    s.due = s.age + 0.22; if (s.pop >= U.cnt) s.t = Math.min(s.t, 0.8);
+  }
+  const bloomFx = (p: any, k: number, big: number) => { const [x, y] = pathPos(p.d); g.fx.push({ k: 'prismburst', x, y, r: 100 * (big ? 1 : 0.7 + 0.3 * p.ch), n: k, big, t: 0.6, d: 0.6 }); };
   /** World Fracture: the crack stays under the boss; his blows break the pieces (fracturePiece, called from fire) */
   function fracture(s: any) { if (!(s.e.hp > 0) || !(s.e.trapT > 0) && !g.mirror) s.t = Math.min(s.t, 0.3); }
   function fracturePiece(c: Cell, u: Unit, dmg: number) {
@@ -409,6 +463,8 @@ export function createCombat(X: GameCtx) {
   function runCasts(dt: number) {
     for (const e of g.enemies) if (e.hp <= 0 && !e.wDone && e.wMarks) creditWandererMarks(e);
     const op = X.cp, om = X.curM;
+    for (let i = 0; i < g.cells.length; i++) { const c = g.cells[i]; if (c && c.tn && !(c.away! > 0)) { X.cp = X.curM = c.rf ? c.rf.p : modOf(i); abyssStep(c, i, dt); } }
+    X.cp = op; X.curM = om;
     for (const s of g.casts) {
       if (s.p != null) { X.cp = s.p; X.curM = s.m; }
       s.t -= dt; s.tick -= dt;
@@ -430,6 +486,7 @@ export function createCombat(X: GameCtx) {
       if (s.k === 'predator') predator(s);
       if (s.k === 'fracture') fracture(s);
       if (s.k === 'army') army(s, dt);
+      if (s.k === 'bloom') bloom(s, dt);
       if (s.k === 'ricochet') ricochet(s);
       if (s.k === 'cascade') cascade(s, dt);
       if (s.k === 'corona') corona(s, dt);
@@ -517,7 +574,7 @@ export function createCombat(X: GameCtx) {
     if (u0.act && u0.act.k === 'fracture') fracturePiece(c, u, dmg);
     if (rnd() < g.spChance(u)) special(u, c, cx, cy, best, dmg);
     if (u.act && !u.act.free && u.act.g) c.mana = Math.min(100, c.mana + u.act.g * (1 + P('gauge') + (g.aura.gauge || 0)));
-    if (u.ult && !(u.ult.k === 'predator' && g.casts.some((s: any) => s.k === 'predator' && s.cell === c))) { c.mana += u.ult.g * (ulv(u) >= 10 ? 1.25 : 1) * (1 + P('gauge') + (g.aura.gauge || 0)); if (c.mana >= 100) { c.mana = 0; const nc = g.casts.length; ultimate(u, c, cx, cy, best, u.dmg * g.cellMult(c, u)); for (let k = nc; k < g.casts.length; k++) { g.casts[k].p = X.cp; g.casts[k].m = X.curM; } } }
+    if (u.ult && !(u.ult.k === 'abyss' && c.tn) && !((u.ult.k === 'predator' || u.ult.k === 'bloom') && g.casts.some((s: any) => s.k === u.ult!.k && s.cell === c))) { c.mana += u.ult.g * (ulv(u) >= 10 ? 1.25 : 1) * (1 + P('gauge') + (g.aura.gauge || 0)); if (c.mana >= 100) { c.mana = 0; const nc = g.casts.length; ultimate(u, c, cx, cy, best, u.dmg * g.cellMult(c, u)); for (let k = nc; k < g.casts.length; k++) { g.casts[k].p = X.cp; g.casts[k].m = X.curM; } } }
     return true;
   }
   function fireAll(dt: number) {
@@ -535,5 +592,5 @@ export function createCombat(X: GameCtx) {
       X.cp = op; X.curM = om;
     });
   }
-  return { flameDeath, stackKill, hit, slowE, stunE, area, chain, shot, special, ultimate, runCasts, SWU, swordUnit, MIDU, midUnit, fire, fireAll };
+  return { feed, bloomFx, surge, flameDeath, stackKill, hit, slowE, stunE, area, chain, shot, special, ultimate, runCasts, SWU, swordUnit, MIDU, midUnit, fire, fireAll };
 }

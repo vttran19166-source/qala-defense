@@ -872,6 +872,22 @@ export function drawLbFx(c, f, t, k) {
       c.restore();
       return true;
     }
+    case 'tentacle': {   // Abyssal Evolution: a tentacle comes out of the ink beside a raider and slaps it
+      const q = k < 0.4 ? k / 0.4 : 1, up = k < 0.75 ? Math.min(1, k * 4) : (1 - k) / 0.25, s = f.s || 1, pts = [];
+      const bend = -1.1 + 2.3 * q * q;
+      let x = f.x - s * 20, y = f.y + 9, a = -Math.PI / 2; for (let i = 0; i <= 8; i++) { pts.push([x, y]); a += s * bend * 0.27; x += Math.cos(a) * 5.4 * up; y += Math.sin(a) * 5.4 * up; }
+      c.save(); c.globalAlpha = Math.min(1, up * 1.5); c.fillStyle = 'rgba(12,18,46,.75)'; c.beginPath(); c.ellipse(f.x - s * 20, f.y + 10, 10 * up, 4 * up, 0, 0, TAU); c.fill();
+      drawTentacleShape(c, pts, 5.4, 1.4, '#26305f', '#5ee2ff');
+      if (k > 0.36 && k < 0.62) star4(c, f.x, f.y - 3, 10 * (1 - (k - 0.36) / 0.26) + 2, '#ffd24a');
+      c.restore(); return true;
+    }
+    case 'prismburst': {   // Prismatic Bloom: a crystal bursts
+      const col = ['#ff6f86', '#ffbe4a', '#5fdc86', '#5cc4ff', '#b47dff'][f.n % 5], R = f.r * (1 - (1 - k) ** 2);
+      c.save(); c.translate(f.x, f.y); c.globalAlpha = (1 - k) * 0.55; const g = c.createRadialGradient(0, 0, R * 0.2, 0, 0, R + 1); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, col); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R + 1, 0, TAU); c.fill();
+      c.globalAlpha = 1 - k; c.strokeStyle = col; c.lineWidth = 6 * (1 - k) + 1; c.beginPath(); c.arc(0, 0, R * 0.92, 0, TAU); c.stroke();
+      for (let i = 0; i < 10; i++) { const a = i * 0.628 + f.n, d = R * (0.45 + 0.5 * ((i * 0.37) % 1)); diamond(c, Math.cos(a) * d, Math.sin(a) * d, (f.big ? 6 : 4.5) * (1 - k) + 0.8, i % 2 ? '#ffffff' : col); }
+      if (k < 0.4) star4(c, 0, -4, (f.big ? 26 : 18) * (1 - k / 0.4) + 4, col); c.restore(); return true;
+    }
     case 'ult_blue_inferno': {
       const R = 35 + k * 520;
       c.save(); c.globalAlpha = 1 - k;

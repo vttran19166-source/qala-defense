@@ -27,3 +27,19 @@ test('a guest calls warriors, splits the ground and sheathes swords; both screen
   await expect.poll(() => casts(B), { timeout: 25_000 }).toEqual([]);   // gone on both when they end
   expect(errs.flat()).toEqual([]);
 });
+
+test('a teammate sees the tentacles grow and the crystals fill and burst', async ({ browser }) => {
+  test.setTimeout(180_000); const errs: string[][] = [];
+  const open = async (nm: string) => { const p = await (await browser.newContext({ viewport: { width: 400, height: 860 } })).newPage(); errs.push(watchErrors(p, nm + ' ')); await p.addInitScript(() => localStorage.setItem('qala.tut.v1', '1')); await p.goto('/', { waitUntil: 'domcontentloaded' }); await expect(p.locator('#openTeam')).toBeVisible({ timeout: 10000 }); await p.click('#openTeam'); await p.fill('#tmName', nm); await p.dispatchEvent('#tmName', 'change'); return p; };
+  const A = await open('Vuong'), B = await open('Ali'); await expect(A.locator('#tmStat')).toContainText('other player');
+  await A.click('#tmCreate'); const code = await A.locator('#tmCodeShow').innerText(); await B.bringToFront(); await B.fill('#tmCode', code); await B.click('#tmJoin'); await expect(B.locator('#tmMsg')).toContainText('Joined');
+  await A.bringToFront(); await expect(A.locator('#tmGo')).toBeEnabled(); await A.click('#tmGo'); await expect.poll(() => B.evaluate(() => !!(window as any).__qala.G?.team), { timeout: 20_000 }).toBe(true);
+  await A.evaluate(() => { const Q = (window as any).__qala, G = Q.G, mk = (id: string, x: any) => ({ u: Q.UIDX(id), n: 1, cd: 0, atkT: 0, ang: 0, sp: 0, mana: 0, hits: 0, ultT: 0, lb: 1, ...x });
+    G.cells[1] = mk('ink3_x', { tn: 3, tk: 4 }); G.cells[4] = mk('jewel_x', { mana: 99.9 }); for (let k = 0; k < 40; k++) G.enemies.push({ id: 99100 + k, d: k * 90, hp: 1e10, max: 1e10, spd: 0, boss: false, kind: 0, v: 0, cls: 'f', slowT: 0, slowF: 1, stunT: 0, hitT: 0 }); });
+  const kr = () => B.evaluate(() => { const c = (window as any).__qala.G.cells[1]; return [c?.tn, c?.tk]; }); await expect.poll(kr, { timeout: 10_000 }).toEqual([3, 4]);
+  const bloom = (P: typeof A) => P.evaluate(() => { const s = (window as any).__qala.G.casts.find((q: any) => q.k === 'bloom'); return s ? s.list.map((p: any) => p.gone ? -1 : p.ch) : null; });
+  await expect.poll(async () => (await bloom(A))?.length).toBe(5); await A.evaluate(() => { const s = (window as any).__qala.G.casts.find((q: any) => q.k === 'bloom'); s.due = 99; s.t = 60; s.list[2].ch = 0.75; }); await expect.poll(() => bloom(B)).toEqual([0, 0, 0.75, 0, 0]);
+  await A.evaluate(() => { const G = (window as any).__qala.G; G.cells[1].tk = 5; G.casts.find((q: any) => q.k === 'bloom').due = 0; }); await expect.poll(async () => (await kr())[0]).toBe(4);
+  await expect.poll(async () => { const l = await bloom(B); return !l || l.some((v: number) => v < 0); }).toBe(true); await expect.poll(() => bloom(B), { timeout: 15_000 }).not.toEqual([0, 0, 0.75, 0, 0]);
+  expect(errs.flat()).toEqual([]);
+});

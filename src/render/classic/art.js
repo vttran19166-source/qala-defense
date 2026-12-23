@@ -955,6 +955,24 @@ function drawWarrior(c, x, y, t, face, hit, alpha) {
   c.restore();
 }
 function fmtHp(n) { n = Math.max(0, n); return n < 1000 ? Math.ceil(n) + '' : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0) + 'K' : (n / 1e6).toFixed(1) + 'M'; }
+/** the Ink Kraken's pool, r wide: thin enough to see the road through it */
+function inkPool(c, r) {
+  c.save(); const g = c.createRadialGradient(0, 0, r * 0.1, 0, 0, r); g.addColorStop(0, 'rgba(10,16,44,.62)'); g.addColorStop(0.75, 'rgba(16,26,66,.46)'); g.addColorStop(0.95, 'rgba(24,44,96,.42)'); g.addColorStop(1, 'rgba(24,44,96,0)');
+  c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * 6.2832, q = r * (0.97 + 0.018 * Math.sin(a * 7) + 0.012 * Math.sin(a * 11 + 1)); c.lineTo(Math.cos(a) * q, Math.sin(a) * q); } c.closePath(); c.fillStyle = g; c.fill(); c.strokeStyle = 'rgba(90,200,235,.5)'; c.lineWidth = 2.5; c.stroke();
+  c.lineCap = 'round'; for (let i = 0; i < 11; i++) { const a = i * 2.4, q = r * (0.25 + (i * 0.37 % 1) * 0.62); c.strokeStyle = i % 3 ? 'rgba(90,200,235,.2)' : 'rgba(6,10,28,.4)'; c.lineWidth = 3 + i % 3 * 2; c.beginPath(); c.arc(0, 0, q, a, a + 0.35 + (i % 4) * 0.12); c.stroke(); }
+  c.restore();
+}
+const PRISM5 = [['#ff8f9c', '#d8405c'], ['#ffd27a', '#e08a1e'], ['#9df2a8', '#2fa35a'], ['#9ae2ff', '#2b86d8'], ['#d9b0ff', '#8248d0']];
+/** a crystal cluster of Prismatic Bloom: ch 0..1 is how full it is, k the number of its colour */
+function drawBloom(c, x, y, k, ch, grow, t) {
+  const [lite, deep] = PRISM5[k % 5], h = (13 + ch * 21) * grow; c.save(); c.translate(x, y + 7); c.lineJoin = 'round';
+  if (ch > 0) { const q = 0.75 + 0.25 * Math.sin(t * 6 + k); c.globalAlpha = (0.25 + 0.5 * ch) * q; const g = c.createRadialGradient(0, -h * 0.5, 2, 0, -h * 0.5, 16 + ch * 20); g.addColorStop(0, lite); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, -h * 0.5, 16 + ch * 20, 0, 7); c.fill(); c.globalAlpha = 1; }
+  const shard = (dx, rot, len, w) => { c.save(); c.translate(dx, 0); c.rotate(rot); c.beginPath(); c.moveTo(-w, 0); c.lineTo(-w * 1.1, -len * 0.7); c.lineTo(0, -len); c.lineTo(w * 1.1, -len * 0.7); c.lineTo(w, 0); c.closePath(); c.fillStyle = deep; c.fill();
+    c.save(); c.clip(); c.fillStyle = lite; c.fillRect(-w * 1.2, -len, w * 1.1, len); c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(-w * 0.75, -len * 0.75, w * 0.35, len * 0.5); c.restore(); c.strokeStyle = '#171a33'; c.lineWidth = 2; c.stroke(); c.restore(); };
+  shard(-6, -0.45, h * 0.62, 3.2); shard(6, 0.45, h * 0.7, 3.2); shard(0, 0, h, 4.8);
+  for (let i = 0; i < 4; i++) { c.fillStyle = i < Math.round(ch * 4) ? lite : '#2a2d48'; c.strokeStyle = '#171a33'; c.lineWidth = 1.2; c.beginPath(); c.arc((i - 1.5) * 6, 6, 2.3, 0, 7); c.fill(); c.stroke(); }   // quarters filled
+  c.restore();
+}
 function drawCasts(c, G, t) {
   applyClassicEnvGround();
   drawAtmosphere(c, t);
@@ -1011,6 +1029,7 @@ function drawCasts(c, G, t) {
       c.save(); c.translate(x, y + 16); c.globalAlpha = q; c.strokeStyle = '#2a1608'; c.lineWidth = 1.8; c.lineJoin = 'round';
       [[-34, 2, 9], [-19, 9, 12], [0, 12, 10], [18, 9, 13], [35, 2, 9]].forEach(([px, py, h], i) => { if (i % 5 < s.n) return; c.fillStyle = i % 2 ? '#b98a55' : '#9c6f40'; c.beginPath(); c.moveTo(px - 7, py + 3); c.lineTo(px - 3 - px * 0.05, py - h); c.lineTo(px + 3 - px * 0.08, py - h * 0.75); c.lineTo(px + 7, py + 3); c.closePath(); c.fill(); c.stroke(); });   // the slabs still standing round it
       c.restore(); c.globalAlpha = 1; }
+    if (s.k === 'bloom') { s._a = (s._a || 0) + 1 / 60; s.list.forEach((p, k) => { if (p.gone) return; const q = Math.max(0, Math.min(1, s._a * 3 - k * 0.2)); if (!q) return; p._c = p._c == null ? p.ch : p._c + (p.ch - p._c) * 0.15; const [x, y] = pathPos(p.d); drawBloom(c, x, y, k, p._c, q * (2 - q), t); }); }
     if (s.k === 'army') {   // King's Dominion: human desert warriors, faces wrapped (no eyes), marching in from outside the map
       const into = Math.min(1, (s.d - s.t) / 0.9), out = Math.min(1, s.t * 2);
       s.list.slice().sort((p, w) => pathPos(p.d)[1] - pathPos(w.d)[1]).forEach(w => { const [x, y] = pathPos(w.d), [x2, y2] = pathPos(w.d + 4), nx = y2 - y, ny = -(x2 - x), nl = Math.hypot(nx, ny) || 1, off = (1 - into) * 110;   // the road runs clockwise: its left side is outside
@@ -1314,4 +1333,4 @@ function drawFx(c, f, t, opt) {
 }
 // ==ART END==
 
-export { projPose, projHead, F, aimOf, circ, defShield, drawAtmosphere, drawCasts, drawEnemy, drawEnvImage, drawFx, drawGroup, drawUnit, ell, fmtHp, fruit, ln, mythAura, pillText, pose, pth, rrp, shade, shadeGrad, shine, splitMark };
+export { projPose, projHead, F, aimOf, circ, defShield, drawAtmosphere, drawCasts, inkPool, drawEnemy, drawEnvImage, drawFx, drawGroup, drawUnit, ell, fmtHp, fruit, ln, mythAura, pillText, pose, pth, rrp, shade, shadeGrad, shine, splitMark };

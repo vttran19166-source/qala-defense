@@ -21,6 +21,7 @@ import { pathPos } from '../core/game';
 import { FOE_ART, OPTIONAL_UNIT_ART, UNIT_ACT, UNIT_MOTION, UNIT_ART, UNIT_SKILL, envGroundPaths, foeArtPaths, unitActPath, unitArtPaths, unitSkillPath } from '../assets/AssetManifest';
 import { ART_BOX, DEFAULT_BOX } from '../assets/ArtBox';
 import { BODY_X } from '../assets/BodyX';
+import { KRAKEN, drawKraken, krakenPose } from './kraken.js';
 
 const IMG = new Map();      // key -> picture
 const ACT = new Map();      // key -> strip of three more poses, once loaded
@@ -217,6 +218,11 @@ export const Sprites = {
     im.decoding = 'async'; im.src = unitActPath(key);
     im.decode().then(() => { ACT.set(key, im); for (const fn of actWaiters) settle(fn); }, e => console.error('[art] could not load the poses of', key, e));
   },
+  /** the Ink Kraken cut into his body and his tentacles (kraken.js), once loaded */
+  krakenParts() {
+    if (!this._kp) { this._kp = 1; loadFirst([unitActPath(KRAKEN).replace('_act', '_parts')], im => { this._kim = im; for (const fn of actWaiters) settle(fn); }, () => console.error('[art] no Kraken parts')); }
+    return this._kim || null;
+  },
   /** fetch a character's skill poses (once); until they arrive it keeps to its normal poses */
   needSkill(key) {
     if (!SKILL_SET.has(key) || skillAsked.has(key) || typeof Image === 'undefined') return;
@@ -335,6 +341,8 @@ export const Sprites = {
     } else c.translate(x, y);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     const x0 = -w / 2 - bx * w;
+    const parts = st.kraken && key === KRAKEN && this.krakenParts();
+    if (parts) { drawKraken(c, parts, st.kraken, krakenPose(pose), x0, -d * FEET, w, d); c.restore(); return true; }
     c.drawImage(im, sxp, 0, sw, sh, x0, -d * FEET, w, d);
     if (st.glow > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha *= Math.min(1, st.glow); c.drawImage(im, sxp, 0, sw, sh, x0, -d * FEET, w, d); }
     c.restore();

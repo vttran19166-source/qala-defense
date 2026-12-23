@@ -88,6 +88,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
   // a siege raider in team play: every gate, most at the middle one (SWARM.gates: weights per field, top to bottom)
   const siegeD = () => { if (SQUARE) return corner(); if (!TEAM) return 0; const w = SWARM.gates[NP - 1] || [1], tot = w.reduce((a, b) => a + b, 0); let k = (g.swN = (g.swN || 0) + 1) % tot, f = 0; while (k >= w[f]) { k -= w[f]; f++; } return rowStart(f); };
   Object.assign(X, createTargeting(X), createStats(X), createSummoning(X), createMerging(X), createUpgrades(X), createCombat(X), createWaves(X));
+  g.surge = X.surge; g.bloomFx = X.bloomFx;   // a guest plays these when the host says so (net/team.js)
 
   // Qal'a Cannon (team): every defeated raider fills a shared bar. When it is full anyone can fire it: the battle freezes,
   // every player stops a moving marker on a target, and each player's shot hits every raider on the road.
@@ -182,7 +183,7 @@ function makeGame(li: number, rnd0?: Rnd, meta?: Meta, opts?: GameOptions): Game
     const alive: Enemy[] = [];
     for (const e of g.enemies) {
       if (e.hp > 0) { alive.push(e); continue; }
-      g.kills++; X.flameDeath(e);
+      g.kills++; X.flameDeath(e); X.feed(e);
       if (TEAM && !e.mini) g.cbar = Math.min(CANNON_NEED, g.cbar + (e.boss ? 10 : 1));
       if (e.split && !e.mini) for (const dd of [-5, 5]) alive.push({ id: g.eidN = (g.eidN || 0) + 1, d: Math.max(0, e.d + dd), hp: e.max * SPLIT.hp, max: e.max * SPLIT.hp, boss: false, spd: e.spd * SPLIT.spd, slowT: 0, slowF: 1, stunT: 0, kind: e.kind, v: e.v, cls: e.cls, hitT: 0.15, mini: 1 });
       if (e.boss) { each(() => { g.gems += 3 + g.li; g.coins += 40 + g.wave * 2; X.tally('boss'); }); g.events.push('bossdown'); if (e.kind === STONE.kind) g.events.push('stoneboss'); }

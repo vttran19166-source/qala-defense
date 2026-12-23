@@ -16,8 +16,9 @@ import { AWAKE, armySize, heldSwords, CROWN, FLOCK, LB_HAMMER, SIGS, SIG_NEED, s
 import { NET, PLAYS, RES_PENDING, RES_REJECTED, ZONECOL, doAct, esc, renderPlays, renderTeamBar, untilReset } from '../net/team.js';
 import { recruitButtonDisabled } from '../net/recruit-request';
 import { markScale } from '../render/classic/status.js';
-import { drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
+import { inkPool, drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUnit, fmtHp, pillText, shade } from '../render/classic/art.js';
 import { Sprites } from '../render/sprites.js';
+import { krakenLook } from '../render/kraken.js';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
 import { finishRaid, renderRaid } from './raid.js';
 import { addWeekly, renderWeekly } from './weekly.js';
@@ -1949,6 +1950,7 @@ function boostBadges(c, u, x, y, t) {
     const h = heldSwords(c.sws); ctx.save(); ctx.lineJoin = 'round';
     h.forEach((k, q) => { ctx.save(); ctx.translate(x + (q - (h.length - 1) / 2) * 13, y + CH / 2 - 15); ctx.rotate(0.35); ctx.fillStyle = AWAKE[k].col; ctx.strokeStyle = '#1d1522'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(2.6, -8); ctx.lineTo(2.6, 1); ctx.lineTo(-2.6, 1); ctx.lineTo(-2.6, -8); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.fillStyle = '#d9a93a'; ctx.fillRect(-5, 1, 10, 2.4); ctx.fillStyle = '#5b3a1a'; ctx.fillRect(-1.3, 3.4, 2.6, 4.4); ctx.restore(); });
     ctx.restore(); }
+  if (u.ult && u.ult.k === 'abyss') { const n = c.tn || 0; pillText(ctx, !n ? 'No tentacles yet' : n < u.ult.max ? 'Tentacles ' + n + '/' + u.ult.max : c.tcd > 0 ? 'Convergence ' + Math.ceil(c.tcd) + 's' : 'Convergence ' + (c.tk || 0) + '/' + u.ult.per, x, y + CH / 2 + 5, '#7fe6ff', 7, null, true); }
   if (u.act && u.act.k === 'dominion') pillText(ctx, armySize(u.act, c.pk) + ' warriors', x, y - CH / 2 + 6, '#ffd98a', 7, null, true);
   if (lbOn && u.id === 'sunarch' && (c.sarr || 0) > 0) pillText(ctx, 'Arrows ' + Math.min(3, c.sarr || 0) + '/3', x, y + CH / 2 - 4, '#ffe066', 7, null, true);
   if (i >= 0 && Shared.G.canLB(i)) { const q = 0.5 + 0.5 * Math.sin(t * 7); ctx.save(); ctx.globalAlpha = 0.75 + 0.25 * q; pillText(ctx, 'LIMIT BREAK!', x, y - CH / 2 + 2, '#ff6a4a', 8, null, true); ctx.restore(); }
@@ -1984,7 +1986,7 @@ function units(t) {
     if (!HD.on) {   // Limit Break: a red glow traces the unit's own outline
       if (c.lb) { ctx.save(); ctx.shadowColor = 'rgba(255,40,40,' + (0.8 + 0.2 * Math.sin(t * 4 + i)) + ')'; ctx.shadowBlur = (9 + 3 * Math.sin(t * 4 + i)) * cv._s * dpr; }
       if (c.rushT > 0) ctx.globalAlpha = 0.28;   // the Feast Master is out on the road
-      drawGroup(ctx, u, c.n, x, y - 4, { lb: c.lb, tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, actp: c.actPoseT > 0 ? c.actPoseT : 0, sword: c.sword || 0 });
+      drawGroup(ctx, u, c.n, x, y - 4, { lb: c.lb, tf: c.tf, lv: (c.pw || 0) + 1, t, ang: c.ang, a: c.atkT > 0 ? Math.min(1, c.atkT / (u.melee ? 0.25 : 0.18)) : 0, melee: u.melee, sp: c.sp > 0 ? c.sp : 0, ult: c.ultT > 0 ? c.ultT : 0, actp: c.actPoseT > 0 ? c.actPoseT : 0, sword: c.sword || 0, kraken: krakenLook(c, u.id, t) });
       ctx.globalAlpha = 1;
       if (c.lb) ctx.restore();
     }
@@ -2163,7 +2165,7 @@ function loop(now) {
     es.sort(byY); markScale(s);
     Head.begin(cv, dpr, shx, shy);   // the see-through strip above the board, where a boss's head shows on the top road
     if (HD.on) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); HD.render(t, dt, shx * cv._s, shy * cv._s); for (const e of es) drawEnemyOverlay(ctx, e, t); }
-    else { board(); for (const e of es) drawEnemy(ctx, e, t); }
+    else { board(); Shared.G.cells.forEach((c, i) => { if (c && c.tn) { const [x, y] = cellCenter(i); ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 0.62; inkPool(ctx, UNITS[c.u].range); ctx.restore(); } }); for (const e of es) drawEnemy(ctx, e, t); }
     units(t);
     if (Shared.G.marks && Shared.G.marks.length) drawMarks(t);
     for (const f of Shared.G.fx) if (!Shared.fxOff || f.k === 'proj') drawFx(ctx, f, t, HD.on && f.k === 'proj' && HD_PROJ.has(f.p) ? NO_HEAD : undefined);   // HD draws those projectiles itself; impact bursts stay here. Effects off: only the shots

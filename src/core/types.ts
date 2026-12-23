@@ -57,6 +57,7 @@ export interface Cell {
   mana: number; hits: number; ultT: number;
   actCd?: number; dripT?: number; serveWave?: number; sword?: number; pw?: number; st?: number; tf?: number; /** Sand Wanderer's Crown Trial: hits landed on bosses (CROWN.hits) */ cr?: number;
   /** Ink Titan / Ink Kraken: Inklings reabsorbed (damage multiplier 1 + inkBonus(n)) */ absorbed?: number;
+  /** Ink Kraken's Abyssal Evolution: tentacles (0 before his first ultimate), raiders fallen since the last one, Convergences so far, seconds until the next may come, until the next strikes */ tn?: number; tk?: number; tz?: number; tcd?: number; ttk?: number;
   /** neighbour damage auras (Stats): rally from a plain aura, famB from a family aura, techB from Target Lock */ rally?: number; famB?: number; techB?: number;
   /** seconds left on the tap-skill pose (a picture only, the simulation never reads it) */ actPoseT?: number;
   [extra: string]: any;
@@ -103,6 +104,7 @@ export interface Game extends PlayerState {
   aura: Aura; pl: PlayerState[]; eidN?: number; /** siege raiders spawned (picks their gate in team play) */ swN?: number; splitSeen?: boolean | number; shieldSeen?: boolean | number; src?: Cell | null;
 
   update(dt: number): void;
+  surge(x: number, y: number, r: number): void; bloomFx(p: any, k: number, big: number): void;
   setMe(p: number): void; setReady(p: number): void;
   zone(p?: number): number[];
   ulv(u: Unit, p?: number): number;
