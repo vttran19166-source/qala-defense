@@ -63,6 +63,7 @@ const back = x => { x = cl(x) - 1; return 1 + 2.7 * x * x * x + 1.7 * x * x; }, 
 let G = null, state = 0, pic = null;
 const live = [], bits = [], dust = [], fly = [];
 let dimT = -9, last = 0, cine = null, wings = null;
+const others = [];
 
 const load = () => { if (pic) return; pic = new Image(); pic.src = MANIFEST.basePath + 'fx/prism.webp'; pic.decode().then(() => { pic.ok = 1; if (G) G.art = G.tex(pic); }).catch(e => console.error('[prism] picture', e));
   // the Dragon in 8 of his poses (0 to 7 of his motion strip), side by side twice four, so that it fits on every phone
@@ -76,7 +77,7 @@ function build() {
     at.forEach((n, i) => gl.bindAttribLocation(P, i, n)); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P));
     const u = {}; for (let i = 0, n = gl.getProgramParameter(P, gl.ACTIVE_UNIFORMS); i < n; i++) { const k = gl.getActiveUniform(P, i).name; u[k] = gl.getUniformLocation(P, k); } return { P, u };
   };
-  const o = { el, gl, fb: [], w: 0, h: 0, quad: gl.createBuffer(), dyn: gl.createBuffer(), spr: prog(SVS, SFS, ['p', 'u', 'c', 'a']), light: prog(VS, LFS, ['p']), beam: prog(BVS, BFS, ['p']), pts: prog(PVS, PFS, ['d', 'c']), bright: prog(VS, BRIGHT, ['p']), blur: prog(VS, BLUR, ['p']), final: prog(VS, FINAL, ['p']), scene: prog(VS, SCENE, ['p']), last: prog(VS, LAST, ['p']) };
+  const o = { el, gl, prog, fb: [], w: 0, h: 0, quad: gl.createBuffer(), dyn: gl.createBuffer(), spr: prog(SVS, SFS, ['p', 'u', 'c', 'a']), light: prog(VS, LFS, ['p']), beam: prog(BVS, BFS, ['p']), pts: prog(PVS, PFS, ['d', 'c']), bright: prog(VS, BRIGHT, ['p']), blur: prog(VS, BLUR, ['p']), final: prog(VS, FINAL, ['p']), scene: prog(VS, SCENE, ['p']), last: prog(VS, LAST, ['p']) };
   gl.bindBuffer(gl.ARRAY_BUFFER, o.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   o.tex = src => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); if (src) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); } return t; };
   o.size = (w, h) => { if (o.w === w && o.h === h) return; o.w = el.width = w; o.h = el.height = h; for (const f of o.fb) { gl.deleteTexture(f.t); gl.deleteFramebuffer(f.f); }
@@ -87,8 +88,11 @@ function build() {
 }
 
 export const Prism = {
-  /** get ready ahead of time (called when a Prism Crystal Dragon stands on the board) */
-  warm() { load(); if (state) return state > 0; state = -1; try { G = build(); if (G) { state = 1; if (pic.ok) G.art = G.tex(pic); if (wings) G.dragon = G.tex(wings); } } catch (e) { console.error('[prism] could not start', e); G = null; state = -1; } return state > 0; },
+  /** other effects that this engine lights: {on, draw(tools), clear()} (starfx.js) */
+  add(p) { others.push(p); },
+  dust(p) { if (dust.length < 260) dust.push(p); },
+  /** get ready ahead of time (called when a Dragon that needs it stands on the board). pics: the crystals and the Prism Dragon too */
+  warm(pics = true) { if (pics) load(); if (state) return state > 0; state = -1; try { G = build(); if (G) { state = 1; if (pic && pic.ok) G.art = G.tex(pic); if (wings) G.dragon = G.tex(wings); } } catch (e) { console.error('[prism] could not start', e); G = null; state = -1; } return state > 0; },
   /** a crystal bursts at (x, y) on the board, r wide, colour n; big: Perfect Spectrum, from: the Dragon [x, y] (his beam enters the middle crystal).
       Returns false when this device cannot show it */
   burst(x, y, r, n, big, now, from) {
@@ -103,8 +107,8 @@ export const Prism = {
     cine = { t0: now - from, pts, ox: b.left - a.left, oy: b.top - a.top, s, calm, done: from > HIT }; last = now; return true;
   },
   covers(now) { if (!cine) return false; const T = this.still ?? now - cine.t0; return T > .34 && T < 2.74; },
-  get on() { return !!cine || live.length + bits.length + dust.length > 0; },
-  clear() { live.length = bits.length = dust.length = fly.length = 0; cine = null; if (G) { G.el.remove(); if (G.snap) { G.gl.deleteTexture(G.snap); G.snap = null; } } },
+  get on() { return !!cine || live.length + bits.length + dust.length > 0 || others.some(p => p.on); },
+  clear() { live.length = bits.length = dust.length = fly.length = 0; cine = null; for (const p of others) p.clear(); if (G) { G.el.remove(); if (G.snap) { G.gl.deleteTexture(G.snap); G.snap = null; } } },
   /** draws the crystal that still stands on the road (on the board's own canvas): ch 0..1 full, grow 0..1 coming up. false: not loaded yet */
   stand(c, x, y, n, ch, grow, t) {
     load(); if (!pic.ok) return false; const h = (30 + 24 * ch) * grow, w = h, q = .5 + .5 * Math.sin(t * 5 + n * 1.3), [r, g, b] = COLS[n % 5].map(v => Math.round(v * 255));
@@ -165,6 +169,11 @@ export const Prism = {
     sprites(shards, G.art);
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     for (const o of later) if (o.t < 1.2) { const u = full(G.light), h = o.r * s * .62 * 2.6 * (o.big ? 1.2 : 1), cx = X(o.x), cy = Y(o.y); gl.viewport(Math.round((cx - h) * q), Math.round((H - cy - h) * q), Math.round(h * 2 * q), Math.round(h * 2 * q)); gl.uniform1f(u.t, o.t); gl.uniform1f(u.b, o.big); gl.uniform1f(u.ex, V ? .40 : .46); gl.uniform1f(u.sd, o.sd); gl.uniform3f(u.C, ...COLS[o.n]); go(); }
+    if (!cine) {
+      const square = (cx, cy, h) => { gl.viewport(Math.round((cx - h) * q), Math.round((H - cy - h) * q), Math.round(h * 2 * q), Math.round(h * 2 * q)); go(); };
+      const burstLight = (cx, cy, h, t, sd, C, ex) => { const u = full(G.light); gl.uniform1f(u.t, t); gl.uniform1f(u.b, 0); gl.uniform1f(u.sd, sd); gl.uniform1f(u.ex, ex); gl.uniform3f(u.C, ...C); square(cx, cy, h); };
+      for (const p of others) if (p.on) p.draw({ gl, G, X, Y, s, W, H, now, dt, full, over, add, square, burstLight }); add();
+    }
     gl.viewport(0, 0, G.w, G.h);
     // Perfect Spectrum: white light in, five colours out
     const S5 = live.filter(o => o.big), mid = S5.find(o => o.n === 2); if (mid && mid.from && !cine) { const T = now - dimT, e = sm(0, .10, T) * (1 - sm(.42, .75, T)); if (e > 0) {

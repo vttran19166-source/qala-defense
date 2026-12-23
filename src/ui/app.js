@@ -21,6 +21,7 @@ import { Sprites } from '../render/sprites.js';
 import { krakenLook } from '../render/kraken.js';
 import { Lockdown } from '../render/lockdown.js';
 import { Prism } from '../render/prismfx.js';
+import { Star } from '../render/starfx.js';
 import { LOCK } from '../core/data';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
 import { finishRaid, renderRaid } from './raid.js';
@@ -2238,6 +2239,8 @@ function prismScene(t) {
     let from = null; if (f.big) { let bd = 1e9; G.cells.forEach((c, i) => { if (!c || UNITS[c.u].id !== 'jewel_x') return; const [x, y] = cellCenter(i), d = (x - f.x) ** 2 + (y - f.y) ** 2; if (d < bd) { bd = d; from = [x, y]; } }); if (f.n === 0) SFX.play('spectrum'); } else SFX.play('crystal');
     f._gl = Prism.burst(f.x, f.y, f.r, f.n, f.big, t, from) ? 1 : 0;
   }
+  if (!prismSeen.star && !Shared.fxOff && G.cells.some(c => c && UNITS[c.u].id === 'sundragon_x')) { prismSeen.star = 1; Prism.warm(false); }
+  if (!Shared.fxOff) Star.sync(G, pathPos, t);
   if (Shared.fxOff && Prism.on) Prism.clear(); Prism.frame(t, $('stage'), cv, cv._s);
 }
 /** without WebGL, or with effects off: a plain beam on the board */
@@ -2302,7 +2305,7 @@ fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Tutorial.init();
 requestAnimationFrame(() => Tutorial.sync(Shared.G));
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, Lockdown, Prism, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
+window.__qala = { get G() { return Shared.G; }, Lockdown, Prism, Star, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
 export { ACH, portraitURL, renderLevelBar, BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };

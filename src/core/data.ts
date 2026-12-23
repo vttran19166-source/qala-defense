@@ -211,7 +211,7 @@ const UNITS: Unit[] = [
     info: 'The Sun Dragon crowned in coronal fire, scorching the whole road',
     sp: { n: 'Coronal Burst', c: 0.14, k: 'area', r: 120, m: 3, d: '3× solar blast across the road' },
     pas: { n: 'High Noon', d: 'Team: all allies deal +18% damage', k: 'all', v: 0.18 },
-    ult: { n: 'Solar Corona', d: 'A ring of solar fire rolls down the road for 5s, searing raiders for 1.4× four times a second. It leaves the road burning behind it: every raider who walks there takes 0.75× every 0.4s for 4s, with burn', g: 12, k: 'corona', dur: 5, v: 80, r: 65, m: 1.4, trail: 4, tr: 36, tm: 0.75 },
+    ult: { n: 'Solar Corona', d: 'He throws the star from his chest on the road. It rolls on for 5s and sears the raiders around it for 1.4× four times a second. It leaves the road burning behind it: every raider who walks there takes 0.75× every 0.4s for 4s, with burn', g: 12, k: 'corona', dur: 5, v: 80, r: 65, m: 1.4, trail: 4, tr: 36, tm: 0.75 },
     act: { n: 'Solar Eclipse', d: 'Tap: sears every raider on the road for 2.5× damage with burn and +25% team damage for 6s. 55s cooldown', free: 1, cd: 55, k: 'eclipse', m: 2.5, v: 0.25, t: 6 } },
   { id: 'stormdrg_x', lbOf: 'stormdrg', fam: 'myth', name: 'Tempest Dragon', tier: 5, dmg: 950, rate: 1.35, range: 230, proj: 'zap', chain: 5, stun: [0.2, 0.9],
     info: 'Storm Dragon fused with the Storm Archer, ruling the sky in chained lightning',
