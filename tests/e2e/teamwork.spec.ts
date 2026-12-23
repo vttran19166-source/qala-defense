@@ -31,12 +31,14 @@ test('a guest sees the sieged gate, help arriving and the full volley', async ({
     G.cells[0] = mk('lion'); for (let i = 18; i < 36; i++) G.cells[i] = mk('fox');
     G.wave = G.L.waves - 14; G.breakT = 0; G.enemies = []; G.spawnLeft = 0; G.waveT = 999; return G.wave + 1; });
   await expect.poll(() => A.evaluate(() => (window as any).__qala.G.wave), { timeout: 10_000 }).toBe(w0);
+  await expect.poll(() => B.evaluate(() => (window as any).__qala.G.wave), { timeout: 15_000 }).toBe(w0);   // the guest has it before the host's tab goes to the back (a hidden tab stands still)
   await B.bringToFront();
   await expect.poll(async () => (await said(B)).some(s => s.includes('Siege at')), { timeout: 15_000 }).toBe(true);
 
   // the host lends the Desert Lion: it takes the place of the guest's weakest defender, and the guest is told
   await A.bringToFront();
   const j = await A.evaluate(() => (window as any).__qala.doAct('rf', 0, 1)); expect(j).toBeGreaterThanOrEqual(18);
+  await expect.poll(() => B.evaluate(i => !!(window as any).__qala.G.cells[i]?.rf, j), { timeout: 15_000 }).toBe(true);
   await B.bringToFront();
   await expect.poll(async () => (await said(B)).some(s => s.includes('Vuong sent you Desert Lion')), { timeout: 15_000 }).toBe(true);
   expect(await B.evaluate(i => (window as any).__qala.G.cells[i].rf.p, j)).toBe(0);
@@ -44,6 +46,7 @@ test('a guest sees the sieged gate, help arriving and the full volley', async ({
   // both shoot well: a full volley, also on the guest's screen (the last shot used to show as a miss)
   await A.bringToFront();
   await A.evaluate(() => { const G = (window as any).__qala.G; G.cbar = 999; G.fireCannon(0); });
+  await expect.poll(() => B.evaluate(() => !!(window as any).__qala.G.cannon), { timeout: 15_000 }).toBe(true);
   await B.bringToFront(); await expect(B.locator('#cnGame')).toBeVisible({ timeout: 10_000 });
   await A.bringToFront(); await A.evaluate(() => { const G = (window as any).__qala.G; G.cannonTap(0, 0.97); G.cannonTap(1, 0.9); });
   for (const p of [A, B]) { await p.bringToFront(); await expect.poll(async () => (await said(p)).some(s => s.includes('FULL VOLLEY')), { timeout: 10_000 }).toBe(true); }

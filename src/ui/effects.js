@@ -278,6 +278,9 @@ const SFX = {
       else if (k === 'thud') this.tone(a, 130, 55, 0.3, 0.3);
       else if (k === 'splat') this.noise(a, 0.07, 900, 300, 0.05, 'lowpass');
       else if (k === 'slide') this.noise(a, 0.12, 400, 1200, 0.05);
+      else if (k === 'crystal') { this.noise(a, 0.22, 7000, 2600, 0.1); for (const [f, d] of [[2600, 0], [3400, 0.05], [2100, 0.09], [3900, 0.13]]) this.tone(a, f, f * 0.92, 0.12, 0.035, 'triangle', d); this.tone(a, 170, 60, 0.18, 0.16); }   // breaking glass
+      else if (k === 'prism') { this.noise(a, 0.7, 300, 1400, 0.08); for (let i = 0; i < 5; i++) this.tone(a, 900 + i * 260, 1000 + i * 280, 0.14, 0.05, 'triangle', 0.5 + i * 0.11); this.tone(a, 220, 1700, 0.6, 0.09, 'sawtooth', 1.24); setTimeout(() => { try { this.noise(a, 0.9, 8500, 500, 0.3); this.tone(a, 130, 34, 0.9, 0.42); for (let i = 0; i < 16; i++) this.tone(a, 1700 + (i * 733) % 2600, 1500 + (i * 733) % 2600, 0.18, 0.035, 'triangle', i * 0.05); } catch (e) { /* the sound was switched off meanwhile */ } }, 1860); }   // Perfect Spectrum: wings, five crystals ringing, the beam, breaking glass
+      else if (k === 'spectrum') { this.tone(a, 300, 1500, 0.2, 0.1, 'sawtooth'); setTimeout(() => { try { this.noise(a, 0.6, 8000, 700, 0.24); this.tone(a, 130, 38, 0.7, 0.35); for (let i = 0; i < 9; i++) this.tone(a, 1900 + (i * 733) % 2200, 1700 + (i * 733) % 2200, 0.16, 0.035, 'triangle', i * 0.045); } catch (e) { /* the sound was switched off meanwhile */ } }, 200); }
       else if (k === 'lock') {   // Orbital Lockdown: a rising charge, three lock-on clicks, the shot
         this.noise(a, 1.8, 200, 4200, 0.08); this.tone(a, 70, 900, 1.8, 0.1, 'sawtooth'); for (const d of [0.3, 0.65, 1.0]) this.tone(a, 1500, 1500, 0.05, 0.08, 'square', d);
         setTimeout(() => { try { this.noise(a, 0.7, 6000, 120, 0.32); this.tone(a, 150, 34, 0.9, 0.45); this.tone(a, 1400, 160, 0.55, 0.12, 'sawtooth'); } catch (e) { /* the sound was switched off meanwhile */ } }, 1860); }

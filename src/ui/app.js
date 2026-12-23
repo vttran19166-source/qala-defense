@@ -20,6 +20,7 @@ import { inkPool, drawCasts, drawEnemy, drawFx, drawGroup, drawLBPreview, drawUn
 import { Sprites } from '../render/sprites.js';
 import { krakenLook } from '../render/kraken.js';
 import { Lockdown } from '../render/lockdown.js';
+import { Prism } from '../render/prismfx.js';
 import { LOCK } from '../core/data';
 import { MANIFEST, UNIT_ART } from '../assets/AssetManifest';
 import { finishRaid, renderRaid } from './raid.js';
@@ -2216,16 +2217,28 @@ function lockScene(t) {
   if (!lockSeen.warm && G.cells.some(c => c && UNITS[c.u].id === 'sat_x')) { lockSeen.warm = 1; Lockdown.warm(); }
   const L = G.lock;
   if (L && L.n !== lockSeen.n) {
-    const e = G.enemies.find(q => q.id === L.e); if (!e) { lockSeen.n = L.n; return; }
+    const e = L.pts ? { d: L.pts[2][0] } : G.enemies.find(q => q.id === L.e); if (!e) { lockSeen.n = L.n; return; }
     const [x, y] = pathPos(e.d), st = $('stage');
     if (PAN.on && !lockSeen.pan) { lockSeen.pan = [PAN.x, PAN.y]; PAN.x = x * cv._s - st.clientWidth / 2; PAN.y = y * cv._s - st.clientHeight * 0.6; applyPan(); return; }   // drawn there in the next frame, then photographed
     lockSeen.n = L.n; const from = Math.max(0, LOCK.t - L.t), late = from > 0.8 ? from : 0;
-    if (!Shared.fxOff) { const a = st.getBoundingClientRect(), b = cv.getBoundingClientRect(); Lockdown.play({ stage: st, layers: [HD.on && HD.el, cv].filter(Boolean), main: cv, above: Head.units > 0 ? Head.el : null, boss: [b.left - a.left + x * cv._s, b.top - a.top + (y - 4) * cv._s], r: 26 * cv._s, now: t, from: late, calm: RM }); }
-    if (!late) { SFX.play('lock'); buzz([20, 900, 90]); }
+    if (L.pts) { if (!Shared.fxOff) Prism.play({ stage: st, layers: [HD.on && HD.el, cv].filter(Boolean), board: cv, above: Head.units > 0 ? Head.el : null, pts: L.pts.map(([d, q]) => [...pathPos(d), q]), s: cv._s, now: t, from: late, calm: RM }); }
+    else if (!Shared.fxOff) { const a = st.getBoundingClientRect(), b = cv.getBoundingClientRect(); Lockdown.play({ stage: st, layers: [HD.on && HD.el, cv].filter(Boolean), main: cv, above: Head.units > 0 ? Head.el : null, boss: [b.left - a.left + x * cv._s, b.top - a.top + (y - 4) * cv._s], r: 26 * cv._s, now: t, from: late, calm: RM }); }
+    if (!late) { SFX.play(L.pts ? 'prism' : 'lock'); buzz([20, 900, 90]); }
   }
   if (!L && lockSeen.pan) { [PAN.x, PAN.y] = lockSeen.pan; lockSeen.pan = null; applyPan(); }
   Lockdown.frame(t);
-  if (L && !Lockdown.on) lockPlain(L, t);
+  if (L && !L.pts && !Lockdown.on) lockPlain(L, t);
+}
+/** Prismatic Bloom (render/prismfx.js): hands every new crystal burst to the light engine over the board */
+const prismSeen = { G: null, warm: 0 };
+function prismScene(t) {
+  const G = Shared.G; if (!G) return; if (prismSeen.G !== G) { prismSeen.G = G; Prism.clear(); }
+  if (!prismSeen.warm && !Shared.fxOff && G.cells.some(c => c && UNITS[c.u].id === 'jewel_x')) { prismSeen.warm = 1; Prism.warm(); }
+  if (!Shared.fxOff) for (const f of G.fx) if (f.k === 'prismburst' && f._gl == null) {
+    let from = null; if (f.big) { let bd = 1e9; G.cells.forEach((c, i) => { if (!c || UNITS[c.u].id !== 'jewel_x') return; const [x, y] = cellCenter(i), d = (x - f.x) ** 2 + (y - f.y) ** 2; if (d < bd) { bd = d; from = [x, y]; } }); if (f.n === 0) SFX.play('spectrum'); } else SFX.play('crystal');
+    f._gl = Prism.burst(f.x, f.y, f.r, f.n, f.big, t, from) ? 1 : 0;
+  }
+  if (Shared.fxOff && Prism.on) Prism.clear(); Prism.frame(t, $('stage'), cv, cv._s);
 }
 /** without WebGL, or with effects off: a plain beam on the board */
 function lockPlain(L) {
@@ -2252,7 +2265,7 @@ function loop(now) {
     while (pulses.length && pulses[0].t <= 0) pulses.shift();
     if (Shared.G.over) finish();
   }
-  if (Shared.G && !(Lockdown.on && Lockdown.covers(t))) {
+  if (Shared.G && !Lockdown.covers(t) && !Prism.covers(t)) {
     const s = cv._s * dpr; ctx.setTransform(s, 0, 0, s, 0, 0);
     Shared.uiShake = Math.max(0, Shared.uiShake - dt);
     const sh = Shared.fxOff ? 0 : (Shared.G.shake > 0 && !Shared.paused ? Shared.G.shake * 7 : 0) + (RM ? 0 : Shared.uiShake * 9);   // Effects off: no shaking
@@ -2281,7 +2294,7 @@ function loop(now) {
     breakBar();
     if (now - hudAt > 60 || now < hudAt || hudFor !== Shared.G || Shared.paused) { hudAt = now; hudFor = Shared.G; hud(); }   // the panels 16 times a second: numbers don't need every frame
   }
-  lockScene(t);
+  lockScene(t); prismScene(t);
   if ($('menu').classList.contains('on')) drawMenuArt(t);
   requestAnimationFrame(loop);
 }
@@ -2289,7 +2302,7 @@ fit(); menu(); sfxLabels(); gfxLabels(); HD.boot();
 Tutorial.init();
 requestAnimationFrame(() => Tutorial.sync(Shared.G));
 Shared.G = makeGame(0); Shared.G.over = true; Shared.paused = true;
-window.__qala = { get G() { return Shared.G; }, Lockdown, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
+window.__qala = { get G() { return Shared.G; }, Lockdown, Prism, PAN, get HD() { return HD; }, UNITS, UIDX, CFG, drawUnit, drawGroup, aiart: { PICS: AIPICS, cutOut, splitWeapon }, doAct: (t, a, b) => doAct(t, a, b), get NET() { return NET; }, get PLAYS() { return PLAYS; }, ACCT, cellCenter };
 requestAnimationFrame(loop);
 
 export { ACH, portraitURL, renderLevelBar, BOARDS, RGB, TREE, clearBattle, closeSheets, fit, fmtN, menu, owned, pickResult, prog, progressReady, pulses, qalaGate, roulPrev, roulResult, save, setTheme, show, teamOverlay };

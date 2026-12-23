@@ -881,7 +881,8 @@ export function drawLbFx(c, f, t, k) {
       if (k > 0.36 && k < 0.62) star4(c, f.x, f.y - 3, 10 * (1 - (k - 0.36) / 0.26) + 2, '#ffd24a');
       c.restore(); return true;
     }
-    case 'prismburst': {   // Prismatic Bloom: a crystal bursts
+    case 'prismburst': {   // Prismatic Bloom: a crystal bursts (prismfx.js shows it; this is for devices without WebGL)
+      if (f._gl !== 0) return true;
       const col = ['#ff6f86', '#ffbe4a', '#5fdc86', '#5cc4ff', '#b47dff'][f.n % 5], R = f.r * (1 - (1 - k) ** 2);
       c.save(); c.translate(f.x, f.y); c.globalAlpha = (1 - k) * 0.55; const g = c.createRadialGradient(0, 0, R * 0.2, 0, 0, R + 1); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, col); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R + 1, 0, TAU); c.fill();
       c.globalAlpha = 1 - k; c.strokeStyle = col; c.lineWidth = 6 * (1 - k) + 1; c.beginPath(); c.arc(0, 0, R * 0.92, 0, TAU); c.stroke();
