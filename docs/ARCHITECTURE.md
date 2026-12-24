@@ -93,7 +93,7 @@ public samples page). Chosen pictures live in the `ArtStore` Durable Object (SQL
 binding only works against Cloudflare, so local `wrangler dev` and the browser tests use `wrangler.local.jsonc`
 (the same config without the `ai` binding). Keep the two configs in step. Samples: `/samples.html`.
 
-**Icon page** (`public/iconlab.html`, not linked): icons for the game Rihla. One press makes 8 sheets of four icons in three versions
+**Icon page** (`public/iconlab.html`, not linked): icons for the game Rihla. One press makes 9 sheets of four icons in three versions
 and keeps them in the `ArtStore` as `rihla_<sheet>_<a|b|c>`; the models in `public/icon-ref/` come from Rihla (`tools/icon-refs.ts`).
 
 **Raider Lab** (`public/raiderlab.html`, linked from the Art Lab): new designs for the 24 raiders and 5 boulders, with the same
