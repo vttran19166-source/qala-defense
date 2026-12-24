@@ -10,9 +10,9 @@ test('icon lab: one press makes and keeps all', async ({ page }) => {
   await page.route('**/api/art/gen', r => { const b = r.request().postDataJSON(); sent.push(b); return r.fulfill({ json: fail && b.prompt.includes('camel') ? { ok: false, error: 'no picture' } : { ok: true, image: b.refs[0].split(',')[1] } }); });
   await page.route('**/api/art/save', r => { const b = r.request().postDataJSON(); expect(b.unit).toMatch(/^[a-z0-9_]{2,24}$/); kept[b.unit] = Date.now(); return r.fulfill({ json: { ok: true, active: kept } }); });
   await page.goto('/iconlab'); await expect(page.locator('#go')).toBeEnabled(); await page.click('#go');
-  await expect(page.locator('#st')).toContainText('21 of 24 made. 3 did not work'); expect(Object.keys(kept)).toHaveLength(21);
+  await expect(page.locator('#st')).toContainText('24 of 27 made. 3 did not work'); expect(Object.keys(kept)).toHaveLength(24);
   for (const s of sent) { expect(s.prompt.length).toBeLessThan(2400); expect(s.refs[0].startsWith('data:image/png') && s.refs[0].length < 700_000).toBe(true); }
-  fail = false; sent.length = 0; await page.click('#go'); await expect(page.locator('#st')).toContainText('Done'); expect(sent).toHaveLength(3); expect(Object.keys(kept)).toHaveLength(24);
+  fail = false; sent.length = 0; await page.click('#go'); await expect(page.locator('#st')).toContainText('Done'); expect(sent).toHaveLength(3); expect(Object.keys(kept)).toHaveLength(27);
   expect(errs).toEqual([]);
 });
 test('icon lab: says how to sign in', async ({ page }) => { await page.goto('/iconlab'); await expect(page.locator('#who')).toContainText('not signed in'); await expect(page.locator('#go')).toBeDisabled(); });
