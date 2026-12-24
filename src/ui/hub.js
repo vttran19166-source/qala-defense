@@ -69,7 +69,7 @@ function fold(p, title) {
   p.before(d); d.append(s, p);
 }
 try { build(); } catch (e) { console.error('[hub] menu scene failed, the plain menu stays', e); }
-try { portraits(); fold(document.querySelector('#team .card > p'), 'How team play works'); } catch (e) { console.error('[hub] menu extras failed', e); }
+try { portraits(); fold(document.querySelector('#team .tmhow'), 'How team play works'); } catch (e) { console.error('[hub] menu extras failed', e); }
 
 // (The Armory's unit sheet builds its own drop-down sections in app.js: unitDetail.)
 
