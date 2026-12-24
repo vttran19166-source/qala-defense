@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Art Lab: icons for Rihla</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;background:#0f4c5c;color:#fff8ea;font:16px/1.45 system-ui,sans-serif;padding:14px;max-width:900px}
+h1{font-size:22px;margin:4px 0}p{margin:0 0 10px}a{color:#ffcf4a}
+.c{background:#13606f;border:1px solid #2f8292;border-radius:14px;padding:14px;margin-bottom:12px}
+button{font:inherit;font-weight:800;font-size:19px;border-radius:12px;border:2px solid #2b1d12;background:#f0b429;color:#2b1d12;padding:13px 20px;min-height:52px;width:100%;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid #fff}
+progress{width:100%;height:16px;margin-top:12px;accent-color:#f0b429}#st{font-weight:700;margin:8px 0 0;min-height:24px}
+#out{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}#out img{width:100%;display:block;border-radius:10px;background:#fff}
+</style></head><body>
+<h1>Icons for Rihla</h1>
+<p>One press makes all new icons, three versions of each. Keep this page open until it says "Done". Claude then takes the pictures from here and picks the best.</p>
+<div class="c"><p id="who" role="status">Checking your account…</p><button id="go" disabled>Make all icons</button><progress id="bar" max="1" value="0" hidden></progress><p id="st" role="status"></p></div>
+<div id="out"></div>
+<script>
+/* Icons for the game Rihla, four on one picture. Same server as the Art Lab (/api/art/gen). The models in public/icon-ref/ come from Rihla: tools/icon-refs.ts.
+   Every picture is kept with /api/art/save under rihla_<sheet>_<version>, so it can be read at /api/art/img/... No character of this game has such a name. */
+const STYLE = 'Redraw the four game icons of the reference picture as much more beautiful, polished versions for a premium mobile adventure game. Same four subjects, same places in a 2 by 2 grid, same outlines and directions, each one alone with wide empty space around it. '
+  + 'Style: hand-painted cartoon, thick dark-brown outline, bright saturated colours, clean cel shading with soft highlights and a rim of light, chunky simple shapes that stay clear at a tiny size. ';
+const RULES = ' Plain flat pure white background, no frames, no circles behind the icons, no ground, no shadow, no text, no letters, no people, no faces, no eyes, no horns, no crosses.';
+const SHEETS = [
+  'Top left: a flying curved slash of golden light, thin and pointed at both ends, with pale blue speed lines behind it. Top right: a curved scimitar with a shining steel blade, golden guard and brown leather grip, rushing to the right with speed lines. Bottom left: a whirlwind of golden sand, wide at the top and narrow at the bottom, with flying grains. Bottom right: a scimitar with a shining steel blade, and behind it two golden see-through traces of the same blade, with golden sparks.',
+  'Top left: three arrows spread in a fan, wooden shafts, steel tips, the middle tip golden, red feathers. Top right: one heavy arrow with a big steel tip shot right through a shiny red tomato with green leaves, small drops of juice. Bottom left: three arrows falling straight down, wooden shafts, red feathers, steel tips, the middle tip golden. Bottom right: an arrow with a steel tip and teal feathers and a big golden lightning bolt beside it, small blue sparks.',
+  'Top left: a huge broad steel sword struck down at a slant into cracked grey rock, golden guard, brown leather grip, chips of stone and golden sparks. Top right: a heavy brown leather boot with a golden cuff and a stone sole stamping down, a curved golden trail and flying stones. Bottom left: a shield made of fitted grey stone plates with deep cracks. Bottom right: cracked rocky ground split open with glowing orange lava and a bright orange flame rising from it.',
+  'Top left: a thick roll of clean white cloth bandage with a green stripe, its end hanging loose. Top right: a teal round shield with a steel spear pushing through it to the right, wooden shaft, speed lines. Bottom left: an orange flag with one golden stripe waving on a wooden pole with a golden knob, no sign on it. Bottom right: a sand-coloured camel standing, seen from the side, with a red and gold saddle blanket, its head plain and smooth without an eye.',
+  'Top left: a purple leather boot with a cream cuff running to the right, a dark shadow of the same boot behind it, speed lines. Top right: six small steel throwing knives with red grips in a ring, tips outward, a golden ring in the middle. Bottom left: a round red clay pot with a golden neck and thick puffs of pale lilac smoke coming out. Bottom right: a straight dagger with a shining steel blade, golden guard that slopes down like a roof, teal grip, golden slash marks around it.',
+  'Top left: a round archery target in red and white with an arrow with golden feathers in the middle. Top right: a strong steel chest plate of armour with a golden band, empty, nobody in it. Bottom left: a brown leather glove with a golden cuff, fingers up, with speed lines. Bottom right: three curling streams of fresh wind, white and pale blue.',
+  'Top left: an orange tent with a dark open entrance, a small campfire beside it. Top right: an open wooden treasure chest with golden bands, full of shining gold coins. Bottom left: a brown leather travel satchel with a flap and a golden buckle. Bottom right: a thick shining golden star with five points.',
+  'Top left: two travellers side by side as simple busts, the front one with a round steel helmet and a teal coat, the other with brown hair and a green coat, their heads smooth and plain without any face. Top right: three travellers as simple busts, the middle one with a round steel helmet and a teal coat, one green coat, one orange coat, their heads smooth and plain without any face. Bottom left: a scimitar with a shining steel blade, and behind it two golden see-through traces of the same blade, with golden sparks. Bottom right: one heavy arrow with a big steel tip shot right through a shiny red tomato with green leaves, small drops of juice.',
+];
+const VERSIONS = ['a', 'b', 'c'], $ = id => document.getElementById(id);
+let acct = null; try { acct = JSON.parse(localStorage.getItem('qala.acct') || 'null'); } catch (e) {}
+const api = async (op, body) => { const r = await fetch('/api/art/' + op, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(acct ? { 'x-qala-acct': encodeURIComponent(acct.name), authorization: 'Bearer ' + acct.token } : {}) }, body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => ({ ok: false, error: 'Server error ' + r.status })); };
+const data = async url => { const b = await (await fetch(url)).blob(); return new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); }); };
+const prompt = n => STYLE + SHEETS[n] + (n === 7 ? RULES.replace(' no people, no faces,', '') : RULES);
+const jobs = VERSIONS.flatMap(v => SHEETS.map((_, n) => ({ n, v, id: 'rihla_' + (n + 1) + '_' + v })));
+let have = {};
+async function me() {
+  if (!acct) { $('who').innerHTML = 'You are not signed in here yet. <a href="/">Open the game</a> in this browser, sign in, then come back to this page.'; return; }
+  let d; try { d = await api('me'); have = (await api('list')).active || {}; } catch (e) { d = { ok: false, error: 'no connection' }; }
+  if (!d.ok) { $('who').textContent = 'Could not check your account: ' + (d.error || 'unknown error'); return; }
+  $('who').textContent = 'Signed in as ' + acct.name + '. ' + d.left + ' pictures left today, this needs ' + (todo().length || jobs.length) + '.'; $('go').disabled = false;
+}
+/** Kept for a day: what was made stays, so a second press only makes what is missing. */
+const todo = () => jobs.filter(j => !(have[j.id] > Date.now() - 864e5));
+async function make(j) {
+  const ref = await data('/icon-ref/' + (j.n + 1) + '.png'); let why = '';
+  for (let k = 0; k < 3; k++) {   // the model sometimes gives no picture: another seed helps
+    const d = await api('gen', { prompt: prompt(j.n), refs: [ref], seed: Math.floor(Math.random() * 1e9) }).catch(e => ({ ok: false, error: e.message }));
+    if (d.ok) { const s = await api('save', { unit: j.id, png: d.image }); if (!s.ok) throw Error(s.error); const im = new Image(); im.alt = ''; im.src = 'data:image/' + (d.image.startsWith('/9j/') ? 'jpeg' : 'png') + ';base64,' + d.image; $('out').append(im); return; }
+    why = d.error; if (/today|Sign in/.test(why || '')) break;
+  }
+  throw Error(why || 'no picture');
+}
+$('go').onclick = async () => {
+  $('go').disabled = true; let list = todo(); if (!list.length) { have = {}; list = todo(); }
+  let done = 0, bad = 0, why = ''; const all = list.length; $('bar').hidden = false; $('bar').value = 0; $('st').textContent = 'Making ' + all + ' pictures. This takes some minutes.';
+  await Promise.all([0, 1, 2].map(async () => { for (let j; (j = list.shift());) { try { await make(j); done++; } catch (e) { bad++; why = e.message; } $('bar').value = (done + bad) / all; $('st').textContent = done + ' of ' + all + ' pictures made'; } }));
+  $('st').textContent = bad ? done + ' of ' + all + ' made. ' + bad + ' did not work (' + why + '). Press the button again for the rest.' : 'Done. You can close this page and tell Claude.';
+  await me();
+};
+me();
+</script>
+</body></html>
