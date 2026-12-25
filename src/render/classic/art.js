@@ -1024,7 +1024,7 @@ function drawCasts(c, G, t) {
       c.translate(s.x, s.y); c.lineCap = 'round';
       for (let i = 0; i < 3; i++) { const q = (beat + i / 3) % 1, a = -0.9 + i * 0.9 + (Math.floor(beat + i / 3) % 2) * 0.7; c.globalAlpha = 1 - q; c.strokeStyle = i % 2 ? '#fff6df' : '#ffcf6a'; c.lineWidth = 4 * (1 - q); c.beginPath(); c.arc(0, -6, 13 + q * 9, a - 0.7, a + 0.7); c.stroke(); }
       c.restore(); }
-    if (s.k === 'fracture' && s.e) {   // World Fracture: the road is split open under the boss; every piece he breaks off lets more of the glow out
+    if (s.k === 'fracture' && s.e && !s._gl) {   // World Fracture in Classic graphics (fracturefx.js draws it otherwise): the road is split open under the boss; every piece he breaks off lets more of the glow out
       const [x, y] = pathPos(s.e.d), q = Math.min(1, (s.d - s.t) * 5, s.t * 2.5), R0 = 40, hot = 0.75 + Math.sin(t * 6) * 0.25;
       c.save(); c.beginPath(); c.rect(x - 90, y + 2, 180, 60); c.clip(); c.translate(x, y + 13); c.scale(1, 0.34); c.globalAlpha = q; c.lineJoin = 'round';   // only the ground in front of its feet: never over the boss itself
       const ring = (r, col) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, rr = r * (i % 2 ? 1.22 : 0.86) * (1 + 0.08 * Math.sin(i * 5.1)); c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } c.closePath(); c.fill(); };
@@ -1234,7 +1234,7 @@ function roninRain(c, f, k) {
   });
 }
 function drawFx(c, f, t, opt) {
-  if (f._gl || f.eye && f._gl == null && f.t > f.d - 0.03) return;   // the light engine draws this one (its first frame comes a moment later)
+  if (f._gl || (f.eye || f.rift) && f._gl == null && f.t > f.d - 0.03) return;   // the light engine draws this one (its first frame comes a moment later)
   const k = 1 - f.t / f.d; // progress 0..1
   c.save();
   switch (f.k) {

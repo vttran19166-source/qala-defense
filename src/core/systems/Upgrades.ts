@@ -221,7 +221,7 @@ export function createUpgrades(X: GameCtx) {
       if (A!.k === 'fracture') {   // World Fracture: every shield breaks, and the boss is held where it stands (a Runner tears free sooner)
         for (const e of live) if (e.sh) { const sh = e.sh; e.sh = ''; e.shN = 0; const [x, y] = pathPos(e.d); g.fx.push({ k: 'shbreak', x, y, t: 0.5, d: 0.5, c: sh }); g.events.push('shbreak'); }
         const b = bossIn(i, u)!, t = A!.t! * (b.bt && b.bt.includes('run') ? BOSS.runCC : 1); b.trapT = t;
-        g.fx.push({ k: 'fault_line', x: cx, y: cy, pts: [pathPos(b.d)], t: 0.95, d: 0.95 });
+        g.fx.push({ k: 'fault_line', x: cx, y: cy, pts: [pathPos(b.d)], t: 0.95, d: 0.95, rift: 1 });
         g.casts.push({ k: 'fracture', t, d: t, tick: 0, e: b, pos: b.d, cell: c, left: A!.cnt, n: 0, u, p: X.cp, m: X.curM });
       }
       if (A!.k === 'dominion') {   // King's Dominion: warriors come in from outside the map onto the road beside him, one behind the other

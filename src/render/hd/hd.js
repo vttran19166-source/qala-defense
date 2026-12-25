@@ -12,6 +12,7 @@ import { MANIFEST, readyFiles } from '../../assets/AssetManifest';
 import { Sprites } from '../sprites.js';
 import { krakenLook, krakenPose } from '../kraken.js';
 import { Head } from '../headroom.js';
+import { Rift } from '../fracturefx.js';
 import { BOSS_COL, bossAbove, bossAt, bossBar, bossFallPose, bossGeo, bossKey, bossSeen, bossWalk, drawBoss } from '../boss.js';
 import { loadImages } from '../../assets/AssetLoader';
 import { TextureAtlas } from './TextureAtlas';
@@ -482,6 +483,7 @@ HD.render = function (t, dt, sx, sy) {
     L.envSprite.scale.set(1 / r);
   }
   HD.root.x = sx || 0; HD.root.y = sy || 0;
+  Rift.pit(PIXI, L.ground);   // World Fracture: the open ground under the boss
   // units
   Shared.G.cells.forEach((c, i) => {
     let v = HD.uv[i];

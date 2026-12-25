@@ -385,7 +385,20 @@ def motion_poses(C):
 def build_motion(key):
     R = prepare(key)
     P = motion_poses(R['C'])
-    return R['base'], [render(R, P[n]) for n in MOTION_FRAMES]
+    F = [render(R, P[n]) for n in MOTION_FRAMES]
+    return R['base'], [despeck(f) for f in F] if R['C'].get('despeck') else F
+
+
+def despeck(f):
+    """loose dark dots that the picture's speckled rim leaves behind where a piece was lifted off (light sparks stay)"""
+    import cv2
+    n, lab, st, _ = cv2.connectedComponentsWithStats((f[..., 3] > 0.12).astype(np.uint8), connectivity=4)
+    f = f.copy()
+    for i in range(1, n):
+        m = lab == i
+        if st[i][4] < 120 and f[m][:, :3].max(axis=1).mean() < 0.45:
+            f[m] = 0
+    return f
 
 
 def to_img(f):

@@ -438,7 +438,7 @@ export function createCombat(X: GameCtx) {
   function fracturePiece(c: Cell, u: Unit, dmg: number) {
     const s = g.casts.find((q: any) => q.k === 'fracture' && q.cell === c && q.left > 0 && q.e.hp > 0 && q.t > 0.3); if (!s) return;
     s.left--; s.n++; hit(s.e, dmg * u.act!.m!, u); const [x, y] = pathPos(s.e.d);
-    g.fx.push({ k: 'burst', x, y, r: 60, c: '#e0a050', u: 'breaker', t: 0.5, d: 0.5 }); g.fx.push({ k: 'sptxt', n: 'Fracture ' + s.n + '/' + u.act!.cnt, u: u.id, x, y: y - 40, t: 1, d: 1, c: '#ffcf8a' }); g.shake = Math.max(g.shake, 0.4);
+    g.fx.push({ k: 'burst', x, y, r: 60, c: '#4fe08a', u: 'breaker', t: 0.5, d: 0.5, rift: 1 }); g.fx.push({ k: 'sptxt', n: 'Fracture ' + s.n + '/' + u.act!.cnt, u: u.id, x, y: y - 40, t: 1, d: 1, c: '#a8ffc4' }); g.shake = Math.max(g.shake, 0.4);
   }
   /** King's Dominion: the warriors walk against the raiders, stop for the one in front of them and strike it. Their kills are nobody's own (no g.src) */
   function army(s: any, dt: number) {
